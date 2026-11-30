@@ -261,16 +261,28 @@ def provenance_for(record_id: str, netlist_text: str) -> evidence.ProvenanceInfo
     )
 
 
-def cmd_record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None) -> int:
-    env = json.loads((run_dir / "client-stdout.json").read_text())
-    reports = {}
-    for req in env.get("requests", []):
-        stem = Path(str(req.get("request", ""))).name.replace(".request.json", "")
-        reports[stem] = Path(req["report"]) if req.get("report") else None
+def cmd_record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
+               nominal_report: Path | None = None, control_report: Path | None = None) -> int:
+    """Mint the record. Report sources, in order: explicit --nominal-report /
+    --control-report (what `klt sim --attach` collects, one file per job), else
+    the `--batch-set` envelope the client wrote to client-stdout.json."""
+    if nominal_report and control_report:
+        reports = {"mc_fixed": nominal_report, "mc_mf": control_report}
+    else:
+        env = json.loads((run_dir / "client-stdout.json").read_text())
+        reports = {}
+        for req in env.get("requests", []):
+            stem = Path(str(req.get("request", ""))).name.replace(".request.json", "")
+            reports[stem] = Path(req["report"]) if req.get("report") else None
     fixed = reports.get("mc_fixed") and parse_report(reports["mc_fixed"])
     control = reports.get("mc_mf") and parse_report(reports["mc_mf"])
     if not fixed or not control:
         raise SystemExit(f"both member reports are required; found { {k: (v is not None) for k, v in reports.items()} }")
+    for stem, path in reports.items():
+        if path is not None and path.resolve() != (run_dir / stem / "report.json").resolve():
+            (run_dir / stem).mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, run_dir / stem / "report.json")
+            reports[stem] = run_dir / stem / "report.json"
     fixed_ok = [s for s in fixed if s["ok"]]
     control_ok = [s for s in control if s["ok"]]
     record_id = run_dir.name
@@ -279,10 +291,11 @@ def cmd_record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None) 
     yield_json = YIELD_DIR / f"{record_id}.json"
 
     nominal_corners = sorted({f"{s['process']}/{s['temp_c']}C/vdd={SUPPLY_V}" for s in fixed})
+    control_corners = sorted({f"{s['process']}/{s['temp_c']}C" for s in control})
+    per_point = {pt: sum(1 for s in fixed if f"{s['process']}/{s['temp_c']}C/vdd={SUPPLY_V}" == pt) for pt in nominal_corners}
     desc = (
-        f"as-built MF={{wt}} m={{wt}} deck (every CDAC MC record before issue #1118; single-unit "
-        f"fractional mismatch on every bit per Step 0 record 20261130-221608-fe40fcad), {len(control)} draws at "
-        f"{', '.join(sorted({f'{s['process']}/{s['temp_c']}C' for s in control}))}, seed {DEFAULT_SEED}"
+        "the as-built MF={wt} m={wt} deck (every CDAC MC record before issue #1118; single-unit "
+        "fractional mismatch on every bit per Step 0 record 20261130-221608-fe40fcad)"
     )
     doc = {"measurements": [
         {
@@ -333,22 +346,22 @@ def cmd_record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None) 
         f"per-draw metric `run_mc.dnl_inl_from_vdiff` over codes {run_mc.CODES_MC}"
     )
     a(
-        f"- **Statistical convention**: `klt sim` monte_carlo n={doc['measurements'][0]['samples'].__len__() // len(NOMINAL_TEMP_C)} "
-        f"per PVT point, seed {DEFAULT_SEED} (klt derives per-sample seeds, `monte_carlo` block in the request), vary=mismatch, "
-        f"PVT points {nominal_corners} ({len(NOMINAL_TEMP_C)} temperatures x 1 supply x `{NOMINAL_PROCESS[0]}`); samples are "
+        f"- **Statistical convention**: `klt sim` monte_carlo n={sorted(set(per_point.values()))} per PVT point, "
+        f"seed {DEFAULT_SEED} (klt derives per-sample seeds, `monte_carlo` block in the request), vary=mismatch, "
+        f"PVT points {nominal_corners} ({len(nominal_corners)} temperature x 1 supply x `{NOMINAL_PROCESS[0]}`); samples are "
         "POOLED over those points for the yield verdict (`source_corners`). Process axis limited to the typical corner: the "
         "ss/ff/sf/fs `_mm` sections are not in this campaign; the deterministic PVT axis for this DUT is covered by the 9-point "
         "transfer sweep (record 20261001-120402-d24f700)."
     )
     a(
-        f"- **N justification**: {doc['measurements'][0]['samples'].__len__()} pooled draws per measurement. `klt yield`'s "
-        "own sample-size verdict is reported below (required_n for the +-1 % interval and required_n_for_target for the "
-        "0.99 lower-bound claim at 95 % confidence); N was chosen as 368 per PVT point, the count the as-built record's "
-        "envelope named, and the verdict is read, not assumed."
+        f"- **N justification**: {len(fixed)} pooled draws per measurement ({sorted(set(per_point.values()))} per PVT point). "
+        "`klt yield`'s own sample-size verdict is reported below (required_n for the +-1 % interval and required_n_for_target "
+        "for the 0.99 lower-bound claim at 95 % confidence); 368 per point is the count the as-built record's envelope named, "
+        "and the verdict is read, not assumed."
     )
     a(
-        f"- **Negative control**: {len(control)} draws of the {desc}. `klt yield` verdict per measurement below; the "
-        "envelope counts as evidence only if it reads `detected`."
+        f"- **Negative control**: {len(control)} draws of {desc} at {control_corners}, seed {DEFAULT_SEED}. `klt yield` verdict "
+        "per measurement below; the envelope counts as evidence only if it reads `detected`."
     )
     if note:
         a(f"- **Note**: {note}")
@@ -433,7 +446,7 @@ def cmd_record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None) 
         f"{sum(1 for v in i_all if v > TARGET_LIMIT_LSB)} on INL."
     )
     a(
-        f"2. The as-built `MF=` deck under the same N and seed at {', '.join(sorted({f'{s['process']}/{s['temp_c']}C' for s in control}))} gives "
+        f"2. The as-built `MF=` deck under the same N and seed at {control_corners} gives "
         f"max|DNL| {cdm:.4f} +- {cds:.4f} LSB (worst {cdhi:.4f}) and max|INL| {cim:.4f} +- {cis:.4f} LSB (worst {cihi:.4f}); "
         f"{sum(1 for v in d_ctl if v > TARGET_LIMIT_LSB)} of {len(d_ctl)} and {sum(1 for v in i_ctl if v > TARGET_LIMIT_LSB)} of {len(i_ctl)} "
         "draws exceed the limit -- the spread the earlier records attributed to the 1.9000 um plate is what this deck form produces."
@@ -454,16 +467,19 @@ def cmd_record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None) 
     a("## Commands (cold start)")
     a("")
     a("```sh")
-    a(f"python3 sim/cdac-array-transfer/run_mc_klt.py --build --n {doc['measurements'][0]['samples'].__len__() // len(NOMINAL_TEMP_C)} --seed {DEFAULT_SEED}")
+    a(f"python3 sim/cdac-array-transfer/run_mc_klt.py --build --n {max(per_point.values())} --seed {DEFAULT_SEED}")
     a("python3 sim/cdac-array-transfer/run_mc_klt.py --dry-run")
     a(f"klt sim --batch-set sim/cdac-array-transfer/testbench/klt/{FIXED_REQUEST} sim/cdac-array-transfer/testbench/klt/{CONTROL_REQUEST} \\")
     a(f"    --wait-for-capacity 600 -o sim/cdac-array-transfer/klt-sim/{record_id} --format json")
-    a(f"python3 sim/cdac-array-transfer/run_mc_klt.py --record --run-dir sim/cdac-array-transfer/klt-sim/{record_id}")
+    a("# or, for jobs left queued in the fleet, attach each one (unsharded) and collect its report, then:")
+    a(f"python3 sim/cdac-array-transfer/run_mc_klt.py --record --run-dir sim/cdac-array-transfer/klt-sim/{record_id} \\")
+    a("    --nominal-report <mc_fixed report.json> --control-report <mc_mf report.json>")
     a("```")
     a("")
     a(
-        f"Raw evidence (append-only): `sim/cdac-array-transfer/klt-sim/{record_id}/` -- the two member reports (per-sample "
-        "measurements, worker environment, job id), `client-stdout.json`/`client-stderr.txt`; body decks under `testbench/klt/`."
+        f"Raw evidence (append-only): `sim/cdac-array-transfer/klt-sim/{record_id}/` -- the two member reports "
+        "`mc_fixed/report.json` and `mc_mf/report.json` (per-sample measurements, worker environment, job id), plus the "
+        "batch-set client envelope when submitted as a set; body decks under `testbench/klt/`."
     )
     a("")
     L.extend(evidence.environment_block(
@@ -489,6 +505,10 @@ def main() -> int:
     ap.add_argument("--run", action="store_true", help="submit both requests to the batch fleet and collect")
     ap.add_argument("--record", action="store_true", help="mint the record from a collected run")
     ap.add_argument("--run-dir", type=Path, default=None)
+    ap.add_argument("--nominal-report", type=Path, default=None,
+                    help="report.json collected by `klt sim --attach` for the nominal job (with --control-report)")
+    ap.add_argument("--control-report", type=Path, default=None,
+                    help="report.json collected by `klt sim --attach` for the control job (with --nominal-report)")
     ap.add_argument("--n", type=int, default=DEFAULT_N)
     ap.add_argument("--seed", type=int, default=DEFAULT_SEED)
     ap.add_argument("--wait-for-capacity", type=int, default=600)
@@ -507,7 +527,10 @@ def main() -> int:
     if args.record:
         if not args.run_dir:
             ap.error("--record needs --run-dir")
-        return cmd_record(args.run_dir, args.note, args.supersedes, args.klt_yield_bin)
+        if (args.nominal_report is None) != (args.control_report is None):
+            ap.error("--nominal-report and --control-report go together")
+        return cmd_record(args.run_dir, args.note, args.supersedes, args.klt_yield_bin,
+                          args.nominal_report, args.control_report)
     if not any((args.build, args.dry_run, args.run, args.record)):
         ap.print_help()
         return 2

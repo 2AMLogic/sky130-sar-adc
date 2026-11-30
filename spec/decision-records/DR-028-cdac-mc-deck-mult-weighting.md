@@ -1,0 +1,173 @@
+# DR-028: CDAC Monte Carlo decks weight each bit with `mult=` (the loaded card's averaging parameter); the as-built 1.9000 um plate's INL/DNL shortfall is a deck artifact, and the DR-027 resize premise does not stand
+
+- **Status**: proposed. This record decides a **testbench convention**
+  and states a measured consequence for a proposed decision record. It
+  ratifies no resize, edits no row of `spec/target-spec.md`, and does not
+  touch PR #1036 (DR-027) -- the disposition of DR-027, #1031 and #1032 is
+  the operator's, on that PR. Ratification of this record is the operator's
+  approval of the PR that carries it.
+- **Date**: 2026-11-30
+- **Decided by**: Builder agent, issue #1118 (Step 0 measurement, deck fix,
+  fleet campaign driver; decision only)
+- **Supersedes**: none. DR-027 is not on the default branch (it lives on PR
+  #1036's `feature/issue-1016`), so there is nothing here to supersede; this
+  record addresses its premise.
+- **Superseded by**: (none while this record stands)
+- **Related**: #1118 (this decision), PR #1036 / #1016 (DR-027 and the EE
+  review that raised the mechanism), #1031 / #1032 (blocked on DR-027),
+  [DR-003](DR-003-cdac-array-design.md), [DR-005](DR-005-cdac-array-design.md)
+  (documents the `MF=2^i` convention this record replaces for the Monte
+  Carlo deck), [DR-007](DR-007-revised-enob-inl-dnl-targets.md),
+  [DR-019](DR-019-cdac-unit-cap-grid-legal-plate-resize.md). Evidence:
+  `sim/cdac-array-transfer/records/20261130-221608-fe40fcad.md` (Step 0,
+  as-built deck), `.../20261130-222103-8c4420e3.md` (Step 0, fixed deck),
+  `sim/cdac-array-transfer/probe_bit_weight_scaling.py`,
+  `sim/cdac-array-transfer/run_mc_klt.py`.
+
+## Context
+
+Every CDAC INL/DNL Monte Carlo record in this repo (#29's `20260828-005006`,
+#498's `20261001-124049`, DR-007's reanalysis of it, and PR #1036's
+attribution study and pilot) was simulated on a deck that weights bit k as
+one `sky130_fd_pr__cap_mim_m3_1` instance written
+`MF=2^k m=2^k`. PR #1036's EE review said that leaves `mult` at 1 so each
+bit carries a single unit's fractional mismatch; the issue's curation
+countered, from a file read, that the card has `mf` and the deck is correct.
+Both cannot hold, and the question is measurable, so issue #1118 Step 0
+measured it (`probe_bit_weight_scaling.py`; record
+`20261130-221608-fe40fcad`, N = 256 per weight, seeds 1-4, ngspice-47,
+open_pdks `f6eeac7`).
+
+**Verified, against the pinned PDK tree and a committed simulation:**
+
+- The `.lib tt_mm` include closure of
+  `libs.tech/combined/sky130.lib.spice` defines the card exactly once, at
+  `libs.tech/combined/continuous/models_capacitors.spice:101`, as
+  `.subckt sky130_fd_pr__cap_mim_m3_1 c0 c1 mult=1 w=1 l=1` with the
+  mismatch term `... *AGAUSS(0,1.0,1)*sw_mm_cmim/sqrt(wc*lc*mult)`. The
+  `mf=1` card (`libs.ref/sky130_fd_pr/spice/sky130_fd_pr__cap_mim_m3_1.model.spice`,
+  constants `camimc`/`cpmimc`/`2.8 %`) is **not** in the closure; the
+  curation traced that file. An `MF=` token on the loaded card is an
+  undeclared parameter.
+- Measured scaling of the per-bit absolute capacitance sigma at `tt_mm`:
+  the generator's `MF={wt} m={wt}` form gives `sigma_abs ~ wt^1.000`
+  (log2 sigma(256)/sigma(1) = 8.07); the literal `mult={wt} m={wt}` form
+  gives `wt^0.506` (4.01). The sqrt(wt) exponent is what 2^k independent
+  unit cells give; wt^1 is one unit's fractional sigma scaled by `m`.
+  Unit bank: C_u = 8.4047 fF, sigma_u/C = 0.2366 % (card prediction
+  8.4050 fF, 0.2293 %). Plain corner reads exactly nominal; seed re-run is
+  bit-identical; draws are per instance, not per parse (record
+  `20261130-222103-8c4420e3` repeats the measurement on the fixed
+  generator: `wt^0.500`).
+
+**Not verified here:** the review's first-order rescale of the committed
+draws (as-built 1.9000 um inside +-1 LSB on 40/40) is an analytic
+correction, not a measurement, and this record does not adopt it as
+evidence. The confirming Monte Carlo campaign at the N `klt yield` needs
+for a 0.99 claim is specified below and its status is stated under Open
+items.
+
+## Decision
+
+1. **Testbench convention.** A weighted `cap_mim_m3_1` instance in every
+   simulation deck that can be run at a mismatch (`_mm`) corner is written
+   `mult=W m=W`, W its unit count: `mult` is the averaging parameter of the
+   card the decks load, `m` is ngspice's own multiplicity that scales the
+   capacitance. `MF=` is not used on this card. `gen_fragment.cap_params`
+   implements this for the CDAC array deck (commit b92a8012); the
+   hand-authored `tb_cdac_array_transfer.spice` and
+   `run_transfer.check_structural_sizing` follow it.
+2. **No resize follows from the INL/DNL shortfall.** The shortfall DR-027
+   is sized to close -- as-built 1.9000 um plate missing the DRAFT
+   `<= +-1 LSB` row at 0.99 yield (0.825 / 0.925 on 40 draws) -- is
+   produced by the deck form above, not shown to be a property of the
+   plate. The DR-019 plate (1.9000 um, `C_u` 8.6640 fF, `sigma_u` 1.4737 %
+   by the libs.ref convention) therefore stands, and this record proposes
+   no change to the Sampling-cap row.
+3. **DR-027's premise is withdrawn; its disposition is the operator's.** On
+   PR #1036 the operator may withdraw DR-027, or recast it on evidence
+   produced with the `mult=` deck. This record does not merge, edit or
+   close PR #1036.
+
+## Alternatives considered
+
+- **Keep `MF=` and rescale the committed draws analytically** (the EE
+  review's first-order rescale) -- not chosen: it leaves every future
+  mismatch campaign simulating the wrong distribution, and a correction
+  factor applied by hand to each record is exactly the kind of silent
+  divergence the harness exists to prevent. The cost of not choosing it is
+  re-running the campaign, which the fleet driver makes a one-command job.
+- **One unit instance per cell (2^k lines per bit)** -- equivalent in
+  distribution (sum of Gaussians) and exact by construction; not chosen
+  because `mult=W m=W` reproduces mean, sigma and shape with one line per
+  bit and is the form `klt`'s own device-multiplier lint recommends
+  ("keep m=N and mult=N for an N-times device"). It remains the reference
+  if a future card changes its averaging parameter again.
+- **Load the `libs.ref` `mf` card instead (netlist override)** -- not
+  chosen: that card's nominal model differs (area + perimeter, `2.8 %`
+  constant), so it changes C_u and every deterministic transfer record, a
+  PDK-model decision outside this issue.
+- **Relax the INL/DNL row (DR-007's `<= +-2.0 LSB`)** -- not this record's
+  to make, and its evidence came from the same deck form (Consequences).
+
+## Spec lines affected
+
+None. `spec/target-spec.md` is unchanged: the Sampling-cap row keeps the
+DR-019 1.9000 um plate and `C_u` 8.6640 fF; the INL/DNL row stays DRAFT at
+`<= +-1 LSB` with DR-007's candidate value cited, pending the operator.
+This record changes a simulation-deck convention (`sim/README.md`'s
+harness conventions) and names a divergence: DR-005 Item 3's "`MF=1` for
+the base unit ... Bit `i` scales this by `MF=2^i`" and the xschem symbol's
+`format=... MF=@MF m=@MF` name a parameter the loaded card does not
+declare -- inert at plain corners, wrong at `_mm` corners.
+
+## Consequences
+
+- Every prior CDAC DNL/INL Monte Carlo number was simulated with
+  single-unit fractional mismatch on every bit and reads as evidence about
+  that deck, not about the plate: `20260828-005006-0c70212`,
+  `20261001-124049-5207381`, DR-007's reanalysis record, PR #1036's
+  attribution and N=16 pilot. They are append-only and stay; a fleet
+  record on the `mult=` deck supersedes them for the INL/DNL claim.
+- **DR-007's INL/DNL candidate (`<= +-2.0 LSB`) rests on the same deck.**
+  Its ENOB candidate is a separate matter. Whether DR-007's linearity half
+  is withdrawn is an operator decision this record does not make; until
+  then the row is DRAFT with its candidate value cited, unchanged.
+- The as-built plate's linearity yield is **not yet established at the N a
+  0.99 claim needs**: a single-sample check through the fleet driver gives
+  max|DNL| 0.265 / max|INL| 0.206 LSB against 0.723 / 0.453 for the
+  `MF=` deck on the same derived seed (direction only, N = 1).
+- The transfer-characteristic records (plain corners) are numerically
+  unaffected: `MF=` and `mult=` are inert when `MC_MM_SWITCH = 0`, and the
+  re-minted item-9 attestation pins the renamed fragment's hash.
+- Other decks in this repo that write `MF=` on this card (`cdac-bit-trial-
+  settling`, `top-plate-cpar`, `sampling-frontend`, `design/sar_adc_top.spice`
+  via the symbol) are correct at plain corners and would be under-averaged
+  at an `_mm` corner; none of them is run at one today (follow-up issue).
+- The DR-019 `sigma_u = 1.4737 %` design reference uses the libs.ref card's
+  constant; the deck the campaigns load has `sw_mm_cmim = 0.47 %` at the
+  same geometry (measured 0.2366 %). The two conventions differ by 6.2x
+  and the spec row carries the former while the simulations use the
+  latter; reconciling them is a separate decision (Open items).
+
+## Open items
+
+- **Confirming campaign** (AC of #1118): `run_mc_klt.py` runs the
+  `mult=` deck at `tt_mm`, -40/27/125 C, 1.8 V, n = 368 per point (1104
+  pooled) with the as-built `MF=` deck as `klt yield`'s negative control
+  (n = 368), reading the envelope's own `sample_size` and
+  `negative_control.verdict`. Two submits in the authoring session were
+  accepted but not launched within the 600 s capacity wait (fleet at its
+  vCPU budget); the requests are dry-run-validated (1104 + 368 units) and
+  both decks passed a single-unit end-to-end check. Whoever has fleet
+  capacity collects the queued jobs (or resubmits) and runs `--record`;
+  the result lands as a new record and this record's Status line is
+  updated by a superseding PR if it does not support the DRAFT row.
+- **Process-axis breadth**: ss/ff/sf/fs `_mm` sections are not in the
+  campaign; the deterministic PVT axis is covered by the 9-point transfer
+  sweep. A wider mismatch sweep is a later campaign.
+- **Repo-wide `MF=` convention** (design symbol, DR-005 text, the decks
+  named above): tracked as a follow-up issue; not changed here.
+- **DR-027, #1031, #1032**: operator disposition on PR #1036.
+- **DR-007 linearity half and the `sigma_u` convention (1.4737 % vs
+  0.47 %)**: operator / a later decision record.
