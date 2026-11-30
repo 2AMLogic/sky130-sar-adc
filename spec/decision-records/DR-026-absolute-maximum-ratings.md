@@ -331,11 +331,20 @@ operating point (Open item 6).
    and its pfet counterpart) — neither is a rating, and neither is promoted
    to one here. The repo's own evidence is swept at the ratified Corners
    row's −40/27/125 °C (DR-003); that records where results exist, not a
-   limit, and is shown in the table row for that reason. Note that this repo's ratified 125 °C corner is already
-   above the Liberty characterization ceiling of 100 °C; DR-003's Option A
-   scope note records why that is harmless today (this repo runs no
-   Liberty/STA signoff step). Settled by: the operator, or a later record if
-   SkyWater publishes a process temperature rating.
+   limit, and is shown in the table row for that reason. Note that this repo's
+   ratified 125 °C corner is above the Liberty characterization ceiling of
+   100 °C, and that mismatch is not latent: this repo does run a Liberty-based
+   multi-corner STA step (`sim/digital-sta/`, `corner-set.json`), and its
+   `tt_125c_1.80v` point is a recorded `declared_gap` there — "no tt liberty at
+   125 C (stock tt files: 025C_1v80, 100C_1v80 only). Not substituted."
+   (`sim/digital-sta/records/20261017-194050-9522693.md:25`;
+   `sim/digital-sta/corner-set.json:55`). DR-003's Option A scope note says
+   this repo has no OpenSTA/Liberty-based digital signoff step; that note
+   predates `sim/digital-sta/` and is stale on this point. This record does not
+   edit DR-003 and does not relax, narrow or re-grade the ratified Corners row;
+   the Operating temperature row stays **OPEN**. Settled by: the operator, or a
+   later record if SkyWater publishes a process temperature rating or the
+   Corners/STA mismatch is dispositioned.
 
 3. **ESD (HBM/CDM) and latch-up current.** The PDK's own "Latch-up/ESD
    Criteria" table (Table 3e of *Criteria & Assumptions*,
