@@ -118,8 +118,11 @@ def control_body_text() -> str:
     )
 
 
-def request(netlist: str, temps: list[float], n: int, seed: int, timeout_s: int = 180) -> dict:
-    return {
+def request(netlist: str, temps: list[float], n: int, seed: int, hosts: int = 1, timeout_s: int = 180) -> dict:
+    # max_workers: the worker's default pool is cpu_count // 8 (2 on a 16-vCPU
+    # c7i.4xlarge), which makes a 368-draw campaign a multi-hour job; each
+    # ngspice worker is pinned to one thread, so one worker per vCPU is safe.
+    req = {
         "netlist": netlist,
         "engine": "ngspice",
         "backend": "batch",
@@ -128,15 +131,18 @@ def request(netlist: str, temps: list[float], n: int, seed: int, timeout_s: int 
         "corners": {"process": NOMINAL_PROCESS, "temperature_c": temps, "params": {"vdd_val": [SUPPLY_V]}},
         "monte_carlo": {"n": n, "seed": seed, "vary": "mismatch"},
         "measurements": measurements(),
-        "options": {"keep_artifacts": True, "timeout_s": timeout_s},
+        "options": {"keep_artifacts": True, "timeout_s": timeout_s, "max_workers": 16},
     }
+    if hosts > 1:
+        req["remote"] = {"hosts": hosts}
+    return req
 
 
 def cmd_build(n: int, seed: int) -> None:
     REQUEST_DIR.mkdir(parents=True, exist_ok=True)
     (REQUEST_DIR / FIXED_BODY).write_text(fixed_body_text())
     (REQUEST_DIR / CONTROL_BODY).write_text(control_body_text())
-    (REQUEST_DIR / FIXED_REQUEST).write_text(json.dumps(request(FIXED_BODY, NOMINAL_TEMP_C, n, seed), indent=2) + "\n")
+    (REQUEST_DIR / FIXED_REQUEST).write_text(json.dumps(request(FIXED_BODY, NOMINAL_TEMP_C, n, seed, hosts=2), indent=2) + "\n")
     (REQUEST_DIR / CONTROL_REQUEST).write_text(json.dumps(request(CONTROL_BODY, CONTROL_TEMP_C, n, seed), indent=2) + "\n")
     print(f"wrote {REQUEST_DIR}/{FIXED_BODY}, {CONTROL_BODY}, {FIXED_REQUEST}, {CONTROL_REQUEST} (n={n}, seed={seed})")
 

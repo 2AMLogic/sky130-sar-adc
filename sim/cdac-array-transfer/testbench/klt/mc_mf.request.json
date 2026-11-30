@@ -252,6 +252,7 @@
   ],
   "options": {
     "keep_artifacts": true,
-    "timeout_s": 180
+    "timeout_s": 180,
+    "max_workers": 16
   }
 }
