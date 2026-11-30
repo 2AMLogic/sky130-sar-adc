@@ -41,7 +41,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -221,28 +220,13 @@ def corner_ids() -> list[str]:
 
 def build_request(netlist_name: str, cids: list[str], *, timeout_s: float = 1800.0,
                   backend: str | None = None) -> dict:
-    pts = [corners_mod.parse_corner_id(c) for c in cids]
-    procs = sorted({p for p, _, _ in pts})
-    temps = sorted({t for _, t, _ in pts})
-    vdds = sorted({v for _, _, v in pts})
-    want = set(pts)
-    exclude = [
-        {"process": p, "temperature_c": t, "supply_v": {SUPPLY_KEY: v}}
-        for p in procs for t in temps for v in vdds if (p, t, v) not in want
-    ]
-    req: dict = {
-        "netlist": netlist_name,
-        "engine": "ngspice",
-        "models": {"pdk": "sky130A", "lib": "libs.tech/combined/sky130.lib.spice"},
-        "corners": {"process": procs, "supply_v": {SUPPLY_KEY: vdds}, "temperature_c": temps},
-        "analysis_steps": analysis_steps(),
-        "options": {"timeout_s": timeout_s, "keep_artifacts": True},
-    }
-    if exclude:
-        req["exclude"] = exclude
-    if backend:
-        req["backend"] = backend
-    return req
+    """One `klt sim` request -- the shared OAT assembly on harness.klt_sim
+    (issue #1052)."""
+    return klt_sim.build_oat_request(
+        netlist_name, cids, SUPPLY_KEY,
+        analysis_steps=analysis_steps(),
+        timeout_s=timeout_s, backend=backend,
+    )
 
 
 def read_report(report: dict) -> tuple[dict[str, dict[str, float | None]], dict]:
@@ -491,25 +475,17 @@ def write_record(analysis: dict, data: dict, cids: list[str], supersedes: str,
         lines.append(f"- `{v}`: job `{r.get('job_id')}`, status `{r.get('status')}`, backend "
                      f"`{r.get('backend')}`, executing PDK `{r.get('worker_pdk')}`, "
                      f"executing simulator `{r.get('worker_ngspice')}`")
-    lines += ["", "**Uncontrolled difference.** The Environment block below names the PDK and "
-              "ngspice resolved on the SUBMITTING host; the numbers above were produced by the "
-              "executing workers listed here. Where those differ, no comparison with a locally "
-              "run record is controlled for PDK/simulator version."]
-    klt = subprocess.run(["klt", "--version"], capture_output=True, text=True).stdout.strip()
+    # The numbers come from the EXECUTING workers, so the PDK / simulator lines
+    # name theirs only when every variant's run reports the same pair; the
+    # submitting host's own are listed as extras.
+    env = klt_sim.executing_environment(prov, [data["runs"][v] for v in VARIANTS])
+    lines += ["", "**Uncontrolled difference.** " + env["note"]]
+    klt = klt_sim.client_version()
     lines += [""]
-    # The numbers come from the EXECUTING workers, so the PDK / simulator lines name
-    # those (all six jobs must agree); the submitting host's own are listed as extras.
-    wp = {data["runs"][v].get("worker_pdk") for v in VARIANTS}
-    wn = {data["runs"][v].get("worker_ngspice") for v in VARIANTS}
-    pdk_commit = next(iter(wp)).split()[-1] if len(wp) == 1 and None not in wp else None
-    ng_ver = (next(iter(wn)).split()[0] if len(wn) == 1 and None not in wn else None)
-    exec_known = pdk_commit is not None and ng_ver is not None
     lines += evidence.environment_block(
-        f"sky130A @ {pdk_commit}" if exec_known else prov.pdk_line,
-        ng_ver if exec_known else prov.ng_version, prov.netlist_sha,
+        env["pdk"], env["ngspice"], prov.netlist_sha,
         {"klt": klt, "AC frequency": f"{FREQ_HZ:g} Hz", "BPREF bias resistor": R_BIAS,
-         "PDK / ngspice above": "as run by the executing workers" if exec_known else "submitting host",
-         "submitting host PDK / ngspice": f"{prov.pdk_line} / {prov.ng_version}"})
+         **env["attribution_extra"]})
     lines += [""]
     lines += evidence.footer_lines("sim/top-plate-cpar/run_top_plate_cpar.py", supersedes)
     evidence.write_latest_pointer(EXPERIMENT_DIR, prov.record_id)

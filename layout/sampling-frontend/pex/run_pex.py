@@ -51,11 +51,9 @@ record and never touches `reports/LATEST` (the drawing flow's pointer).
 
 from __future__ import annotations
 
-import argparse
 import json
 import shutil
 import sys
-import tempfile
 from pathlib import Path
 
 PEX_DIR = Path(__file__).resolve().parent
@@ -63,8 +61,6 @@ sys.path.insert(0, str(PEX_DIR.parents[1] / "bin"))
 sys.path.insert(0, str(PEX_DIR.parents[2] / "sim"))
 
 import pex_flow  # noqa: E402
-
-from harness import evidence  # noqa: E402
 
 BLOCK_DIR = PEX_DIR.parent
 REPORTS_DIR = BLOCK_DIR / "reports"
@@ -155,17 +151,12 @@ def measurements() -> list[dict]:
 
 
 def build_request(points) -> dict:
-    corners, exclude = pex_flow.build_corners_spec(points)
-    return {
-        "netlist": "testbench.spice",
-        "engine": "ngspice",
-        "models": {"pdk": "sky130A", "lib": "libs.tech/combined/sky130.lib.spice"},
-        "corners": corners,
-        "exclude": exclude,
-        "analysis": {"kind": "tran", "args": f"{TRAN_STEP_NS}n {TRAN_STOP_NS}n"},
-        "measurements": measurements(),
-        "options": {"timeout_s": 900, "keep_artifacts": False},
-    }
+    return pex_flow.build_pex_request(
+        points,
+        analysis_args=f"{TRAN_STEP_NS}n {TRAN_STOP_NS}n",
+        measurements=measurements(),
+        timeout_s=900,
+    )
 
 
 def oat_points(pilot: bool):
@@ -182,56 +173,25 @@ def run(work_dir: Path, backend: str, pilot: bool, record: bool, quiet: bool = F
     gds_path, latest_id = pex_flow.latest_layout(BLOCK_DIR, GDS_NAME)
 
     work_dir.mkdir(parents=True, exist_ok=True)
-    gds_rel = str(gds_path.resolve())
+    gds_abs = str(gds_path.resolve())
 
-    # --- Step 1: klt extract --parasitics (per-net R/C table) --------------
-    extract_json = pex_flow.extract_parasitics(
-        Path(gds_rel), work_dir, "sampling_frontend.pex-extract.spice", info, quiet=quiet
+    # --- Steps 1-2: klt extract --parasitics (per-net R/C table), the
+    # extracted interface asserted against testbench.spice's hardcoded one --
+    extract_json = pex_flow.extract_and_check_interface(
+        Path(gds_abs), work_dir, "sampling_frontend.pex-extract.spice", info,
+        EXPECTED_SUBCKT, EXPECTED_PINS,
+        drift_hint="Re-derive testbench.spice's Xdut line against the new pin list.",
+        quiet=quiet,
     )
-    (work_dir / "extract.json").write_text(json.dumps(extract_json, indent=2) + "\n")
-
-    # --- Step 2: schematic DUT, wrapped in the extraction's own interface --
-    name, pins = pex_flow.extracted_subckt(work_dir / "sampling_frontend.pex-extract.spice")
-    if name != EXPECTED_SUBCKT or pins != EXPECTED_PINS:
-        raise pex_flow.PexFlowError(
-            f"extracted interface drifted from testbench.spice's hardcoded one:\n"
-            f"  got .SUBCKT {name} {' '.join(pins)}\n"
-            f"  want .SUBCKT {EXPECTED_SUBCKT} {' '.join(EXPECTED_PINS)}\n"
-            f"Re-derive testbench.spice's Xdut line against the new pin list."
-        )
-    dut = pex_flow.wrap_dut(dut_fragment(), name, pins, "*")
+    dut = pex_flow.wrap_dut(dut_fragment(), EXPECTED_SUBCKT, EXPECTED_PINS, "*")
     (work_dir / "sampling_frontend_pex_reference.spice").write_text(dut)
 
     # --- Step 3: klt pex -- both legs, all corners, one call ---------------
     shutil.copy(PEX_DIR / "testbench.spice", work_dir / "testbench.spice")
-    points = oat_points(pilot)
-    request = pex_flow.apply_capacity_wait(build_request(points))
-    (work_dir / "pex_request.json").write_text(json.dumps(request, indent=2) + "\n")
-
-    (work_dir / ".klt").mkdir(exist_ok=True)
-    pex_json = pex_flow.run_klt(
-        [
-            "pex",
-            gds_rel,
-            "pex_request.json",
-            "--deck",
-            "sky130",
-            "--pdk",
-            info.variant,
-            "--pdk-root",
-            str(info.root),
-            "-o",
-            str((work_dir / ".klt" / "pex-extracted.spice").resolve()),
-            "--outdir",
-            str((work_dir / ".klt" / "pex").resolve()),
-            "--backend",
-            backend,
-        ],
-        cwd=work_dir,
-        backend=backend,
-        quiet=quiet,
+    pex_json = pex_flow.run_pex_step(
+        gds_abs, build_request(oat_points(pilot)), work_dir, info,
+        backend=backend, quiet=quiet,
     )
-    (work_dir / "pex.json").write_text(json.dumps(pex_json, indent=2) + "\n")
     if pex_json.get("status") != "pass":
         print(f"klt pex did not pass: {json.dumps(pex_json)[:800]}", file=sys.stderr)
         return 1
@@ -242,7 +202,6 @@ def run(work_dir: Path, backend: str, pilot: bool, record: bool, quiet: bool = F
     if record:
         path = write_record(work_dir, latest_id, extract_json, pex_json, analysis)
         print(f"wrote {path}")
-    shutil.rmtree(work_dir / ".klt", ignore_errors=True)
     return 0
 
 
@@ -302,26 +261,20 @@ def write_record(
 ) -> Path:
     out = work_dir
     record_id = out.name
-    for name in (
-        "sampling_frontend.pex-extract.spice",
-        "extract.json",
-        "sampling_frontend_pex_reference.spice",
-        "testbench.spice",
-        "pex_request.json",
-        "pex.json",
-    ):
-        src, dst = work_dir / name, out / name
-        if src.resolve() != dst.resolve():
-            shutil.copy(src, dst)
 
-    prov = extract_json["provenance"]
-    body_bias = pex_json.get("body_bias", {})
-    model = pex_json.get("extraction", {}).get("model", {})
     nets = pex_flow.net_table(
         extract_json,
         {"TOP_P", "TOP_N", "BOOST_P", "BOOST_N", "BPREF_P", "BPREF_N"},
     )
-    vsubs_present = ".GLOBAL vsubs" in (out / "sampling_frontend.pex-extract.spice").read_text()
+    vsubs_note = None
+    if ".GLOBAL vsubs" in (out / "sampling_frontend.pex-extract.spice").read_text():
+        vsubs_note = (
+            "same condition as the CDAC record of this "
+            "issue -- the extracted netlist declares `.GLOBAL vsubs` with no DC tie "
+            "(klayout-tools#7066); the extracted leg's absolute node voltages include "
+            "the substrate node's own motion. The sch-vs-ext delta rows below mix "
+            "that artifact with the layout's own parasitics."
+        )
 
     worst_budget = None
     worst_delta_mv = 0.0
@@ -355,46 +308,27 @@ def write_record(
         "reproduce."
     )
     a("")
-    a("## Provenance")
-    a("")
-    a(f"- {pex_flow.klt_version_note(prov['klt_version'])}")
-    a(f"- KLayout engine: {prov['klayout_version']}")
-    a(f"- PDK: {prov['pdk']['name']} ({prov['pdk']['version']})")
-    a(f"- Extraction deck content hash: `{prov['deck']['content_hash']}`")
-    a(
-        f"- layout source: `layout/sampling-frontend/reports/{latest_id}/sampling_frontend.gds` "
-        "(this flow only reads `reports/LATEST`, never moves it)"
-    )
-    a(f"- `body_bias.status`: **{body_bias.get('status', 'n/a')}** "
-      f"({body_bias.get('unbiased_device_count', 0)} unbiased PMOS body nets) -- "
-      "checked before any number below is read; an anonymous body net would make "
-      "the extracted leg's resimulation physically wrong, not merely imprecise. "
-      "This block's PFET bodies deliberately sit on BOOST_P/BOOST_N islands "
-      "(DR-004/DR-007), which the extracted netlist resolves from the drawn wells."
-    )
-    a(
-        "- `extraction.model` (klt pex's own scope note): capacitance = "
-        f"{model.get('capacitance', 'n/a')}"
-    )
-    if vsubs_present:
-        a(
-            "- **Floating substrate net**: same condition as the CDAC record of this "
-            "issue -- the extracted netlist declares `.GLOBAL vsubs` with no DC tie "
-            "(klayout-tools#7066); the extracted leg's absolute node voltages include "
-            "the substrate node's own motion. The sch-vs-ext delta rows below mix "
-            "that artifact with the layout's own parasitics."
+    lines.extend(
+        pex_flow.render_provenance_lines(
+            extract_json,
+            pex_json,
+            block_name=BLOCK_DIR.name,
+            gds_name=GDS_NAME,
+            latest_id=latest_id,
+            body_bias_suffix=(
+                "This block's PFET bodies deliberately sit on BOOST_P/BOOST_N islands "
+                "(DR-004/DR-007), which the extracted netlist resolves from the drawn wells."
+            ),
+            vsubs_note=vsubs_note,
         )
-    a("")
+    )
     a("## Extracted net R/C table (the nets the delta rows read through)")
     a("")
-    a("| Net | R (ohm) | C to ground (fF) | C coupled, total (fF) | C total (fF) |")
-    a("|---|---|---|---|---|")
-    for n in ("TOP_P", "TOP_N", "BOOST_P", "BOOST_N", "BPREF_P", "BPREF_N"):
-        t = nets.get(n, {})
-        a(
-            f"| {n} | {t.get('r_ohm', 0):.2f} | {t.get('c_ground_ff', 0):.4f} "
-            f"| {t.get('c_coupled_total_ff', 0):.4f} | {t.get('c_total_ff', 0):.4f} |"
+    lines.extend(
+        pex_flow.render_net_rc_table(
+            nets, ("TOP_P", "TOP_N", "BOOST_P", "BOOST_N", "BPREF_P", "BPREF_N")
         )
+    )
     a("")
     a("## Schematic-vs-extracted settling delta (per corner)")
     a("")
@@ -485,38 +419,16 @@ def write_record(
     return out / "record.md"
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--check-env", action="store_true", help="verify klt/PDK/layout and exit")
-    ap.add_argument("--pilot", action="store_true", help="one corner (tt/27C/1.8V), local backend")
-    ap.add_argument("--record", action="store_true", help="mint an append-only record")
-    ap.add_argument("--backend", default=None, help="override klt pex backend (default: local for --pilot, batch otherwise)")
-    args = ap.parse_args()
-
-    if args.check_env:
-        import subprocess
-
-        info = pex_flow.resolve_pdk()
-        gds, latest = pex_flow.latest_layout(BLOCK_DIR, GDS_NAME)
-        ver = subprocess.run(
-            [str(pex_flow.klt_bin()), "--version"], capture_output=True, text=True, check=True
-        ).stdout.strip()
-        print(f"klt: {pex_flow.klt_bin()} ({ver})")
-        print(f"PDK: {info.variant} at {info.root}")
-        print(f"layout: reports/{latest}/{GDS_NAME}")
-        return 0
-
-    if args.pilot and args.record:
-        print("--pilot and --record are separate invocations", file=sys.stderr)
-        return 2
-    if args.pilot:
-        with tempfile.TemporaryDirectory(prefix="sf-pex-pilot-") as td:
-            return run(Path(td), "local", pilot=True, record=False)
-    if args.record:
-        backend = args.backend or "batch"
-        return run(REPORTS_DIR / evidence.new_record_id(), backend, pilot=False, record=True)
-    ap.print_help()
-    return 2
+def main(argv: list[str] | None = None) -> int:
+    return pex_flow.pex_main(
+        BLOCK_DIR,
+        GDS_NAME,
+        REPORTS_DIR,
+        run,
+        tmp_prefix="sf-pex-pilot-",
+        description=__doc__.splitlines()[0],
+        argv=argv,
+    )
 
 
 if __name__ == "__main__":

@@ -28,6 +28,33 @@ sorted save set. The reference-drive budget and the input sweep had each
 carried a private copy of both, so a correction to card handling had to
 reach two campaigns at once.
 
+The request side of an OAT corners campaign is shared here for the same
+reason (issues #1052, #1054): `oat_corners()` expands a list of corner-id
+strings into the `corners` axis block plus the Cartesian-complement
+`exclude` list (`klt sim` has no one-at-a-time axis form), and
+`build_oat_request()` assembles the `klt sim` request dict around them.
+The six drivers that had each carried a private copy of that assembly are
+thin wrappers over it now, so a request-schema change is one edit, not six.
+
+The local `klt --version` metadata probe used during record rendering is
+shared here for the same reason (issue #1086): `client_version()` returns
+the stripped version string when available and `CLIENT_VERSION_UNAVAILABLE`
+when the client is absent, fails, or writes empty stdout, so a missing
+local executable cannot abort record generation after a simulation report
+already exists.
+
+The executing-worker attribution a record renders right after `run_info()`
+is shared here for the same reason (issue #1094): `executing_environment()`
+takes the submitting host's provenance and one or more `run_info()` dicts and
+returns the Environment block's PDK / ngspice lines, the two extras that say
+whose they are, and the sentence that says the same in prose. The seven
+batch drivers that had each carried a private copy had drifted four ways:
+two filled the block's two lines independently and so labelled a half-known
+run by the wrong host, four said in prose that the block named the
+SUBMITTING host while it stamped the worker's values, six re-parsed and
+re-hardcoded `"sky130A @ ..."` over a string `run_info()` had already
+formatted, and two compared the host's ngspice version by different rules.
+
 Stdlib plus one pure harness sibling (`corners.corner_id` -- string
 formatting, still no PDK), and the subprocess runner is injectable
 (`runner=`), so these paths are unit-testable without `klt`, the PDK or
@@ -36,15 +63,17 @@ the fleet.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import re
 import subprocess
 import sys
 import time
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from .corners import corner_id
+from .corners import corner_id, parse_corner_id
 
 #: Seconds a non-`local` submit waits for fleet capacity instead of failing
 #: the step. CLAUDE.md's host rule ("pass `--wait-for-capacity 600` on every
@@ -129,10 +158,34 @@ def error_excerpt(text: str) -> str:
     return "..." + text[-ERROR_TEXT_CHARS:]
 
 
+#: Placeholder recorded in a simulation record's local client metadata field
+#: when `klt --version` cannot be probed or returns empty stdout (issue #1086).
+CLIENT_VERSION_UNAVAILABLE = "(klt --version unavailable)"
+
+
 def default_runner(argv: list[str]) -> tuple[int, str, str]:
     """Run `argv`, returning `(returncode, stdout, stderr)`."""
     done = subprocess.run(argv, capture_output=True, text=True, check=False)
     return done.returncode, done.stdout, done.stderr
+
+
+def client_version(*, runner=default_runner) -> str:
+    """Local `klt --version`, or `CLIENT_VERSION_UNAVAILABLE` when absent.
+
+    Used only for the submitting/rendering host's metadata field in evidence
+    records -- never for worker-reported versions (`run_info(report)["jobs"]`)
+    and never for simulation submission (where a missing client must still
+    fail). Falling back on `OSError`, non-zero exit, or empty stdout ensures
+    record rendering cannot abort after a simulation report already exists
+    (issue #1086).
+    """
+    try:
+        rc, out, _err = runner(["klt", "--version"])
+    except OSError:
+        return CLIENT_VERSION_UNAVAILABLE
+    if rc != 0:
+        return CLIENT_VERSION_UNAVAILABLE
+    return (out or "").strip() or CLIENT_VERSION_UNAVAILABLE
 
 
 def submit_argv(
@@ -155,6 +208,34 @@ def submit_argv(
     if backend != "local" and capacity_wait_s is not None:
         argv += ["--wait-for-capacity", f"{capacity_wait_s:g}"]
     return argv
+
+
+def write_inputs(workdir: Path, files: dict[str, str]) -> bool:
+    """Write the named input files under `workdir` and fence the report cache.
+
+    `submit()` reuses a `report.json` found beside the request by path alone,
+    so a work directory re-used after the deck or request changed would
+    attach the OLD report to the NEW inputs. This records a fingerprint of
+    every input in `inputs.sha256`; when an existing fingerprint differs (or
+    a report exists with none), the stale `report.json` is renamed to
+    `report.stale-<fingerprint>.json` -- never deleted -- so the next
+    `submit()` re-simulates. Returns True when a stale report was set aside.
+    """
+    workdir.mkdir(parents=True, exist_ok=True)
+    h = hashlib.sha256()
+    for name in sorted(files):
+        h.update(name.encode() + b"\0" + files[name].encode() + b"\0")
+    fp = h.hexdigest()
+    stamp = workdir / "inputs.sha256"
+    report = workdir / "report.json"
+    previous = stamp.read_text().strip() if stamp.is_file() else None
+    stale = report.is_file() and previous != fp
+    if stale:
+        report.rename(workdir / f"report.stale-{(previous or 'unfingerprinted')[:12]}.json")
+    for name, text in files.items():
+        (workdir / name).write_text(text)
+    stamp.write_text(fp + "\n")
+    return stale
 
 
 def submit(
@@ -267,14 +348,19 @@ def run_info(report: dict) -> dict:
     jobs = []
     pdks, ngs, features = set(), set(), set()
     for entry in entries:
+        # A LOST shard reports as a null fleet entry (a real campaign hit
+        # this: 5 of 9 corners `lost_shard`, and reading the report crashed
+        # run_info before the campaign could report the loss). A missing
+        # shard has unknown environment values and cannot establish consensus.
+        if not isinstance(entry, dict):
+            entry = {}
         worker = entry.get("worker_environment") or {}
-        pdk_stamp = (worker.get("pdk") or {}).get("stamp_text")
+        pdk_stamp = ((worker.get("pdk") or {}).get("stamp_text") or "").strip()
         variant = (worker.get("pdk") or {}).get("variant")
         ng = ngspice_from_banner((worker.get("simulator") or {}).get("version_banner") or "")
-        if pdk_stamp:
-            pdks.add(f"{variant} @ {pdk_stamp.split()[-1]}" if variant else pdk_stamp)
-        if ng:
-            ngs.add(ng)
+        pdk = f"{variant} @ {pdk_stamp.split()[-1]}" if variant and pdk_stamp else pdk_stamp
+        pdks.add(pdk or None)
+        ngs.add(ng)
         feats = entry.get("runner_request_features") or {}
         if feats.get("status"):
             features.add(str(feats["status"]))
@@ -309,9 +395,113 @@ def run_info(report: dict) -> dict:
         # letting one shard's environment stand for the whole run.
         "worker_pdk": next(iter(pdks)) if len(pdks) == 1 else None,
         "worker_ngspice": next(iter(ngs)) if len(ngs) == 1 else None,
-        "worker_pdks_seen": sorted(pdks),
-        "worker_ngspice_seen": sorted(ngs),
+        "worker_pdks_seen": sorted(pdks - {None}),
+        "worker_ngspice_seen": sorted(ngs - {None}),
         "request_feature_status": next(iter(features)) if len(features) == 1 else None,
+    }
+
+
+def pdk_commit_token(text) -> str:
+    """The commit token of a PDK line: the last whitespace-separated token
+    after the last `@`.
+
+    That is the token `run_info()` reads off a worker's own stamp
+    (`stamp.split()[-1]`), so the forms a line takes compare by commit:
+    `"{variant} @ {sha}"`, a stamp the worker reported without a variant,
+    and the submitting host's own line. A host line carrying
+    `pdk.resolved_commit()`'s "(unverified -- ...)" suffix ends in that
+    suffix and never in the commit, so an unverifiable install never
+    compares equal to a worker's.
+    """
+    tokens = str(text or "").rsplit("@", 1)[-1].split()
+    return tokens[-1] if tokens else ""
+
+
+def executing_environment(prov, info) -> dict:
+    """Resolve the worker environment for a record, with a labelled fallback
+    to the submitting host's provenance (issue #1094).
+
+    `info` is one `run_info()` dict, any iterable of them (a campaign that
+    submits one request per variant gets one per variant, and its numbers
+    come from several workers), or None. `prov` is the submitting host's own
+    provenance, read for `pdk_line` and `ng_version` only.
+
+    The worker's environment is `known` only when every run reported BOTH
+    its PDK and its simulator and they all agree. One all-or-nothing rule,
+    because the Environment block's PDK and ngspice lines are one claim. Two
+    of the seven private copies this replaces filled those lines
+    independently and then labelled the PAIR by whether both were present,
+    so a run reporting one of the two stamped the worker's value under a
+    submitting-host label.
+
+    `pdk` is the worker's `worker_pdk` verbatim: `run_info()` already
+    formats it `"{variant} @ {sha}"`, so no campaign re-prefixes it.
+    `matches_host` compares the PDK commit (`pdk_commit_token()`) and the
+    whole ngspice version string. It is true only for a confirmed match.
+    A difference in either known field proves a mismatch. If neither field
+    proves a mismatch and host provenance is incomplete, the note reports
+    that the comparison is undetermined.
+
+    Returns `{known, pdk, ngspice, runner_klt, matches_host,
+    attribution_extra, note}`: `pdk` / `ngspice` are the
+    `evidence.environment_block()` arguments, `attribution_extra` the two
+    block extras saying whose they are, and `note` the sentence saying the
+    same in prose. A record renders all three from this one dict, so its
+    prose cannot contradict its block.
+    """
+    if info is None:
+        runs: list = []
+    elif isinstance(info, Mapping):
+        runs = [info]
+    else:
+        runs = list(info)
+    infos = [run if isinstance(run, Mapping) else {} for run in runs]
+    pdks = {run.get("worker_pdk") or None for run in infos}
+    ngs = {run.get("worker_ngspice") or None for run in infos}
+    worker_pdk = next(iter(pdks)) if len(pdks) == 1 else None
+    worker_ng = next(iter(ngs)) if len(ngs) == 1 else None
+    known = worker_pdk is not None and worker_ng is not None
+    runner_klt = next(
+        (job.get("runner_klt_version")
+         for run in infos for job in (run.get("jobs") or [])
+         if job.get("runner_klt_version")),
+        None,
+    )
+    matches_host = False
+    if known:
+        host_commit = pdk_commit_token(prov.pdk_line)
+        pdk_match = None
+        # resolved_commit() can display the expected pin of an unverified install.
+        if host_commit not in ("", "unknown") and "(unverified" not in prov.pdk_line:
+            pdk_match = host_commit == pdk_commit_token(worker_pdk)
+        host_ng = (prov.ng_version or "").strip()
+        ng_match = host_ng == worker_ng.strip() if ngspice_from_banner(host_ng) else None
+        matches_host = pdk_match is True and ng_match is True
+        note = ("The Environment block below names the PDK and ngspice of the "
+                "EXECUTING worker. The submitting host recorded "
+                f"`{prov.pdk_line}` / `{prov.ng_version}`. ")
+        if matches_host:
+            note += "They are the same for this run."
+        elif pdk_match is False or ng_match is False:
+            note += ("**They differ for this run**. A comparison with a run on the "
+                     "submitting host cannot isolate the effect of a design change.")
+        else:
+            note += "The host-to-worker comparison is undetermined."
+    else:
+        note = ("The worker reports do not establish a single PDK and simulator pair. "
+                "The Environment block below names the SUBMITTING host's PDK and ngspice.")
+    return {
+        "known": known,
+        "pdk": worker_pdk if known else prov.pdk_line,
+        "ngspice": worker_ng if known else prov.ng_version,
+        "runner_klt": runner_klt,
+        "matches_host": matches_host,
+        "attribution_extra": {
+            "PDK / ngspice above": "as run by the executing worker" if known
+            else "submitting host (worker environment unknown)",
+            "submitting host PDK / ngspice": f"{prov.pdk_line} / {prov.ng_version}",
+        },
+        "note": note,
     }
 
 
@@ -327,7 +517,7 @@ def finite(x) -> bool:
 
 
 def measurements_by_corner(
-    report: dict, supply_key: str
+    report: dict, supply_key: str, *, null_error_corners: bool = True
 ) -> tuple[dict[str, dict[str, float | None]], dict]:
     """`({corner_id: {"<step>.<name>": value}}, run_info(report))`.
 
@@ -341,6 +531,18 @@ def measurements_by_corner(
     `supply_key` selects the corner's supply out of its `supply_v` map; the
     campaign's module constant (`SUPPLY_KEY` = "vsup" today) moves to this
     argument rather than being baked into yet another module.
+
+    `null_error_corners=False` keeps each MEASUREMENT's own value at a corner
+    whose status is `error`/`inconclusive`. A corner can carry that status
+    because ONE measurement produced no value while every other measurement
+    solved -- the crossing-search case, where a threshold that is never
+    crossed is itself evidence the campaign must RETAIN (a settling study's
+    small-swing row), not a reason to throw away the corner's other values.
+    `klt` already reports per-measurement values and statuses; the default
+    nulling stays the safe read for campaigns where "any error" means "the
+    solve is suspect". (Found by the DR-027 candidate campaign: two corners
+    lost their whole measured grid to one legitimately-missing bit-0
+    crossing.)
     """
     if not isinstance(report, dict):
         raise ValueError("klt sim report is not a JSON object")
@@ -355,7 +557,7 @@ def measurements_by_corner(
             for m in (c.get("measurements") or [])
             if isinstance(m, dict) and "name" in m
         }
-        if c.get("status") in ("error", "inconclusive"):
+        if null_error_corners and c.get("status") in ("error", "inconclusive"):
             vals = {k: None for k in vals}
         out[cid] = vals
     return out, run_info(report)
@@ -464,3 +666,99 @@ def saved_vectors(meas_cards: list[str]) -> list[str]:
         for kind, node in _VECTOR_RE.findall(card):
             found.add(f"{kind.lower()}({node.strip().lower()})")
     return sorted(found)
+
+
+def oat_corners(
+    corner_ids: Sequence[str], supply_key: str
+) -> tuple[dict, list[dict]]:
+    """The `corners` axis block and `exclude` list for a one-at-a-time PVT
+    grid given as corner-id strings.
+
+    `klt sim` has no OAT axis form, so a campaign declares the full cross
+    product of its distinct process / temperature / supply values and lists
+    the points the grid omits under `exclude`. Six drivers carried
+    byte-identical private copies of this expansion (issues #1052, #1054);
+    this is the one copy. `exclude` is empty when the ids already cover the
+    full product (a single corner, or a complete grid).
+    """
+    pts = [parse_corner_id(c) for c in corner_ids]
+    procs = sorted({p for p, _, _ in pts})
+    temps = sorted({t for _, t, _ in pts})
+    vdds = sorted({v for _, _, v in pts})
+    want = set(pts)
+    exclude = [
+        {"process": p, "temperature_c": t, "supply_v": {supply_key: v}}
+        for p in procs
+        for t in temps
+        for v in vdds
+        if (p, t, v) not in want
+    ]
+    corners = {
+        "process": procs,
+        "supply_v": {supply_key: vdds},
+        "temperature_c": temps,
+    }
+    return corners, exclude
+
+
+def build_oat_request(
+    netlist_name: str,
+    corner_ids: Sequence[str],
+    supply_key: str,
+    *,
+    analysis_steps: list[dict] | None = None,
+    analysis: dict | None = None,
+    measurements: list[dict] | None = None,
+    timeout_s: float = 900.0,
+    keep_artifacts: bool = True,
+    pdk: str = "sky130A",
+    models_lib: str = "libs.tech/combined/sky130.lib.spice",
+    backend: str | None = None,
+    batch: dict | None = None,
+    hosts: int | None = None,
+) -> dict:
+    """One `klt sim` request for an OAT corners campaign (issues #1052,
+    #1054).
+
+    Two request shapes, one per campaign family, and never both or neither:
+    `analysis_steps=` (a step-per-point campaign) or the `analysis=` +
+    `measurements=` pair (a single-analysis campaign). The dict this
+    returns -- keys, values and insertion order -- is byte-for-byte what
+    the consolidated drivers assembled privately, so no committed request
+    artifact changes shape. `hosts` > 1 appends a `remote` block (the
+    shared-fleet sharding knob) after every other conditional key.
+    """
+    has_steps = analysis_steps is not None
+    if has_steps and (analysis is not None or measurements is not None):
+        raise ValueError(
+            "build_oat_request() takes analysis_steps= or the analysis= + "
+            "measurements= pair, never both at once"
+        )
+    if not has_steps and not (analysis is not None and measurements is not None):
+        raise ValueError(
+            "build_oat_request() takes analysis_steps= or the analysis= + "
+            "measurements= pair -- one of the two is required, and the pair "
+            "is all-or-nothing"
+        )
+    corners, exclude = oat_corners(corner_ids, supply_key)
+    req: dict = {
+        "netlist": netlist_name,
+        "engine": "ngspice",
+        "models": {"pdk": pdk, "lib": models_lib},
+        "corners": corners,
+    }
+    if has_steps:
+        req["analysis_steps"] = analysis_steps
+    else:
+        req["analysis"] = analysis
+        req["measurements"] = measurements
+    req["options"] = {"timeout_s": timeout_s, "keep_artifacts": keep_artifacts}
+    if exclude:
+        req["exclude"] = exclude
+    if backend:
+        req["backend"] = backend
+    if batch:
+        req["batch"] = dict(batch)
+    if hosts and hosts > 1:
+        req["remote"] = {"hosts": hosts}
+    return req
