@@ -35,6 +35,17 @@ from __future__ import annotations
 
 WEIGHTS = [1, 2, 4, 8, 16, 32, 64, 128, 256]  # bit i (lsb-first) -> MF
 
+UNIT_CAP_CARD = "sky130_fd_pr__cap_mim_m3_1"
+UNIT_CAP_SIDE_UM = 1.9000  # DR-019 as-built plate (was 1.8988 until #496)
+
+
+def cap_params(wt: int) -> str:
+    """Card name plus every instance parameter of one weight-`wt` unit-cap
+    instance, exactly as the array deck emits it. Exposed as a function so a
+    probe can measure the generator's OWN emission rather than a hand-copied
+    twin of it (issue #1118, Step 0)."""
+    return f"{UNIT_CAP_CARD} W={UNIT_CAP_SIDE_UM:.4f} L={UNIT_CAP_SIDE_UM:.4f} MF={wt} m={wt}"
+
 
 def gen_side(code: int, side: str, side_code: int) -> str:
     """Emit one side ('p' or 'n') of one code's array copy. `side_code` is
@@ -49,7 +60,7 @@ def gen_side(code: int, side: str, side_code: int) -> str:
         wt = WEIGHTS[i]
         cname = f"bot_{code}{side}{i}"
         top = f"top_{code}{side}"
-        cap = f"Xc_{code}{side}{i}  {cname} {top}   sky130_fd_pr__cap_mim_m3_1 W=1.9000 L=1.9000 MF={wt} m={wt}"
+        cap = f"Xc_{code}{side}{i}  {cname} {top}   {cap_params(wt)}"
         if bit == 0:
             lines.append(cap)
             lines.append(f"Xn_{code}{side}{i}  {cname} vdd vrefn vss sky130_fd_pr__nfet_01v8 L=0.15 W=1 nf=1")
@@ -60,7 +71,7 @@ def gen_side(code: int, side: str, side_code: int) -> str:
             lines.append(cap)
             lines.append(f"Xn_{code}{side}{i}  {cname} {selnode} vrefn vss sky130_fd_pr__nfet_01v8 L=0.15 W=1 nf=1")
             lines.append(f"Xp_{code}{side}{i}  {cname} {selnode} vrefp vdd  sky130_fd_pr__pfet_01v8 L=0.15 W=2 nf=1")
-    lines.append(f"Xterm_{code}{side} vrefn top_{code}{side} sky130_fd_pr__cap_mim_m3_1 W=1.9000 L=1.9000 MF=1 m=1")
+    lines.append(f"Xterm_{code}{side} vrefn top_{code}{side} {cap_params(1)}")
     lines.append(f"Sreset_{code}{side} top_{code}{side} vcm nctrl_reset 0 SWMOD")
     lines.append(f"Rdc_{code}{side} top_{code}{side} vcm 1T")
     return "\n".join(lines)
