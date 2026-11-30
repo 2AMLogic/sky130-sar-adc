@@ -1,10 +1,40 @@
 # Work Log
 
-Merged pull requests and closed issues from the preceding 30 days. Entries record completion events, not signoff verdicts.
+This log lists recent merged pull requests and closed issues. Older entries are archived by month; see the Archives index below. Entries record completion events, not signoff verdicts.
 
 ## Archives
 
 - [2026-09](work_log/WORK_LOG_2026-09.md)
+
+## Entries
+
+### 2026-11-30
+
+- **PR #1112**: chore: resync installed Loom surfaces
+- **PR #1114**: docs: describe WORK_LOG.md retention without a fixed day count
+- **Issue #1113** (closed): Correct the retention description in the WORK_LOG.md header
+
+### 2026-11-29
+
+- **PR #1111**: refactor(layout): share klt request/report plumbing across sub-blocks
+- **Issue #1109** (closed): Consolidate remaining load_block, draw/compose request, domain-summary, and artifact-write boilerplate into layout/bin/_geometry_common.py
+
+### 2026-11-28
+
+- **PR #1110**: refactor: fold PEX flow steps and record blocks into pex_flow
+- **Issue #1107** (closed): Consolidate remaining PEX run/provenance/net-table boilerplate into pex_flow.py and drop dead OFFSET_RECORD
+
+### 2026-11-27
+
+- **PR #1106**: refactor(sim): add _usage_error() to the supply-impedance runner
+- **Issue #1105** (closed): Consolidate 39 repeated CLI error returns in the supply-impedance runner
+
+### 2026-11-26
+
+- **PR #1097**: fix(sim): share executing-worker environment in klt_sim
+- **Issue #1094** (closed): Consolidate executing-worker environment resolution across the 7 klt sim drivers onto klt_sim.py
+- **PR #1098**: fix(sim): label fallback PDK/ngspice lines as the submitting host's
+- **Issue #1096** (closed): run_testbench.py stamps "(executing worker)" on the submitting host's fallback PDK/ngspice lines
 
 ### 2026-11-25
 
