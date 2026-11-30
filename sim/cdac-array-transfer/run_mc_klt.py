@@ -1,0 +1,512 @@
+#!/usr/bin/env python3
+"""CDAC DNL/INL Monte Carlo campaign through `klt sim` on the batch fleet --
+issue #1118's confirming campaign for the `mult=`-weighted deck.
+
+    python3 sim/cdac-array-transfer/run_mc_klt.py --build
+    python3 sim/cdac-array-transfer/run_mc_klt.py --dry-run
+    python3 sim/cdac-array-transfer/run_mc_klt.py --run --n 368 --wait-for-capacity 600
+    python3 sim/cdac-array-transfer/run_mc_klt.py --record --run-dir sim/cdac-array-transfer/klt-sim/<id> [--supersedes ID]
+
+WHY A FLEET DRIVER. run_mc.py drives one local `ngspice -b` per draw, which
+host rules allow only for a handful of debug units; a campaign at the N
+`klt yield` needs for a 0.99 claim (368 draws at a 100 % pass rate) is a
+grid and belongs on the batch fleet (`klt sim ... --backend batch
+--wait-for-capacity 600`). The deck, code set and per-draw DNL/INL metric
+are run_mc.py's: the body is `gen_fragment.gen_fragment(CODES_MC)` and every
+sample's max|DNL|/max|INL| come from `run_mc.dnl_inl_from_vdiff`, so this
+record and the local-campaign records measure the same quantity.
+
+TWO REQUESTS, ONE NEGATIVE CONTROL. `mc_fixed.request.json` runs the
+generator's deck (since b92a8012 `mult={wt} m={wt}`) at the mismatch
+corners; `mc_mf.request.json` runs the AS-BUILT `MF={wt} m={wt}` deck -- the
+form every CDAC Monte Carlo record before issue #1118 simulated, which
+Step 0 (records 20261130-221608-fe40fcad / -222103-8c4420e3) showed carries
+single-unit fractional mismatch on every bit -- as the known-bad variant.
+`klt yield` must report the control `detected` (its Clopper-Pearson yield
+interval disjoint from the nominal's) for the envelope to count as evidence.
+
+PVT. Each request declares its PVT axes explicitly and the record pools the
+nominal samples over them (`source_corners`); the control runs at the
+nominal point only. The per-draw metric is unchanged from run_mc.py, whose
+UNITS / scope note applies verbatim (array-only, 9-bit sub-array, ratified
+ADC LSB).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import shutil
+import statistics
+import subprocess
+import sys
+from pathlib import Path
+
+SIM_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(SIM_DIR))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from harness import evidence, pdk, toolchain  # noqa: E402
+import gen_fragment  # noqa: E402
+import run_mc  # noqa: E402
+
+EXPERIMENT_DIR = Path(__file__).resolve().parent
+REQUEST_DIR = EXPERIMENT_DIR / "testbench" / "klt"
+KLT_SIM_DIR = EXPERIMENT_DIR / "klt-sim"
+YIELD_DIR = EXPERIMENT_DIR / "yield-reports"
+SETTLE_T = run_mc.SETTLE_T
+FIXED_BODY = "mc_body.spice"
+CONTROL_BODY = "mc_body_mf.spice"
+FIXED_REQUEST = "mc_fixed.request.json"
+CONTROL_REQUEST = "mc_mf.request.json"
+NOMINAL_PROCESS = ["tt_mm"]
+NOMINAL_TEMP_C = [-40.0, 27.0, 125.0]
+CONTROL_TEMP_C = [27.0]
+SUPPLY_V = run_mc.NOMINAL_SUPPLY_V
+DEFAULT_N = 368
+DEFAULT_SEED = 1
+TARGET_LIMIT_LSB = run_mc.DRAFT_INL_DNL_TARGET_LSB
+TARGET_YIELD = 0.99
+KLT_YIELD = shutil.which("klt") and Path(shutil.which("klt"))
+
+
+def measurements() -> list[dict]:
+    return [
+        {"name": f"vtop_{s}_{c}", "unit": "V",
+         "spice": f".meas tran vtop_{s}_{c} FIND v(top_{c}{s}) AT={SETTLE_T}"}
+        for c in run_mc.CODES_MC for s in "pn"
+    ]
+
+
+def _body(text: str, head: list[str]) -> str:
+    return "\n".join(head + [f"* gen_fragment.gen_fragment(run_mc.CODES_MC), {len(run_mc.CODES_MC)} codes; klt sim supplies",
+                                "* the .lib section, .temp, .options seed, tran and .meas cards and alters the",
+                                "* top-level vdd_val below per corner.", "",
+                                f".param vdd_val = {SUPPLY_V}", ""]) + text
+
+
+def fixed_body_text() -> str:
+    return _body(
+        gen_fragment.gen_fragment(run_mc.CODES_MC),
+        ["* CDAC array transfer fragment for the issue #1118 fleet Monte Carlo (nominal deck).",
+         f"* Unit-cap form as emitted by gen_fragment.cap_params: {gen_fragment.cap_params(1)}."],
+    )
+
+
+def control_body_text() -> str:
+    """The AS-BUILT deck (every CDAC MC record before issue #1118): the same
+    fragment with the unit-cap instances back on the inert `MF=` spelling.
+    Only device lines carry ` mult=` (comments excluded; the FET lines have no
+    such token), so the substitution count is exact and asserted."""
+    lines = gen_fragment.gen_fragment(run_mc.CODES_MC).splitlines()
+    n = 0
+    out = []
+    for ln in lines:
+        if not ln.startswith("*") and " mult=" in ln:
+            n += ln.count(" mult=")
+            ln = ln.replace(" mult=", " MF=")
+        out.append(ln)
+    expected = len(run_mc.CODES_MC) * 2 * (len(gen_fragment.WEIGHTS) + 1)
+    if n != expected:
+        raise RuntimeError(f"control substitution count {n} != {expected} cap instances")
+    return _body(
+        "\n".join(out),
+        ["* KNOWN-BAD CONTROL for the issue #1118 fleet Monte Carlo: the AS-BUILT deck, with every unit-cap",
+         "* instance on the inert MF= spelling (single-unit fractional mismatch on every bit -- Step 0 record",
+         "* 20261130-221608-fe40fcad). Generated by run_mc_klt.py --build from the nominal body; not a design deck."],
+    )
+
+
+def request(netlist: str, temps: list[float], n: int, seed: int, timeout_s: int = 180) -> dict:
+    return {
+        "netlist": netlist,
+        "engine": "ngspice",
+        "backend": "batch",
+        "models": {"pdk": "sky130A", "lib": "libs.tech/combined/sky130.lib.spice"},
+        "analysis": {"kind": "tran", "args": f"{run_mc.TRAN_STEP} {SETTLE_T}"},
+        "corners": {"process": NOMINAL_PROCESS, "temperature_c": temps, "params": {"vdd_val": [SUPPLY_V]}},
+        "monte_carlo": {"n": n, "seed": seed, "vary": "mismatch"},
+        "measurements": measurements(),
+        "options": {"keep_artifacts": True, "timeout_s": timeout_s},
+    }
+
+
+def cmd_build(n: int, seed: int) -> None:
+    REQUEST_DIR.mkdir(parents=True, exist_ok=True)
+    (REQUEST_DIR / FIXED_BODY).write_text(fixed_body_text())
+    (REQUEST_DIR / CONTROL_BODY).write_text(control_body_text())
+    (REQUEST_DIR / FIXED_REQUEST).write_text(json.dumps(request(FIXED_BODY, NOMINAL_TEMP_C, n, seed), indent=2) + "\n")
+    (REQUEST_DIR / CONTROL_REQUEST).write_text(json.dumps(request(CONTROL_BODY, CONTROL_TEMP_C, n, seed), indent=2) + "\n")
+    print(f"wrote {REQUEST_DIR}/{FIXED_BODY}, {CONTROL_BODY}, {FIXED_REQUEST}, {CONTROL_REQUEST} (n={n}, seed={seed})")
+
+
+def cmd_dry_run(n: int, seed: int) -> int:
+    rc = 0
+    for name in (FIXED_REQUEST, CONTROL_REQUEST):
+        proc = subprocess.run(["klt", "sim", str(REQUEST_DIR / name), "--dry-run", "--format", "json"],
+                              capture_output=True, text=True, timeout=300)
+        try:
+            out = json.loads(proc.stdout)
+            units = out.get("unit_count")
+        except json.JSONDecodeError:
+            out, units = {}, None
+        expected = len(NOMINAL_TEMP_C if name == FIXED_REQUEST else CONTROL_TEMP_C) * n
+        ok = proc.returncode == 0 and units == expected
+        print(f"{name}: exit {proc.returncode}, unit_count={units} (expected {expected}) -> {'OK' if ok else 'FAIL'}")
+        if not ok:
+            print((proc.stdout + proc.stderr)[-1500:])
+            rc = 1
+    return rc
+
+
+def cmd_run(n: int, seed: int, wait_s: int, max_in_flight: int) -> int:
+    if not (REQUEST_DIR / FIXED_REQUEST).exists():
+        raise SystemExit("run --build first")
+    record_id = evidence.new_record_id()
+    out_dir = KLT_SIM_DIR / record_id
+    out_dir.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        "klt", "sim", "--batch-set", str(REQUEST_DIR / FIXED_REQUEST), str(REQUEST_DIR / CONTROL_REQUEST),
+        "--max-in-flight", str(max_in_flight), "--wait-for-capacity", str(wait_s),
+        "-o", str(out_dir), "--format", "json",
+    ]
+    print(f"run id {record_id}\n$ {' '.join(cmd)}", flush=True)
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    (out_dir / "client-stdout.json").write_text(proc.stdout)
+    (out_dir / "client-stderr.txt").write_text(proc.stderr)
+    print(f"klt sim exit {proc.returncode}; see {out_dir}", flush=True)
+    try:
+        env = json.loads(proc.stdout)
+        for req in env.get("requests", []):
+            print(f"  {req.get('request')}: status={req.get('status')} report={req.get('report')} error={req.get('error')}")
+    except json.JSONDecodeError:
+        print(proc.stderr[-2000:])
+    return proc.returncode
+
+
+def _corner_label(c: dict) -> str:
+    mc = c.get("monte_carlo") or {}
+    return f"{c.get('process')}/{c.get('temperature_c')}C/vdd={c.get('params', {}).get('vdd_val')}/sample={mc.get('sample_index')}"
+
+
+def parse_report(path: Path) -> list[dict]:
+    """One entry per sample: label, vdiff, dnl, inl, ok. Samples whose
+    measurements are missing or non-finite are kept with ok=False so they are
+    counted, never silently dropped."""
+    report = json.loads(path.read_text())
+    out = []
+    for c in report.get("corners", []):
+        vals = {m["name"]: m.get("value") for m in c.get("measurements", [])}
+        vdiff = {}
+        ok = True
+        for code in run_mc.CODES_MC:
+            vp, vn = vals.get(f"vtop_p_{code}"), vals.get(f"vtop_n_{code}")
+            if vp is None or vn is None or not (math.isfinite(vp) and math.isfinite(vn)):
+                ok = False
+                vdiff[code] = float("nan")
+            else:
+                vdiff[code] = vp - vn
+        dnl, inl = run_mc.dnl_inl_from_vdiff(vdiff) if ok else (float("nan"), float("nan"))
+        out.append({"label": _corner_label(c), "process": c.get("process"), "temp_c": c.get("temperature_c"),
+                    "status": c.get("status"), "vdiff": vdiff, "dnl": dnl, "inl": inl, "ok": ok})
+    return out
+
+
+def klt_env_prose(klt_bin: Path | None) -> str:
+    if not klt_bin:
+        return "klt: not on PATH (no envelope could be minted)"
+    try:
+        ver = subprocess.run([str(klt_bin), "--version"], capture_output=True, text=True, timeout=10).stdout.strip()
+        py = Path(klt_bin.read_text(errors="replace").splitlines()[0][2:].strip())
+        q = "import importlib.metadata as m; print(m.version('klayout-tools'), m.version('klt-yield-native'))"
+        pv = subprocess.run([str(py), "-c", q], capture_output=True, text=True, timeout=10).stdout.split()
+    except (OSError, subprocess.TimeoutExpired, IndexError):
+        return f"{ver} (klt yield envelope)"
+    return f"{ver} (klayout-tools {pv[0]}, klt-yield-native {pv[1]}; klt yield envelope; pin sim/yield-requirements.txt)" if len(pv) == 2 else f"{ver} (klt yield envelope)"
+
+
+def run_yield(doc: dict, out_json: Path, klt_bin: Path | None) -> dict | None:
+    sample_path = out_json.with_name(out_json.stem + ".samples.json")
+    sample_path.write_text(json.dumps(doc, indent=2))
+    if not klt_bin:
+        return None
+    cite = str(sample_path.resolve().relative_to(evidence.REPO_ROOT))
+    proc = subprocess.run([str(klt_bin), "yield", cite, "--format", "json"], capture_output=True, text=True,
+                          timeout=120, cwd=evidence.REPO_ROOT)
+    try:
+        report = json.loads(proc.stdout)
+    except json.JSONDecodeError:
+        return None
+    if "error" in report:
+        print(f"klt yield error: {report['error']}", file=sys.stderr)
+        return None
+    out_json.write_text(json.dumps(report, indent=2))
+    return report
+
+
+def provenance_for(record_id: str, netlist_text: str) -> evidence.ProvenanceInfo:
+    record_path = evidence.write_netlist_snapshot_text(EXPERIMENT_DIR, record_id, netlist_text)
+    info = pdk.resolve()
+    return evidence.ProvenanceInfo(
+        record_id=record_id, record_path=record_path, netlist_sha=evidence.sha256_text(netlist_text),
+        pdk_line=f"{info.variant} @ {pdk.resolved_commit(info)}",
+        ng_version=toolchain._ngspice_version() or "unknown",
+    )
+
+
+def cmd_record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None) -> int:
+    env = json.loads((run_dir / "client-stdout.json").read_text())
+    reports = {}
+    for req in env.get("requests", []):
+        stem = Path(str(req.get("request", ""))).name.replace(".request.json", "")
+        reports[stem] = Path(req["report"]) if req.get("report") else None
+    fixed = reports.get("mc_fixed") and parse_report(reports["mc_fixed"])
+    control = reports.get("mc_mf") and parse_report(reports["mc_mf"])
+    if not fixed or not control:
+        raise SystemExit(f"both member reports are required; found { {k: (v is not None) for k, v in reports.items()} }")
+    fixed_ok = [s for s in fixed if s["ok"]]
+    control_ok = [s for s in control if s["ok"]]
+    record_id = run_dir.name
+    prov = provenance_for(record_id, (REQUEST_DIR / FIXED_BODY).read_text())
+    YIELD_DIR.mkdir(parents=True, exist_ok=True)
+    yield_json = YIELD_DIR / f"{record_id}.json"
+
+    nominal_corners = sorted({f"{s['process']}/{s['temp_c']}C/vdd={SUPPLY_V}" for s in fixed})
+    desc = (
+        f"as-built MF={{wt}} m={{wt}} deck (every CDAC MC record before issue #1118; single-unit "
+        f"fractional mismatch on every bit per Step 0 record 20261130-221608-fe40fcad), {len(control)} draws at "
+        f"{', '.join(sorted({f'{s['process']}/{s['temp_c']}C' for s in control}))}, seed {DEFAULT_SEED}"
+    )
+    doc = {"measurements": [
+        {
+            "name": "dnl_max_lsb", "unit": "LSB",
+            "samples": [s["dnl"] if s["ok"] else None for s in fixed],
+            "limits": {"min": -TARGET_LIMIT_LSB, "max": TARGET_LIMIT_LSB, "target_yield": TARGET_YIELD},
+            "source_corners": nominal_corners,
+            "negative_control": {"samples": [s["dnl"] if s["ok"] else None for s in control], "description": desc},
+        },
+        {
+            "name": "inl_max_lsb", "unit": "LSB",
+            "samples": [s["inl"] if s["ok"] else None for s in fixed],
+            "limits": {"min": -TARGET_LIMIT_LSB, "max": TARGET_LIMIT_LSB, "target_yield": TARGET_YIELD},
+            "source_corners": nominal_corners,
+            "negative_control": {"samples": [s["inl"] if s["ok"] else None for s in control], "description": desc},
+        },
+    ]}
+    yield_report = run_yield(doc, yield_json, klt_bin)
+
+    def stats(vals):
+        return (statistics.fmean(vals), statistics.stdev(vals) if len(vals) > 1 else float("nan"), min(vals), max(vals))
+
+    d_all = [s["dnl"] for s in fixed_ok]
+    i_all = [s["inl"] for s in fixed_ok]
+    d_ctl = [s["dnl"] for s in control_ok]
+    i_ctl = [s["inl"] for s in control_ok]
+    n_total = len(fixed)
+    rep_fixed = json.loads(reports["mc_fixed"].read_text())
+    rep_ctl = json.loads(reports["mc_mf"].read_text())
+    env_fixed = rep_fixed.get("environment", {})
+    env_ctl = rep_ctl.get("environment", {})
+
+    L: list[str] = []
+    a = L.append
+    a(f"# Monte Carlo record {record_id}")
+    a("")
+    a(f"- **Record ID**: {record_id}")
+    a(
+        f"- **Claim**: `spec/target-spec.md#target-table` -- DNL/INL DRAFT target row (`<= +-{TARGET_LIMIT_LSB:g} LSB`, "
+        "target value, NOT ratified) evaluated on the `mult=`-weighted CDAC deck (issue #1118 fix, commit b92a8012) at the "
+        "as-built 1.9000 um plate, through `klt sim` on the batch fleet. Informs, but does not by itself substantiate, a "
+        "full end-to-end ADC DNL/INL claim (see run_mc.py's UNITS/scope note)."
+    )
+    a(f"- **Supersedes**: {supersedes or 'none. First fleet campaign of this deck; the local-campaign records stay as evidence of the as-built (MF=) deck.'}")
+    a(
+        "- **Netlist provenance**: schematic, generated (`sim/cdac-array-transfer/gen_fragment.py` via "
+        f"`run_mc_klt.py --build`; body `testbench/klt/{FIXED_BODY}`, unit-cap form `{gen_fragment.cap_params(1)}`); "
+        f"per-draw metric `run_mc.dnl_inl_from_vdiff` over codes {run_mc.CODES_MC}"
+    )
+    a(
+        f"- **Statistical convention**: `klt sim` monte_carlo n={doc['measurements'][0]['samples'].__len__() // len(NOMINAL_TEMP_C)} "
+        f"per PVT point, seed {DEFAULT_SEED} (klt derives per-sample seeds, `monte_carlo` block in the request), vary=mismatch, "
+        f"PVT points {nominal_corners} ({len(NOMINAL_TEMP_C)} temperatures x 1 supply x `{NOMINAL_PROCESS[0]}`); samples are "
+        "POOLED over those points for the yield verdict (`source_corners`). Process axis limited to the typical corner: the "
+        "ss/ff/sf/fs `_mm` sections are not in this campaign; the deterministic PVT axis for this DUT is covered by the 9-point "
+        "transfer sweep (record 20261001-120402-d24f700)."
+    )
+    a(
+        f"- **N justification**: {doc['measurements'][0]['samples'].__len__()} pooled draws per measurement. `klt yield`'s "
+        "own sample-size verdict is reported below (required_n for the +-1 % interval and required_n_for_target for the "
+        "0.99 lower-bound claim at 95 % confidence); N was chosen as 368 per PVT point, the count the as-built record's "
+        "envelope named, and the verdict is read, not assumed."
+    )
+    a(
+        f"- **Negative control**: {len(control)} draws of the {desc}. `klt yield` verdict per measurement below; the "
+        "envelope counts as evidence only if it reads `detected`."
+    )
+    if note:
+        a(f"- **Note**: {note}")
+    a("")
+    a("## DNL/INL distributions (nominal deck, pooled over PVT points, worst-case per draw)")
+    a("")
+    a("| statistic | N used / N | mean (LSB) | stdev (LSB) | min (LSB) | max (LSB) | draws over the +-1 LSB limit |")
+    a("|---|---|---|---|---|---|---|")
+    for name, vals in (("max\\|DNL\\|", d_all), ("max\\|INL\\|", i_all)):
+        m, sd, lo, hi = stats(vals)
+        a(f"| {name} | {len(vals)} / {n_total} | {m:.4f} | {sd:.4f} | {lo:.4f} | {hi:.4f} | {sum(1 for v in vals if v > TARGET_LIMIT_LSB)} |")
+    a("")
+    a("## Negative control (as-built MF= deck, same N and seed at the nominal point)")
+    a("")
+    a("| statistic | N used / N | mean (LSB) | stdev (LSB) | min (LSB) | max (LSB) | draws over the +-1 LSB limit |")
+    a("|---|---|---|---|---|---|---|")
+    for name, vals in (("max\\|DNL\\|", d_ctl), ("max\\|INL\\|", i_ctl)):
+        m, sd, lo, hi = stats(vals)
+        a(f"| {name} | {len(vals)} / {len(control)} | {m:.4f} | {sd:.4f} | {lo:.4f} | {hi:.4f} | {sum(1 for v in vals if v > TARGET_LIMIT_LSB)} |")
+    a("")
+    a("## Per-PVT-point (nominal deck)")
+    a("")
+    a("| PVT point | N used / N | max\\|DNL\\| mean (LSB) | max\\|DNL\\| stdev | max\\|INL\\| mean (LSB) | max\\|INL\\| stdev |")
+    a("|---|---|---|---|---|---|")
+    for pt in nominal_corners:
+        sub = [s for s in fixed if f"{s['process']}/{s['temp_c']}C/vdd={SUPPLY_V}" == pt]
+        subok = [s for s in sub if s["ok"]]
+        if len(subok) > 1:
+            dm, ds, _, _ = stats([s["dnl"] for s in subok])
+            im, is_, _, _ = stats([s["inl"] for s in subok])
+            a(f"| {pt} | {len(subok)} / {len(sub)} | {dm:.4f} | {ds:.4f} | {im:.4f} | {is_:.4f} |")
+        else:
+            a(f"| {pt} | {len(subok)} / {len(sub)} | n/a | n/a | n/a | n/a |")
+    a("")
+    a("## Machine-checkable yield evidence (`klt yield`)")
+    a("")
+    if yield_report:
+        a(
+            f"Against spec/target-spec.md's DRAFT (not ratified) INL/DNL target row (`<= +-{TARGET_LIMIT_LSB:g} LSB`), "
+            f"target_yield={TARGET_YIELD:g}, 95% confidence. INFORMATIONAL toward a future ratification decision record, "
+            f"NOT a pass/fail against a ratified line. Full JSON: `sim/cdac-array-transfer/yield-reports/{record_id}.json`, "
+            f"samples `{record_id}.samples.json`."
+        )
+        a("")
+        a("| measurement | n | yield (empirical, 95% CI) | Cpk | sigma-to-spec | sample-size verdict | negative control (yield, CI, verdict) |")
+        a("|---|---|---|---|---|---|---|")
+        for m in yield_report.get("measurements", []):
+            emp = (m.get("yield") or {}).get("empirical") or {}
+            ci = emp.get("confidence_interval") or {}
+            cap = m.get("capability") or {}
+            ss = m.get("sample_size") or {}
+            nc = m.get("negative_control") or {}
+            ncy = ((nc.get("yield") or {}).get("empirical") or {})
+            ncci = ncy.get("confidence_interval") or {}
+            a(
+                f"| `{m.get('name')}` | {m.get('n')} | {emp.get('estimate', float('nan')):.4f} [{ci.get('low', float('nan')):.4f}, "
+                f"{ci.get('high', float('nan')):.4f}] | {cap.get('cpk')} | {cap.get('sigma_to_spec')} | {ss.get('verdict')} "
+                f"(required_n={ss.get('required_n')}, required_n_for_target={ss.get('required_n_for_target')}, method={ss.get('method')}) | "
+                f"{ncy.get('estimate', float('nan')):.4f} [{ncci.get('low', float('nan')):.4f}, {ncci.get('high', float('nan')):.4f}] "
+                f"**{nc.get('verdict')}** |"
+            )
+        a("")
+        for w in yield_report.get("warnings", []):
+            a(f"- klt yield warning: {w}")
+        for m in yield_report.get("measurements", []):
+            for w in m.get("warnings", []):
+                a(f"- klt yield warning (`{m.get('name')}`): {w}")
+        a("")
+    else:
+        a("`klt yield` produced no report in this environment (see the Environment block); no verdict recorded.")
+        a("")
+    a("## Interpretation (checked against the tables above)")
+    a("")
+    dm, ds, _, dhi = stats(d_all)
+    im, is_, _, ihi = stats(i_all)
+    cdm, cds, _, cdhi = stats(d_ctl)
+    cim, cis, _, cihi = stats(i_ctl)
+    a(
+        f"1. On the `mult=`-weighted deck at the as-built 1.9000 um plate, pooled over {nominal_corners}, max|DNL| is "
+        f"{dm:.4f} +- {ds:.4f} LSB (mean +- stdev, worst draw {dhi:.4f}) and max|INL| {im:.4f} +- {is_:.4f} LSB (worst {ihi:.4f}); "
+        f"{sum(1 for v in d_all if v > TARGET_LIMIT_LSB)} of {len(d_all)} draws exceed +-{TARGET_LIMIT_LSB:g} LSB on DNL and "
+        f"{sum(1 for v in i_all if v > TARGET_LIMIT_LSB)} on INL."
+    )
+    a(
+        f"2. The as-built `MF=` deck under the same N and seed at {', '.join(sorted({f'{s['process']}/{s['temp_c']}C' for s in control}))} gives "
+        f"max|DNL| {cdm:.4f} +- {cds:.4f} LSB (worst {cdhi:.4f}) and max|INL| {cim:.4f} +- {cis:.4f} LSB (worst {cihi:.4f}); "
+        f"{sum(1 for v in d_ctl if v > TARGET_LIMIT_LSB)} of {len(d_ctl)} and {sum(1 for v in i_ctl if v > TARGET_LIMIT_LSB)} of {len(i_ctl)} "
+        "draws exceed the limit -- the spread the earlier records attributed to the 1.9000 um plate is what this deck form produces."
+    )
+    if yield_report:
+        vs = [(m.get("name"), (m.get("negative_control") or {}).get("verdict"), (m.get("sample_size") or {}).get("verdict"))
+              for m in yield_report["measurements"]]
+        a(
+            f"3. `klt yield`: sample-size verdicts {[(n, v) for n, _, v in vs]}; negative-control verdicts "
+            f"{[(n, v) for n, v, _ in vs]} (read from the envelope above, not inferred)."
+        )
+    a(
+        "4. Scope: array-only, 9-bit sub-array, DNL/INL in ratified ADC LSB (run_mc.py UNITS note); process axis at the typical "
+        "corner only; the per-draw metric and code set are unchanged from run_mc.py, so these numbers are directly comparable "
+        "with the local-campaign records."
+    )
+    a("")
+    a("## Commands (cold start)")
+    a("")
+    a("```sh")
+    a(f"python3 sim/cdac-array-transfer/run_mc_klt.py --build --n {doc['measurements'][0]['samples'].__len__() // len(NOMINAL_TEMP_C)} --seed {DEFAULT_SEED}")
+    a("python3 sim/cdac-array-transfer/run_mc_klt.py --dry-run")
+    a(f"klt sim --batch-set sim/cdac-array-transfer/testbench/klt/{FIXED_REQUEST} sim/cdac-array-transfer/testbench/klt/{CONTROL_REQUEST} \\")
+    a(f"    --wait-for-capacity 600 -o sim/cdac-array-transfer/klt-sim/{record_id} --format json")
+    a(f"python3 sim/cdac-array-transfer/run_mc_klt.py --record --run-dir sim/cdac-array-transfer/klt-sim/{record_id}")
+    a("```")
+    a("")
+    a(
+        f"Raw evidence (append-only): `sim/cdac-array-transfer/klt-sim/{record_id}/` -- the two member reports (per-sample "
+        "measurements, worker environment, job id), `client-stdout.json`/`client-stderr.txt`; body decks under `testbench/klt/`."
+    )
+    a("")
+    L.extend(evidence.environment_block(
+        pdk_line=prov.pdk_line, ngspice_line=prov.ng_version, netlist_sha256=prov.netlist_sha,
+        extra={
+            "klt sim": f"worker job {env_fixed.get('remote', {}).get('job_id')} / control {env_ctl.get('remote', {}).get('job_id')}; "
+                       f"worker ngspice {env_fixed.get('engine_version')}",
+            "klt": klt_env_prose(klt_bin) if yield_report else "klt yield unavailable here (no verdict recorded)",
+            "MC seed": str(DEFAULT_SEED),
+            "Bodies": f"`testbench/klt/{FIXED_BODY}` (nominal), `testbench/klt/{CONTROL_BODY}` (control)",
+        },
+    ))
+    a("")
+    L.extend(evidence.footer_lines("sim/cdac-array-transfer/run_mc_klt.py", supersedes))
+    evidence.close_record(prov, L, "Record")
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="CDAC DNL/INL Monte Carlo via klt sim on the batch fleet (issue #1118)")
+    ap.add_argument("--build", action="store_true", help="write the request bodies and request JSON files")
+    ap.add_argument("--dry-run", action="store_true", help="klt sim --dry-run on both requests and check unit_count")
+    ap.add_argument("--run", action="store_true", help="submit both requests to the batch fleet and collect")
+    ap.add_argument("--record", action="store_true", help="mint the record from a collected run")
+    ap.add_argument("--run-dir", type=Path, default=None)
+    ap.add_argument("--n", type=int, default=DEFAULT_N)
+    ap.add_argument("--seed", type=int, default=DEFAULT_SEED)
+    ap.add_argument("--wait-for-capacity", type=int, default=600)
+    ap.add_argument("--max-in-flight", type=int, default=2)
+    ap.add_argument("--klt-yield-bin", type=Path, default=KLT_YIELD and Path(KLT_YIELD),
+                    help="klt binary with the native yield extension (default: klt on PATH)")
+    ap.add_argument("--note", default="")
+    evidence.add_supersedes_argument(ap)
+    args = ap.parse_args()
+    if args.build:
+        cmd_build(args.n, args.seed)
+    if args.dry_run:
+        return cmd_dry_run(args.n, args.seed)
+    if args.run:
+        return cmd_run(args.n, args.seed, args.wait_for_capacity, args.max_in_flight)
+    if args.record:
+        if not args.run_dir:
+            ap.error("--record needs --run-dir")
+        return cmd_record(args.run_dir, args.note, args.supersedes, args.klt_yield_bin)
+    if not any((args.build, args.dry_run, args.run, args.record)):
+        ap.print_help()
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

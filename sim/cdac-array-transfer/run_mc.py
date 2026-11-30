@@ -141,6 +141,26 @@ class Draw:
     log_text: str
 
 
+def dnl_inl_from_vdiff(vdiff: dict[int, float]) -> tuple[float, float]:
+    """(max|DNL|, max|INL|) in ratified ADC LSB for one draw's code->V map --
+    the per-draw metric shared by `_parse_draw()` (local ngspice log) and the
+    `klt sim` Monte Carlo report path (run_mc_klt.py), so both report the
+    same quantity from the same code set (issue #1118)."""
+    dnl_lsb = {}
+    for c1, c2 in ADJACENT_PAIRS_MC:
+        actual_step = vdiff[c2] - vdiff[c1]
+        dnl_lsb[(c1, c2)] = (actual_step - ARRAY_IDEAL_STEP_V) / RATIFIED_LSB_V
+    v_lo, v_hi = vdiff[ENDPOINT_LO], vdiff[ENDPOINT_HI]
+    inl_lsb = {}
+    for code in CODES_MC:
+        line_v = v_lo + (v_hi - v_lo) * (code - ENDPOINT_LO) / (ENDPOINT_HI - ENDPOINT_LO)
+        inl_lsb[code] = (vdiff[code] - line_v) / RATIFIED_LSB_V
+    return (
+        max((abs(v) for v in dnl_lsb.values()), default=float("nan")),
+        max((abs(v) for v in inl_lsb.values()), default=float("nan")),
+    )
+
+
 def _parse_draw(seed: int | None, log_text: str) -> Draw:
     """Compute a single draw's DNL/INL statistics from an ngspice batch
     log's text -- shared by `_one_draw()` (fresh simulation) and
@@ -156,25 +176,7 @@ def _parse_draw(seed: int | None, log_text: str) -> Draw:
         vp = parsed.get(f"vtop_p_{code}")
         vn = parsed.get(f"vtop_n_{code}")
         vdiff[code] = (vp - vn) if (vp is not None and vn is not None) else float("nan")
-
-    # DNL at each measurable adjacent-code transition: actual step minus
-    # this array's own ideal step, normalized by the RATIFIED ADC LSB (see
-    # module docstring's "UNITS" note).
-    dnl_lsb = {}
-    for c1, c2 in ADJACENT_PAIRS_MC:
-        actual_step = vdiff[c2] - vdiff[c1]
-        dnl_lsb[(c1, c2)] = (actual_step - ARRAY_IDEAL_STEP_V) / RATIFIED_LSB_V
-
-    # INL at every sampled code vs. the endpoint (code 0 -> code 511)
-    # straight line, normalized by the ratified ADC LSB.
-    v_lo, v_hi = vdiff[ENDPOINT_LO], vdiff[ENDPOINT_HI]
-    inl_lsb = {}
-    for code in CODES_MC:
-        line_v = v_lo + (v_hi - v_lo) * (code - ENDPOINT_LO) / (ENDPOINT_HI - ENDPOINT_LO)
-        inl_lsb[code] = (vdiff[code] - line_v) / RATIFIED_LSB_V
-
-    dnl_max = max((abs(v) for v in dnl_lsb.values()), default=float("nan"))
-    inl_max = max((abs(v) for v in inl_lsb.values()), default=float("nan"))
+    dnl_max, inl_max = dnl_inl_from_vdiff(vdiff)
     return Draw(
         seed=seed if seed is not None else -1, vdiff=vdiff,
         dnl_max_lsb=dnl_max, inl_max_lsb=inl_max, log_text=log_text,
