@@ -2013,8 +2013,9 @@ domain, per §2.1 and
 - **CDAC unit-cap plate-to-plate** — `≤ 5.0 V`. About `2.6×` looser than
   the pin bound, so it never binds in this design.
 - **Open, with no number stated**: pin undershoot below the domain return
-  (deliberately unstated — the PDK publishes none, and a figure would be
-  invented; a packaged-part undershoot rating belongs to whoever builds the
+  (carried open — the PDK publishes no pin rating; the device-pair rule
+  gives only a necessary bound of −0.3 V on `VINP`/`VINN`, not promoted to a
+  rating, and a packaged-part undershoot rating belongs to whoever builds the
   padframe, DR-026 Open item 1); operating temperature; storage temperature;
   ESD (HBM/CDM) plus latch-up current; the internal bootstrap nodes
   (`G_P = TOP_P + Vgs(Msw_p) = 1.6000 + 1.6878 = 3.2878 V` at `VINP = 1.6 V`,

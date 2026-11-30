@@ -202,11 +202,12 @@ inside the published envelope. That is why each derived row carries "and
 never above `VDD`/`VPWR`" — the pin bound is *conditional on the rail
 bound*, and is not independently valid if the rail is violated. It is a
 **necessary** bound on the pin, not a sufficient condition for every device
-in the block; nothing in this record claims the second. The one pin-connected
-pair measured in committed evidence is `V_GS(Msw)`, which is `≈ VDD` by design
-and is 1.6878–1.7259 V in
-`sim/sampling-frontend/records/20261106-193500-8d6bce2.md` (inside the
-1.95 V span at those points).
+in the block; nothing in this record claims the second. No pin-including
+terminal pair is measured in committed evidence: `V_GS(Msw)`
+(1.6878–1.7259 V in `sim/sampling-frontend/records/20261106-193500-8d6bce2.md`)
+is a measurement between two internal nodes (`G_P` and `TOP_P`, neither a
+block pin), so it is not an instance of this rule and is used only in Open
+item 6. The derivation here rests on topology and the published bounds alone.
 
 **1.95 V is a ceiling on the pin, not a target.** The ratified operating
 point is `V_DD = V_REF = 1.8 V` (DR-003). That is a statement about the pins;
@@ -305,23 +306,30 @@ operating point (Open item 6).
 ## Open items
 
 1. **Pin undershoot below the domain return.** The PDK publishes no negative
-   pin rating. The only forward-bias number on the cited page is a
-   *bulk-source* bound (`nfet_01v8` `V_BS` = **+0.3** V; `pfet_01v8` `V_BS` =
-   **−0.1** V), which bounds a device terminal pair, not a pin excursion
-   below `GND`/`VGND`. No undershoot limit is stated here, and **the
-   omission is deliberate, not an oversight**: any number would have to be
-   invented, because the only candidate is the `V_BS` bound above, which
-   is a different quantity (a body-source pair inside a device, not a pin
-   against its return). The datasheet-style figures a buyer would compare
+   pin rating, and none is stated in the table. The only forward-bias number
+   on the cited page is a *bulk-source* bound (`nfet_01v8` `V_BS` = **+0.3** V;
+   `pfet_01v8` `V_BS` = **−0.1** V). The derivation rule above applies to it:
+   `XScn_p`/`XScn_n` (`design/sar_adc_top.spice:109`, `:121`) have their
+   source on `VINP`/`VINN` and their body on `GND`, so `V_BS = −V(VINP)`.
+   The published `V_BS` = −1.95 V end gives the upper bound the table already
+   states; the +0.3 V end gives a *necessary* bound of `V(VINP)`, `V(VINN)`
+   ≥ **−0.3 V** below `GND`. The pfet pair `XScp_p` (`:110`, source on
+   `VINP`, body on `VDD`) gives `V(VINP) ≥ V(VDD) − 1.95 V`, conditional on
+   the rail exactly as the upper bound is. These are not "invented" numbers;
+   they are the record's own rule applied to its own cited source. The row
+   is nevertheless carried **OPEN**, with no value in the table, because a
+   device-pair bound derived from model validity is a necessary condition on
+   one terminal pair, not a published pin rating, and is not promoted to
+   one here. The datasheet-style undershoot figures a buyer would compare
    against are ratings of a packaged part with its own protection structures;
    this block has no pads and no protection network (item 3), so a
    like-for-like undershoot number belongs to whoever builds the padframe,
    not to this macro. A public comparison will therefore score this row as
    missing a value; that is a real shortfall against the market, accepted
-   here rather than hidden by a made-up figure. Settled by: a
-   later record, if SkyWater publishes one, or by a characterization
-   campaign this repo does not have; the padframe owner (#836) for the
-   interface-level rating.
+   here rather than hidden by a promoted figure. Settled by: a later record,
+   if SkyWater publishes one or the operator elects to promote the derived
+   bound, or by a characterization campaign this repo does not have; the
+   padframe owner (#836) for the interface-level rating.
 
 2. **Operating and storage temperature.** The PDK publishes neither. The two
    envelopes that exist in the pinned install are a *characterization* range
@@ -335,7 +343,7 @@ operating point (Open item 6).
    ratified 125 °C corner is above the Liberty characterization ceiling of
    100 °C, and that mismatch is not latent: this repo does run a Liberty-based
    multi-corner STA step (`sim/digital-sta/`, `corner-set.json`), and its
-   `tt_125c_1.80v` point is a recorded `declared_gap` there — "no tt liberty at
+   `tt_125c_1.80v` point is a recorded `declared_gap` there (as is `tt_-40c_1.80v`, for the same stock-files reason, at the low end) — "no tt liberty at
    125 C (stock tt files: 025C_1v80, 100C_1v80 only). Not substituted."
    (`sim/digital-sta/records/20261017-194050-9522693.md:25`;
    `sim/digital-sta/corner-set.json:55`). DR-003's Option A scope note says
