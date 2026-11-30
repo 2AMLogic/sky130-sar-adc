@@ -2010,8 +2010,10 @@ domain, per §2.1 and
   the nominal supply (see the next paragraph's open rows).
 - **`CLK`, `RST_B` (digital inputs)** — 0 to `1.95 V`, and never above
   `VPWR`. **`DOUT9..DOUT0`, `BUSY` (digital outputs)** — 0 to `1.95 V`.
-- **CDAC unit-cap plate-to-plate** — `≤ 5.0 V`. About `2.6×` looser than
-  the pin bound, so it never binds in this design.
+- **CDAC unit-cap plate-to-plate** — `≤ 5.0 V` (the published MiM capacitor
+  model-validity bound on `|V_c0 − V_c1|` between `TOP_P`/`TOP_N` and each
+  unit cap's bottom plate; worst-case plate differential across the input
+  range and switching phases is not derived here — DR-026 Open item 9).
 - **Open, with no number stated**: pin undershoot below the domain return
   (carried open — the PDK publishes no pin rating; the device-pair rule
   gives only a necessary bound of −0.3 V on `VINP`/`VINN`, not promoted to a

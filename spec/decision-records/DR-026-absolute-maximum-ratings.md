@@ -164,10 +164,10 @@ the rest.** All voltages are with respect to the pin's own domain return
 | `VDD` (analog supply) | 0 to **1.95 V** | PDK model-validity bound | `nfet_01v8`/`pfet_01v8` `V_DS`/`V_GS` |
 | `VPWR` (digital supply) | 0 to **1.95 V** | PDK model-validity bound | `nfet_01v8` and `pfet_01v8_hvt` (the `sky130_fd_sc_hd` cells are built from them; the `hvt` bound is identical), **excluding** the 84 `special_nfet_01v8` devices in `dfrtp_1` (Open item 8); corroborated by the `1v95` Liberty top corner |
 | `VINP`, `VINN`, `VCM` (analog inputs) | 0 to **1.95 V**, and never above `VDD` — a bound on the *pin*, **not** on the internal bootstrap nodes (Open item 6) | derived (below), over pin-connected terminal pairs only | `nfet_01v8`/`pfet_01v8` terminal-pair bounds |
-| `VREFP`, `VREFN` (reference inputs) | 0 to **1.95 V**, and never above `VDD`; an external drive constraint — the terminal envelope through CDAC switching is not derived (Open item 6) | derived (below), over pin-connected terminal pairs only | `nfet_01v8`/`pfet_01v8` terminal-pair bounds; MiM plate bound (5.0 V) is looser and does not bind |
+| `VREFP`, `VREFN` (reference inputs) | 0 to **1.95 V**, and never above `VDD`; an external drive constraint — the terminal envelope through CDAC switching is not derived (Open item 6) | derived (below), over pin-connected terminal pairs only | `nfet_01v8`/`pfet_01v8` terminal-pair bounds (`XCp_term`/`XCn_term` tie `VREFN` to internal `TOP_P`/`TOP_N`; plate differential is carried on the CDAC unit-cap row and Open item 9) |
 | `CLK`, `RST_B` (digital inputs) | 0 to **1.95 V**, and never above `VPWR`, both with respect to `VGND` (Open item 7) | derived (below) | same |
 | `DOUT9..DOUT0`, `BUSY` (digital outputs) | 0 to **1.95 V** with respect to `VGND` (Open item 7) | derived (below) | same |
-| CDAC unit-cap plate-to-plate | `\|V\|` ≤ **5.0 V** | PDK model-validity bound | MiM capacitor entry; `≈ 2.6×` looser than the 1.95 V pin bound, so it never binds in this design |
+| CDAC unit-cap plate-to-plate | `\|V\|` ≤ **5.0 V** | PDK model-validity bound | MiM capacitor entry (`\|V_c0 − V_c1\|` between `TOP_P`/`TOP_N` and each unit cap's bottom plate; worst-case plate differential across the input range and switching phases is not derived here — see Open item 9 for the isolated-CDAC `TOP_P`/`TOP_N` figures) |
 | Pin undershoot below the domain return | **OPEN — no PDK-published rating** | — | see Open items 1 |
 | Operating temperature | **OPEN — no PDK-published rating.** Evidence is swept at −40/27/125 °C (ratified Corners row, DR-003): an evidenced range, **not** a rating | — | see Open items 2 |
 | Storage temperature | **OPEN — no PDK-published rating** | — | see Open items 2 |
@@ -309,7 +309,7 @@ operating point (Open item 6).
    pin rating, and none is stated in the table. The only forward-bias number
    on the cited page is a *bulk-source* bound (`nfet_01v8` `V_BS` = **+0.3** V;
    `pfet_01v8` `V_BS` = **−0.1** V). The derivation rule above applies to it:
-   `XScn_p`/`XScn_n` (`design/sar_adc_top.spice:109`, `:121`) have their
+   `XScn_p`/`XScn_n` (`design/sar_adc_top.spice:109`, `:120`) have their
    source on `VINP`/`VINN` and their body on `GND`, so `V_BS = −V(VINP)`.
    The published `V_BS` = −1.95 V end gives the upper bound the table already
    states; the +0.3 V end gives a *necessary* bound of `V(VINP)`, `V(VINN)`
@@ -454,9 +454,29 @@ operating point (Open item 6).
 
 9. **`TOP_P` / `TOP_N`.** These internal nodes join the sampling front end,
    the CDAC top plates and the comparator inputs (`design/sar_adc_top.spice`,
-   `xfe`/`xcdac`/`xcmp`). They are not pins. The only place this record
-   touches them is the `Vgs(Msw_p) = G_P − TOP_P` derivation in Open item 6;
-   no bound on their potential or on terminal pairs they connect to is
-   stated. Unlike the CDAC plate-to-plate row, which is bounded, this is a
-   named gap. Settled by: the operator, or a terminal-extrema measurement
-   over the front end and CDAC across the ratified corner set.
+   `xfe`/`xcdac`/`xcmp`). They are not pins. In addition to the
+   `Vgs(Msw_p) = G_P − TOP_P` derivation in Open item 6, the isolated CDAC
+   transfer bench already cited in Open item 5
+   (`sim/cdac-array-transfer/records/20260821-062504-433a294.md`, 9 ratified
+   corners × 5 of 512 codes: `0, 128, 256, 384, 511`) tabulates `vtop_p` and
+   `vtop_n` directly: each spans **0.81 … 2.96629 V** over those 45 rows,
+   reaching **2.69716 V** at nominal `tt_27c_1.80v` (code 511 on `vtop_p`,
+   code 0 on `vtop_n`; up to **2.69765 V** across the 1.80 V corners, at
+   `tt_-40c_1.80v`) and **2.96629 V** at `tt_27c_1.98v` (`|vdiff| =
+   1.97629 V`; the DR-019-resized re-run
+   `sim/cdac-array-transfer/records/20261001-120402-d24f700.md` logs the same
+   `2.69716 V` and `2.96629 V` endpoint values in its committed corner logs).
+   Against a `0 V` bottom plate (`VREFN = 0 V` in that bench, e.g. across
+   `XCp_term`/`XCn_term`, named `Xterm_*` in `tb_cdac_array_transfer.spice`),
+   `2.96629 V` is inside the 5.0 V MiM plate-to-plate span (`5.0 / 2.96629 ≈
+   1.69×` at that operating condition), while `2.69716 V` is already above the
+   1.95 V core-FET span at nominal supply.
+   The row is nevertheless carried **OPEN**, with no bound stated on
+   `TOP_P`/`TOP_N` or on worst-case CDAC plate differential: that bench drives
+   `cdac_array` **in isolation** from the sampling front end, comparator and
+   SAR logic, initialized to `Vcm = VDD/2` via an ideal testbench switch over
+   5 of 512 codes (`reduced-code-set-major-carry`), so it is not a worst-case
+   terminal-extrema or plate-differential bound across the full input range
+   and conversion phases. Settled by: the operator, or a terminal-extrema
+   measurement over the front end, CDAC and comparator across the ratified
+   corner set.

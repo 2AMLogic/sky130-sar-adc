@@ -246,7 +246,7 @@ DR-010).
 | `VREFP`, `VREFN` (reference inputs) | 0 to `1.95 V`, never above `VDD`; external drive constraint, terminal envelope through CDAC switching not derived | derived over pin-connected terminal pairs only |
 | `CLK`, `RST_B` (digital inputs) | 0 to `1.95 V` w.r.t. `VGND`, never above `VPWR` | derived |
 | `DOUT9..DOUT0`, `BUSY` (digital outputs) | 0 to `1.95 V` w.r.t. `VGND` | derived |
-| CDAC unit-cap plate-to-plate | `≤ 5.0 V` | PDK model-validity bound (never binds here) |
+| CDAC unit-cap plate-to-plate | `≤ 5.0 V` | PDK model-validity bound (worst-case plate differential not derived; DR-026 Open item 9) |
 | Pin undershoot below the domain return | **open — no PDK-published rating** | — |
 | Operating temperature | **open — no PDK-published rating**; evidence is swept at −40/27/125 °C (ratified Corners row), an evidenced range, not a rating | — |
 | Storage temperature | **open — no PDK-published rating** | — |
