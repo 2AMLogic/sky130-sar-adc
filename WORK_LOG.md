@@ -1,6 +1,6 @@
 # Work Log
 
-Merged pull requests and closed issues from the preceding 30 days. Entries record completion events, not signoff verdicts.
+This log lists recent merged pull requests and closed issues. Older entries are archived by month; see the Archives index below. Entries record completion events, not signoff verdicts.
 
 ## Archives
 
