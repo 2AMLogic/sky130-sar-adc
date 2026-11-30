@@ -99,15 +99,26 @@ instantiates exactly three PDK primitives — `sky130_fd_pr__pfet_01v8` (37
 instance lines), `sky130_fd_pr__nfet_01v8` (36) and
 `sky130_fd_pr__cap_mim_m3_1` (28) — with no other `sky130_fd_pr__` mention
 of any kind in the file, plus `sky130_fd_sc_hd` standard cells, which are
-themselves built from 1.8 V core FETs: `nfet_01v8`, and `pfet_01v8` or its
-high-threshold variant `pfet_01v8_hvt`. The `hvt` variant is the one the
+themselves built from 1.8 V core FETs: `nfet_01v8`, the high-threshold
+`pfet_01v8_hvt`, and — inside `sky130_fd_sc_hd__dfrtp_1` — a third model,
+`sky130_fd_pr__special_nfet_01v8` (see the sweep below). The `hvt` variant is the one the
 `inv_1` cell instantiated as `xinv_clkcap` uses
 (`$PDK_ROOT/$PDK/libs.ref/sky130_fd_sc_hd/spice/sky130_fd_sc_hd.spice`,
 `.subckt sky130_fd_sc_hd__inv_1`: `X1 … sky130_fd_pr__pfet_01v8_hvt`). The
 cited page's `pfet_01v8_hvt` entry publishes the same three bounds as
 `pfet_01v8` (`V_DS` = 0 to −1.95 V; `V_GS` = 0 to −1.95 V; `V_BS` = −0.1 to
 +1.95 V, re-read from the same reST source, sha256 above), so the `VPWR`
-number is unchanged; only the device inventory was incomplete. A fourth primitive,
+number is unchanged; only the device inventory was incomplete. **Cell-device sweep (measured, not assumed).** Devices inside each of the 10
+`sky130_fd_sc_hd` cell types the netlist instantiates (`and2_1`, `and2b_1`,
+`dfrtp_1`, `inv_1`, `mux2_1`, `or2_1`, `or3_1`, `or4_1`, `xnor2_1`,
+`xor2_1`), counted from `.subckt` bodies in the pinned
+`sky130_fd_sc_hd.spice`, show `nfet_01v8`, `pfet_01v8_hvt` **and
+`special_nfet_01v8`** (4 in `dfrtp_1`). `design/sar_adc_top.spice`
+instantiates `dfrtp_1` 21 times, so **84 `special_nfet_01v8` devices** sit on
+`VPWR`. No plain `pfet_01v8` appears in the union. The cited page's bound for
+`special_nfet_01v8` is **not carried here**, so the `VPWR` row bounds only the
+`nfet_01v8`/`pfet_01v8_hvt` devices and the `special_nfet_01v8` gap is named
+as Open item 8. A fourth primitive,
 `sky130_fd_pr__res_generic_po`, exists in this repository but **not in the
 ADC**: its two instances are in `design/smoke_test.sch`, a harness smoke
 test. It is carried in this record's open items for completeness, not
@@ -151,19 +162,21 @@ the rest.** All voltages are with respect to the pin's own domain return
 | Pin / quantity | Limit | Kind of limit | Sourced from |
 |---|---|---|---|
 | `VDD` (analog supply) | 0 to **1.95 V** | PDK model-validity bound | `nfet_01v8`/`pfet_01v8` `V_DS`/`V_GS` |
-| `VPWR` (digital supply) | 0 to **1.95 V** | PDK model-validity bound | `nfet_01v8` and `pfet_01v8`/`pfet_01v8_hvt` (the `sky130_fd_sc_hd` cells are built from them; the `hvt` bound is identical); corroborated by the `1v95` Liberty top corner |
+| `VPWR` (digital supply) | 0 to **1.95 V** | PDK model-validity bound | `nfet_01v8` and `pfet_01v8_hvt` (the `sky130_fd_sc_hd` cells are built from them; the `hvt` bound is identical), **excluding** the 84 `special_nfet_01v8` devices in `dfrtp_1` (Open item 8); corroborated by the `1v95` Liberty top corner |
 | `VINP`, `VINN`, `VCM` (analog inputs) | 0 to **1.95 V**, and never above `VDD` — a bound on the *pin*, **not** on the internal bootstrap nodes (Open item 6) | derived (below), over pin-connected terminal pairs only | `nfet_01v8`/`pfet_01v8` terminal-pair bounds |
 | `VREFP`, `VREFN` (reference inputs) | 0 to **1.95 V**, and never above `VDD`; an external drive constraint — the terminal envelope through CDAC switching is not derived (Open item 6) | derived (below), over pin-connected terminal pairs only | `nfet_01v8`/`pfet_01v8` terminal-pair bounds; MiM plate bound (5.0 V) is looser and does not bind |
 | `CLK`, `RST_B` (digital inputs) | 0 to **1.95 V**, and never above `VPWR`, both with respect to `VGND` (Open item 7) | derived (below) | same |
 | `DOUT9..DOUT0`, `BUSY` (digital outputs) | 0 to **1.95 V** with respect to `VGND` (Open item 7) | derived (below) | same |
 | CDAC unit-cap plate-to-plate | `\|V\|` ≤ **5.0 V** | PDK model-validity bound | MiM capacitor entry; `≈ 2.6×` looser than the 1.95 V pin bound, so it never binds in this design |
 | Pin undershoot below the domain return | **OPEN — no PDK-published rating** | — | see Open items 1 |
-| Operating temperature | **OPEN — no PDK-published rating** | — | see Open items 2 |
+| Operating temperature | **OPEN — no PDK-published rating.** Evidence is swept at −40/27/125 °C (ratified Corners row, DR-003): an evidenced range, **not** a rating | — | see Open items 2 |
 | Storage temperature | **OPEN — no PDK-published rating** | — | see Open items 2 |
 | ESD (HBM / CDM) and latch-up current | **OPEN — no PDK-published rating** | — | see Open items 3 |
 | `res_generic_po` terminal voltage (smoke test only, not in the ADC) | **OPEN — the PDK publishes no bound for it** | — | see Open items 4 |
 | Internal bootstrap nodes (`G_P`/`G_N` and the devices on them) | **OPEN — exceed 1.95 V at the nominal 1.80 V supply in committed evidence** | — | see Open items 6 |
 | `VGND` − `GND` offset between the two domain returns | **OPEN — no bound stated** | — | see Open items 7 |
+| `sky130_fd_pr__special_nfet_01v8` (84 devices in `dfrtp_1` on `VPWR`) | **OPEN — bound not carried by this record** | — | see Open items 8 |
+| `TOP_P` / `TOP_N` (sampling-front-end / CDAC / comparator summing nodes) | **OPEN — no bound stated** | — | see Open items 9 |
 
 **The pin rows marked "derived" are derived, and the derivation is stated so
 a reviewer can reject it rather than inherit it.** The PDK publishes
@@ -316,7 +329,9 @@ operating point (Open item 6).
    reference (`tnom = 30.0` in
    `$PDK_ROOT/$PDK/libs.ref/sky130_fd_pr/spice/sky130_fd_pr__nfet_01v8.pm3.spice`
    and its pfet counterpart) — neither is a rating, and neither is promoted
-   to one here. Note that this repo's ratified 125 °C corner is already
+   to one here. The repo's own evidence is swept at the ratified Corners
+   row's −40/27/125 °C (DR-003); that records where results exist, not a
+   limit, and is shown in the table row for that reason. Note that this repo's ratified 125 °C corner is already
    above the Liberty characterization ceiling of 100 °C; DR-003's Option A
    scope note records why that is harmless today (this repo runs no
    Liberty/STA signoff step). Settled by: the operator, or a later record if
@@ -411,3 +426,20 @@ operating point (Open item 6).
    PDK publishes none, so none is stated here. Settled by: the operator or
    the padframe owner, together with the supply-impedance evidence for
    DR-010's partition (`sim/supply-impedance-sensitivity/`).
+
+8. **`sky130_fd_pr__special_nfet_01v8` on `VPWR`.** Four of these sit in each
+   `sky130_fd_sc_hd__dfrtp_1`, which the netlist instantiates 21 times
+   (84 devices). This record carries no PDK-published bound for the model,
+   so the `VPWR` row does not claim it. Not resolved by inference from
+   `nfet_01v8`: the models are distinct entries. Settled by: a later record
+   that sources the model's own entry, or an oxide-class derivation from the
+   pinned model files.
+
+9. **`TOP_P` / `TOP_N`.** These internal nodes join the sampling front end,
+   the CDAC top plates and the comparator inputs (`design/sar_adc_top.spice`,
+   `xfe`/`xcdac`/`xcmp`). They are not pins. The only place this record
+   touches them is the `Vgs(Msw_p) = G_P − TOP_P` derivation in Open item 6;
+   no bound on their potential or on terminal pairs they connect to is
+   stated. Unlike the CDAC plate-to-plate row, which is bounded, this is a
+   named gap. Settled by: the operator, or a terminal-extrema measurement
+   over the front end and CDAC across the ratified corner set.

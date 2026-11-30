@@ -241,19 +241,21 @@ DR-010).
 | Pin / quantity | Limit | Kind of limit |
 |---|---|---|
 | `VDD` (analog supply) | 0 to `1.95 V` | PDK model-validity bound |
-| `VPWR` (digital supply) | 0 to `1.95 V` | PDK model-validity bound |
+| `VPWR` (digital supply) | 0 to `1.95 V`, bounding `nfet_01v8`/`pfet_01v8_hvt`; excludes `special_nfet_01v8` (see its own row below) | PDK model-validity bound |
 | `VINP`, `VINN`, `VCM` (analog inputs) | 0 to `1.95 V`, never above `VDD` — a pin bound, **not** a bound on the internal bootstrap nodes (last open row) | derived over pin-connected terminal pairs only |
 | `VREFP`, `VREFN` (reference inputs) | 0 to `1.95 V`, never above `VDD`; external drive constraint, terminal envelope through CDAC switching not derived | derived over pin-connected terminal pairs only |
 | `CLK`, `RST_B` (digital inputs) | 0 to `1.95 V` w.r.t. `VGND`, never above `VPWR` | derived |
 | `DOUT9..DOUT0`, `BUSY` (digital outputs) | 0 to `1.95 V` w.r.t. `VGND` | derived |
 | CDAC unit-cap plate-to-plate | `≤ 5.0 V` | PDK model-validity bound (never binds here) |
 | Pin undershoot below the domain return | **open — no PDK-published rating** | — |
-| Operating temperature | **open — no PDK-published rating** | — |
+| Operating temperature | **open — no PDK-published rating**; evidence is swept at −40/27/125 °C (ratified Corners row), an evidenced range, not a rating | — |
 | Storage temperature | **open — no PDK-published rating** | — |
 | ESD (HBM / CDM) and latch-up current | **open — no PDK-published rating** | — |
 | `res_generic_po` terminal voltage | **open — the PDK publishes no bound** | — |
 | Internal bootstrap nodes (`G_P`/`G_N` and the devices on them) | **open — above `1.95 V` at the nominal supply in committed evidence** | — |
 | `VGND` − `GND` offset | **open — no bound stated** | — |
+| `sky130_fd_pr__special_nfet_01v8` (84 devices in `dfrtp_1` on `VPWR`) | **open — bound not carried by DR-026** | — |
+| `TOP_P` / `TOP_N` (internal summing nodes) | **open — no bound stated** | — |
 
 **What kind of limit `1.95 V` is, because it is not a damage threshold.**
 It is the ceiling of the span SkyWater's own device documentation publishes
