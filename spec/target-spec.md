@@ -242,16 +242,18 @@ DR-010).
 |---|---|---|
 | `VDD` (analog supply) | 0 to `1.95 V` | PDK model-validity bound |
 | `VPWR` (digital supply) | 0 to `1.95 V` | PDK model-validity bound |
-| `VINP`, `VINN`, `VCM` (analog inputs) | 0 to `1.95 V`, never above `VDD` | derived from the PDK bound via this block's topology |
-| `VREFP`, `VREFN` (reference inputs) | 0 to `1.95 V`, never above `VDD` | derived |
-| `CLK`, `RST_B` (digital inputs) | 0 to `1.95 V`, never above `VPWR` | derived |
-| `DOUT9..DOUT0`, `BUSY` (digital outputs) | 0 to `1.95 V` | derived |
+| `VINP`, `VINN`, `VCM` (analog inputs) | 0 to `1.95 V`, never above `VDD` — a pin bound, **not** a bound on the internal bootstrap nodes (last open row) | derived over pin-connected terminal pairs only |
+| `VREFP`, `VREFN` (reference inputs) | 0 to `1.95 V`, never above `VDD`; external drive constraint, terminal envelope through CDAC switching not derived | derived over pin-connected terminal pairs only |
+| `CLK`, `RST_B` (digital inputs) | 0 to `1.95 V` w.r.t. `VGND`, never above `VPWR` | derived |
+| `DOUT9..DOUT0`, `BUSY` (digital outputs) | 0 to `1.95 V` w.r.t. `VGND` | derived |
 | CDAC unit-cap plate-to-plate | `≤ 5.0 V` | PDK model-validity bound (never binds here) |
 | Pin undershoot below the domain return | **open — no PDK-published rating** | — |
 | Operating temperature | **open — no PDK-published rating** | — |
 | Storage temperature | **open — no PDK-published rating** | — |
 | ESD (HBM / CDM) and latch-up current | **open — no PDK-published rating** | — |
 | `res_generic_po` terminal voltage | **open — the PDK publishes no bound** | — |
+| Internal bootstrap nodes (`G_P`/`G_N` and the devices on them) | **open — above `1.95 V` at the nominal supply in committed evidence** | — |
+| `VGND` − `GND` offset | **open — no bound stated** | — |
 
 **What kind of limit `1.95 V` is, because it is not a damage threshold.**
 It is the ceiling of the span SkyWater's own device documentation publishes
@@ -261,6 +263,16 @@ range, not a foundry absolute-maximum rating. The pinned PDK install
 publishes no absolute-maximum table at all (DR-026 Context records the two
 sweeps that establish this). The open rows above are open for that reason
 and are named rather than filled.
+
+**Not only a pin bound.** The pin rows bound the *pins*. The bootstrapped
+sampling front end drives its internal gate node above `1.95 V` by design:
+`sim/sampling-frontend/records/20261106-193500-8d6bce2.md` (`tt/27C/1.8V`)
+gives `G_P = TOP_P + Vgs(Msw_p) = 1.6000 + 1.6878 = 3.2878 V` at
+`VINP = 1.6 V`, and `2.6030 V` at the 0.9 V common-mode point — both with the
+inputs inside the pin range above. That is a model-validity excursion at the
+*nominal* supply, larger than the grid conflict below, and is recorded as an
+open row, not resolved (DR-026 Open item 6). The `1.95 V` is not claimed to
+hold for every device in the block.
 
 **One conflict this surfaces, recorded and not resolved** (DR-026 Open item
 5): `1.95 V` is `1.5 %` *below* the ratified grid's top supply point of

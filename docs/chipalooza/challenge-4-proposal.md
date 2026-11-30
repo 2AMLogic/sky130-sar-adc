@@ -222,7 +222,7 @@ and no row of §4 is relaxed or moved by this pass.
 | Proposal states "the type of IP block", and the block "should be … useful within the context of a system-on-chip" | §1 — a 10-bit differential charge-redistribution SAR ADC, a block class an SoC routinely needs; the device inventory behind that description is re-derived from [`design/sar_adc_top.spice`](../../design/sar_adc_top.spice) by check 20 of the [citation gate](check_proposal_citations.py) rather than asserted. The page points participants at the earlier Efabless challenge's designs as a starting point; per `CLAUDE.md`'s clean-room rule this design takes nothing from any of them, which costs nothing here — the page permits reuse, it does not require it | **MET** |
 | "List of I/O, including test ports" | §2.2 pad table (every port categorised against a slot) and §2.3's verbatim `.subckt sar_adc_top` port list; both are machine-checked against `design/sar_adc_top.spice` by check 10 of the [citation gate](check_proposal_citations.py), so a port cannot be added, dropped or re-categorised here without failing CI | **MET** |
 | "Functional description of the IP block" | §3 | **MET** |
-| "A target specification with all relevant characteristics, including average, minimum, and maximum values (as appropriate), **and absolute limits**" | §4 carries a `Target (min/typ/max)` column and a per-row verdict for every row, traced to [`spec/target-spec.md`](../../spec/target-spec.md) or a dated `sim/` record. **Absolute limits are now stated too** (2026-11-13, #834): §4's "Absolute limits" subsection and `spec/target-spec.md`'s section of the same name carry [DR-026](../../spec/decision-records/DR-026-absolute-maximum-ratings.md)'s bounds for the supplies, the analog and reference inputs, the digital inputs and outputs, and the CDAC unit-cap plates. They are **model-validity bounds read from the PDK's own device documentation, not foundry absolute maxima** — the open PDK publishes no damage threshold — and four rows (pin undershoot, operating and storage temperature, ESD/latch-up) stay open with no number, because the PDK publishes no rating for them. The ±10 % supply span (1.62 / 1.80 / 1.98 V) in §4 remains a *verification grid* (DR-003), not an absolute maximum rating; the page separately requires conformance to the Sky130 process's own "voltage limits", and DR-026 records that the grid's 1.98 V top point sits above the PDK's published 1.95 V bound — an operator decision, not resolved here | **PARTIAL — min/typ/max MET; absolute limits STATED for the bounded pin classes, four rows still open, DR-026 unratified** (§7 item 12) |
+| "A target specification with all relevant characteristics, including average, minimum, and maximum values (as appropriate), **and absolute limits**" | §4 carries a `Target (min/typ/max)` column and a per-row verdict for every row, traced to [`spec/target-spec.md`](../../spec/target-spec.md) or a dated `sim/` record. **Absolute limits are now stated too** (2026-11-13, #834): §4's "Absolute limits" subsection and `spec/target-spec.md`'s section of the same name carry [DR-026](../../spec/decision-records/DR-026-absolute-maximum-ratings.md)'s bounds for the supplies, the analog and reference inputs, the digital inputs and outputs, and the CDAC unit-cap plates. They are **model-validity bounds read from the PDK's own device documentation, not foundry absolute maxima** — the open PDK publishes no damage threshold — and the remaining rows (pin undershoot, operating and storage temperature, ESD/latch-up, the internal bootstrap nodes, the `VGND`−`GND` offset) stay open with no number, because the PDK publishes no rating for them. The ±10 % supply span (1.62 / 1.80 / 1.98 V) in §4 remains a *verification grid* (DR-003), not an absolute maximum rating; the page separately requires conformance to the Sky130 process's own "voltage limits", and DR-026 records that the grid's 1.98 V top point sits above the PDK's published 1.95 V bound — an operator decision, not resolved here | **PARTIAL — min/typ/max MET; absolute limits STATED for the bounded pin classes, remaining rows still open, DR-026 unratified** (§7 item 12) |
 | "An outline of a test plan for validating the IP block through measurement" | §5, written against the current port list and gated for port parity by the citation gate's test-plan check | **MET** |
 | "List of any equipment available for use in testing" and "CVs of the designers", both "sent separately from the proposal document" | Outside this document by the page's own instruction, and outside what this repository holds: both are operator-held material | **N/A here — operator action** |
 | "personal and institutional details are to be left out of the main proposal document" | This document names no individual. The single institutional string in it is §8's Apache-2.0 attribution line ("Copyright 2026 2AM Logic"), which is a licence fact rather than designer identification — removing it would misstate the licence this repository ships under | **Flagged, not changed** — whether the organisers read a licence copyright line as an institutional detail is theirs to say, not this pass's to assume |
@@ -1986,14 +1986,23 @@ domain, per §2.1 and
 
 - **`VDD` (analog supply) and `VPWR` (digital supply)** — 0 to `1.95 V`.
 - **`VINP`, `VINN`, `VCM` (analog inputs)** and **`VREFP`, `VREFN`
-  (reference inputs)** — 0 to `1.95 V`, and never above `VDD`.
+  (reference inputs)** — 0 to `1.95 V`, and never above `VDD`. These bound
+  the *pins* only: the bootstrapped sampling gate node is above `1.95 V` at
+  the nominal supply (see the next paragraph's open rows).
 - **`CLK`, `RST_B` (digital inputs)** — 0 to `1.95 V`, and never above
   `VPWR`. **`DOUT9..DOUT0`, `BUSY` (digital outputs)** — 0 to `1.95 V`.
 - **CDAC unit-cap plate-to-plate** — `≤ 5.0 V`. About `2.6×` looser than
   the pin bound, so it never binds in this design.
-- **Open, with no number stated**: pin undershoot below the domain return;
-  operating temperature; storage temperature; and ESD (HBM/CDM) plus
-  latch-up current. The PDK publishes no rating for any of them, so each is
+- **Open, with no number stated**: pin undershoot below the domain return
+  (deliberately unstated — the PDK publishes none, and a figure would be
+  invented; a packaged-part undershoot rating belongs to whoever builds the
+  padframe, DR-026 Open item 1); operating temperature; storage temperature;
+  ESD (HBM/CDM) plus latch-up current; the internal bootstrap nodes
+  (`G_P = TOP_P + Vgs(Msw_p) = 1.6000 + 1.6878 = 3.2878 V` at `VINP = 1.6 V`,
+  `tt/27C/1.8V`, `sim/sampling-frontend/records/20261106-193500-8d6bce2.md`,
+  against the 1.95 V span — a model-validity excursion at nominal supply,
+  not resolved, DR-026 Open item 6); and the `VGND`−`GND` offset (Open item
+  7). The PDK publishes no rating for the first four, so each is
   named as a gap rather than filled — per this repository's own rule that a
   value which cannot be sourced is left open. (DR-026 carries a fifth open
   row, the terminal voltage of `sky130_fd_pr__res_generic_po`, which bounds
@@ -6259,10 +6268,13 @@ tracker already owns.
     carries them in a section of its own outside its `## Target table`. **What
     has not changed**: the ±10 % supply span §4 reports at is still a
     verification grid (DR-003), still not a rating, and DR-026 does not make
-    it one. **Four rows remain open with no number stated**, because the PDK
-    publishes no rating for them — pin undershoot below the domain return,
-    operating temperature, storage temperature, and ESD (HBM/CDM) plus
-    latch-up current; the ESD row is additionally a padframe property, not a
+    it one. **Rows remain open with no number stated** — pin undershoot below the
+    domain return, operating temperature, storage temperature, and ESD
+    (HBM/CDM) plus latch-up current (the PDK publishes no rating for these),
+    and two more this revision adds: the internal bootstrap nodes, which sit
+    above `1.95 V` at the nominal supply (`G_P` = 3.2878 V at `VINP` = 1.6 V,
+    `tt/27C/1.8V`; DR-026 Open item 6), and the `VGND`−`GND` offset (Open
+    item 7); the ESD row is additionally a padframe property, not a
     property of this block, which has no pads of its own (§2.2), so it meets
     item 11(b) there rather than here. **The numbers are model-validity
     bounds, not foundry absolute maxima** — the open PDK publishes no damage

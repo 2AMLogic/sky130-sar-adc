@@ -1,4 +1,4 @@
-# DR-026: Absolute limits for this block, sourced to the PDK's own device bounds — three pin classes bounded, four rows left explicitly open
+# DR-026: Absolute limits for this block, sourced to the PDK's own device bounds — three pin classes bounded, the remaining rows left explicitly open
 
 - **Status**: proposed. This record **states limits**; it measures nothing,
   changes no row of `spec/target-spec.md`'s `## Target table`, and does not
@@ -99,7 +99,15 @@ instantiates exactly three PDK primitives — `sky130_fd_pr__pfet_01v8` (37
 instance lines), `sky130_fd_pr__nfet_01v8` (36) and
 `sky130_fd_pr__cap_mim_m3_1` (28) — with no other `sky130_fd_pr__` mention
 of any kind in the file, plus `sky130_fd_sc_hd` standard cells, which are
-themselves built from the same two 1.8 V core FETs. A fourth primitive,
+themselves built from 1.8 V core FETs: `nfet_01v8`, and `pfet_01v8` or its
+high-threshold variant `pfet_01v8_hvt`. The `hvt` variant is the one the
+`inv_1` cell instantiated as `xinv_clkcap` uses
+(`$PDK_ROOT/$PDK/libs.ref/sky130_fd_sc_hd/spice/sky130_fd_sc_hd.spice`,
+`.subckt sky130_fd_sc_hd__inv_1`: `X1 … sky130_fd_pr__pfet_01v8_hvt`). The
+cited page's `pfet_01v8_hvt` entry publishes the same three bounds as
+`pfet_01v8` (`V_DS` = 0 to −1.95 V; `V_GS` = 0 to −1.95 V; `V_BS` = −0.1 to
++1.95 V, re-read from the same reST source, sha256 above), so the `VPWR`
+number is unchanged; only the device inventory was incomplete. A fourth primitive,
 `sky130_fd_pr__res_generic_po`, exists in this repository but **not in the
 ADC**: its two instances are in `design/smoke_test.sch`, a harness smoke
 test. It is carried in this record's open items for completeness, not
@@ -111,6 +119,7 @@ Verbatim from the cited source:
 |---|---|
 | `sky130_fd_pr__nfet_01v8` | `V_DS` = 0 to 1.95 V; `V_GS` = 0 to 1.95 V; `V_BS` = +0.3 to −1.95 V |
 | `sky130_fd_pr__pfet_01v8` | `V_DS` = 0 to −1.95 V; `V_GS` = 0 to −1.95 V; `V_BS` = −0.1 to +1.95 V |
+| `sky130_fd_pr__pfet_01v8_hvt` (used by `sky130_fd_sc_hd__inv_1`) | identical to `pfet_01v8`: `V_DS` = 0 to −1.95 V; `V_GS` = 0 to −1.95 V; `V_BS` = −0.1 to +1.95 V |
 | MiM capacitors (cells `sky130_fd_pr__cap_mim_m3__base` / `..._m4__base`) | `\|V_c0 − V_c1\|` = 0 to 5.0 V |
 | Generic resistors (incl. `sky130_fd_pr__res_generic_po`) | **no operating-voltage line is published** |
 
@@ -142,33 +151,54 @@ the rest.** All voltages are with respect to the pin's own domain return
 | Pin / quantity | Limit | Kind of limit | Sourced from |
 |---|---|---|---|
 | `VDD` (analog supply) | 0 to **1.95 V** | PDK model-validity bound | `nfet_01v8`/`pfet_01v8` `V_DS`/`V_GS` |
-| `VPWR` (digital supply) | 0 to **1.95 V** | PDK model-validity bound | same two FETs (the `sky130_fd_sc_hd` cells are built from them); corroborated by the `1v95` Liberty top corner |
-| `VINP`, `VINN`, `VCM` (analog inputs) | 0 to **1.95 V**, and never above `VDD` | derived (below) from the PDK model-validity bound | `nfet_01v8`/`pfet_01v8` terminal-pair bounds |
-| `VREFP`, `VREFN` (reference inputs) | 0 to **1.95 V**, and never above `VDD` | derived (below) from the PDK model-validity bound | `nfet_01v8`/`pfet_01v8` terminal-pair bounds; MiM plate bound (5.0 V) is looser and does not bind |
-| `CLK`, `RST_B` (digital inputs) | 0 to **1.95 V**, and never above `VPWR` | derived (below) | same |
-| `DOUT9..DOUT0`, `BUSY` (digital outputs) | 0 to **1.95 V** | derived (below) | same |
+| `VPWR` (digital supply) | 0 to **1.95 V** | PDK model-validity bound | `nfet_01v8` and `pfet_01v8`/`pfet_01v8_hvt` (the `sky130_fd_sc_hd` cells are built from them; the `hvt` bound is identical); corroborated by the `1v95` Liberty top corner |
+| `VINP`, `VINN`, `VCM` (analog inputs) | 0 to **1.95 V**, and never above `VDD` — a bound on the *pin*, **not** on the internal bootstrap nodes (Open item 6) | derived (below), over pin-connected terminal pairs only | `nfet_01v8`/`pfet_01v8` terminal-pair bounds |
+| `VREFP`, `VREFN` (reference inputs) | 0 to **1.95 V**, and never above `VDD`; an external drive constraint — the terminal envelope through CDAC switching is not derived (Open item 6) | derived (below), over pin-connected terminal pairs only | `nfet_01v8`/`pfet_01v8` terminal-pair bounds; MiM plate bound (5.0 V) is looser and does not bind |
+| `CLK`, `RST_B` (digital inputs) | 0 to **1.95 V**, and never above `VPWR`, both with respect to `VGND` (Open item 7) | derived (below) | same |
+| `DOUT9..DOUT0`, `BUSY` (digital outputs) | 0 to **1.95 V** with respect to `VGND` (Open item 7) | derived (below) | same |
 | CDAC unit-cap plate-to-plate | `\|V\|` ≤ **5.0 V** | PDK model-validity bound | MiM capacitor entry; `≈ 2.6×` looser than the 1.95 V pin bound, so it never binds in this design |
 | Pin undershoot below the domain return | **OPEN — no PDK-published rating** | — | see Open items 1 |
 | Operating temperature | **OPEN — no PDK-published rating** | — | see Open items 2 |
 | Storage temperature | **OPEN — no PDK-published rating** | — | see Open items 2 |
 | ESD (HBM / CDM) and latch-up current | **OPEN — no PDK-published rating** | — | see Open items 3 |
 | `res_generic_po` terminal voltage (smoke test only, not in the ADC) | **OPEN — the PDK publishes no bound for it** | — | see Open items 4 |
+| Internal bootstrap nodes (`G_P`/`G_N` and the devices on them) | **OPEN — exceed 1.95 V at the nominal 1.80 V supply in committed evidence** | — | see Open items 6 |
+| `VGND` − `GND` offset between the two domain returns | **OPEN — no bound stated** | — | see Open items 7 |
 
 **The pin rows marked "derived" are derived, and the derivation is stated so
 a reviewer can reject it rather than inherit it.** The PDK publishes
 *terminal-pair* bounds (`V_DS`, `V_GS`, `V_BS`), not pin-to-ground bounds. A
-pin bound follows from them only through this block's own topology: every
-pin in the table above connects, through this design, to gates, sources or
-drains of `nfet_01v8`/`pfet_01v8` whose other terminals sit between the
-domain return and the domain rail. If the rail is itself held at or below
-1.95 V, then holding a pin in `[0, rail]` keeps every one of those terminal
-pairs inside the published envelope. That is why each derived row carries
-"and never above `VDD`/`VPWR`" — the pin bound is *conditional on the rail
-bound*, and is not independently valid if the rail is violated.
+pin bound follows from them only through this block's own topology, and
+**the derivation is over terminal *pairs that include a pin*, not over node
+potentials.** An earlier draft of this paragraph asserted that every pin
+connects to devices "whose other terminals sit between the domain return and
+the domain rail". That premise is **false** for the sampling front end and
+is withdrawn. The sampling switch `XMsw_{p,n}` (`design/sar_adc_top.spice`,
+subckt `sampling_frontend`) is bootstrapped: its gate `G_{P,N}` is driven
+about `VDD` *above* the input by design, through `XCboot_{p,n}` from
+`BSBOT_{p,n}`, which `XScn`/`XScp` slew from `GND` to the input. So holding
+`VINP`/`VINN` in `[0, rail]` does **not** keep the other terminals of the
+devices that touch `G_x` inside `[0, rail]` — see Open item 6 for the
+measured size of that excursion.
 
-**1.95 V is a ceiling on the pin, not a target.** Nothing in this design is
-operated at it; the ratified operating point is `V_DD = V_REF = 1.8 V`
-(DR-003).
+What the derivation does support, and all it is offered for: for a terminal
+pair in which **both** terminals are pins or tie directly to one (a source or
+drain on a pin and a body on a return, a supply and its return), holding the
+pin in `[0, rail]` with the rail held at or below 1.95 V keeps that pair
+inside the published envelope. That is why each derived row carries "and
+never above `VDD`/`VPWR`" — the pin bound is *conditional on the rail
+bound*, and is not independently valid if the rail is violated. It is a
+**necessary** bound on the pin, not a sufficient condition for every device
+in the block; nothing in this record claims the second. The one pin-connected
+pair measured in committed evidence is `V_GS(Msw)`, which is `≈ VDD` by design
+and is 1.6878–1.7259 V in
+`sim/sampling-frontend/records/20261106-193500-8d6bce2.md` (inside the
+1.95 V span at those points).
+
+**1.95 V is a ceiling on the pin, not a target.** The ratified operating
+point is `V_DD = V_REF = 1.8 V` (DR-003). That is a statement about the pins;
+internal nodes of the bootstrapped front end are above 1.95 V at that
+operating point (Open item 6).
 
 ## Alternatives considered
 
@@ -223,7 +253,7 @@ operated at it; the ratified operating point is `V_DD = V_REF = 1.8 V`
   (DR-026)", carrying the table above and a sentence distinguishing it from
   the PVT verification grid.
 - **New subsection** in `docs/chipalooza/challenge-4-proposal.md` §4,
-  "Absolute limits", reporting the same bounds and the same four open gaps,
+  "Absolute limits", reporting the same bounds and the same open rows,
   for `rules-4.html` item 4.
 - `docs/chipalooza/challenge-4-proposal.md` §7 gains item 12, recording what
   landed and what stayed open.
@@ -231,12 +261,14 @@ operated at it; the ratified operating point is `V_DD = V_REF = 1.8 V`
 ## Consequences
 
 1. **The proposal can answer `rules-4.html` item 4** with sourced numbers
-   rather than silence, and the four rows it cannot source are visible as
+   rather than silence, and the rows it cannot source are visible as
    gaps rather than absent.
 2. **A conflict with the ratified verification grid becomes visible and
    must be dispositioned by someone** — see Open item 5. That is a cost, not
    a benefit: before this record the repo could sweep 1.98 V without anyone
    having to say whether that is inside the PDK's envelope. It now has to.
+   It is also not the only such conflict, and not the largest: Open item 6
+   records internal front-end nodes above 1.95 V at the *nominal* supply.
 3. **The pin bounds are an input to #836 part (b)** (padframe overvoltage
    protection). They make that decision statable — a 1.8 V-core block whose
    pins are bounded at 1.95 V, facing a 3.3 V-class periphery, has a
@@ -263,9 +295,20 @@ operated at it; the ratified operating point is `V_DD = V_REF = 1.8 V`
    pin rating. The only forward-bias number on the cited page is a
    *bulk-source* bound (`nfet_01v8` `V_BS` = **+0.3** V; `pfet_01v8` `V_BS` =
    **−0.1** V), which bounds a device terminal pair, not a pin excursion
-   below `GND`/`VGND`. No undershoot limit is stated here. Settled by: a
+   below `GND`/`VGND`. No undershoot limit is stated here, and **the
+   omission is deliberate, not an oversight**: any number would have to be
+   invented, because the only candidate is the `V_BS` bound above, which
+   is a different quantity (a body-source pair inside a device, not a pin
+   against its return). The datasheet-style figures a buyer would compare
+   against are ratings of a packaged part with its own protection structures;
+   this block has no pads and no protection network (item 3), so a
+   like-for-like undershoot number belongs to whoever builds the padframe,
+   not to this macro. A public comparison will therefore score this row as
+   missing a value; that is a real shortfall against the market, accepted
+   here rather than hidden by a made-up figure. Settled by: a
    later record, if SkyWater publishes one, or by a characterization
-   campaign this repo does not have.
+   campaign this repo does not have; the padframe owner (#836) for the
+   interface-level rating.
 
 2. **Operating and storage temperature.** The PDK publishes neither. The two
    envelopes that exist in the pinned install are a *characterization* range
@@ -313,7 +356,9 @@ operated at it; the ratified operating point is `V_DD = V_REF = 1.8 V`
    `sim/cdac-array-transfer/records/20260821-062504-433a294.md`). The PDK's
    published model-validity ceiling for both core FETs is **1.95 V** —
    1.5 % lower, i.e. the devices' documented envelope is `+8.33 %` of
-   nominal, narrower than the `±10 %` this repo sweeps. **This record states
+   nominal, narrower than the `±10 %` this repo sweeps. **The conflict is not confined to
+   the sweep's top point: Open item 6 records internal nodes above 1.95 V at
+   the nominal supply.** **This record states
    the conflict and resolves nothing.** It does not relax the Corners row,
    does not re-grade any evidence recorded at 1.98 V, and does not assert
    that results at 1.98 V are wrong — only that they are reported outside
@@ -324,3 +369,45 @@ operated at it; the ratified operating point is `V_DD = V_REF = 1.8 V`
    that separates the *electrical* limit from the *modelling* limit on
    evidence this repo does not yet have. Until then, every result at the
    1.98 V point carries this caveat.
+
+6. **Internal bootstrap nodes exceed the 1.95 V span at the nominal supply,
+   with both inputs inside the stated pin range.** In
+   `sim/sampling-frontend/records/20261106-193500-8d6bce2.md` (corner matrix
+   `tt/27C/1.8V`, the nominal point — the only corner that record ran) the
+   driver computes `Vgs(Msw_p) = G_P − TOP_P`
+   (`sim/sampling-frontend/run_transient.py`, the `vgs_p = r["g_p_end"] −
+   r["top_p_end"]` line), so `G_P = TOP_P + Vgs`: **1.6000 + 1.6878 =
+   3.2878 V** at `VINP = 1.6 V` / `VINN = 0.2 V`, and **0.9000 + 1.7030 =
+   2.6030 V** at the 0.9 V common-mode point, read at the end of the
+   in-sample window. `XSd_p` has its drain on `G_P` and its source on `GND`
+   (`design/sar_adc_top.spice`, `sampling_frontend`), so its `V_DS` is then
+   `≈ 3.29 V` / `≈ 2.60 V` against the published 1.95 V `nfet_01v8`
+   `V_DS` ceiling. That is a *simulated-circuit* excursion over a
+   *model-validity* bound: its size says the models are being used outside
+   their warranted span, and says nothing about a damage threshold, which
+   this record does not state. Other terminal pairs on `G_x`/`BOOST_x`
+   (`XSa`, `XSe`, `XMsw` gate-to-body) were **not** evaluated here and are
+   not claimed inside the span either. The reference pins have the same
+   gap in another form: the isolated-CDAC sweeps measure transfer error, not
+   switch-terminal extrema, so the envelope of `VREFP`/`VREFN` terminal pairs
+   through switching is not derived — `VREFP`/`VREFN` are stated as an
+   external drive constraint only. [DR-007-sampling-frontend-nwell-domains](DR-007-sampling-frontend-nwell-domains.md)
+   already says the boosted nodes rise above `VDD` during sampling (and
+   [DR-024](DR-024-boost-well-tie-declaration.md) declares their well tie);
+   what is new here is putting a number beside the PDK bound. Not resolved: this record neither relaxes
+   a spec row nor asserts the front end is out of specification. Settled by:
+   the operator — accept the extrapolation with it declared, or a
+   superseding record that bounds the nodes on evidence this repo does not
+   yet have (e.g. a terminal-extrema measurement over the front end and
+   CDAC across the ratified corner set).
+
+7. **Offset between the two domain returns.** Every digital-pin bound above
+   is stated with respect to `VGND`, and every analog-pin bound with respect
+   to `GND`. DR-010 ratifies `VGND` as a **separate pin** over a shared
+   p-substrate, and the pins that cross between domains (e.g. `CLK` into the
+   standard-cell bank, comparator and DAC controls out of it) therefore see
+   the terminal pair `pin − (own return)` only if `VGND` and `GND` are close.
+   No bound on `|VGND − GND|` is stated anywhere in this repository, and the
+   PDK publishes none, so none is stated here. Settled by: the operator or
+   the padframe owner, together with the supply-impedance evidence for
+   DR-010's partition (`sim/supply-impedance-sensitivity/`).
