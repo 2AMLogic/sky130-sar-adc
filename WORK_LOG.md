@@ -6,6 +6,16 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 
 - [2026-09](work_log/WORK_LOG_2026-09.md)
 
+### 2026-11-29
+
+- **PR #1111**: refactor(layout): share klt request/report plumbing across sub-blocks
+- **Issue #1109** (closed): Consolidate remaining load_block, draw/compose request, domain-summary, and artifact-write boilerplate into layout/bin/_geometry_common.py
+
+### 2026-11-28
+
+- **PR #1110**: refactor: fold PEX flow steps and record blocks into pex_flow
+- **Issue #1107** (closed): Consolidate remaining PEX run/provenance/net-table boilerplate into pex_flow.py and drop dead OFFSET_RECORD
+
 ### 2026-11-27
 
 - **PR #1106**: refactor(sim): add _usage_error() to the supply-impedance runner
