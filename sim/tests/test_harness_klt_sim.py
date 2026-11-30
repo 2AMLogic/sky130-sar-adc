@@ -155,6 +155,26 @@ class TestSubmitArgv(unittest.TestCase):
         self.assertEqual(argv[argv.index("--wait-for-capacity") + 1], "3600")
 
 
+class TestDryRunAndBatchSetArgv(unittest.TestCase):
+    def test_dry_run_argv_is_a_probe_without_output_or_wait(self):
+        self.assertEqual(
+            klt_sim.dry_run_argv(Path("/w/r.json")),
+            ["klt", "sim", "/w/r.json", "--dry-run", "--format", "json"])
+
+    def test_batch_set_argv_lists_members_and_waits_for_capacity(self):
+        argv = klt_sim.batch_set_argv([Path("/w/a.json"), Path("/w/b.json")],
+                                      Path("/w/out"), max_in_flight=2)
+        self.assertEqual(argv[:6], ["klt", "sim", "--batch-set", "/w/a.json", "/w/b.json",
+                                    "--max-in-flight"])
+        self.assertEqual(argv[argv.index("--max-in-flight") + 1], "2")
+        self.assertEqual(argv[argv.index("--wait-for-capacity") + 1], "600")
+        self.assertEqual(argv[argv.index("-o") + 1], "/w/out")
+
+    def test_batch_set_argv_explicit_none_wait_opts_out(self):
+        argv = klt_sim.batch_set_argv(["a"], "o", max_in_flight=1, capacity_wait_s=None)
+        self.assertNotIn("--wait-for-capacity", argv)
+
+
 class TestSubmit(unittest.TestCase):
     def _submit(self, d: Path, **kw):
         (d / "request.json").write_text("{}")

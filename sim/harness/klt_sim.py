@@ -210,6 +210,31 @@ def submit_argv(
     return argv
 
 
+def dry_run_argv(request_path: Path | str) -> list[str]:
+    """The `klt sim --dry-run` argv for one request (unit-count probe; no
+    simulation is submitted, so no `--wait-for-capacity` applies)."""
+    return ["klt", "sim", str(request_path), "--dry-run", "--format", "json"]
+
+
+def batch_set_argv(
+    request_paths: list[Path | str],
+    outdir: Path | str,
+    *,
+    max_in_flight: int,
+    capacity_wait_s: float | None = DEFAULT_CAPACITY_WAIT_S,
+) -> list[str]:
+    """The `klt sim --batch-set` argv for several requests submitted as one set.
+
+    A set is always a fleet submit, so `--wait-for-capacity` is passed unless
+    `capacity_wait_s` is None (per member, as the host rule requires).
+    """
+    argv = ["klt", "sim", "--batch-set", *(str(p) for p in request_paths),
+            "--max-in-flight", str(max_in_flight)]
+    if capacity_wait_s is not None:
+        argv += ["--wait-for-capacity", f"{capacity_wait_s:g}"]
+    return argv + ["-o", str(outdir), "--format", "json"]
+
+
 def write_inputs(workdir: Path, files: dict[str, str]) -> bool:
     """Write the named input files under `workdir` and fence the report cache.
 

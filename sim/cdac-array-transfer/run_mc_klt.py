@@ -47,7 +47,7 @@ SIM_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SIM_DIR))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from harness import evidence, pdk, toolchain  # noqa: E402
+from harness import evidence, klt_sim, pdk, toolchain  # noqa: E402
 import gen_fragment  # noqa: E402
 import run_mc  # noqa: E402
 
@@ -150,7 +150,7 @@ def cmd_build(n: int, seed: int) -> None:
 def cmd_dry_run(n: int, seed: int) -> int:
     rc = 0
     for name in (FIXED_REQUEST, CONTROL_REQUEST):
-        proc = subprocess.run(["klt", "sim", str(REQUEST_DIR / name), "--dry-run", "--format", "json"],
+        proc = subprocess.run(klt_sim.dry_run_argv(REQUEST_DIR / name),
                               capture_output=True, text=True, timeout=300)
         try:
             out = json.loads(proc.stdout)
@@ -172,11 +172,9 @@ def cmd_run(n: int, seed: int, wait_s: int, max_in_flight: int) -> int:
     record_id = evidence.new_record_id()
     out_dir = KLT_SIM_DIR / record_id
     out_dir.mkdir(parents=True, exist_ok=True)
-    cmd = [
-        "klt", "sim", "--batch-set", str(REQUEST_DIR / FIXED_REQUEST), str(REQUEST_DIR / CONTROL_REQUEST),
-        "--max-in-flight", str(max_in_flight), "--wait-for-capacity", str(wait_s),
-        "-o", str(out_dir), "--format", "json",
-    ]
+    cmd = klt_sim.batch_set_argv(
+        [REQUEST_DIR / FIXED_REQUEST, REQUEST_DIR / CONTROL_REQUEST], out_dir,
+        max_in_flight=max_in_flight, capacity_wait_s=wait_s)
     print(f"run id {record_id}\n$ {' '.join(cmd)}", flush=True)
     proc = subprocess.run(cmd, capture_output=True, text=True)
     (out_dir / "client-stdout.json").write_text(proc.stdout)
