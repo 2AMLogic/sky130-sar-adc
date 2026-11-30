@@ -6,6 +6,14 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 
 - [2026-09](work_log/WORK_LOG_2026-09.md)
 
+## Entries
+
+### 2026-11-30
+
+- **PR #1112**: chore: resync installed Loom surfaces
+- **PR #1114**: docs: describe WORK_LOG.md retention without a fixed day count
+- **Issue #1113** (closed): Correct the retention description in the WORK_LOG.md header
+
 ### 2026-11-29
 
 - **PR #1111**: refactor(layout): share klt request/report plumbing across sub-blocks
