@@ -550,11 +550,20 @@ def write_record(
         f"estimate {dk['alpha_ratio_256_1']:.3f}); its ln-space SSE is smaller against the {closer} reference curve "
         f"({min(dk['sse_ln_sqrt'], dk['sse_ln_linear']):.3f} vs {max(dk['sse_ln_sqrt'], dk['sse_ln_linear']):.3f})."
     )
-    a(
-        f"2. **The parameter the card honours**: the literal `mult={{wt}} m={{wt}}` form gives alpha_fit = {ml['alpha_fit']:.3f} "
-        f"-- {ml['class']} -- while the literal `MF={{wt}} m={{wt}}` form gives {mfl['alpha_fit']:.3f}, "
-        "indistinguishable from the generator's own emission."
-    )
+    gen_is_mult = " mult=" in gen_fragment.cap_params(1)
+    if gen_is_mult:
+        a(
+            f"2. **The parameter the card honours**: the generator's emission IS the `mult={{wt}} m={{wt}}` form, and the deck "
+            f"(alpha_fit {dk['alpha_fit']:.3f}) and mult ({ml['alpha_fit']:.3f}) columns agree -- two independent populations of "
+            f"the same form, both {ml['class']}. The literal `MF={{wt}} m={{wt}}` form, the as-built emission kept here as the "
+            f"contrast, gives {mfl['alpha_fit']:.3f} ({mfl['class']})."
+        )
+    else:
+        a(
+            f"2. **The parameter the card honours**: the literal `mult={{wt}} m={{wt}}` form gives alpha_fit = {ml['alpha_fit']:.3f} "
+            f"-- {ml['class']} -- while the literal `MF={{wt}} m={{wt}}` form gives {mfl['alpha_fit']:.3f} "
+            f"({mfl['class']}), indistinguishable from the generator's own emission ({dk['alpha_fit']:.3f})."
+        )
     a(
         "3. **Nominal C is right in every form**: mean C(wt)/C(1) tracks wt in the table above (each per-weight mean rests "
         f"on N = {an.per_form['deck'][256]['n']} samples with sigma/C ~ 0.2 %, so a per-weight mean is good to ~0.02 %), so "
