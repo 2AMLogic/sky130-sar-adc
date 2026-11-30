@@ -26,14 +26,14 @@ first, weight `2**i`):
   - bit==1: a `Vsel_<code><side><i>` pwl source (high before the shared
     t=1n reset release, low after) drives the gate, switching that unit
     cell's bottom plate from vrefn (baseline) to vrefp at reset release.
-Every side additionally gets one non-switching MF=1 termination cap tied to
+Every side additionally gets one non-switching mult=1 termination cap tied to
 vrefn, plus the shared ideal reset switch + a 1T DC leak resistor to vcm
 (both testbench-only, per #53's own header note).
 """
 
 from __future__ import annotations
 
-WEIGHTS = [1, 2, 4, 8, 16, 32, 64, 128, 256]  # bit i (lsb-first) -> MF
+WEIGHTS = [1, 2, 4, 8, 16, 32, 64, 128, 256]  # bit i (lsb-first) -> mult
 
 UNIT_CAP_CARD = "sky130_fd_pr__cap_mim_m3_1"
 UNIT_CAP_SIDE_UM = 1.9000  # DR-019 as-built plate (was 1.8988 until #496)
@@ -41,10 +41,17 @@ UNIT_CAP_SIDE_UM = 1.9000  # DR-019 as-built plate (was 1.8988 until #496)
 
 def cap_params(wt: int) -> str:
     """Card name plus every instance parameter of one weight-`wt` unit-cap
-    instance, exactly as the array deck emits it. Exposed as a function so a
-    probe can measure the generator's OWN emission rather than a hand-copied
-    twin of it (issue #1118, Step 0)."""
-    return f"{UNIT_CAP_CARD} W={UNIT_CAP_SIDE_UM:.4f} L={UNIT_CAP_SIDE_UM:.4f} MF={wt} m={wt}"
+    instance, exactly as the array deck emits it. The campaign deck loads the
+    combined-library card (`.lib tt_mm` -> `continuous/models_capacitors.spice`),
+    whose mismatch term averages as 1/sqrt(wc*lc*mult): `mult={wt}` is what
+    makes bit k's mismatch that of 2^k independent units, and `m={wt}` is
+    ngspice's own subcircuit multiplicity that scales the capacitance. (An
+    `MF=` token is undeclared on that card -- the `mf` spelling belongs to the
+    `libs.ref` card that is NOT in the closure -- and leaves every bit at
+    single-unit fractional mismatch; issue #1118, Step 0 record
+    20261130-221608-fe40fcad.) Exposed as a function so a probe can measure
+    the generator's OWN emission rather than a hand-copied twin of it."""
+    return f"{UNIT_CAP_CARD} W={UNIT_CAP_SIDE_UM:.4f} L={UNIT_CAP_SIDE_UM:.4f} mult={wt} m={wt}"
 
 
 def gen_side(code: int, side: str, side_code: int) -> str:

@@ -265,8 +265,10 @@ def write_evidence(record_id, corners_out_dir, points, info, note: str = "", sup
 # 3 as amended by DR-019): C_u realized as a sky130_fd_pr__cap_mim_m3_1 with
 # W=L=1.9000um (was 1.8988um until DR-019 via #496 resized the plate to a
 # 5 nm manufacturing-grid-legal side; carried through here by #498), and a
-# 9-bit binary-weighted sub-array (MF=2^0..2^8) plus one non-switching
-# MF=1 termination unit, summing to 512 unit caps per side.
+# 9-bit binary-weighted sub-array (mult=2^0..2^8) plus one non-switching
+# mult=1 termination unit, summing to 512 unit caps per side. `mult` is the
+# averaging parameter of the combined-library card the decks load (issue
+# #1118); `m` carries the same weight as ngspice's own multiplicity.
 RATIFIED_UNIT_CAP_WL_UM = 1.9000
 RATIFIED_BINARY_WEIGHTS = [1, 2, 4, 8, 16, 32, 64, 128, 256]
 RATIFIED_TERMINATION_WEIGHT = 1
@@ -300,7 +302,7 @@ def check_structural_sizing() -> tuple[bool, list[str]]:
                 w = tok.split("=", 1)[1]
             elif tok.startswith("L="):
                 l = tok.split("=", 1)[1]
-            elif tok.startswith("MF="):
+            elif tok.startswith("mult="):
                 mf = int(tok.split("=", 1)[1])
         if w is not None and l is not None:
             # Parsed as floats, NOT compared as netlist text: `W=1.9000` and

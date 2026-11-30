@@ -37,6 +37,24 @@ class TestGenFragmentMatchesHandAuthored(unittest.TestCase):
 
 
 class TestGenFragmentStructural(unittest.TestCase):
+    def test_every_cap_instance_passes_the_cards_mult_parameter(self):
+        """Issue #1118 Step 0: the card inside the `.lib tt_mm` closure
+        (combined/continuous/models_capacitors.spice) declares `mult` and
+        NOT `mf`; an `MF=` token is undeclared there and leaves every bit at
+        single-unit fractional mismatch. The generator must pass `mult=` on
+        every cap instance and never a bare `MF=` (Step 0 record
+        20261130-221608-fe40fcad: sigma_abs ~ wt^1.000 with MF=, ~ wt^0.506
+        with mult=)."""
+        from gen_fragment import gen_fragment as gf
+
+        text = gf([0, 1, 255, 256, 511])
+        cap_lines = [ln for ln in text.splitlines() if "cap_mim_m3_1" in ln]
+        self.assertEqual(len(cap_lines), 5 * 2 * 10)  # 9 bits + 1 termination, per side
+        for ln in cap_lines:
+            toks = ln.split()
+            self.assertTrue(any(t.startswith("mult=") for t in toks), f"cap instance without mult= : {ln!r}")
+            self.assertFalse(any(t.startswith("MF=") for t in toks), f"bare MF= on cap instance: {ln!r}")
+
     def test_every_code_emits_both_sides_and_all_nodes_referenced(self):
         from gen_fragment import gen_fragment as gf
 
@@ -65,6 +83,18 @@ class TestGenFragmentStructural(unittest.TestCase):
             bit_n = (side_code_n >> i) & 1
             self.assertEqual(f"Vsel_{code}p{i} " in text, bool(bit_p))
             self.assertEqual(f"Vsel_{code}n{i} " in text, bool(bit_n))
+
+
+class TestRunTransferStructuralSizing(unittest.TestCase):
+    def test_hand_authored_fragment_parses_to_the_ratified_512_units_per_side(self):
+        """run_transfer.check_structural_sizing() reads the per-instance
+        weight token off the hand-authored fragment; it must agree with the
+        fragment's own parameter name (mult=, issue #1118) or every side
+        silently sums to 0 and the ratified-record structural check fails."""
+        import run_transfer
+
+        ok, problems = run_transfer.check_structural_sizing()
+        self.assertTrue(ok, f"check_structural_sizing failed on the committed fragment: {problems}")
 
 
 if __name__ == "__main__":
