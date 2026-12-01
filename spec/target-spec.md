@@ -242,10 +242,10 @@ DR-010).
 |---|---|---|
 | `VDD` (analog supply) | 0 to `1.95 V` | PDK model-validity bound |
 | `VPWR` (digital supply) | 0 to `1.95 V`, bounding `nfet_01v8`/`pfet_01v8_hvt`; excludes `special_nfet_01v8` (see its own row below) | PDK model-validity bound |
-| `VINP`, `VINN`, `VCM` (analog inputs) | 0 to `1.95 V`, never above `VDD` — a pin bound, **not** a bound on the internal bootstrap nodes (last open row) | derived over pin-connected terminal pairs only |
-| `VREFP`, `VREFN` (reference inputs) | 0 to `1.95 V`, never above `VDD`; external drive constraint, terminal envelope through CDAC switching not derived | derived over pin-connected terminal pairs only |
-| `CLK`, `RST_B` (digital inputs) | 0 to `1.95 V` w.r.t. `VGND`, never above `VPWR` | derived |
-| `DOUT9..DOUT0`, `BUSY` (digital outputs) | 0 to `1.95 V` w.r.t. `VGND` | derived |
+| `VINP`, `VINN`, `VCM` (analog inputs) | 0 to `1.95 V`, never above `VDD` — a pin bound, **not** a bound on the internal bootstrap nodes (last open row) | chosen external drive window inside the per-pin body-source inequalities (DR-026), over pin-connected terminal pairs only |
+| `VREFP`, `VREFN` (reference inputs) | 0 to `1.95 V`, never above `VDD`; external drive constraint, terminal envelope through CDAC switching not derived | chosen external drive window inside the per-pin body-source inequalities (DR-026), over pin-connected terminal pairs only |
+| `CLK`, `RST_B` (digital inputs) | 0 to `1.95 V` w.r.t. `VGND`, never above `VPWR` | chosen external drive window (DR-026) |
+| `DOUT9..DOUT0`, `BUSY` (digital outputs) | 0 to `1.95 V` w.r.t. `VGND`, never above `VPWR`; bounds an externally imposed (back-driven) pin voltage and the driven logic swing alike | chosen external drive window (DR-026) |
 | CDAC unit-cap plate-to-plate | `≤ 5.0 V` | PDK model-validity bound (worst-case plate differential not derived; DR-026 Open item 9) |
 | Pin undershoot below the domain return | **open — no PDK-published rating** | — |
 | Operating temperature | **open — no PDK-published rating**; evidence is swept at −40/27/125 °C (ratified Corners row), an evidenced range, not a rating | — |

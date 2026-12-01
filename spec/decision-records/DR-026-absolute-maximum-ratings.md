@@ -163,10 +163,10 @@ the rest.** All voltages are with respect to the pin's own domain return
 |---|---|---|---|
 | `VDD` (analog supply) | 0 to **1.95 V** | PDK model-validity bound | `nfet_01v8`/`pfet_01v8` `V_DS`/`V_GS` |
 | `VPWR` (digital supply) | 0 to **1.95 V** | PDK model-validity bound | `nfet_01v8` and `pfet_01v8_hvt` (the `sky130_fd_sc_hd` cells are built from them; the `hvt` bound is identical), **excluding** the 84 `special_nfet_01v8` devices in `dfrtp_1` (Open item 8); corroborated by the `1v95` Liberty top corner |
-| `VINP`, `VINN`, `VCM` (analog inputs) | 0 to **1.95 V**, and never above `VDD` — a bound on the *pin*, **not** on the internal bootstrap nodes (Open item 6) | derived (below), over pin-connected terminal pairs only | `nfet_01v8`/`pfet_01v8` terminal-pair bounds |
-| `VREFP`, `VREFN` (reference inputs) | 0 to **1.95 V**, and never above `VDD`; an external drive constraint — the terminal envelope through CDAC switching is not derived (Open item 6) | derived (below), over pin-connected terminal pairs only | `nfet_01v8`/`pfet_01v8` terminal-pair bounds (`XCp_term`/`XCn_term` tie `VREFN` to internal `TOP_P`/`TOP_N`; plate differential is carried on the CDAC unit-cap row and Open item 9) |
-| `CLK`, `RST_B` (digital inputs) | 0 to **1.95 V**, and never above `VPWR`, both with respect to `VGND` (Open item 7) | derived (below) | same |
-| `DOUT9..DOUT0`, `BUSY` (digital outputs) | 0 to **1.95 V** with respect to `VGND` (Open item 7) | derived (below) | same |
+| `VINP`, `VINN`, `VCM` (analog inputs) | 0 to **1.95 V**, and never above `VDD` — a bound on the *pin*, **not** on the internal bootstrap nodes (Open item 6) | chosen external drive window, inside the per-pin body-source inequalities (below), over pin-connected terminal pairs only | `nfet_01v8`/`pfet_01v8` terminal-pair bounds |
+| `VREFP`, `VREFN` (reference inputs) | 0 to **1.95 V**, and never above `VDD`; an external drive constraint — the terminal envelope through CDAC switching is not derived (Open item 6) | chosen external drive window, inside the per-pin body-source inequalities (below), over pin-connected terminal pairs only | `nfet_01v8`/`pfet_01v8` terminal-pair bounds (`XCp_term`/`XCn_term` tie `VREFN` to internal `TOP_P`/`TOP_N`; plate differential is carried on the CDAC unit-cap row and Open item 9) |
+| `CLK`, `RST_B` (digital inputs) | 0 to **1.95 V**, and never above `VPWR`, both with respect to `VGND` (Open item 7) | chosen external drive window (below) | same |
+| `DOUT9..DOUT0`, `BUSY` (digital outputs) | 0 to **1.95 V** with respect to `VGND`, and never above `VPWR` (Open item 7); bounds both an externally imposed (back-driven) pin voltage and the driven logic swing, each within `[0, VPWR]` | chosen external drive window (below) | `pfet_01v8_hvt` `V_BS` of the `sky130_fd_sc_hd` output-stage devices (source on the output pin, body on `VPWR`) |
 | CDAC unit-cap plate-to-plate | `\|V\|` ≤ **5.0 V** | PDK model-validity bound | MiM capacitor entry (`\|V_c0 − V_c1\|` between `TOP_P`/`TOP_N` and each unit cap's bottom plate; worst-case plate differential across the input range and switching phases is not derived here — see Open item 9 for the isolated-CDAC `TOP_P`/`TOP_N` figures) |
 | Pin undershoot below the domain return | **OPEN — no PDK-published rating** | — | see Open items 1 |
 | Operating temperature | **OPEN — no PDK-published rating.** Evidence is swept at −40/27/125 °C (ratified Corners row, DR-003): an evidenced range, **not** a rating | — | see Open items 2 |
@@ -178,7 +178,8 @@ the rest.** All voltages are with respect to the pin's own domain return
 | `sky130_fd_pr__special_nfet_01v8` (84 devices in `dfrtp_1` on `VPWR`) | **OPEN — bound not carried by this record** | — | see Open items 8 |
 | `TOP_P` / `TOP_N` (sampling-front-end / CDAC / comparator summing nodes) | **OPEN — no bound stated** | — | see Open items 9 |
 
-**The pin rows marked "derived" are derived, and the derivation is stated so
+**The pin rows are bounded by a chosen external drive window that is checked
+against the per-pin body-source inequalities, and that check is stated so
 a reviewer can reject it rather than inherit it.** The PDK publishes
 *terminal-pair* bounds (`V_DS`, `V_GS`, `V_BS`), not pin-to-ground bounds. A
 pin bound follows from them only through this block's own topology, and
@@ -194,15 +195,36 @@ about `VDD` *above* the input by design, through `XCboot_{p,n}` from
 devices that touch `G_x` inside `[0, rail]` — see Open item 6 for the
 measured size of that excursion.
 
-What the derivation does support, and all it is offered for: for a terminal
+What the derivation does support, and all it is offered for. For a terminal
 pair in which **both** terminals are pins or tie directly to one (a source or
-drain on a pin and a body on a return, a supply and its return), holding the
-pin in `[0, rail]` with the rail held at or below 1.95 V keeps that pair
-inside the published envelope. That is why each derived row carries "and
-never above `VDD`/`VPWR`" — the pin bound is *conditional on the rail
-bound*, and is not independently valid if the rail is violated. It is a
-**necessary** bound on the pin, not a sufficient condition for every device
-in the block; nothing in this record claims the second. No pin-including
+drain on a pin and a body on a return, a supply and its return), the
+published `V_BS`/`V_GS`/`V_DS` spans give a per-pin *body-source inequality*.
+At nominal `VDD = 1.80 V`, `GND = 0 V` these are: `VINP`/`VINN`/`VCM`
+`[max(-0.30, VDD - 1.95), min(1.95, VDD + 0.10)]` V (`[-0.15, +1.90]` V at
+nominal); `VREFP` `[VDD - 1.95, VDD + 0.10]` V; `VREFN` `[-0.30, 1.95]` V.
+The pin rows' `[0, rail]` window (rail held at or below 1.95 V) is **not**
+those inequalities and is **not** a necessary bound derived from them: it is
+a **chosen, conservative external drive window** that lies inside them, so
+that holding a pin in it is a *sufficient* condition for keeping the
+pin-to-return and pin-to-rail body-source pairs inside the published
+envelope. That is why each pin row carries "and never above `VDD`/`VPWR`" —
+the window is *conditional on the rail bound*, and is not independently valid
+if the rail is violated. (The `>= -0.3 V` undershoot bound in Open item 1 is
+a different thing: it is a genuine necessary condition from `nfet_01v8`
+`V_BS`.) For `DOUT9..DOUT0` and `BUSY`, the output-stage `pfet_01v8_hvt`
+devices of `or3_1`/`dfrtp_1` (`design/sar_adc_top.spice:282`, `:287`-`:305`)
+have source on the output pin and body on `VPWR`; at nominal `VPWR = 1.80 V`
+an output at 1.95 V would give `V_BS = -0.15 V`, outside `[-0.1, +1.95 V]`,
+which is why that row also carries "never above `VPWR`".
+
+The window is **not** a sufficient condition for every device in the block,
+and nothing here claims it is. Example: `XMoff_p_cmn` (G on `VGND`, S on
+`VCM`, `design/sar_adc_top.spice:88`) and `XMoff_p_cmp` (G on `VPWR`, S on
+`VCM`, `:89`) have both gate and source on pins; at nominal bias with
+`VCM = 0.90 V` they sit at `V_GS = -0.90 V` (`nfet_01v8`) and `+0.90 V`
+(`pfet_01v8`), outside the one-sided published `V_GS` spans. These are
+off-state transmission-gate biases: a model-validity note, not a damage
+threshold, and it is carried here as a disclosed gap, not resolved. No pin-including
 terminal pair is measured in committed evidence: `V_GS(Msw)`
 (1.6878–1.7259 V in `sim/sampling-frontend/records/20261106-193500-8d6bce2.md`)
 is a measurement between two internal nodes (`G_P` and `TOP_P`, neither a

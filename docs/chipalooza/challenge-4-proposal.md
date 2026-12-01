@@ -2009,7 +2009,9 @@ domain, per §2.1 and
   the *pins* only: the bootstrapped sampling gate node is above `1.95 V` at
   the nominal supply (see the next paragraph's open rows).
 - **`CLK`, `RST_B` (digital inputs)** — 0 to `1.95 V`, and never above
-  `VPWR`. **`DOUT9..DOUT0`, `BUSY` (digital outputs)** — 0 to `1.95 V`.
+  `VPWR`. **`DOUT9..DOUT0`, `BUSY` (digital outputs)** — 0 to `1.95 V`, and never
+  above `VPWR`; this bounds an externally imposed (back-driven) pin voltage
+  and the driven logic swing alike.
 - **CDAC unit-cap plate-to-plate** — `≤ 5.0 V` (the published MiM capacitor
   model-validity bound on `|V_c0 − V_c1|` between `TOP_P`/`TOP_N` and each
   unit cap's bottom plate; worst-case plate differential across the input
