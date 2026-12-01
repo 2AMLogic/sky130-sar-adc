@@ -2045,7 +2045,7 @@ documentation, *Device Details*, fetched 2026-11-13, sha256
 page's reST source). That is a **model-validity range, not a foundry
 absolute-maximum rating**: the page publishes no breakdown voltage, no
 stress rating and no reliability lifetime for any device, and the pinned PDK
-install (open_pdks `f6eeac7d`, 8380 files) carries no absolute-maximum
+install (open_pdks `f6eeac7d`) carries no absolute-maximum
 statement at all — DR-026's Context records the two keyword sweeps that
 establish that, re-runnable against any install at the same pin. The pin
 rows above are **not** published as pin ratings by anyone. The published

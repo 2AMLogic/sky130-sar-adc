@@ -46,19 +46,22 @@ output on this host:
 
 ```
 cd "$PDK_ROOT/$PDK"                                       # ~/.ciel/sky130A here
-find . -type f | wc -l                                                            # 8380
 grep -rIl -i -E 'absolute max|absolute limit|maximum rating|damage threshold' .    # 0 files
 grep -rIl -i -E 'operating voltage' .                                             # 0 files
 find . -type f \( -name '*.md' -o -name '*.rst' -o -name '*.txt' -o \
                  -name 'README*' \) | wc -l                                       # 17
 ```
 
-**Both greps return nothing**, over all 8380 files. The last command is
+**Both greps return nothing**, over every file in the installed variant. (An
+earlier draft also printed the total file count, `find . -type f | wc -l`; it
+is dropped because it did not reproduce — a re-run at the same
+pin printed 8374 against the 8380 first recorded, and the cause of the difference was not
+established. The claim rests on the two greps, which do reproduce.) The last command is
 there to say what the tree *does* hold, because the first draft of this
 record claimed it held "no prose documentation at all" and that was wrong:
 there are 17 README/`.txt` files, all tool-usage notes for the bundled
 xschem, KLayout and magic setups and the ngspice test harness. None states a
-device limit — they are inside the 8380 the two greps already swept, and a
+device limit — they are inside the tree the two greps already swept, and a
 further `grep -i -E 'volt|rating|breakdown'` over just those 17 returns two
 hits, one about xschem's voltage *sources* and one naming a comparator
 testbench. The installed tree is models, decks, abstracts, libraries and
