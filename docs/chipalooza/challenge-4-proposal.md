@@ -2048,11 +2048,17 @@ stress rating and no reliability lifetime for any device, and the pinned PDK
 install (open_pdks `f6eeac7d`, 8380 files) carries no absolute-maximum
 statement at all — DR-026's Context records the two keyword sweeps that
 establish that, re-runnable against any install at the same pin. The pin
-rows above are **not** published as pin ratings by anyone, and are not a
-necessary bound derived from the PDK's bounds. The published bounds are
-*terminal-pair* bounds (`V_DS`, `V_GS`, `V_BS`); through this block's
-topology they give per-pin body-source inequalities, and the pin rows state a
-conservative **external drive window chosen inside those inequalities**.
+rows above are **not** published as pin ratings by anyone. The published
+bounds are *terminal-pair* bounds (`V_DS`, `V_GS`, `V_BS`). The `VDD` and
+`VPWR` rows state that published model-validity bound applied to the supply
+(a necessary condition: with a device's source on the rail and its gate or
+drain at the return, `|V_GS| = |V_DS|` equals the rail voltage), and the
+CDAC plate row states the published MiM capacitor bound. The **signal**-pin
+rows (`VINP`/`VINN`/`VCM`, `VREFP`/`VREFN`, `CLK`/`RST_B`,
+`DOUT9..DOUT0`/`BUSY`) are different: through this block's topology the
+published bounds give per-pin body-source inequalities, and those rows state
+a conservative **external drive window chosen inside those inequalities**,
+not a necessary bound derived from them.
 DR-026 states that window and its relation to the inequalities so a reviewer
 can reject it rather than inherit it. A reader expecting a datasheet-grade
 absolute-maximum table will find a narrower claim here, and that is the
