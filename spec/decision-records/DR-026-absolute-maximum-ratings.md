@@ -293,6 +293,41 @@ operating point (Open item 6).
   for `rules-4.html` item 4.
 - `docs/chipalooza/challenge-4-proposal.md` §7 gains item 12, recording what
   landed and what stayed open.
+- **Port parity (`2AMLogic/gf180-sar-adc`, divergence recorded).** The
+  ratified sibling (`2AMLogic/gf180-sar-adc` at `afa5ef8f`,
+  `docs/chipalooza/challenge-3-proposal.md:176`) answers the brief's
+  absolute-limits item as an `Absolute limit` column on its §4 parameter
+  table, populated for electrical bounds on `Reference (V_REF) drive`
+  (`:190`, `V_REF ≤ V_DD`), `V_CM drive` (`:191`, same node class as `V_REF`
+  electrically) and `Supply` (`:193`, 3.3 V-device rating — do not exceed
+  `~3.63 V`, never apply the 5.0 V analog rail). This record diverges from
+  the sibling on both numbers and shape:
+  - **Numbers (do not carry; re-derived on sky130).** The sibling's figures
+    reflect a 3.3 V device flavor (`~3.63 V` ceiling); sky130 has no native
+    3.3 V flavor (DR-001) and this block uses 1.8 V core devices
+    (`nfet_01v8`, `pfet_01v8`, and `pfet_01v8_hvt`), whose published
+    model-validity ceiling is **1.95 V** (with the 84 `special_nfet_01v8`
+    devices in `dfrtp_1` left open in Open item 8, and **5.0 V** for the MiM
+    plate-to-plate bound). The
+    qualitative rail-tracking constraint (`V_REF ≤ V_DD`, `V_CM` same class)
+    has an analogue in the analog/reference pin rows' chosen external drive
+    window (`0` to `1.95 V`, never above `VDD`), stated here on sky130's own
+    terminal-pair bounds rather than carried from the 3.3 V device rating.
+  - **Shape (pin-class section instead of a target-table column).** Here the
+    published PDK bounds are terminal-pair model-validity spans, so the
+    resulting bounds (and the open temperature, undershoot, ESD/latch-up and
+    internal-node gaps) are keyed to pin classes and device groups rather
+    than to measurable conversion-performance rows. In addition,
+    `spec/target-spec.md`'s `## Target table` is bench-gated by
+    `sim/check_spec_coverage.py` (unlike the sibling's proposal table), and
+    the sibling's `Absolute limit` column mixes electrical limits (`:190`,
+    `:191`, `:193`) with stretch targets and architectural constants (`:179`
+    `M=16 clocks/conversion, deterministic`, `:180` quantization floor,
+    `:192` `32 MHz / ≤ 180 ps rms stretch`) while leaving 15 of 21 rows `—`.
+    Placing absolute limits in a dedicated `## Absolute limits` section in
+    `spec/target-spec.md` and a matching §4 subsection in
+    `docs/chipalooza/challenge-4-proposal.md` keeps the bench-gated target
+    table clean and separates electrical limits from performance targets.
 
 ## Consequences
 
