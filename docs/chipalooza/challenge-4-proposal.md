@@ -2048,10 +2048,13 @@ stress rating and no reliability lifetime for any device, and the pinned PDK
 install (open_pdks `f6eeac7d`, 8380 files) carries no absolute-maximum
 statement at all — DR-026's Context records the two keyword sweeps that
 establish that, re-runnable against any install at the same pin. The pin
-rows above are in turn **derived** from the published *terminal-pair*
-bounds (`V_DS`, `V_GS`, `V_BS`) through this block's topology, not published
-as pin ratings by anyone; DR-026 states that derivation so a reviewer can
-reject it rather than inherit it. A reader expecting a datasheet-grade
+rows above are **not** published as pin ratings by anyone, and are not a
+necessary bound derived from the PDK's bounds. The published bounds are
+*terminal-pair* bounds (`V_DS`, `V_GS`, `V_BS`); through this block's
+topology they give per-pin body-source inequalities, and the pin rows state a
+conservative **external drive window chosen inside those inequalities**.
+DR-026 states that window and its relation to the inequalities so a reviewer
+can reject it rather than inherit it. A reader expecting a datasheet-grade
 absolute-maximum table will find a narrower claim here, and that is the
 honest state of the open PDK rather than a satisfied requirement.
 
