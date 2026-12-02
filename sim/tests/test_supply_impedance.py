@@ -1413,8 +1413,14 @@ class TestSweepFindings(unittest.TestCase):
 
 class TestCornersEnvironmentBlock(unittest.TestCase):
     def test_shared_fields_precede_campaign_fields_in_insertion_order(self) -> None:
+        import tempfile
+
         evidence = si_common.evidence
-        prov = evidence.ProvenanceInfo("REC", Path("REC.md"), "netlist", "test PDK", "test ngspice")
+        resolve = provenance_fixture.make_fake_resolve(
+            pdk_line="test PDK", ng_version="test ngspice", netlist_sha="netlist"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            prov = resolve(Path(tmp), "* test netlist\n")
         expected = evidence.environment_block("test PDK", "test ngspice", "netlist") + [
             f"- tran step: {si_common.tb.TRAN_STEP_NS} ns",
             f"- simulated span: {si_common.tb.t_stop_ns():.1f} ns per run",
