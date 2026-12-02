@@ -5,12 +5,13 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "comparator-decision"))
+TESTS_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(TESTS_DIR))
+sys.path.insert(0, str(TESTS_DIR.parent / "comparator-decision"))
 
+import provenance_fixture
 from comparator_campaigns import kickback, kickback_neutralized
-from harness import evidence
 
 
 class TestKickbackRecordTables(unittest.TestCase):
@@ -60,15 +61,15 @@ class TestKickbackRecordTables(unittest.TestCase):
 | +50.0000 | early | 6.000 | +1.2310 | -2.3410 |""",
         ]
 
-        for writer in (
-            kickback.write_kickback_evidence,
-            kickback_neutralized.write_kickback_neutralized_evidence,
+        for campaign, writer in (
+            (kickback, kickback.write_kickback_evidence),
+            (
+                kickback_neutralized,
+                kickback_neutralized.write_kickback_neutralized_evidence,
+            ),
         ):
             with self.subTest(writer=writer.__name__), TemporaryDirectory() as tmp:
-                prov = evidence.ProvenanceInfo(
-                    "test", Path(tmp) / "record.md", "", "", ""
-                )
-                with patch.object(evidence, "open_record", return_value=(prov, [])):
+                with provenance_fixture.fake_provenance(campaign, Path(tmp)):
                     record = writer([positive, control], "tt", 27.0).read_bytes()
                 tables = [
                     block for block in record.split(b"\n\n") if block.startswith(b"|")
