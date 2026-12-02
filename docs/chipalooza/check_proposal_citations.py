@@ -1011,11 +1011,13 @@ SIM_PDK_JSON = "sim/pdk.json"
 # declaring nothing, in a check whose whole subject is overstatement.
 #
 # (a) the corner-campaign driver's own line, written by
-#     `sim/harness/corners.py:corner_matrix_summary_line()`.
+#     `sim/harness/corners.py:corner_matrix_summary_line()`. The batch noise
+#     record uses the same fields with a plain Markdown list label.
 RECORD_CORNER_MATRIX_RE = re.compile(
-    r"\*\*Corner matrix run\*\*:\s*process=\[(?P<process>[^\]]*)\],\s*"
+    r"(?:\*\*Corner matrix run\*\*|^- Corner matrix run):\s*process=\[(?P<process>[^\]]*)\],\s*"
     r"temperature_c=\[(?P<temps>[^\]]*)\],\s*supply_v=\[(?P<supplies>[^\]]*)\]\s*"
-    r"\((?P<points>\d+)\s+(?:PVT\s+)?points?\b"
+    r"\((?P<points>\d+)\s+(?:PVT\s+)?points?\b",
+    re.MULTILINE,
 )
 
 # (b) the mechanism-budget drivers' line (`tt`/27C/1.8V only, ...).

@@ -5218,6 +5218,21 @@ class TestCornerGridCensus(unittest.TestCase):
 
         self.assertIsNone(checker.declared_pvt_points("fixture record\n"))
 
+    def test_plain_corner_matrix_label_in_batch_noise_record(self):
+        plain = (
+            "- Corner matrix run: process=['ff', 'fs', 'sf', 'ss', 'tt'], "
+            "temperature_c=[-40, 27.0, 125], supply_v=[1.62, 1.8, 1.98] "
+            "(9 points, one-at-a-time per sim/README.md)"
+        )
+        expected = {
+            "points": 9,
+            "process": self.PROCESS,
+            "temps": self.TEMPS,
+            "supplies": self.SUPPLIES,
+        }
+        self.assertEqual(checker.declared_pvt_points(plain), expected)
+        self.assertIsNone(checker.declared_pvt_points("Earlier record used " + plain))
+
     def test_census_of_a_known_table_is_computed_per_row_record_pair(self):
         census = checker.corner_grid_census(self._body())
         self.assertEqual(census["pairs"], 4, census)

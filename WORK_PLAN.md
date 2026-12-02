@@ -1,7 +1,7 @@
 # Work Plan
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-02T08:39:51Z (snapshot; compare against live labels)_
+_Generated: 2026-12-02T22:26:46Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -36,12 +36,13 @@ Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human 
 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-_None._
+- **#1154**: Share anchor-network matching and corners environment block in supply_impedance_campaigns
 
 ## Issues with Open PRs (Not Dispatchable)
 
 `loom:issue` issues an open linked PR already holds — native admission would refuse them (`OPEN_PR`); listed with the PR and its stage, not counted above.
 
+- **#121**: [Epic #542] 4B — Chipalooza Challenge #4 (Sky130) brief document + sign-off — open PR #1156 (in review)
 - **#784**: layout: move sar-sequencer and seln-inverters PnR io.layer_v off li1 (rejected by klt place-and-route) — open PR #788 (held)
 - **#790**: Re-mint sim/digital-partition campaign after sar-sequencer re-route (PR #788 check:report) — open PR #798 (approved)
 - **#1021**: T1 item 5 (analog): grade V_REF, LSB and sampling cap as full ratified claims, not just top-plate voltages — open PR #1049 (held)
@@ -50,19 +51,25 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-- **#121**: [Epic #542] 4B — Chipalooza Challenge #4 (Sky130) brief document + sign-off
 - **#680**: layout/sar-sequencer: sar_sequencer.v is stale against design/sar_sequencer.sch (since #263); regenerate and re-run flows
 - **#773**: Restate 53 stale proposal citations after the sar_sequencer regeneration (PR #772)
 - **#811**: Re-run multi-corner/MC sim records via klt sim under open_pdks f6eeac7 as superseding records (#709 split)
 - **#834**: spec: no absolute maximum ratings exist — Challenge #4's proposal-content list requires "absolute limits"
 - **#1016**: CDAC linearity: design iteration toward INL/DNL <= +-1 LSB at 0.99 yield (the redesign path DR-007 left as future work)
 - **#1118**: CDAC MC deck: bit weights omit the card's mult parameter; re-derive DR-027 sizing (from PR #1036 EE review)
+- **#1135**: Share the record-writing footer for the two VCM corner sweeps
+- **#1141**: Share the comparator kickback peak and recovery table renderers
+- **#1143**: Reuse the acquisition waveform builder for the DR-027 handoff deck
+- **#1144**: Consolidate the append-only policy in the simulation guide and document manifest protection
+- **#1150**: Share the fleet job count calculation for reference-drive and input sweeps
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#1132**: chore(loom): resync installed Loom to v0.20.69
+- **#1140**: refactor: share the VCM corner record footer
+- **#1155**: refactor: share acquisition waveform points across handoff decks
+- **#1156**: docs: report comparator noise across both nine-corner runs
 
 ## Approved (Awaiting Merge)
 
@@ -73,6 +80,9 @@ PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-me
 - **#1049**: Record CDAC stimulus and transfer checks and declare three spec coverage gaps *(held: EE ratification review request-changes on head 2d4061d; DR-026 (proposed, spec gate) needs operator ruling; earlier disclosure flag unresolved)*
 - **#1121**: fix(cdac): weight MC deck bits with mult= (Step 0 shows the INL/DNL shortfall is a deck artifact); propose DR-028 *(held: champion ratification hold)*
 - **#1126**: chore(loom): resync installed Loom to v0.20.70 *(held: champion merge-risk hold)*
+- **#1147**: docs: consolidate append-only evidence rules in the simulation guide — closes #1144
+- **#1149**: refactor: render both comparator kickback records with shared tables — closes #1141
+- **#1153**: refactor(sim): share serial-budget shard sizing across sweeps — closes #1150
 
 ## Proposed
 
@@ -102,6 +112,7 @@ Issues carrying `loom:curated`.
 - **#928**: Collapse the four digital-functional cocotb benches to two: the SDF variants are 296 duplicated lines of the zero-delay originals *(hermit)* *(held)*
 - **#929**: Execute the #820 follow-up: klt 0.9.2 ships `klt evidence claims`, but the swap is vacuous on this repo's records *(hermit)* *(held)*
 - **#1083**: Remove the obsolete latch diagnosis from regen-corners reports *(hermit)* *(held)*
+- **#1142**: Remove the fixed floorplan verdict from comparator PEX offset reports *(hermit)* *(held)*
 
 ## Epics
 
@@ -114,12 +125,12 @@ Issues carrying `loom:curated`.
 | Operator merge-risk holds | 4 |
 | Very important | 1 |
 | Important | 10 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 7 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 1 |
+| In Progress (`loom:building`) | 11 |
 | Held, no other bucket | 16 |
-| PRs awaiting review | 1 |
-| Approved PRs awaiting merge | 5 |
+| PRs awaiting review | 3 |
+| Approved PRs awaiting merge | 8 |
 | Curated | 15 |
-| Architect / Hermit proposals | 6 |
+| Architect / Hermit proposals | 7 |
 | Active epics | 1 |
 <!-- guide:plan-body:end -->

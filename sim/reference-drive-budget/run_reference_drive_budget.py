@@ -336,8 +336,12 @@ def shard_count(n_units: int, *, serial_budget_s: float = SHARD_SERIAL_BUDGET_S,
     budgets"), so the sizing can use the MEASURED runtime instead. It stays
     conservative in the direction that matters: a job killed at the ceiling
     loses every unit in it, including the ones that had finished."""
-    per_shard = max(1, int((ceiling_s - overhead_s) // serial_budget_s))
-    return max(1, -(-n_units // per_shard))
+    return klt_sim.shard_count(
+        n_units,
+        serial_budget_s=serial_budget_s,
+        ceiling_s=ceiling_s,
+        overhead_s=overhead_s,
+    )
 
 
 def build_request(
