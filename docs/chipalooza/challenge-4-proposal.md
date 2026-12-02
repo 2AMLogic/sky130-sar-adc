@@ -277,14 +277,17 @@ evidence"** means the pad plausibly carries a requirement of this class and no
 campaign in this repository has measured it; the row names the issue that would
 produce the number, and no number is guessed in its place — per `CLAUDE.md`'s
 no-claim-without-a-testbench rule, that is the honest entry, and it is *not*
-the same entry as "none". **"None declared"** is a statement about the
+the same entry as "none". Both rows that carried that entry on 2026-11-13
+(`VINP`/`VINN` and `VREFP`/`VREFN`) have since been superseded by dated updates
+in their own cells; their retained "No evidence" wording is historical.
+**"None declared"** is a statement about the
 interface's own shape rather than a measurement, and every such row says what
 it does not cover.
 
 | Port | Special requirement | Where it comes from |
 |---|---|---|
-| `VINP`, `VINN` | **Low source impedance — required, no figure declared.** During the SAMPLE window these two pads charge the CDAC top plates through the sampling switches, so a series source impedance forms an RC with the sampled capacitance inside the acquisition window DR-006 allocates — the same mechanism the `VCM` row below has a measured budget for, on the pads that carry the signal instead of the bias | **No evidence as written on 2026-11-13; superseded later that day when #847 closed — the dated update at the end of this cell is the current state.** [`sim/full-conversion-transient/testbench/full_conversion_tb_fragment.spice`](../../sim/full-conversion-transient/testbench/full_conversion_tb_fragment.spice) drives both from ideal `PWL` sources with nothing in series, and no `sim/` campaign sweeps a source impedance at *these pads*. Two campaigns do put a resistance on nets of the same name one level down, and neither is a budget for this pad: [`sim/comparator-decision/comparator_campaigns/kickback.py`](../../sim/comparator-decision/comparator_campaigns/kickback.py) lands a **fixed 1 kΩ** series `Rsrc` on the *comparator's* own `VINP`/`VINN` input pins (`KICKBACK_RSRC_OHM` — a kickback-stimulus shape at one value, not a sweep), and [`sim/comparator-decision/testbench/comparator_core_extracted.spice`](../../sim/comparator-decision/testbench/comparator_core_extracted.spice) carries ~203 Ω extracted interconnect parasitics inside that same comparator's layout. The campaign that would produce this pad's figure is **#847**; until it lands, no number is declared here **Update (2026-12-02, issue #121; the staleness was filed as #1137).** This cell's "No evidence" grade and two of its clauses — that no `sim/` campaign sweeps a source impedance at *these pads*, and "#847; until it lands" — were accurate when written and stopped being so later the same day, when #847 closed (2026-11-13T12:43Z): a campaign *has* now swept a series source resistance on these two pads. [`sim/input-drive-budget/records/20261113-110421-e03343e.md`](../../sim/input-drive-budget/records/20261113-110421-e03343e.md) puts one ideal source in series with a swept `R_source` on each of `VINP` and `VINN` (both resistors always equal), over the full ratified 9-point grid at both acquisition windows, 9/9 corners complete. At the DR-006 worst-case (12 MHz, 83.333 ns) window the **1-LSB** budget is 1 kΩ at eight corners and **300 Ω** at the binding corner `tt_27c_1.62v`; the **0.1-LSB** budget is 1 kΩ at six corners, 300 Ω at `ss_27c_1.80v` and `tt_-40c_1.80v`, and 100 Ω at `tt_27c_1.62v`. At the legacy (400 ns) window every corner's budget is 10 kΩ at the 1-LSB tier and 3 kΩ at the 0.1-LSB tier. No budget is right-censored. Three things bound what those figures are. Each budget uses the **control-relative sampled differential acquisition error**, measured against the `R_source = 0` row for the same corner and window, and at `tt_27c_1.62v` in the worst-case window that control row already sits −0.1866 LSB from the ideal target, outside the 0.1-LSB tier before any resistance is added. Each is the largest *swept* value still inside its tier, so it is a lower bound on the true threshold, quantised to the sweep list (100, 300, 1000, 3000, 10000 Ω …). And the testbench is **series resistance only** — no pad capacitance, ESD network, package or bond-wire inductance — on the sampling front end's own fragment with `Csamp` standing in for the CDAC array rather than the composed top level, driven by a full-scale step between consecutive samples, with `VCM`, the references and the supply ideal. The record grades no spec row and proposes none. **So the evidence grade moved, not the declaration.** This design still declares no ohm value for these pads: a measured tolerance is what the design withstood, not a statement of what the harness must provide, and adopting one of these budgets as the pad's requirement would be a decision record this document does not write. The §4 Sample rate row gives #847’s acquisition result at 1 kΩ of external series resistance per input pad, one of the swept values. The DRAFT Kickback row in [`spec/target-spec.md`](../../spec/target-spec.md) uses a fixed 1 kΩ source at each input of the embedded comparator to measure peak pin disturbance across a decision edge ([DR-011](../../spec/decision-records/DR-011-comparator-kickback-target-row.md)). Those comparator inputs connect to `TOP_P` and `TOP_N` in the assembled ADC. |
-| `VREFP`, `VREFN` | **Low drive impedance — required, no figure declared.** The CDAC draws transient charge from the reference at **every** bit trial, so these are the pads the brief's own example ("low resistance to the pad") lands on most directly. **No ohm value is declared for them**, here or anywhere else in this document | **No evidence as written on 2026-11-13; superseded later that day when #841 closed — the dated update at the end of this cell is the current state.** The finding was the one §7 item 11(a)(iii) recorded at the time, which now carries the result instead. [`sim/vcm-drive-budget/`](../../sim/vcm-drive-budget/) budgets `VCM`; [`sim/supply-impedance-sensitivity/run_supply_impedance.py`](../../sim/supply-impedance-sensitivity/run_supply_impedance.py) budgets the four supply terminals and states that `VREFP`/`VREFN`/`VCM` "stay ideal at the die". The campaign that would produce the figure is **#841**, which §7 item 11(a)(iii) also waits on before the shared-analog-bus route could be chosen **Update (2026-12-02, issue #121; the staleness was filed as #1137).** This cell's "No evidence" grade and its two closing clauses — that §7 item 11(a)(iii) "already records" the same finding, and that it "waits on" #841 — were accurate when written and stopped being so later the same day, when #841 closed (2026-11-13T12:03Z): the campaign has run. [`sim/reference-drive-budget/records/20261113-113808-6b72b9f3.md`](../../sim/reference-drive-budget/records/20261113-113808-6b72b9f3.md) drives the whole `design/sar_adc_top.spice` — the top-level schematic netlist, not a front-end fragment as in the row above — through a series `R_ref` on each reference pad (same value on both), 54 units over the full ratified 9-point grid in one `klt sim` request, 9/9 corners complete at every swept value, every error referenced to that corner's own `R_ref = 0` control row rather than to the ideal code. At 1 MS/s with a 12 MHz clock (DR-006 worst case), the tolerated resistance is **200–800 Ω per corner at the 1-LSB tier** and 5–800 Ω at the 0-LSB tier; no budget equals the 3200 Ω top of the sweep, so none is right-censored. `5 Ω` is a simulated point of the sweep and moves no captured code at 9/9 corners — over the 36 of 45 corner-input pairs whose control code can register movement; the fifth input (`+0.78·V_REF`) is clipped at full scale in every control row, excluded from the count rather than carried as a zero, and not bounded by this campaign at all. Three things bound the figures. The 0-LSB tier's boundary is uncertain by about the 1 LSB by which this run's control codes disagree with the ideal-drive record at one shared corner (`sf_27c_1.80v`). The testbench covers **series resistance only** at that single rate on DC inputs, modelling no bus or pad capacitance, inductance or decoupling and no other project's loading — so it says nothing about the "not for high-frequency analog signaling" half of the page's shared-bus warning. And the record grades no spec row and chooses no route of §7 item 11. §7 item 11(a)(iii) now carries this result in full; what it still waits on is not this measurement. **So the evidence grade moved, not the declaration**: "no ohm value is declared for them" remains true in the declaration's own sense — a measured tolerance is what the design withstood, not a statement of what the harness must provide, and adopting one of these budgets as the pads' requirement would be a decision record this document does not write |
+| `VINP`, `VINN` | **Low source impedance — required, no figure declared.** During the SAMPLE window these two pads charge the CDAC top plates through the sampling switches, so a series source impedance forms an RC with the sampled capacitance inside the acquisition window DR-006 allocates — the same mechanism the `VCM` row below has a measured budget for, on the pads that carry the signal instead of the bias | **"No evidence" as written 2026-11-13 (issue #839) — historical; the dated update at the end of this cell supersedes it.** [`sim/full-conversion-transient/testbench/full_conversion_tb_fragment.spice`](../../sim/full-conversion-transient/testbench/full_conversion_tb_fragment.spice) drives both from ideal `PWL` sources with nothing in series, and at that date no `sim/` campaign swept a source impedance at *these pads*. Two campaigns do put a resistance on nets of the same name one level down, and neither is a budget for this pad: [`sim/comparator-decision/comparator_campaigns/kickback.py`](../../sim/comparator-decision/comparator_campaigns/kickback.py) lands a **fixed 1 kΩ** series `Rsrc` on the *comparator's* own `VINP`/`VINN` input pins (`KICKBACK_RSRC_OHM` — a kickback-stimulus shape at one value, not a sweep), and [`sim/comparator-decision/testbench/comparator_core_extracted.spice`](../../sim/comparator-decision/testbench/comparator_core_extracted.spice) carries ~203 Ω extracted interconnect parasitics inside that same comparator's layout. The campaign named to produce this pad's figure was **#847**. **Update (2026-12-02, issues #121 and #1137).** #847 closed on 2026-11-13. [`sim/input-drive-budget/records/20261113-110421-e03343e.md`](../../sim/input-drive-budget/records/20261113-110421-e03343e.md) puts one ideal source in series with a swept `R_source` on each of these two pads (the same value on both) and measures the **control-relative differential acquisition error** of the sampling front end's own fragment as it acquires a new full-scale differential step — the error against that corner-and-window's own `R_source = 0` row — at the ratified 9 corners and at both acquisition windows. A budget is the largest swept resistance still inside the tier, so it is a lower bound quantised to the sweep list. Every budget falls below the sweep ceiling. At the DR-006 worst-case (12 MHz, 83.333 ns) window the **1-LSB tier** budget is **1 kΩ** at eight corners and **300 Ω** at the binding corner `tt_27c_1.62v`; that window's **0.1-LSB tier** is 1 kΩ at six corners, 300 Ω at `ss_27c_1.80v` and `tt_-40c_1.80v`, and 100 Ω at `tt_27c_1.62v`. At the legacy (400 ns) window the **1-LSB tier** is **10 kΩ** and the **0.1-LSB tier** 3 kΩ, at all nine corners. The campaign uses the 3.5156 mV differential LSB as its reference scale (DR-003 Item 2) — and at that worst-case window's `tt_27c_1.62v` the control row's own raw error (−0.1866 LSB) already sits outside the 0.1-LSB tier, so every figure here is control-relative. **What this is not:** a declared requirement. The record grades no spec row and proposes none; its DUT is the front-end fragment with `Csamp` standing in for the CDAC, not the composed ADC; it models series resistance only, with ideal `VCM`, references and supply (no pad capacitance, ESD, package or bond-wire inductance); and its stimulus is a full-scale step between consecutive samples, the worst case for a near-Nyquist input. §4’s Sample rate row reports the 83.333 ns acquisition result at 1 kΩ of external series resistance per input pad against the 1-LSB tier. The DRAFT Kickback row in [`spec/target-spec.md`](../../spec/target-spec.md) uses a fixed 1 kΩ source at each embedded comparator input to measure peak pin disturbance across a decision edge ([DR-011](../../spec/decision-records/DR-011-comparator-kickback-target-row.md)). Those comparator inputs connect to `TOP_P` and `TOP_N` in the assembled ADC. |
+| `VREFP`, `VREFN` | **Low drive impedance — required, no figure declared.** The CDAC draws transient charge from the reference at **every** bit trial, so these are the pads the brief's own example ("low resistance to the pad") lands on most directly. **No ohm value is declared for them**, here or anywhere else in this document | **"No evidence" as written 2026-11-13 (issue #839) — historical; the dated update at the end of this cell supersedes it** — the finding §7 item 11(a)(iii) recorded at that date. [`sim/vcm-drive-budget/`](../../sim/vcm-drive-budget/) budgets `VCM`; [`sim/supply-impedance-sensitivity/run_supply_impedance.py`](../../sim/supply-impedance-sensitivity/run_supply_impedance.py) budgets the four supply terminals and states that `VREFP`/`VREFN`/`VCM` "stay ideal at the die". The campaign named to produce the figure was **#841**, which §7 item 11(a)(iii) waited on before the shared-analog-bus route could be chosen. **Update (2026-12-02, issues #121 and #1137).** #841 closed on 2026-11-13. [`sim/reference-drive-budget/records/20261113-113808-6b72b9f3.md`](../../sim/reference-drive-budget/records/20261113-113808-6b72b9f3.md) drives the whole `design/sar_adc_top.spice` through a series `R_ref` on each of these two pads (the same value on both) and measures the **change in captured output code** of five DC differential inputs, each read against the *same corner's own* `R_ref = 0` control row rather than the ideal code, over the nine ratified corners (54 units in one request) at 1 MS/s with a 12 MHz clock (DR-006 worst case). A budget is the largest swept resistance whose code movement stays inside the tier. At the **1-LSB tier** it is **800 Ω** at six corners and **200 Ω** at `ff_27c_1.80v`, `sf_27c_1.80v` and `tt_-40c_1.80v`; at the **0-LSB tier** it is 5–800 Ω per corner. All budgets fall below the 3200 Ω sweep ceiling. At the 0-LSB tier, `5 Ω` is a simulated point that moves no countable code at 9/9 corners. One of the five inputs, `+0.78·V_REF`, is already clipped at full scale by the pre-existing DR-021 droop in every control row, so the record excludes it rather than counting it as a zero: the budgets bound the four inputs that can register movement and say nothing about that one. At `sf_27c_1.80v`, one control code differs by 1 LSB from the ideal-drive record, which limits the precision of the 0-LSB boundary. **What this is not:** a declared requirement. The record grades nothing, changes no spec row and chooses no route, and it models two resistors only — no bus or pad capacitance, inductance, decoupling or other projects' loading — so the high-frequency behavior of the shared analog bus remains unmeasured. §7 item 11(a)(iii) reports the result and the outstanding route decision (#836). |
 | `VCM` | **No low-resistance requirement *shown on the sampled differential error*; the common-mode level at the pad is not budgeted.** A source resistance of **100 kΩ** still holds the sampled differential error inside 0.1 provisional LSB at all nine ratified PVT corners, at both acquisition windows — that error is the only quantity the four cited records budget. 100 kΩ is the largest value swept, so the budget is **right-censored**: the tolerance is at least that and the measurement does not say where it ends. On-die decoupling is right-censored at the 1000 pF top of its own sweep too, on the full grid at both windows — but **at the 1-LSB tier only**, not the 0.1-LSB tier this row's bare-`R_source` sentence covers, and both decoupling records warn the error is **not monotonic** in `C_decouple`, so that censored value is not necessarily the smallest sufficient one. **Update this pass (2026-11-13, issue #880):** in both of those decoupling records every one of the 9 corners carries a marginal `R_source` of 100 kΩ — the sweep-ceiling value their runner falls back to when no swept bare resistance exceeds 1 provisional LSB, matching the two companion bare records' right-censored ≤ 100 kΩ at all 9 corners in both tiers — so the decoupling column measures what a capacitor does on top of a resistance that was already passing bare, and shows no corner being rescued. **What the same records show at that resistance.** Their `VCM(end)` column, read at 100 kΩ with `C_decouple = 0` — the bare-`R_source` condition the 0.1-LSB figure above rests on — gives **1.566 V to 1.747 V** at eight corners and **0.919 V** at `tt_125c_1.80v` ([`sim/vcm-drive-budget/records/20260908-113002-f3e2914.md`](../../sim/vcm-drive-budget/records/20260908-113002-f3e2914.md), worst-case window), and **1.342 V to 1.522 V** at eight corners and **0.913 V** at `tt_125c_1.80v` ([`sim/vcm-drive-budget/records/20260908-115336-f3e2914.md`](../../sim/vcm-drive-budget/records/20260908-115336-f3e2914.md), legacy window), against the `V_REF/2 = 0.9 V` nominal §2.2's `VCM` row gives. So at the resistance this row declares acceptable, the bias node sits far from that nominal at eight of the nine corners while the differential error stays inside the tier above. **What that departure does to the composed ADC is not measured by this campaign**: its DUT is the sampling front end's own fragment, and [`sim/vcm-drive-budget/records/20260908-100413-f3e2914.md`](../../sim/vcm-drive-budget/records/20260908-100413-f3e2914.md) states it "does not, on its own, establish what R_source/C_decouple an actual on-chip VCM buffer or off-chip reference network would present". No record in this repository shows that departure is harmless, and none shows it breaks anything; what instant `VCM(end)` probes beyond its column name, and why `tt_125c_1.80v` departs from the other eight corners, are both untraced here | Measured, full ratified 9-point PVT grid: [`sim/vcm-drive-budget/records/20260908-100413-f3e2914.md`](../../sim/vcm-drive-budget/records/20260908-100413-f3e2914.md) (DR-006 worst-case 83.333 ns window) and [`sim/vcm-drive-budget/records/20260908-101358-f3e2914.md`](../../sim/vcm-drive-budget/records/20260908-101358-f3e2914.md) (legacy 400 ns testbench-convention window), both right-censored at the 100 kΩ sweep ceiling at the 1-LSB and 0.1-LSB tiers alike; the decoupling axis on the same grid in [`sim/vcm-drive-budget/records/20260908-113002-f3e2914.md`](../../sim/vcm-drive-budget/records/20260908-113002-f3e2914.md) (worst-case window) and [`sim/vcm-drive-budget/records/20260908-115336-f3e2914.md`](../../sim/vcm-drive-budget/records/20260908-115336-f3e2914.md) (legacy window), each reporting a 1-LSB budget column only. **Scope**: the DUT is the sampling front end's own fragment, not the composed top level, and the budget is the one §2.2's `VCM` row describes |
 | `VDD` | **Its own bond, and no on-die metal tie to the digital rail** ([DR-010](../../spec/decision-records/DR-010-digital-supply-domain-partition.md)). No resistance figure is declared | DR-010 ratifies the domain partition. The one measured point is [`sim/supply-impedance-sensitivity/`](../../sim/supply-impedance-sensitivity/)'s `package` arm — all four terminals bonded through the [DR-015](../../spec/decision-records/DR-015-package-parasitic-assumption.md) package R+L — whose captured codes are unchanged against the ideal control. That is **one** corner (tt/27 °C/1.80 V), not the ratified grid, and the R+L is a stated package-style assumption rather than a measurement of any package; figures and caveats in §7 item 9 |
 | `GND` | **Its own bond to the board star point: this pad may not reach the board only through the p-substrate.** Structural, not numeric — there is no resistance figure to meet, there is a bond to provide | [DR-012](../../spec/decision-records/DR-012-analog-ground-pad.md) ratifies the pad, and `sim/supply-impedance-sensitivity/`'s `no-gnd-pad` arm is the option DR-012 rejected: against the `package` arm it raises the die-side analog-ground excursion while changing **no** captured code. One corner, and at a lumped substrate stand-in whose magnitude comes from DR-012's own prose rather than from extraction (DR-015) — so it prices a resistive return of that order, not this die's substrate. Figures and that caveat in §7 item 9 |
@@ -306,36 +309,25 @@ only where the declaration and its basis are identical, the same convention
 `design/sar_adc_top.spice`, and a declaration column does not belong in a
 machine-checked slot categorisation.
 
-**Verdict against `get-involved.html`'s longer wording: PARTIAL.** Every pad now
-carries a declaration, which is what the clause asks for, and nine of the eleven
-rows carry either a measured figure or a reasoned "none declared" with its own
-uncovered question stated. What is still missing is the one quantity the clause's
-own example names: **no ohm value exists for `VREFP`/`VREFN`** (#841) **or for
-`VINP`/`VINN`** (#847), because no campaign in this repository has measured
-either, and those two rows say so rather than borrowing a number. In particular
-`rules-4.html`'s "less than 5 ohms" rating for the shared analog multiplexer
-switches is **not** adopted as this block's reference requirement: that figure
-describes the harness's own switches, bussed to all eighteen projects, and says
-nothing about what this CDAC needs. Carried as §7 item 14.
+**Verdict against `get-involved.html`'s longer wording: PARTIAL.** Every pad
+carries a declaration. In the 2026-11-13 assessment (issue #839), nine of the
+eleven rows carried either a measured figure or a reasoned "none declared".
+For the other two rows it reported that "**no ohm value exists for
+`VREFP`/`VREFN`** (#841) **or for `VINP`/`VINN`** (#847), because no campaign
+in this repository has measured either, and those two rows say so rather than
+borrowing a number." The "less than 5 ohms" rating in `rules-4.html`
+for the shared analog multiplexer switches is **not** adopted as this block's
+reference requirement: that figure describes the harness's own switches, bussed
+to all eighteen projects, and says nothing about what this CDAC needs. Carried as
+§7 item 14.
 
-**Update (2026-12-02, issue #121; the staleness was filed as #1137).** The
-verdict above stands at PARTIAL, but its stated reason no longer holds as
-written. Both campaigns that paragraph and the two rows named as missing had
-closed later on the day they were named — #841 at 12:03Z and #847 at 12:43Z on
-2026-11-13 — so "no campaign in this repository has measured either" has been
-false since then, and the two rows above now carry the measured figures in
-their dated updates: 200–800 Ω per corner of tolerated series resistance on
-each reference pad at the 1-LSB tier (whole top-level netlist), and 300 Ω to
-1 kΩ on each input pad at the same tier in the DR-006 worst-case window
-(front-end fragment; 10 kΩ at every corner in the legacy window). With those
-two rows carrying a measured figure, all eleven rows now carry either a
-measured figure or a reasoned "none declared", where the original Verdict paragraph
-above counted nine. What is still missing is narrower than "no ohm value
-exists": **no ohm value is declared** for those four pads. A tolerance the
-design was measured to withstand is not a requirement this design states for
-the harness, and turning one into the other is a decision record under
-`spec/`, not a citation — which is why the PARTIAL verdict does not move.
-§7 item 14 carries the matching update.
+**Update (2026-12-02, issues #121 and #1137).** With #841 and #847 complete,
+seven rows now cite measurements and the four digital rows explain why they
+declare no resistance requirement. The two pad-pair rows above give the
+measured tolerances for reference-drive resistance on the composed ADC and
+input-source resistance on the sampling front-end fragment. The verdict stays
+**PARTIAL** because the design has yet to declare a numeric resistance
+requirement for either pair. §7 item 14 tracks that gap.
 
 **What this section does not establish.** A declared requirement is this
 design's statement of what it needs, not an organiser-confirmed property of any
@@ -6351,11 +6343,9 @@ tracker already owns.
     [`sim/README.md`](../../sim/README.md) "Summary plots" for the location,
     format and gate decisions and the cold-start regeneration command.
 
-14. **No pad carried a declared special requirement — now declared; the two
-    figures the clause's own example asks for are measured (2026-11-13) but
-    still not declared (added 2026-11-13, issue #839; detail in §2.2.3; the
-    heading read "still missing" until 2026-12-02 — see the update at the end
-    of this item).** `get-involved.html` — the page
+14. **Per-pad declarations are in §2.2.3. The input and reference pairs have
+    measured tolerances and still need numeric resistance requirements
+    (added 2026-11-13, issue #839).** `get-involved.html` — the page
     the challenge's landing page names for what a proposal must contain — words
     the proposal-content I/O item as "List of I/O, including test ports. Note
     any special requirements such as low resistance to the pad."
@@ -6363,12 +6353,10 @@ tracker already owns.
     reconciled against `rules-4.html` alone, so the second sentence had never
     been graded. §2.2.3 now declares one row per port of §2.3's
     `.subckt sar_adc_top` list, 22 of 22, each stating a requirement or an
-    explicit "none declared" with what that "none" does not cover. Graded
-    **PARTIAL**: the declaration exists, and the one quantity the clause's own
-    example names does not. `VCM` is the only signal pad with a measured
-    impedance budget — right-censored at 100 kΩ across the ratified 9-point
-    PVT grid, and **on the sampled differential error only**: at that
-    resistance the same records show the `VCM` node itself far from its
+    explicit "none declared" with what that "none" does not cover. The
+    measured impedance budget for `VCM` is right-censored at 100 kΩ across
+    the ratified 9-point PVT grid **for sampled differential error only**. At
+    that resistance the same records show the `VCM` node itself far from its
     `V_REF/2 = 0.9 V` nominal at eight of the nine corners, and what that
     departure does to the composed ADC is unmeasured (§2.2.3's `VCM` row);
     the four supply terminals carry a structural requirement — each its
@@ -6378,43 +6366,26 @@ tracker already owns.
     no off-chip load, unmeasured at pad scale, and say so — the only load any
     committed deck places on `DOUT9..DOUT0`/`BUSY` is `sim/digital-partition`'s
     declared 5 fF on-die interface-load assumption, which is neither a
-    pad-scale nor a harness-side figure; and **`VREFP`/`VREFN` and
-    `VINP`/`VINN` carry no ohm value at all**, because no campaign in this
-    repository puts a drive or source impedance on either pair *at the
-    top-level pads* (§2.2.3's `VINP`/`VINN` row names the two lower-level
-    comparator-pin resistances that must not be mistaken for such a budget).
-    Those two gaps are tracked as **#841**
-    (reference, whose evidence item 11(a)(iii) above also needs before the
-    shared-analog-bus route could be chosen) and **#847** (input). Borrowing
+    pad-scale nor a harness-side figure. Borrowing
     `rules-4.html`'s "less than 5 ohms" shared-multiplexer rating as this
     block's own requirement was considered and rejected in §2.2.3: it is the
     harness's figure for its own switches, bussed to all eighteen projects, and
     not a statement about what this CDAC needs. **No §4 verdict moves because of
     this item**, and none is claimed to.
 
-    **Update (2026-12-02, issues #121 and #1137).** Three statements above —
-    that `VCM` is the only signal pad with a measured impedance budget, that
-    `VREFP`/`VREFN` and `VINP`/`VINN` "carry no ohm value at all", and that the
-    two gaps are tracked as #841 and #847 — were accurate when PR #849 landed
-    them (2026-11-13T11:27Z) and stopped being so later that day, when #841
-    and #847 closed (12:03Z and 12:43Z). Measured since, and recorded in
-    §2.2.3's two rows and in §4's Sample rate row:
-    [`sim/reference-drive-budget/records/20261113-113808-6b72b9f3.md`](../../sim/reference-drive-budget/records/20261113-113808-6b72b9f3.md)
-    puts a series `R_ref` on each reference pad of the whole
-    `design/sar_adc_top.spice` — so a drive impedance *at the top-level pads*
-    does now exist in this repository — with a 1-LSB-tier tolerance of
-    200–800 Ω per corner over the ratified 9-point grid; and
-    [`sim/input-drive-budget/records/20261113-110421-e03343e.md`](../../sim/input-drive-budget/records/20261113-110421-e03343e.md)
-    puts a series `R_source` on each of `VINP`/`VINN` of the sampling front
-    end's fragment, with a 1-LSB-tier tolerance of 300 Ω to 1 kΩ per corner in
-    the DR-006 worst-case window (10 kΩ at every corner in the legacy window).
-    Both are control-relative, series-resistance-only, and graded against no
-    spec row. **What has not changed is the declaration**: no ohm value is
-    *declared* for those four pads, because a measured tolerance is not a
-    requirement this design states for the harness, and the item's PARTIAL
-    grade rests on that and still stands. Item 11(a)(iii) above no longer
-    waits on #841 — it reports it — and still waits on the operator decision
-    (#836).
+    **Update (2026-12-02, issues #121 and #1137).** The 2026-11-13 entry identified
+    `VCM` as the only signal pad with a measured impedance budget. It said
+    `VREFP`/`VREFN` and `VINP`/`VINN` had no resistance figures because no
+    campaign had swept either pair at the top-level pads, and listed the two
+    measurements as pending under #841 and #847. Both campaigns have since
+    closed. #841 measured how the captured output codes changed with series
+    resistance at the composed ADC's reference pads. §7 item 11(a)(iii) reports
+    that result and tracks the outstanding route decision under #836.
+    #847 measured control-relative differential acquisition error on the
+    sampling front-end fragment at both acquisition windows (§4, Sample rate).
+    The two pad-pair rows in §2.2.3 link the records. The verdict remains
+    **PARTIAL** because the design has yet to declare a numeric resistance
+    requirement for either pair.
 
 
 None of the above is treated as blocking the *existence* of this document —
