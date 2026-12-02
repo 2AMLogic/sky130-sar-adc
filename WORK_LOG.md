@@ -11,6 +11,12 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 
 ### 2026-12-02
 
+- **PR #1151**: refactor(layout): use shared pfet_params in wells gen_blocks
+- **PR #1152**: docs: qualify top-level ADC sign-off by DRC deck and LVS reference
+- **PR #1148**: docs: correct reference polarity and code capture in the ADC bench plan
+- **PR #1139**: docs(chipalooza): link the completed #841/#847 drive-impedance records in §2.2.3's pad rows
+- **Issue #1145** (closed): Reuse the shared PFET parameters in the sampling-front-end wells generator
+- **Issue #1137** (closed): docs(chipalooza): §2.2.3's VREFP/VREFN and VINP/VINN rows still read "no campaign has measured" after #841 and #847 closed
 - **PR #1138**: docs(chipalooza): record the #841/#847 drive-impedance budgets in §2.2.3 and §7 item 14
 - **PR #843**: docs(chipalooza): grade the two Challenge #4 pages the rules-only passes missed
 - **PR #1134**: Bump Repo Skills 0.26.1 -> 0.27.3
