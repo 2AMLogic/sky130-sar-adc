@@ -132,9 +132,9 @@ structure's *0–4* dedicated pads, which `rules-4.html` does not repeat.)
 | `VREFP`, `VREFN` | in, dedicated (2 pads) | harness-supplied bandgap reference — **mismatch flagged below** | 2 | Differential reference into the CDAC array's bottom-plate switches. **Open item**: this design's reference is differential (two nodes), while the common structure names a single "bias/bandgap reference." Whether the harness can supply a differential pair, or whether this design would need to derive `VREFN` locally from a single-ended harness reference, is unresolved — named here, not guessed (see §7) |
 | `VCM` | in, dedicated | dedicated pad (budget: 1–3) | 1 | Common-mode bias, `V_REF/2 = 0.9 V` nominal. Every functional testbench in this repo still drives it from an ideal source — no on-chip `VCM` buffer/reference network exists in this design. A drive-impedance/decoupling *budget* now exists, full-ratified-PVT-grid on every one of its four legs (bare `R_source` at both the worst-case and legacy windows, `C_decouple` at both windows) — **re-derived this pass (2026-09-15) against the post-issue-#236 sampling front end** (the `Sa` gate-net move and `Cmsw` `W=1 µm`→`W=16 µm` widening that fixed the sampling acquisition-window bottleneck, §4/§7 Item 2, also changed this budget's own DUT netlist, per issues #245/#248 via PRs #249/#250). All four legs, at every one of the 9 ratified corners, now come back right-censored at ≤ 100 kΩ bare `R_source` (both the 1-LSB and 0.1-LSB thresholds) and ≤ 1000 pF `C_decouple` — a materially looser, corner-invariant result than the pre-#236 data superseded below (which spanned 1 kΩ–30 kΩ and, at 4/9 legacy-window corners, found no nonzero swept resistance inside 1 LSB at all — the smallest nonzero value that window sweeps being 10 kΩ, so "no positive budget found", not a measured 0 Ω). **Update this pass (2026-11-13, issue #880):** in both of the current `C_decouple` records every one of the 9 corners carries a marginal `R_source` of 100 kΩ, which is the sweep-ceiling value their runner falls back to when no swept bare resistance exceeds 1 LSB (their companion bare records are right-censored at ≤ 100 kΩ at all 9 corners, both tiers) — so those two legs bound the error with decoupling added on top of an already-passing resistance, and are not evidence that decoupling rescues a failing corner (§7 Item 6) ([`sim/vcm-drive-budget/records/20260908-074408-80df05e.md`](../../sim/vcm-drive-budget/records/20260908-074408-80df05e.md), [`sim/vcm-drive-budget/records/20260908-100413-f3e2914.md`](../../sim/vcm-drive-budget/records/20260908-100413-f3e2914.md), [`sim/vcm-drive-budget/records/20260908-101358-f3e2914.md`](../../sim/vcm-drive-budget/records/20260908-101358-f3e2914.md), [`sim/vcm-drive-budget/records/20260908-113002-f3e2914.md`](../../sim/vcm-drive-budget/records/20260908-113002-f3e2914.md), [`sim/vcm-drive-budget/records/20260908-115336-f3e2914.md`](../../sim/vcm-drive-budget/records/20260908-115336-f3e2914.md); each `Supersedes` its pre-#236 counterpart, [`sim/vcm-drive-budget/records/20260905-201703-f012255.md`](../../sim/vcm-drive-budget/records/20260905-201703-f012255.md) / [`20260907-052526-f589273.md`](../../sim/vcm-drive-budget/records/20260907-052526-f589273.md) / [`20260907-090200-7768162.md`](../../sim/vcm-drive-budget/records/20260907-090200-7768162.md) / [`20260907-104958-a546200.md`](../../sim/vcm-drive-budget/records/20260907-104958-a546200.md) / [`20260908-021006-f48a228.md`](../../sim/vcm-drive-budget/records/20260908-021006-f48a228.md), respectively), quantifying — not yet closing — the same class of gap the port-parity sibling `gf180-sar-adc` names for its own `V_CM` row (see §7 Item 6) |
 | `CLK` | in | digital control input (budget: ≤24) | 1 | Master clock; provisional range 1.2–12 MHz (DRAFT, [DR-006](../../spec/decision-records/DR-006-sar-sequencer-bit-count-and-timing-budget.md), not re-derived from settling data) |
-| `RST_B` | in | digital control input | 1 | Active-low synchronous reset into the ring sequencer |
-| `DOUT9..DOUT0` | out | digital test output (budget: ≤12) | 10 | 10-bit parallel output register, `DOUT9` = MSB |
-| `BUSY` | out | digital test output | 1 | Conversion-in-progress strobe |
+| `RST_B` | in | digital control input | 1 | Active-low asynchronous reset into the ring sequencer |
+| `DOUT9..DOUT0` | out | digital test output (budget: ≤12) | 10 | Raw decision register, `DOUT9` = MSB. See §5 step 2 for the offset-binary decode. |
+| `BUSY` | out | digital test output | 1 | High through the ten bit trials and end-of-conversion period. Its falling edge marks the start of acquisition. |
 | `VPWR`, `VGND` | supply | 1.8 V digital rail + its return | — (rails, not slot line items) | The **digital** supply for the two `sky130_fd_sc_hd` standard-cell macros (`sar_sequencer`, `seln_inverters`). Added to the block's interface on 2026-09-24 by issue #355 / [DR-010](../../spec/decision-records/DR-010-digital-supply-domain-partition.md): the rails are deliberately **not** tied to `VDD`/`GND` *in metal* on-die (digital switching is coincident with the comparator decision by construction, so a shared metal rail would put the standard-cell bank's switching current on the comparator's own supply), and before #355 they reached no top-level supply at all — which `klt erc` graded as a structural power-delivery failure (§3, §7 item 9). Same 1.8 V supply point as `VDD`; the star point between the two domains is off-die. `VGND` and `GND` are nevertheless **one electrical node** in bulk sky130 (see the `GND` row) |
 | `GND` | supply | analog return | — (rail, not a slot line item) | The **analog** return: the node `sampling_frontend`, `cdac_array` and `comparator` all return through. Added to the block's interface on 2026-09-24 by issue #362 / [DR-012](../../spec/decision-records/DR-012-analog-ground-pad.md) — before it, `VDD` was a port and its return was not, so the block had `.GLOBAL GND` and no terminal a package could bond to. The pad is the **p-substrate node's own drawn front-side terminal, not a second node**: bulk sky130 offers no isolation, and this block's own composed extraction reports `GND` and `VGND` as one net (`GND|VGND|VSS`, 692 devices — the third label is `cdac_array`'s own ground terminal, drawn by issue #377 / [DR-013](../../spec/decision-records/DR-013-analog-ground-mesh.md), joining the same node, not a new one). Two ground pads on one node is the intended shape — two bond points, so the digital return travels off-die rather than through the die's substrate past the comparator |
 
@@ -2076,21 +2076,37 @@ neither a rail dropped from this list nor one invented in it survives CI.
    the split buys: a digital return that travels off-die instead of through the
    substrate past the comparator. A board that ties them makes DR-010's
    partition unmeasurable on silicon, which is the same reason DR-010 and
-   DR-012 both rejected tying them in metal. Then apply `VREFP`/`VREFN`
-   (0/1.8 V or the harness-supplied equivalent) and `VCM` = 0.9 V, and confirm
-   quiescent supply current on **each** of `VDD` and `VPWR` separately (see
-   step 6) with no input applied, `CLK` free-running, `RST_B` deasserted.
-2. **Functional / decode check.** Drive `VINP`/`VINN` to a small set of known
-   DC levels spanning 0–`V_REF`. Capture `DOUT9..0` on each `BUSY`
-   deassertion and confirm monotonically increasing codes with increasing
-   differential input.
-3. **Static linearity (INL/DNL).** A code-density (histogram) test against
-   the target row's eventual ratified bound (currently DRAFT, DR-007
-   candidate ≤ ±2.0 LSB).
-4. **Dynamic performance (ENOB).** Drive a low-distortion sine near Nyquist,
-   coherent with `CLK`, and FFT-derive SNDR/ENOB from a captured `DOUT*`
-   record. Compare against whatever value DR-007 (or a superseding record)
-   eventually ratifies — no ratified ENOB target exists today.
+   DR-012 both rejected tying them in metal. At nominal supply, set `VREFP`
+   to 1.8 V, `VREFN` to 0 V and `VCM` to 0.9 V. Drive both `VINP` and
+   `VINN` to `VCM` for zero differential input. Measure the idle current
+   separately on `VDD` and `VPWR` with `RST_B` asserted and `CLK` held low.
+2. **Functional / decode check.** Drive `VINP = VCM + Vdiff/2` and
+   `VINN = VCM − Vdiff/2` to hold the input common mode constant.
+   The testbench uses −0.78, −0.25, 0, +0.25 and +0.78 times `V_REF`,
+   with ideal offset-binary codes 113, 384, 512, 640 and 911, respectively.
+   Apply the first level, release `RST_B` before the first rising clock
+   edge, and discard the startup conversion. Hold the first level through
+   its measured acquisition. [Full-conversion testbench](../../sim/full-conversion-transient/testbench/full_conversion_tb_fragment.spice).
+
+   Record `CLK`, `BUSY` and `DOUT9..0` together. Read the word midway
+   through the last clock period with `BUSY` high, half a period before
+   its falling edge. At that edge the sequencer clears bits 8 through 0.
+   Keep `DOUT9` as bit 9. When it is zero, invert the nine low bits.
+   When it is one, use them as captured. This gives the same offset-binary
+   word the testbench reads from the internal XOR outputs and `DOUT9`.
+   Check that the decoded codes increase across the five inputs and record
+   the error from ideal at each.
+   [Top-level netlist](../../design/sar_adc_top.spice) and [capture timing](../../sim/full-conversion-transient/README.md).
+3. **Static linearity (INL/DNL).** Apply a slow, linear differential ramp
+   across the conversion range at fixed common mode. Decode each sample
+   as in step 2 and build a code-density histogram. Report missing codes,
+   DNL and INL. Compare against the eventual ratified bound
+   (currently DRAFT, DR-007 candidate ≤ ±2.0 LSB).
+4. **Dynamic performance (ENOB).** Drive a low-distortion differential sine
+   near the conversion Nyquist frequency (`f_sample/2`, where
+   `f_sample = f_clk/12`). Choose an integer number of tone cycles in the
+   capture window and compute SNDR and ENOB from the FFT of the decoded words.
+   DR-007's ENOB target is still DRAFT.
 5. **Sample-rate / clock-margin sweep.** Sweep `CLK` frequency across the
    provisional 1.2–12 MHz range (§4) and record where functional decode
    first degrades — this is the silicon measurement that would finally
@@ -2102,14 +2118,12 @@ neither a rail dropped from this list nor one invented in it survives CI.
    a sum over the **5** current columns of
    `sim/full-conversion-transient/records/LATEST`'s own Power table —
    `I(VDD)`, `I(VPWR)`, `I(VREFP)`, `I(VCM)`, `I(VREFN)` — of which `VDD` is
-   one term, and not the dominant one. A single `VDD` ammeter reading is
-   therefore **not** comparable to the µW figure that row quotes; each of
-   those five feeds needs its own series measurement, which is also why step 1
-   asks for quiescent current on `VDD` and `VPWR` separately. (Four of the five
-   carry a *power* term: the cited record states that `VREFN` sits at 0 V and so
-   contributes none, which is why its current is recorded but does not enter the
-   sum. Meter it anyway — a nonzero `VREFN` potential on a bench is itself the
-   finding.) That term list is
+   one term. Meter all five feeds. For comparison with the simulated power,
+   use the testbench's input sequence and average each source current over
+   all 12 clock periods of conversion 3 (zero differential input at 12 MHz
+   master clock). Sum each source voltage times the magnitude of its mean
+   current, as in the record. At the specified 0 V, `VREFN` contributes
+   zero power even when it carries current. That term list is
    recomputed from the cited record's own Power-table header by check 19, so a
    re-measurement that adds or drops a source cannot leave this step metering a
    different set of terminals than §4 sums over. The comparison's own caveats
