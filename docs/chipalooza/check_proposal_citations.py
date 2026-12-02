@@ -161,7 +161,9 @@ POINTER_CLAIM_RE = re.compile(r"current\s+`(reports|records)/LATEST`")
 STAMP = r"\d{8}-\d{6}-[0-9a-f]+"
 EVIDENCE_PATH_RE = re.compile(
     r"(?P<top>sim|layout)/(?P<block>[A-Za-z0-9._-]+)/"
-    r"(?P<pointer_dir>records|reports)/(?P<stamp>" + STAMP + r")"
+    r"(?P<pointer_dir>records|reports)/(?P<stamp>"
+    + STAMP
+    + r"(?:-[a-z][a-z0-9-]*(?=\.md\b))?)"
     r"(?:\.md)?(?:/[A-Za-z0-9._-]+)?"
 )
 
@@ -1856,6 +1858,29 @@ def spec_table_rows(text: str) -> list[tuple[int, str]]:
     return rows
 
 
+PEX_LAYOUT_SOURCE_RE = re.compile(
+    r"^- layout source:\s*`layout/(?P<block>[A-Za-z0-9._-]+)/reports/"
+    r"(?P<stamp>" + STAMP + r")/[^`]+`",
+    re.MULTILINE,
+)
+
+
+def _pex_source_stamp(block: str, stamp: str) -> str | None:
+    """Return the source GDS stamp for a layout PEX report, or None."""
+    report_dir = REPO_ROOT / "layout" / block / "reports" / stamp
+    if (report_dir / "drc.json").is_file():
+        return None
+    if not any((report_dir / name).is_file() for name in ("pex.json", "pex_zero.json")):
+        return None
+    record = report_dir / "record.md"
+    if not record.is_file():
+        return None
+    match = PEX_LAYOUT_SOURCE_RE.search(record.read_text())
+    if match is None or match.group("block") != block:
+        return None
+    return match.group("stamp")
+
+
 def check_spec_table_freshness(doc: Path, text: str) -> list[str]:
     """Check 3: every Section 4 verdict row cites current evidence."""
     misses = []
@@ -1868,6 +1893,10 @@ def check_spec_table_freshness(doc: Path, text: str) -> list[str]:
         for (top, block), stamps in sorted(cited_stamps.items()):
             current = _pointer_stamp(top, block)
             if current is None or current in stamps:
+                continue
+            if top == "layout" and any(
+                _pex_source_stamp(block, s) == current for s in stamps
+            ):
                 continue
             misses.append(
                 f"{doc.name}:{line_number}: spec row \"{parameter}\" cites "

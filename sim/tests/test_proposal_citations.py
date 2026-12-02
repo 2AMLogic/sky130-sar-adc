@@ -826,6 +826,63 @@ class TestSpecTableFreshness(unittest.TestCase):
         )
         self.assertEqual(self.tree.check(body), [])
 
+    def test_pex_record_extracted_from_current_latest_passes(self):
+        self.tree.add_layout_record(
+            "cdac-array", "20261027-193302-4433671f", latest=True
+        )
+        self.tree.add_layout_record(
+            "cdac-array",
+            "20261121-104134-a71fe14a",
+            provenance=(
+                "- layout source: "
+                "`layout/cdac-array/reports/20261027-193302-4433671f/cdac_array.gds`\n"
+            ),
+        )
+        pex_dir = (
+            self.tree.root
+            / "layout"
+            / "cdac-array"
+            / "reports"
+            / "20261121-104134-a71fe14a"
+        )
+        (pex_dir / "pex.json").write_text("{}")
+        row = (
+            "| **Post-layout PVT simulation, full ADC** | brief sign-off bar | — | "
+            "**UNMET** | [`layout/cdac-array/reports/20261121-104134-a71fe14a/record.md`]"
+            "(../../layout/cdac-array/reports/20261121-104134-a71fe14a/record.md) |"
+        )
+        self.assertEqual(self.tree.check(spec_table(row)), [])
+
+    def test_pex_record_extracted_from_superseded_gds_is_reported(self):
+        self.tree.add_layout_record("comparator", "20260906-113406-2d66a6a")
+        self.tree.add_layout_record(
+            "comparator", "20261027-183338-b96026c2", latest=True
+        )
+        self.tree.add_layout_record(
+            "comparator",
+            "20260906-152000-eace0b6",
+            provenance=(
+                "- layout source: "
+                "`layout/comparator/reports/20260906-113406-2d66a6a/comparator.gds`\n"
+            ),
+        )
+        pex_dir = (
+            self.tree.root
+            / "layout"
+            / "comparator"
+            / "reports"
+            / "20260906-152000-eace0b6"
+        )
+        (pex_dir / "pex_zero.json").write_text("{}")
+        row = (
+            "| **Post-layout PVT simulation, full ADC** | brief sign-off bar | — | "
+            "**UNMET** | [`layout/comparator/reports/20260906-152000-eace0b6/record.md`]"
+            "(../../layout/comparator/reports/20260906-152000-eace0b6/record.md) |"
+        )
+        misses = self.tree.check(spec_table(row))
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn("20261027-183338-b96026c2", misses[0])
+
 
 class TestPointerClaims(unittest.TestCase):
     def setUp(self):
@@ -5232,6 +5289,21 @@ class TestCornerGridCensus(unittest.TestCase):
         }
         self.assertEqual(checker.declared_pvt_points(plain), expected)
         self.assertIsNone(checker.declared_pvt_points("Earlier record used " + plain))
+
+    def test_suffixed_sim_record_stamp_resolves_full_filename(self):
+        self.tree.add_sim_record("digital-sta", "20261029-185629-5bb0e1e-sdf")
+        row = (
+            "| **Post-layout PVT simulation, full ADC** | brief sign-off bar | — | "
+            "**UNMET** | [SDF STA](../../sim/digital-sta/records/"
+            "20261029-185629-5bb0e1e-sdf.md) |"
+        )
+        body = f"{spec_table(row)}\n{self.GRID}\n"
+        census = checker.corner_grid_census(body)
+        self.assertEqual(
+            census["records"],
+            [("sim/digital-sta/records/20261029-185629-5bb0e1e-sdf.md", None)],
+            census,
+        )
 
     def test_census_of_a_known_table_is_computed_per_row_record_pair(self):
         census = checker.corner_grid_census(self._body())
