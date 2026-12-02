@@ -1,7 +1,7 @@
 # Work Plan
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-02T02:11:47Z (snapshot; compare against live labels)_
+_Generated: 2026-12-02T07:08:07Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -9,6 +9,7 @@ Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human 
 - **#842**: docs(spec): state PDK-sourced absolute limits in DR-026 and report them in the proposal *(held: champion ratification hold)*
 - **#1049**: Record CDAC stimulus and transfer checks and declare three spec coverage gaps *(held: EE ratification review request-changes on head 2d4061d; DR-026 (proposed, spec gate) needs operator ruling; earlier disclosure flag unresolved)*
 - **#1121**: fix(cdac): weight MC deck bits with mult= (Step 0 shows the INL/DNL shortfall is a deck artifact); propose DR-028 *(held: champion ratification hold)*
+- **#1126**: chore(loom): resync installed Loom to v0.20.70 *(held: champion merge-risk hold)*
 
 ## Very Important
 
@@ -56,6 +57,7 @@ Issues currently being built (`loom:building`).
 - **#834**: spec: no absolute maximum ratings exist — Challenge #4's proposal-content list requires "absolute limits"
 - **#1016**: CDAC linearity: design iteration toward INL/DNL <= +-1 LSB at 0.99 yield (the redesign path DR-007 left as future work)
 - **#1118**: CDAC MC deck: bit weights omit the card's mult parameter; re-derive DR-027 sizing (from PR #1036 EE review)
+- **#1127**: Checkpoint guard regression suite reports 28 failures when the optional fixture is absent
 
 ## PRs Awaiting Review
 
@@ -71,7 +73,7 @@ PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-me
 - **#842**: docs(spec): state PDK-sourced absolute limits in DR-026 and report them in the proposal — closes #834 *(held: champion ratification hold)*
 - **#1049**: Record CDAC stimulus and transfer checks and declare three spec coverage gaps *(held: EE ratification review request-changes on head 2d4061d; DR-026 (proposed, spec gate) needs operator ruling; earlier disclosure flag unresolved)*
 - **#1121**: fix(cdac): weight MC deck bits with mult= (Step 0 shows the INL/DNL shortfall is a deck artifact); propose DR-028 *(held: champion ratification hold)*
-- **#1124**: chore(loom): resync installed Loom to v0.20.69
+- **#1126**: chore(loom): resync installed Loom to v0.20.70 *(held: champion merge-risk hold)*
 
 ## Proposed
 
@@ -92,6 +94,7 @@ Issues carrying `loom:curated`.
 - **#1016**: CDAC linearity: design iteration toward INL/DNL <= +-1 LSB at 0.99 yield (the redesign path DR-007 left as future work) *(curated)*
 - **#1021**: T1 item 5 (analog): grade V_REF, LSB and sampling cap as full ratified claims, not just top-plate voltages *(curated)*
 - **#1118**: CDAC MC deck: bit weights omit the card's mult parameter; re-derive DR-027 sizing (from PR #1036 EE review) *(curated)*
+- **#1127**: Checkpoint guard regression suite reports 28 failures when the optional fixture is absent *(curated)*
 
 ## Proposed (Architect / Hermit)
 
@@ -110,15 +113,15 @@ Issues carrying `loom:curated`.
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 3 |
+| Operator merge-risk holds | 4 |
 | Very important | 1 |
 | Important | 10 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 7 |
+| In Progress (`loom:building`) | 8 |
 | Held, no other bucket | 16 |
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 5 |
-| Curated | 15 |
+| Curated | 16 |
 | Architect / Hermit proposals | 6 |
 | Active epics | 1 |
 <!-- guide:plan-body:end -->
