@@ -11,6 +11,8 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 
 ### 2026-12-02
 
+- **PR #1138**: docs(chipalooza): record the #841/#847 drive-impedance budgets in §2.2.3 and §7 item 14
+- **PR #843**: docs(chipalooza): grade the two Challenge #4 pages the rules-only passes missed
 - **PR #1134**: Bump Repo Skills 0.26.1 -> 0.27.3
 - **PR #1129**: test: skip canonical guard suite when standalone guard is absent
 - **Issue #1127** (closed): Checkpoint guard regression suite reports 28 failures when the optional fixture is absent

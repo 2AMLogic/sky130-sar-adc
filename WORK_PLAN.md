@@ -1,7 +1,7 @@
 # Work Plan
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-02T16:07:56Z (snapshot; compare against live labels)_
+_Generated: 2026-12-02T19:22:22Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -36,7 +36,8 @@ Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human 
 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-_None._
+- **#121**: [Epic #542] 4B — Chipalooza Challenge #4 (Sky130) brief document + sign-off
+- **#1141**: Share the comparator kickback peak and recovery table renderers
 
 ## Issues with Open PRs (Not Dispatchable)
 
@@ -50,19 +51,21 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-- **#121**: [Epic #542] 4B — Chipalooza Challenge #4 (Sky130) brief document + sign-off
 - **#680**: layout/sar-sequencer: sar_sequencer.v is stale against design/sar_sequencer.sch (since #263); regenerate and re-run flows
 - **#773**: Restate 53 stale proposal citations after the sar_sequencer regeneration (PR #772)
 - **#811**: Re-run multi-corner/MC sim records via klt sim under open_pdks f6eeac7 as superseding records (#709 split)
 - **#834**: spec: no absolute maximum ratings exist — Challenge #4's proposal-content list requires "absolute limits"
 - **#1016**: CDAC linearity: design iteration toward INL/DNL <= +-1 LSB at 0.99 yield (the redesign path DR-007 left as future work)
 - **#1118**: CDAC MC deck: bit weights omit the card's mult parameter; re-derive DR-027 sizing (from PR #1036 EE review)
+- **#1135**: Share the record-writing footer for the two VCM corner sweeps
+- **#1137**: docs(chipalooza): §2.2.3's VREFP/VREFN and VINP/VINN rows still read "no campaign has measured" after #841 and #847 closed
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#843**: docs(chipalooza): grade the two Challenge #4 pages the rules-only passes missed
+- **#1139**: docs(chipalooza): link the completed #841/#847 drive-impedance records in §2.2.3's pad rows
+- **#1140**: refactor: share the VCM corner record footer
 
 ## Approved (Awaiting Merge)
 
@@ -93,6 +96,7 @@ Issues carrying `loom:curated`.
 - **#1016**: CDAC linearity: design iteration toward INL/DNL <= +-1 LSB at 0.99 yield (the redesign path DR-007 left as future work) *(curated)*
 - **#1021**: T1 item 5 (analog): grade V_REF, LSB and sampling cap as full ratified claims, not just top-plate voltages *(curated)*
 - **#1118**: CDAC MC deck: bit weights omit the card's mult parameter; re-derive DR-027 sizing (from PR #1036 EE review) *(curated)*
+- **#1137**: docs(chipalooza): §2.2.3's VREFP/VREFN and VINP/VINN rows still read "no campaign has measured" after #841 and #847 closed *(curated)*
 
 ## Proposed (Architect / Hermit)
 
@@ -102,6 +106,9 @@ Issues carrying `loom:curated`.
 - **#928**: Collapse the four digital-functional cocotb benches to two: the SDF variants are 296 duplicated lines of the zero-delay originals *(hermit)* *(held)*
 - **#929**: Execute the #820 follow-up: klt 0.9.2 ships `klt evidence claims`, but the swap is vacuous on this repo's records *(hermit)* *(held)*
 - **#1083**: Remove the obsolete latch diagnosis from regen-corners reports *(hermit)* *(held)*
+- **#1142**: Remove the fixed floorplan verdict from comparator PEX offset reports *(hermit)* *(held)*
+- **#1143**: Reuse the acquisition waveform builder for the DR-027 handoff deck *(hermit)*
+- **#1144**: Consolidate the append-only policy in the simulation guide and document manifest protection *(hermit)*
 
 ## Epics
 
@@ -114,12 +121,12 @@ Issues carrying `loom:curated`.
 | Operator merge-risk holds | 4 |
 | Very important | 1 |
 | Important | 10 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 7 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 2 |
+| In Progress (`loom:building`) | 8 |
 | Held, no other bucket | 16 |
-| PRs awaiting review | 1 |
+| PRs awaiting review | 2 |
 | Approved PRs awaiting merge | 5 |
-| Curated | 15 |
-| Architect / Hermit proposals | 6 |
+| Curated | 16 |
+| Architect / Hermit proposals | 9 |
 | Active epics | 1 |
 <!-- guide:plan-body:end -->
