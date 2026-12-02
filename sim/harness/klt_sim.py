@@ -668,6 +668,18 @@ def saved_vectors(meas_cards: list[str]) -> list[str]:
     return sorted(found)
 
 
+def shard_count(
+    n_units: int, *, serial_budget_s: float, ceiling_s: float, overhead_s: float
+) -> int:
+    """Return the batch job count assuming each job runs its units serially.
+
+    Reserve overhead once per job. If even one unit exceeds the remaining
+    budget, give each unit its own job. An empty grid returns one job.
+    """
+    units_per_job = max(1, int((ceiling_s - overhead_s) // serial_budget_s))
+    return max(1, (n_units + units_per_job - 1) // units_per_job)
+
+
 def oat_corners(
     corner_ids: Sequence[str], supply_key: str
 ) -> tuple[dict, list[dict]]:
