@@ -128,11 +128,8 @@ BOUNDARY_TOLERANCE_LSB = 1
 #: leaves room for an ss/-40C-style slow point without one stuck unit
 #: eating a shard.
 DEFAULT_TIMEOUT_S = 1200.0
-#: Serial wall-clock budget allowed per unit when sizing shards -- the same
-#: sizing rule reference-drive-budget.shard_count() documents: the fleet's
-#: whole-job ceiling kills a job and loses EVERY unit in it, so shards are
-#: sized as if their units ran serially, against the MEASURED per-unit cost
-#: rather than the per-unit kill.
+#: Serial wall-clock budget per input level. The fleet's whole-job ceiling
+#: applies to all levels in a shard, so sizing uses their serial runtime.
 SHARD_SERIAL_BUDGET_S = 600.0
 FLEET_JOB_CEILING_S = 3600.0
 FLEET_JOB_OVERHEAD_S = 120.0
@@ -196,11 +193,13 @@ def check_input_levels(levels) -> list[float]:
 def shard_count(n_units: int, *, serial_budget_s: float = SHARD_SERIAL_BUDGET_S,
                 ceiling_s: float = FLEET_JOB_CEILING_S,
                 overhead_s: float = FLEET_JOB_OVERHEAD_S) -> int:
-    """How many batch jobs (`remote.hosts`) the sweep needs so each shard
-    fits the fleet's whole-job ceiling even if its units ran SERIALLY --
-    reference-drive-budget.shard_count()'s sizing rule, unchanged."""
-    per_shard = max(1, int((ceiling_s - overhead_s) // serial_budget_s))
-    return max(1, -(-n_units // per_shard))
+    """Size the batch request using the input sweep's per-level runtime budget."""
+    return klt_sim.shard_count(
+        n_units,
+        serial_budget_s=serial_budget_s,
+        ceiling_s=ceiling_s,
+        overhead_s=overhead_s,
+    )
 
 
 # --------------------------------------------------------------------------

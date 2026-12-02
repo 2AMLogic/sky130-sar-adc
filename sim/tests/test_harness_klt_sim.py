@@ -876,6 +876,34 @@ class TestSavedVectors(unittest.TestCase):
         self.assertEqual(klt_sim.saved_vectors([]), [])
 
 
+class TestShardCount(unittest.TestCase):
+    def test_exact_fit_and_partial_job(self):
+        for units, jobs in ((0, 1), (2, 1), (3, 2)):
+            with self.subTest(units=units):
+                self.assertEqual(
+                    klt_sim.shard_count(
+                        units, serial_budget_s=1000, ceiling_s=2100, overhead_s=100
+                    ),
+                    jobs,
+                )
+
+        # One more second of overhead leaves room for only one unit per job.
+        self.assertEqual(
+            klt_sim.shard_count(
+                3, serial_budget_s=1000, ceiling_s=2100, overhead_s=101
+            ),
+            3,
+        )
+
+    def test_one_unit_per_job_when_the_unit_exceeds_the_budget(self):
+        self.assertEqual(
+            klt_sim.shard_count(
+                3, serial_budget_s=2000, ceiling_s=2100, overhead_s=120
+            ),
+            3,
+        )
+
+
 class TestOatCorners(unittest.TestCase):
     """Issue #1052: the OAT `corners`/`exclude` expansion is ONE harness
     function. The four consolidated campaigns keep pinning their full
