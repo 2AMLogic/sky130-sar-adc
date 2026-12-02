@@ -1,7 +1,7 @@
 # Work Plan
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-02T08:39:51Z (snapshot; compare against live labels)_
+_Generated: 2026-12-02T16:07:56Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -62,7 +62,7 @@ Issues currently being built (`loom:building`).
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#1132**: chore(loom): resync installed Loom to v0.20.69
+- **#843**: docs(chipalooza): grade the two Challenge #4 pages the rules-only passes missed
 
 ## Approved (Awaiting Merge)
 
