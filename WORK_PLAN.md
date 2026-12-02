@@ -1,7 +1,7 @@
 # Work Plan
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-02T07:08:07Z (snapshot; compare against live labels)_
+_Generated: 2026-12-02T08:39:51Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -57,13 +57,12 @@ Issues currently being built (`loom:building`).
 - **#834**: spec: no absolute maximum ratings exist — Challenge #4's proposal-content list requires "absolute limits"
 - **#1016**: CDAC linearity: design iteration toward INL/DNL <= +-1 LSB at 0.99 yield (the redesign path DR-007 left as future work)
 - **#1118**: CDAC MC deck: bit weights omit the card's mult parameter; re-derive DR-027 sizing (from PR #1036 EE review)
-- **#1127**: Checkpoint guard regression suite reports 28 failures when the optional fixture is absent
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-_None._
+- **#1132**: chore(loom): resync installed Loom to v0.20.69
 
 ## Approved (Awaiting Merge)
 
@@ -94,7 +93,6 @@ Issues carrying `loom:curated`.
 - **#1016**: CDAC linearity: design iteration toward INL/DNL <= +-1 LSB at 0.99 yield (the redesign path DR-007 left as future work) *(curated)*
 - **#1021**: T1 item 5 (analog): grade V_REF, LSB and sampling cap as full ratified claims, not just top-plate voltages *(curated)*
 - **#1118**: CDAC MC deck: bit weights omit the card's mult parameter; re-derive DR-027 sizing (from PR #1036 EE review) *(curated)*
-- **#1127**: Checkpoint guard regression suite reports 28 failures when the optional fixture is absent *(curated)*
 
 ## Proposed (Architect / Hermit)
 
@@ -117,11 +115,11 @@ Issues carrying `loom:curated`.
 | Very important | 1 |
 | Important | 10 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 8 |
+| In Progress (`loom:building`) | 7 |
 | Held, no other bucket | 16 |
-| PRs awaiting review | 0 |
+| PRs awaiting review | 1 |
 | Approved PRs awaiting merge | 5 |
-| Curated | 16 |
+| Curated | 15 |
 | Architect / Hermit proposals | 6 |
 | Active epics | 1 |
 <!-- guide:plan-body:end -->
