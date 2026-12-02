@@ -675,8 +675,12 @@ a Git copy (`C`) as an addition because the source stays intact.
 
 **Correcting a result:** mint a new record whose **Supersedes** field names the
 record it replaces (`--supersedes` on every runner, see
-`sim/check_supersedes_capability.py`). The report and proposal citation checks
-use this field to detect stale citations. The gate has no override flag.
+`sim/check_supersedes_capability.py`). The characterization report check
+(`sim/report/generate.py`) looks for a sibling record whose **Supersedes**
+field names a cited record to detect stale citations; for a simulation flow
+that publishes `records/LATEST`, the proposal's Section 4 citation check
+(`docs/chipalooza/check_proposal_citations.py`) compares cited record IDs
+against that pointer (see the next section). The gate has no override flag.
 
 **Which trees are compared.** Only committed trees are checked. Staged and
 unstaged changes are not, so commit before running it, or compare them some
