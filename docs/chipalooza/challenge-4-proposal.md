@@ -20,7 +20,9 @@ requirements, which the first pass did not grade. Further update, same day:
 §2.2.3 grades `get-involved.html`, a second governing page neither earlier
 pass fetched, whose proposal-content I/O item is worded longer than
 `rules-4.html`'s — the per-pad special-requirements declaration it asks for
-now lives there. Proposals are due 2026-11-23.**
+now lives there. §2.2.4 records the four pages checked on 2026-11-13,
+including the published launch date and the harness details still pending
+at the time. The published proposal deadline was 2026-11-23.**
 
 **Source repository**: `2AMLogic/sky130-sar-adc` (`visibility: public`,
 flipped 2026-08-25 per Epic #542 Phase 4A — confirmed via `gh repo view`
@@ -220,7 +222,7 @@ and no row of §4 is relaxed or moved by this pass.
 | Requirement, as published | Where this repository stands | Verdict |
 |---|---|---|
 | Proposal states "the type of IP block", and the block "should be … useful within the context of a system-on-chip" | §1 — a 10-bit differential charge-redistribution SAR ADC, a block class an SoC routinely needs; the device inventory behind that description is re-derived from [`design/sar_adc_top.spice`](../../design/sar_adc_top.spice) by check 20 of the [citation gate](check_proposal_citations.py) rather than asserted. The page points participants at the earlier Efabless challenge's designs as a starting point; per `CLAUDE.md`'s clean-room rule this design takes nothing from any of them, which costs nothing here — the page permits reuse, it does not require it | **MET** |
-| "List of I/O, including test ports" | §2.2 pad table (every port categorised against a slot) and §2.3's verbatim `.subckt sar_adc_top` port list; both are machine-checked against `design/sar_adc_top.spice` by check 10 of the [citation gate](check_proposal_citations.py), so a port cannot be added, dropped or re-categorised here without failing CI | **MET** |
+| "List of I/O, including test ports" | §2.2 pad table (every port categorised against a slot) and §2.3's verbatim `.subckt sar_adc_top` port list; both are machine-checked against `design/sar_adc_top.spice` by check 10 of the [citation gate](check_proposal_citations.py), so a port cannot be added, dropped or re-categorised here without failing CI | **MET** for the port list. For the additional clause in `get-involved.html`, see the per-pad declarations in §2.2.3 and the source comparison in §2.2.4. |
 | "Functional description of the IP block" | §3 | **MET** |
 | "A target specification with all relevant characteristics, including average, minimum, and maximum values (as appropriate), **and absolute limits**" | §4 carries a `Target (min/typ/max)` column and a per-row verdict for every row, traced to [`spec/target-spec.md`](../../spec/target-spec.md) or a dated `sim/` record. It states **no absolute limits** anywhere, and `spec/target-spec.md` carries no absolute-maximum row either — the ±10 % supply span (1.62 / 1.80 / 1.98 V) in §4 is a *verification grid* (DR-003), not an absolute maximum rating, and the page separately requires conformance to the Sky130 process's own "voltage limits" | **PARTIAL — min/typ/max MET, absolute limits UNMET** (§7 item 12) |
 | "An outline of a test plan for validating the IP block through measurement" | §5, written against the current port list and gated for port parity by the citation gate's test-plan check | **MET** |
@@ -324,6 +326,54 @@ that point — the pad-budget conflict already known is §2.2.1's, tracked as #8
 **No §4 verdict moves because of this section, no row of
 [`spec/target-spec.md`](../../spec/target-spec.md) changes, and §2.2's pad table
 and its machine-checked totals are untouched.**
+
+### 2.2.4 Third reconciliation pass (2026-11-13) across the four Challenge #4 pages
+
+The two earlier checks for #121 (§2.2.1 and §2.2.2) used `rules-4.html`.
+The challenge landing page also directs applicants to `get-involved.html`
+for the proposal contents. The third pass recorded the following responses
+from `https://opencircuitdesign.com/chipalooza/` on 2026-11-13.
+
+| Page | HTTP | Bytes | SHA-256 prefix | Server `Last-Modified` (GMT) |
+|---|---|---:|---|---|
+| `rules-4.html` | 200 | 13 704 | `120db18a` | Mon, 09 Nov 2026 18:49:58 |
+| `challenge-4.html` | 200 | 4 770 | `3153de5b` | Mon, 09 Nov 2026 18:12:56 |
+| `get-involved.html` | 200 | 4 245 | `6cc41a25` | Mon, 09 Nov 2026 18:14:16 |
+| `index.html` | 200 | 8 055 | `241b6b7b` | Mon, 09 Nov 2026 19:10:01 |
+
+The rules digest matched the full SHA-256 in §2.2.2. The server reported
+launch day as the last modification. The published ceiling remained 1–3
+dedicated pads. The landing page names the SkyWater Sky130 process through
+Chip Foundry. Its 1.8 V digital and 3.3 V analog supplies describe the rails the harness offers. This design uses the 1.8 V
+core supply throughout (§2.1). The padframe overvoltage decision remains
+with the operator (§7 item 11(b), #836).
+
+**Launch and tapeout.** The published landing page confirms the November 9,
+2026 launch, settling the year discrepancy in the pre-launch stub (§7 item 7).
+It lists up to 18 projects, proposals due November 23, 2026, and final
+design review the week of February 22, 2027. The landing page and rules
+give May 19, 2027 for tapeout. Counting 27 weeks from launch gives May 17,
+two days earlier. The series index describes the foundry date as provisional.
+The $1500 award is split equally between tapeout and publication of measurement
+results, the work addressed by §5.
+
+**Per-pad requirements.** `rules-4.html` asks for the I/O list.
+`get-involved.html` also asks applicants to identify special requirements such as low resistance
+to the pad. The original four-page check found this declaration missing and
+filed #839. §2.2.3 and §7 item 14 record the resulting declarations for all
+22 ports and the evidence available when those declarations were written.
+Subsequent simulations swept series resistance at the reference pads
+(§7 item 11(a)(iii), #841) and at the sampling inputs (§4, Sample rate,
+#847). The reference campaign leaves the shared bus capacitance and loading
+from other projects untested, which still bears on the pad decision in #836.
+
+**Submission and term changes.** The landing page and `get-involved.html`
+direct applicants to email the proposal to `chipalooza@opencircuitdesign.com`.
+The latter page asks for an interest survey even if the proposal is still
+in preparation. It also directs applicants to the Chipalooza channel on fossi-chat.org, where
+changes to the terms are announced first. The digests above cover only the
+HTML received on November 13. Checking for later announcements requires
+reading the forum.
 
 ### 2.3 What this repo's own port list is, verbatim
 
@@ -4829,7 +4879,7 @@ tracker already owns.
    `layout/sar-adc-top/`'s composition (§7 Item 1) needed no further re-run
    beyond the one already described in §4's sample-rate row above.
 7. **`rules-4.html` had not published — the reconciliation this item owed is
-   now done, in §2.2.1 (2026-11-10) and §2.2.2 (2026-11-13).** The item is
+   now done, in §2.2.1 (2026-11-10), §2.2.2 and §2.2.4 (2026-11-13).** The item is
    kept, with its re-check chain intact below, because that chain is the
    record of *when* each §2 figure was still an assumption; it is no longer an
    open gap. As originally filed: every slot-budget assumption in §2 was
@@ -4921,6 +4971,10 @@ tracker already owns.
    (2026-11-09) and does not act on the stub's year. Neither page changes
    any §2 slot-budget assumption. The epic's tracking table still lists
    row 4 as "launches 2026-11-09" (submission 2026-11-23).
+
+   **2026-11-13 re-check.** The republished `challenge-4.html` explicitly gives
+   November 9, 2026 as the launch date (§2.2.4). This settles the discrepancy
+   in the October stub and confirms the date used in §2.
 
 8. **Whole-ADC (end-to-end) code correctness is not yet demonstrated — a
    campaign exists, found real defects, several are already fixed, and two
@@ -6187,6 +6241,14 @@ tracker already owns.
     scope stacked on top of item 1, which is itself unfinished. Choosing among
     these is an operator decision (#836); route (iii) additionally needs
     evidence this repository does not have. **Still no §4 verdict moves.**
+
+    **Harness publication at the November 13 check (§2.2.4).** The rules
+    published the 1–3 dedicated-pad ceiling and said each dedicated pad's
+    type would be recorded in the configuration file used to build the
+    padframe. The landing page still listed the harness repository, slot
+    sizes and I/O configuration as forthcoming. The published ceiling was
+    therefore the basis for the proposal due November 23. The pad allocation
+    and overvoltage protection remain operator decisions in #836.
 
 12. **Three brief requirements that no spec row covers (added 2026-11-13,
     issue #121 criterion 4, second pass; detail in §2.2.2).** Each is tracked:
