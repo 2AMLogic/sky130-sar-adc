@@ -309,31 +309,29 @@ only where the declaration and its basis are identical, the same convention
 `design/sar_adc_top.spice`, and a declaration column does not belong in a
 machine-checked slot categorisation.
 
-**Verdict against `get-involved.html`'s longer wording: PARTIAL.** Every pad now
-carries a declaration, which is what the clause asks for, and nine of the eleven
-rows carry either a measured figure or a reasoned "none declared" with its own
-uncovered question stated. *As written 2026-11-13 (issue #839), the gap was
-stated thus:* "**no ohm value exists for `VREFP`/`VREFN`** (#841) **or for
-`VINP`/`VINN`** (#847), because no campaign in this repository has measured
-either, and those two rows say so rather than borrowing a number." *Both named
-campaigns have since run; that stated reason is historical, and the dated update
-below restates the gap.* In particular `rules-4.html`'s "less than 5 ohms" rating
+**Verdict against `get-involved.html`'s longer wording: PARTIAL.** Every pad
+carries a declaration. In the 2026-11-13 assessment (issue #839), nine of the
+eleven rows carried either a measured figure or a reasoned "none declared".
+For the other two rows it reported that "**no ohm value exists for
+`VREFP`/`VREFN`** (#841) **or for `VINP`/`VINN`** (#847), because no campaign
+in this repository has measured either, and those two rows say so rather than
+borrowing a number." The "less than 5 ohms" rating in `rules-4.html`
 for the shared analog multiplexer switches is **not** adopted as this block's
 reference requirement: that figure describes the harness's own switches, bussed
 to all eighteen projects, and says nothing about what this CDAC needs. Carried as
 §7 item 14.
 
 **Update (2026-12-02, issue #1137): the verdict stays PARTIAL, and the reason
-changes.** #841 and #847 have both run and are closed, and the two rows above
-now link their records with dated updates: #841 measured how far a series
-resistance on `VREFP`/`VREFN` can rise before the captured code moves against
-its zero-resistance control (800 Ω at six corners, 200 Ω at three, at the 1-LSB
-tier), and #847 measured how far a series resistance on `VINP`/`VINN` can rise
-before the front end's control-relative differential acquisition error leaves
-its tier (1 kΩ at eight corners and 300 Ω at `tt_27c_1.62v`, at the 1-LSB tier
-in the DR-006 worst-case window). What each produced is a **tolerance** — how
-far the design can be pushed before a named observable moves by a named amount —
-not a **requirement**, which is the thing this clause asks a proposal to *note*.
+changes.** With #841 and #847 complete, all eleven rows now have a basis for
+their declarations. Seven cite measurements and the four digital rows explain
+why they declare no resistance requirement. For `VREFP`/`VREFN`, #841 found
+the largest swept resistance per pad that kept each usable captured code within
+1 LSB of its zero-resistance value at the same corner. It was 800 Ω at six
+corners and 200 Ω at three. For `VINP`/`VINN`, #847 found the largest swept resistance
+per input that kept the front-end fragment's control-relative differential
+acquisition error within 1 LSB. In the 83.333 ns DR-006 worst-case window,
+it was 1 kΩ at eight corners and 300 Ω at `tt_27c_1.62v`. Both campaigns
+measured the **tolerance** of the design to added resistance.
 The remaining gap is that this design has yet to declare a numeric resistance
 requirement for either pair: no decision record and no `spec/target-spec.md` row
 states what the harness or board must hold those four pads below, and neither
@@ -6359,9 +6357,9 @@ tracker already owns.
     [`sim/README.md`](../../sim/README.md) "Summary plots" for the location,
     format and gate decisions and the cold-start regeneration command.
 
-14. **No pad carried a declared special requirement — now declared, with the
-    two figures the clause's own example asks for still missing (added
-    2026-11-13, issue #839; detail in §2.2.3).** `get-involved.html` — the page
+14. **Per-pad declarations are in §2.2.3. The input and reference pairs have
+    measured tolerances and still need numeric resistance requirements
+    (added 2026-11-13, issue #839).** `get-involved.html` — the page
     the challenge's landing page names for what a proposal must contain — words
     the proposal-content I/O item as "List of I/O, including test ports. Note
     any special requirements such as low resistance to the pad."
@@ -6369,12 +6367,10 @@ tracker already owns.
     reconciled against `rules-4.html` alone, so the second sentence had never
     been graded. §2.2.3 now declares one row per port of §2.3's
     `.subckt sar_adc_top` list, 22 of 22, each stating a requirement or an
-    explicit "none declared" with what that "none" does not cover. Graded
-    **PARTIAL**: the declaration exists, and the one quantity the clause's own
-    example names does not. `VCM` is the only signal pad with a measured
-    impedance budget — right-censored at 100 kΩ across the ratified 9-point
-    PVT grid, and **on the sampled differential error only**: at that
-    resistance the same records show the `VCM` node itself far from its
+    explicit "none declared" with what that "none" does not cover. The
+    measured impedance budget for `VCM` is right-censored at 100 kΩ across
+    the ratified 9-point PVT grid **for sampled differential error only**. At
+    that resistance the same records show the `VCM` node itself far from its
     `V_REF/2 = 0.9 V` nominal at eight of the nine corners, and what that
     departure does to the composed ADC is unmeasured (§2.2.3's `VCM` row);
     the four supply terminals carry a structural requirement — each its
@@ -6384,30 +6380,25 @@ tracker already owns.
     no off-chip load, unmeasured at pad scale, and say so — the only load any
     committed deck places on `DOUT9..DOUT0`/`BUSY` is `sim/digital-partition`'s
     declared 5 fF on-die interface-load assumption, which is neither a
-    pad-scale nor a harness-side figure; and **`VREFP`/`VREFN` and
-    `VINP`/`VINN` carry no ohm value at all**, because no campaign in this
-    repository puts a drive or source impedance on either pair *at the
-    top-level pads* (§2.2.3's `VINP`/`VINN` row names the two lower-level
-    comparator-pin resistances that must not be mistaken for such a budget).
-    Those two gaps are tracked as **#841**
-    (reference, whose evidence item 11(a)(iii) above also needs before the
-    shared-analog-bus route could be chosen) and **#847** (input). Borrowing
+    pad-scale nor a harness-side figure. Borrowing
     `rules-4.html`'s "less than 5 ohms" shared-multiplexer rating as this
     block's own requirement was considered and rejected in §2.2.3: it is the
     harness's figure for its own switches, bussed to all eighteen projects, and
     not a statement about what this CDAC needs. **No §4 verdict moves because of
     this item**, and none is claimed to.
 
-    **Update (2026-12-02, issue #1137):** the bold sentence above and the
-    "tracked as #841 / #847" clause are the wording of 2026-11-13 and are
-    historical. Both issues have since run and closed: item 11(a)(iii) route
-    (iii) above and §4's Sample rate row carry the reference campaign's
-    result, and §4's Sample rate row carries the input campaign's. §2.2.3's
-    two pad-pair rows now link both records under dated updates, and its
-    closing paragraph restates the gap this item still tracks — neither pair
-    has a *declared* numeric resistance requirement; what each has is a
-    measured tolerance. The PARTIAL verdict does not move, and neither does
-    any §4 verdict.
+    **Update (2026-12-02, issue #1137).** The 2026-11-13 entry identified
+    `VCM` as the only signal pad with a measured impedance budget. It said
+    `VREFP`/`VREFN` and `VINP`/`VINN` had no resistance figures because no
+    campaign had swept either pair at the top-level pads, and listed the two
+    measurements as pending under #841 and #847. Both campaigns have since
+    closed. #841 measured how the captured output codes changed with series
+    resistance at the composed ADC's reference pads (§7 item 11(a)(iii)).
+    #847 measured control-relative differential acquisition error on the
+    sampling front-end fragment at both acquisition windows (§4, Sample rate).
+    The two pad-pair rows in §2.2.3 link the records. The verdict remains
+    **PARTIAL** because the design has yet to declare a numeric resistance
+    requirement for either pair.
 
 
 None of the above is treated as blocking the *existence* of this document —
