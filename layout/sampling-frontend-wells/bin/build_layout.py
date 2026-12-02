@@ -111,7 +111,6 @@ li1 pad.
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from pathlib import Path
 
@@ -122,7 +121,13 @@ from _geometry_common import BuildError  # noqa: E402
 from _geometry_common import Rect  # noqa: E402
 from _geometry_common import _assert_column_pitch as _assert_column_pitch_shared  # noqa: E402
 from _geometry_common import _assert_well_isolation as _assert_well_isolation_shared  # noqa: E402
+from _geometry_common import compose_request as _compose_request  # noqa: E402
+from _geometry_common import draw_request as _draw_request  # noqa: E402
+from _geometry_common import floorplan_pfet_well_islands  # noqa: E402
+from _geometry_common import load_block  # noqa: E402
+from _geometry_common import summarize_pfet_domains  # noqa: E402
 from _geometry_common import tap_shapes as _tap_shapes_core  # noqa: E402
+from _geometry_common import write_build_artifacts  # noqa: E402
 from gen_blocks import DEVICES, DOMAIN_TAP_NET, PIN_NETS  # noqa: E402
 
 # --- layer table (sky130A GDS numbers, as klt's own curated deck names them) --
@@ -157,23 +162,13 @@ LICON_UM = 0.17
 #: 1.27 um the two islands are not legally separate wells at all.
 WELL_GAP_UM = 1.60
 
-#: n-well margin around a domain's device blocks and its tap.
-WELL_MARGIN_UM = 0.30
-#: Left margin of each domain's n-well, reserved for the tap column.
-WELL_TAP_MARGIN_UM = 2.00
-#: n-well extent below / above the device row.
-WELL_BELOW_UM = 2.40
-WELL_ABOVE_UM = 0.40
+# The n-well/tap margins and the device pitch (`WELL_MARGIN_UM`,
+# `WELL_TAP_MARGIN_UM`, `WELL_BELOW_UM`, `WELL_ABOVE_UM`, the four
+# `TAP_{X,Y}{0,1}_UM` and `BLOCK_PITCH_UM`) now live in `_geometry_common`
+# only, beside `floorplan_pfet_well_islands` -- their one reader here (issue
+# #909). `WELL_GAP_UM` above stays local: it has three readers in this
+# module, so it is passed to that plan rather than moved.
 
-#: Tap strip geometry, in each domain's left margin (x relative to the
-#: domain's n-well x0), below the device row.
-TAP_X0_UM = 0.40
-TAP_X1_UM = 1.00
-TAP_Y0_UM = -1.80
-TAP_Y1_UM = -0.60
-
-#: Device block pitch along the row.
-BLOCK_PITCH_UM = 3.20
 #: Channel columns: a source pin jogs this far left of its block's left edge,
 #: a drain pin this far right of its right edge.
 CHANNEL_LEFT_UM = 0.45
@@ -221,66 +216,20 @@ TRACK_ORDER = (
 )
 
 
-def load_block(report_path: Path) -> dict:
-    """Read a `klt gen` report -> ``{"ports": {name: (x, y, extent)}, "bbox"}``."""
-    report = json.loads(report_path.read_text())
-    ports = {}
-    for port in report["ports"]:
-        # A `klt gen` port reports its pad centre plus the pad's extent
-        # *perpendicular to the direction it faces*: an S/D port (facing
-        # +/-x) reports its pad height, a gate port (facing +y) its width.
-        ports[port["name"]] = (port["x_um"], port["y_um"], port["width_um"])
-    return {"ports": ports, "bbox": report["bbox_um"]}
-
-
 def floorplan(blocks: dict[str, dict]) -> tuple[dict, list[dict]]:
     """Place every device block and size the three n-well islands.
 
     Returns ``(origins, domains)`` where ``origins`` maps block id ->
     ``{"x": .., "y": ..}`` (the `klt gen-compose` placement) and ``domains``
     is one entry per n-well island, in left-to-right order.
+
+    The plan itself is `_geometry_common.floorplan_pfet_well_islands` (issue
+    #909), which `layout/sampling-frontend/bin/build_layout.py` Row 1 held a
+    byte-identical copy of; this module keeps the wrapper name the rest of it
+    already calls, and supplies its own local `WELL_GAP_UM` (three readers
+    here, so it stayed local -- see that function's docstring).
     """
-    origins: dict[str, dict[str, float]] = {}
-    domains: list[dict] = []
-
-    cursor = 0.0
-    ordered_domains: list[str] = []
-    for _bid, _name, domain, *_rest in DEVICES:
-        if domain not in ordered_domains:
-            ordered_domains.append(domain)
-
-    for domain in ordered_domains:
-        members = [row[0] for row in DEVICES if row[2] == domain]
-        well_x0 = cursor
-        x = well_x0 + WELL_TAP_MARGIN_UM
-        for block_id in members:
-            origins[block_id] = {"x": x, "y": 0.0}
-            x += BLOCK_PITCH_UM
-        last = members[-1]
-        well_x1 = origins[last]["x"] + blocks[last]["bbox"]["x1"] + WELL_MARGIN_UM
-        top = max(blocks[b]["bbox"]["y1"] for b in members)
-        domains.append(
-            {
-                "id": domain,
-                "net": DOMAIN_TAP_NET[domain],
-                "members": members,
-                "well": {
-                    "x0": well_x0,
-                    "y0": -WELL_BELOW_UM,
-                    "x1": well_x1,
-                    "y1": top + WELL_ABOVE_UM,
-                },
-                "tap": {
-                    "x0": well_x0 + TAP_X0_UM,
-                    "x1": well_x0 + TAP_X1_UM,
-                    "y0": TAP_Y0_UM,
-                    "y1": TAP_Y1_UM,
-                },
-            }
-        )
-        cursor = well_x1 + WELL_GAP_UM
-
-    return origins, domains
+    return floorplan_pfet_well_islands(blocks, DEVICES, DOMAIN_TAP_NET, WELL_GAP_UM)
 
 
 def _assert_track_clearance(track_y0: float, blocks: dict[str, dict]) -> None:
@@ -349,9 +298,9 @@ def build(reports_dir: Path) -> tuple[dict, dict, dict]:
         block = blocks[block_id]
         ox = origins[block_id]["x"]
         bbox = block["bbox"]
-        sx, sy, _ = block["ports"]["U0_S"]
-        dx, dy, _ = block["ports"]["U0_D"]
-        gx, gy, _ = block["ports"]["U0_G"]
+        sx, sy, *_ = block["ports"]["U0_S"]
+        dx, dy, *_ = block["ports"]["U0_D"]
+        gx, gy, *_ = block["ports"]["U0_G"]
 
         left_col = ox + bbox["x0"] - CHANNEL_LEFT_UM
         right_col = ox + bbox["x1"] + CHANNEL_RIGHT_UM
@@ -405,49 +354,16 @@ def build(reports_dir: Path) -> tuple[dict, dict, dict]:
             "pin_count": len(xs),
         }
 
-    draw_params = {
-        "shapes": [{"layer": list(layer), "rect_um": rect.as_um()} for layer, rect in shapes],
-        "labels": [
-            {"layer": list(layer), "text": text, "at_um": [x, y]}
-            for layer, text, x, y in labels
-        ],
-    }
+    draw_params = _draw_request(shapes, labels)
 
-    order = [row[0] for row in DEVICES] + ["route"]
-    compose_request = {
-        "schema": "klt.gen_compose.request/1",
-        "pdk": {"variant": "sky130A"},
-        "blocks": [{"id": row[0], "generator_report": f"{row[0]}.json"} for row in DEVICES]
-        + [{"id": "route", "generator_report": "draw.json"}],
-        "placement": {
-            "strategy": "explicit",
-            "order": order,
-            "origins_um": {**origins, "route": {"x": 0.0, "y": 0.0}},
-        },
-        # Deliberately no `routing` block: `klt gen-compose` is a placer here.
-        "connectivity": [],
-    }
+    compose_request = _compose_request(origins, [row[0] for row in DEVICES])
 
+    domains_summary, island_gaps_um = summarize_pfet_domains(domains, DEVICES)
     well_summary = {
         "well_gap_drawn_um": WELL_GAP_UM,
         "nwell_2a_rule_um": 1.27,
-        "domains": [
-            {
-                "id": domain["id"],
-                "tap_net": domain["net"],
-                "members": domain["members"],
-                "schematic_devices": [
-                    row[1] for row in DEVICES if row[2] == domain["id"]
-                ],
-                "well_um": {k: round(v, 3) for k, v in domain["well"].items()},
-                "tap_um": {k: round(v, 3) for k, v in domain["tap"].items()},
-            }
-            for domain in domains
-        ],
-        "island_gaps_um": [
-            round(b["well"]["x0"] - a["well"]["x1"], 3)
-            for a, b in zip(domains, domains[1:])
-        ],
+        "domains": domains_summary,
+        "island_gaps_um": island_gaps_um,
         "block_origins_um": origins,
         "nets": summary_nets,
     }
@@ -462,16 +378,12 @@ def main() -> int:
     args = parser.parse_args()
 
     draw_params, compose_request, well_summary = build(args.reports_dir)
-    (args.reports_dir / "draw.request.json").write_text(json.dumps(draw_params, indent=2) + "\n")
-    (args.reports_dir / "compose.request.json").write_text(
-        json.dumps(compose_request, indent=2) + "\n"
-    )
-    (args.reports_dir / "wells.summary.json").write_text(
-        json.dumps(well_summary, indent=2) + "\n"
-    )
-    print(
-        f"build_layout.py: {len(draw_params['shapes'])} shapes, "
-        f"{len(draw_params['labels'])} labels, {len(compose_request['blocks'])} blocks"
+    write_build_artifacts(
+        args.reports_dir,
+        draw_params,
+        compose_request,
+        well_summary,
+        "wells.summary.json",
     )
     for domain in well_summary["domains"]:
         well = domain["well_um"]

@@ -307,9 +307,61 @@
         "Both require the spec table itself to be ratified \u2014 verdicts against a draft spec are provisional by construction."
       ],
       "status": "unmet",
-      "reason": "no_evidence",
+      "reason": "partial_coverage",
       "graded_by_build": true,
-      "citation": null
+      "citation": null,
+      "citations_graded": [
+        {
+          "citation": "sim/comparator-decision/klt-sim/20261121-010219-75b91e8/report.json",
+          "rows": [
+            "comparator_noise"
+          ],
+          "status": "met",
+          "reason": null
+        }
+      ],
+      "detail": {
+        "failed_rows": [],
+        "uncovered_rows": [
+          "architecture",
+          "sample_rate",
+          "enob",
+          "inl_dnl",
+          "kickback",
+          "gain_error",
+          "power"
+        ],
+        "declared_gaps": [
+          {
+            "id": "v_ref",
+            "gap": "#1021: V_REF is the applied corner rail (an input the bench wires in as VREFP={vdd_val}), not an observed quantity; a measured rail would read back the applied source, a fixed 1.8 V limit would fail every +-10 % supply corner by construction, and no ratified tolerance exists against which any observable for this row could be graded -- the observable/tolerance decision record #1021 owns is a spec change, not a manifest choice"
+          },
+          {
+            "id": "lsb",
+            "gap": "#1021: LSB is the derived formula 2*V_REF/2^N = 3.5156 mV; the transfer bench's five codes exercise polarity and strict monotonicity with their deviation from ideal reported for information only, and no ratified tolerance exists on that deviation -- grading one would invent one (a #1021 decision record)"
+          },
+          {
+            "id": "sampling_cap",
+            "gap": "#1021: the claim is structural (C_u ~8.66 fF from a 1.9000 um square plate, 2^9 = 512 positions/side -- the deck's own device sizing and array population) plus functional (monotonicity, polarity); a .meas cannot grade the structural half, and the functional half alone is one part of the claim, which the gap path exists for"
+          },
+          {
+            "id": "corners",
+            "gap": "klayout-tools#6969: a RATIFIED methodology row -- no single limits-bearing measurement can grade 'the corner set' (it is evidenced by the corner matrix the campaigns themselves ran), and the grader has no form deriving such a row from the union of cited envelopes' coverage blocks. Whether a spec row no tool could ever evidence belongs in the table at all is an operator question, asked on #1014"
+          }
+        ],
+        "unratified_rows": [
+          "architecture",
+          "sample_rate",
+          "enob",
+          "inl_dnl",
+          "kickback",
+          "gain_error",
+          "power"
+        ],
+        "row_sources": {
+          "comparator_noise": "derived"
+        }
+      }
     },
     {
       "tier": "T1",
@@ -353,8 +405,25 @@
           "citation": "sim/digital-functional/runs/20261017-193811-9522693/top-glue.json",
           "status": "met",
           "reason": null
+        },
+        {
+          "citation": "sim/sar-sequencer-behavioral/corners/20261121-073156-75b91e85/report.json",
+          "rows": [
+            "resolution_n"
+          ],
+          "status": "met",
+          "reason": null
         }
       ],
+      "row_coverage": {
+        "failed_rows": [],
+        "uncovered_rows": [],
+        "declared_gaps": [],
+        "unratified_rows": [],
+        "row_sources": {
+          "resolution_n": "derived"
+        }
+      },
       "citations": [
         {
           "file": "sim/digital-sta/runs/20261017-194050-9522693/sar-sequencer.12mhz.json",
@@ -391,6 +460,15 @@
           "content_hash": null,
           "input_verified": null,
           "exit_status": 0
+        },
+        {
+          "file": "sim/sar-sequencer-behavioral/corners/20261121-073156-75b91e85/report.json",
+          "command": null,
+          "kind": "sim",
+          "check_status": "pass",
+          "content_hash": "sha256:e90301c42d597088d364f482531a8d2bb5bbe8bb7c2e98b5db6c8839a5580ae7",
+          "input_verified": true,
+          "exit_status": 0
         }
       ]
     },
@@ -403,9 +481,49 @@
       "text": "any accuracy, offset, or matching spec row is statistical; a corner matrix (or STA corner sweep) cannot validate it. This applies to whichever spec rows are actually statistical, regardless of block kind \u2014 most digital spec rows (functional correctness, Fmax, timing closure) are not, and a block whose spec has no statistical row must say so explicitly rather than omit the item. Where it does apply, MC runs need a recorded seed, sample count, a deterministic negative control, and results combined with (not instead of) process corners (#344). A `klt yield` JSON report \u2014 a yield estimate with its confidence interval, sample-size verdict, and Cpk/sigma-to-spec against the row's own limits \u2014 is the machine-checkable evidence for this item (`klt signoff`'s tier-verdict mode grades it the same way it grades the deterministic items above). **The campaign's own self-report is a grading input, not just a footnote** (issue #2467): a cited report whose `sample_size.verdict` is `insufficient` on any measurement renders `unmet` with `reason: \"undersized_sample\"`, and one whose declared negative control did not show the seeded degradation renders `unmet` with `reason: \"negative_control_not_detected\"` \u2014 the report's passing `status` answers only \"did every declared `target_yield` hold\", which a campaign declaring none can never fail. A campaign that declared **no** negative control at all is still `met`, but says so: `citation.yield_campaign.negative_control` reads `\"not_declared\"`, since `klt yield` itself treats that as a warning rather than a failure and whether it is acceptable for a given spec row is the claimant's call. See [`cli/signoff.md`](cli/signoff.md)'s \"Campaign discipline on item 6\". **This item's evidence verb needs the `yield` extra.** Unlike every other T1 item's evidence verb (`drc`, `lvs`, `extract`, `sim`, `pex`, `sta`, `functional-verification`, `erc`, `place-and-route`), `klt yield` requires the `klt_yield_native` Rust extension. It is published as the prebuilt `klt-yield-native` wheel (Linux x86_64, macOS arm64), reached by `pip install 'klayout-tools[yield]'`; a bare `pip install klayout-tools` and the git-pinned form do not include it. A consumer pinning a release that predates the first `klt-yield-native` publication, or on another platform, still needs a repo checkout with a Rust toolchain; see `docs/cli/yield.md`'s \"What the extra does and does not reach\" callout and `docs/releasing-native.md`. **When \"not applicable\" is legitimate** (issue #2865): a block whose ratified spec has *no* statistical row passes this item by a recorded \"not applicable\", not by a waiver at grant time and not by inventing a statistical claim. That holds only when the spec is ratified, a committed statement accounts for every spec row with the reason its row class is not statistical (for example \"timing rows are corner-bounded by STA at the PDK's characterised corners\"), and both are bound by content hash so editing either invalidates the claim. Any accuracy, offset, matching or yield row is statistical by definition: a spec carrying one \u2014 or a sigma, yield, Cpk or `3\u03c3`-style bound \u2014 cannot use the outcome and needs `klt yield` evidence for that row. The outcome is available to a digital partition only; an analog partition (including the analog half of a mixed-signal block) always requires Monte Carlo evidence. `klt signoff` reports it as `not_applicable`, never as `met`. **Several statistical rows, only some evidenced** (issue #2908): item 6 is a claim about *every* statistical row, so a manifest may declare the row set under `spec_rows.\"6\"` and cite one `klt yield` report per row set (`rows` on each citation). Item 6 grades `met` only when every declared row is covered by a passing citation against a ratified target. A row with no citation (`uncovered_rows`), a row declared a `gap` because no evidence can exist yet (`declared_gaps`), or a row declared `ratified: false` (`unratified_rows`, evidence against a proposed limit is provisional) grades `unmet` / `partial_coverage`, never `met`. Without a declaration the item grades as before; a `not_applicable` entry contradicts a declared row set and is `invalid_evidence`.",
       "notes": [],
       "status": "unmet",
-      "reason": "no_evidence",
+      "reason": "check_failed",
       "graded_by_build": true,
-      "citation": null
+      "citation": null,
+      "citations_graded": [
+        {
+          "citation": "sim/enob-estimate/yield-reports/20261008-233032-8bc3d1f.json",
+          "rows": [
+            "enob"
+          ],
+          "status": "unmet",
+          "reason": "check_failed"
+        },
+        {
+          "citation": "sim/cdac-array-transfer/yield-reports/20261115-014818-7adcfe77.json",
+          "rows": [
+            "inl_dnl"
+          ],
+          "status": "unmet",
+          "reason": "check_failed"
+        }
+      ],
+      "detail": {
+        "failed_citations": [
+          "sim/enob-estimate/yield-reports/20261008-233032-8bc3d1f.json",
+          "sim/cdac-array-transfer/yield-reports/20261115-014818-7adcfe77.json"
+        ],
+        "failed_rows": [
+          "enob",
+          "inl_dnl"
+        ],
+        "uncovered_rows": [],
+        "declared_gaps": [
+          {
+            "id": "comparator_offset",
+            "gap": "DR-020 (via #515): no comparator offset/dead-band row yet -- the random/mismatch offset term has no allocation derived from DR-003 Item 4's error budget"
+          }
+        ],
+        "unratified_rows": [
+          "enob",
+          "inl_dnl"
+        ],
+        "row_sources": {}
+      }
     },
     {
       "tier": "T1",
@@ -474,7 +592,7 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:9770d799b695f33000bac3a6cae030bc7afb5e9193c4e289ed5751e09e8be925",
+        "content_hash": "sha256:17fafa484d152f8f0096ed6c39ca6de1852fda782f74e6e4165c6e2662114c33",
         "input_verified": null,
         "exit_status": 0
       }
@@ -516,15 +634,15 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:6a5e0f6044a48c3ede3e29dee539e71ef558d9abb1b233e08ab4c97516c8b4c4",
+        "content_hash": "sha256:07029f0347aa26e7d04d5161edc30b4746db944f5367825b4797368b3afea33b",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 9,
           "path": "signoff/attest/item-9.inventory.json",
-          "content_hash": "sha256:6a5e0f6044a48c3ede3e29dee539e71ef558d9abb1b233e08ab4c97516c8b4c4",
+          "content_hash": "sha256:07029f0347aa26e7d04d5161edc30b4746db944f5367825b4797368b3afea33b",
           "input_verified": true,
-          "summary": "Testbenches shipped: 10 testbench files indexed by sim/spec-coverage.json are present, the PDK revision and tool versions are pinned. The cold-start command needs ngspice and the PDK and is run by CI's pdk-smoke job, not here.",
+          "summary": "Testbenches shipped: 11 testbench files indexed by sim/spec-coverage.json are present, the PDK revision and tool versions are pinned. The cold-start command needs ngspice and the PDK and is run by CI's pdk-smoke job, not here.",
           "source": "signoff/attest/item-9.inventory.json"
         }
       }
@@ -545,15 +663,15 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:6a5e0f6044a48c3ede3e29dee539e71ef558d9abb1b233e08ab4c97516c8b4c4",
+        "content_hash": "sha256:07029f0347aa26e7d04d5161edc30b4746db944f5367825b4797368b3afea33b",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 9,
           "path": "signoff/attest/item-9.inventory.json",
-          "content_hash": "sha256:6a5e0f6044a48c3ede3e29dee539e71ef558d9abb1b233e08ab4c97516c8b4c4",
+          "content_hash": "sha256:07029f0347aa26e7d04d5161edc30b4746db944f5367825b4797368b3afea33b",
           "input_verified": true,
-          "summary": "Testbenches shipped: 10 testbench files indexed by sim/spec-coverage.json are present, the PDK revision and tool versions are pinned. The cold-start command needs ngspice and the PDK and is run by CI's pdk-smoke job, not here.",
+          "summary": "Testbenches shipped: 11 testbench files indexed by sim/spec-coverage.json are present, the PDK revision and tool versions are pinned. The cold-start command needs ngspice and the PDK and is run by CI's pdk-smoke job, not here.",
           "source": "signoff/attest/item-9.inventory.json"
         }
       }

@@ -36,11 +36,12 @@ import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from . import klt_sim
+from .evidence import sha256_bytes_file
+
 ENV_BROKER = "KLT_ARTIFACT_BROKER"
 ENV_REPO = "KLT_ARTIFACT_REPO"
 MANIFEST_DIR = Path("manifests") / "artifacts"
-#: Scratch tree (git-ignored) where a stored run's bytes are staged.
-WORK_DIR = Path("sim") / ".work"
 #: klayout-tools commit that first carries the `artifact` verb in a usable form.
 KLT_ARTIFACT_MIN_COMMIT = "7e3561f"
 PROBE_TIMEOUT_S = 30
@@ -65,13 +66,10 @@ def manifest_path(repo_root: Path, bench: str, rid: str) -> Path:
 
 
 def sha256_file(path: Path) -> tuple[str, int]:
-    h = hashlib.sha256()
-    n = 0
-    with open(path, "rb") as fh:
-        while chunk := fh.read(1 << 20):
-            h.update(chunk)
-            n += len(chunk)
-    return h.hexdigest(), n
+    """(digest, size) of a file's raw bytes. The streamed digest itself is
+    `evidence.sha256_bytes_file`'s -- the single file-hash helper -- so only
+    the size this manifest writer also needs is computed here."""
+    return sha256_bytes_file(path), os.path.getsize(path)
 
 
 def _repo_name(repo_root: Path, env, run) -> str:
@@ -149,11 +147,21 @@ def preflight(repo_root: Path, *, klt: str = "klt", env=None,
 
 
 def _klt_error(stderr: str) -> str:
+    """The one-line diagnostic for a failed `klt` call.
+
+    stderr is SCANNED for the error envelope rather than required to be it
+    (`klt_sim.envelope_from_stderr`, issue #892): `klt` writes install
+    warnings and progress lines ahead of the envelope, and against that shape
+    the old `json.loads(stderr)` fell through to the last-line fallback and
+    reported the envelope's closing brace -- `klt artifact put failed
+    (exit 1): }`. The last-line fallback is kept for stderr that carries no
+    envelope at all.
+    """
     try:
-        err = json.loads(stderr)["error"]
+        err = klt_sim.envelope_from_stderr(stderr)["error"]
         return f"{err.get('code', 'error')}: {err.get('message', '')}".strip()
     except (ValueError, KeyError, TypeError):
-        lines = [ln for ln in stderr.strip().splitlines() if ln.strip()]
+        lines = [ln for ln in (stderr or "").strip().splitlines() if ln.strip()]
         return lines[-1][:300] if lines else "no diagnostic"
 
 

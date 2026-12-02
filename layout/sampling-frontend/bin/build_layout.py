@@ -112,18 +112,24 @@ and met2 are unused by every block, so this module owns both outright.
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "bin"))
 
-from _geometry_common import BuildError, L_LI1  # noqa: E402
+from _geometry_common import BuildError  # noqa: E402
 from _geometry_common import Rect  # noqa: E402
 from _geometry_common import _assert_column_pitch as _assert_column_pitch_shared  # noqa: E402
 from _geometry_common import _assert_well_isolation as _assert_well_isolation_shared  # noqa: E402
+from _geometry_common import compose_request as _compose_request  # noqa: E402
+from _geometry_common import draw_request as _draw_request  # noqa: E402
+from _geometry_common import floorplan_pfet_well_islands  # noqa: E402
+from _geometry_common import load_block  # noqa: E402
+from _geometry_common import step_down_to_met1  # noqa: E402
+from _geometry_common import summarize_pfet_domains  # noqa: E402
 from _geometry_common import tap_shapes as _tap_shapes_core  # noqa: E402
+from _geometry_common import write_build_artifacts  # noqa: E402
 from gen_blocks import (  # noqa: E402
     CAP_DEVICES,
     DOMAIN_TAP_NET,
@@ -132,20 +138,17 @@ from gen_blocks import (  # noqa: E402
 )
 
 # --- layer table (sky130A GDS numbers, as klt's own curated deck names them) --
-# L_TAP/L_LICON (the tap/well-tie structure's own layers, plus its
-# LICON_PITCH_UM pitch) now live in `_geometry_common` only, closed over by
-# `_tap_shapes_core` (imported above); L_LI1 is also defined there (this
-# module still needs it by name below, for `_step_down_to_met1`).
+# Only the layers THIS module still draws on directly. The tap/well-tie
+# structure's own layers (L_TAP/L_LICON, plus its LICON_PITCH_UM pitch), L_LI1,
+# and the met3/met4 via-stack layers (L_VIA2/L_MET3/L_VIA3/L_MET4) all live in
+# `_geometry_common` only, closed over by the shared helpers imported above
+# (`_tap_shapes_core`, `step_down_to_met1`).
 L_NWELL = (64, 20)
 L_MCON = (67, 44)
 L_MET1 = (68, 20)
 L_VIA1 = (68, 44)
 L_MET2 = (69, 20)
 L_MET2_PIN = (69, 5)
-L_VIA2 = (69, 44)
-L_MET3 = (70, 20)
-L_VIA3 = (70, 44)
-L_MET4 = (71, 20)
 
 # --- rule-derived geometry (sky130 deck thresholds + margin) -----------------
 WIRE_UM = 0.30  # met1/met2 wire + landing-pad width (m1.1/m2.1 minimum 0.14)
@@ -154,52 +157,32 @@ MCON_UM = 0.17
 VIA1_UM = 0.15  # via1 square side (via1.width min 0.15) -- matches the wells
 # recipe's own sizing, proven DRC-clean against met1/met2.enclosing.via.1's
 # 0.055um threshold with a 0.30um landing pad.
-VIA23_UM = 0.20  # via2/via3 square side (via2/via3.width min 0.20 -- a
-# DIFFERENT, larger minimum than via1's 0.15; found directly building this
-# layout, via2.width.1 violations at 0.15).
 # via.5a/m2.5 (klt 0.8.0 `*.enclosing_adjacent.via.1`): a via1 needs >= 0.085 um
 # of metal on two ADJACENT sides; a 0.30 um wire/pad leaves 0.075 um on each.
 VIA1_SITE_PAD_UM = 0.32  # = VIA1_UM + 2 * 0.085: met1/met2 pad at every via1 site
-STACK_PAD_UM = 0.42  # landing pad for a stacked via cut (matches the
-# gate_contact pad size `klt gen` itself uses elsewhere in this repo, so a
-# 0.20um via2/via3 lands with >= 0.11um enclosure on every side -- comfortably
-# above met2/met3/met4's 0.04-0.065um enclosure-of-via thresholds).
-MET3_ISLAND_PAD_UM = 0.50  # a met3 landing pad that is the ONLY met3 shape at
-# its own (x, y) -- the pass-through pad between via3 and via2 in the L_MET4
-# step-down below. Enclosure is not the binding constraint there; sky130A's own
-# met3 MINIMUM-AREA rule is (`m3.6`, 0.240um^2, from the pinned PDK's own
-# libs.tech/klayout/drc/sky130A_mr.drc). A STACK_PAD_UM square is 0.1764um^2 --
-# below it, and invisible to `klt drc`, whose curated sky130 deck carries no
-# `area`-kind rule at klayout-tools==0.5.0, the pin when written (now 0.6.0) (issue #326; fixed
-# upstream by klayout-tools#1989, not yet released). 0.50^2 = 0.25um^2 clears
-# the rule; CAP_MET4_ESCAPE_MARGIN_UM (0.80) still leaves this wider pad
-# 0.80 - 0.25 = 0.55um clear of the bottom plate's own met3 sheet below it,
-# comfortably over met3.space (0.30um). Verified by
-# `docs/chipalooza/measure_metal_min_area.py`, which `klt drc` cannot replace.
-MET3_VIA_INSET_UM = 0.20  # a `cap_array` *_BOT port's reported x sits right at
-# the bottom plate's own edge (direction 180, x = the plate's left edge) --
-# landing a via2 exactly there would poke past met3's own boundary and fail
-# met3.enclosing.via2. Step the via2 landing this far INTO the plate instead
-# (>= met3.enclosing.via2's ~0.065um threshold, with margin); the pin's
-# effective (x, y) for jogging purposes moves with it.
+# The via2/via3 cut size and the three landing-pad widths the met3/met4
+# step-down needs (VIA23_UM, STACK_PAD_UM, MET3_ISLAND_PAD_UM,
+# MET3_VIA_INSET_UM) now live in `_geometry_common` only, with the rule
+# derivations behind each of them -- `step_down_to_met1` closes over them and
+# nothing else in this module reads them.
 LICON_UM = 0.17
 
 #: Drawn n-well island separation -- unchanged from issue #122's own recipe.
 #: sky130's own `nwell.2a` ("min. nwell spacing (merged if less)") is 1.27um.
+#: Kept local (three readers here: Row 1's floorplan, the isolation
+#: assertion, and this flow's own summary document) and passed into the
+#: shared plan, rather than moved with the Row-1 constants below.
 WELL_GAP_UM = 1.60
-WELL_MARGIN_UM = 0.30
-WELL_TAP_MARGIN_UM = 2.00
-WELL_BELOW_UM = 2.40
-WELL_ABOVE_UM = 0.40
+# The rest of Row 1's n-well/tap margins and its device pitch
+# (`WELL_MARGIN_UM`, `WELL_TAP_MARGIN_UM`, `WELL_BELOW_UM`, `WELL_ABOVE_UM`,
+# the four `TAP_{X,Y}{0,1}_UM` and `BLOCK_PITCH_UM`) now live in
+# `_geometry_common` only, beside `floorplan_pfet_well_islands` -- their one
+# reader here (issue #909).
 
-#: n-well tap strip geometry (Row 1), in each domain's left margin.
-TAP_X0_UM = 0.40
-TAP_X1_UM = 1.00
-TAP_Y0_UM = -1.80
-TAP_Y1_UM = -0.60
-
-#: Row 1 (PFET) device pitch -- unchanged from the wells recipe.
-BLOCK_PITCH_UM = 3.20
+#: Per-pin channel-column offset: a port facing -x gets its met1 column this
+#: far left of the port, one facing +x this far right. Read by every row's pin
+#: routing -- `_route_mos_pins` for the Row 1 PFETs and the Row 2 NFETs, and
+#: `_route_cap_pins` for the Row 3 caps -- not by Row 1 alone.
 CHANNEL_LEFT_UM = 0.45
 CHANNEL_RIGHT_UM = 0.45
 
@@ -216,12 +199,13 @@ ROW3_BLOCK_MARGIN_UM = 3.00
 
 #: How far above a `cap_array` unit's own bbox top its *_TOP port's met4
 #: riser must clear before stepping down to met3/met2/met1 -- see
-#: `_step_down_to_met1`'s `L_MET4` case for why landing that step INSIDE the
-#: cell's own footprint shorts the two plates together. Must clear
-#: met3.space (0.30um) from the bottom plate's own top edge to the new met3
-#: landing pad's near edge (STACK_PAD_UM/2 further out); 0.50 measured
-#: exactly 0.29um clear on the first build (a met3.space.1 violation) --
-#: 0.80 gives comfortable margin instead of chasing the threshold exactly.
+#: `_geometry_common.step_down_to_met1`'s `L_MET4` case for why landing that
+#: step INSIDE the cell's own footprint shorts the two plates together. Must
+#: clear met3.space (0.30um) from the bottom plate's own top edge to the new
+#: met3 landing pad's near edge (half that emitter's own MET3_ISLAND_PAD_UM
+#: further out); 0.50 measured exactly 0.29um clear on the first build (a
+#: met3.space.1 violation) -- 0.80 gives comfortable margin instead of
+#: chasing the threshold exactly.
 CAP_MET4_ESCAPE_MARGIN_UM = 0.80
 
 #: Shared met2 track band, one track per net, above every row (the tallest
@@ -312,68 +296,22 @@ PIN_NETS = (
 INTERNAL_BODY_TIE_LABELS = ("BOOST_P", "BOOST_N")
 
 
-def load_block(report_path: Path) -> dict:
-    """Read a `klt gen` report -> ``{"ports": {name: (x, y, width, dir, layer)},
-    "bbox"}``."""
-    report = json.loads(report_path.read_text())
-    ports = {}
-    for port in report["ports"]:
-        layer = (port["layer"]["layer"], port["layer"]["datatype"])
-        ports[port["name"]] = (
-            port["x_um"],
-            port["y_um"],
-            port["width_um"],
-            port["direction_deg"],
-            layer,
-        )
-    return {"ports": ports, "bbox": report["bbox_um"]}
-
-
 # --------------------------------------------------------------------------- #
-# Row 1: PFETs, unchanged from layout/sampling-frontend-wells/
+# Row 1: PFETs, unchanged from layout/sampling-frontend-wells/ -- and since
+# issue #909 literally the same code, not a second copy of it: the plan lives
+# in `_geometry_common.floorplan_pfet_well_islands` and both flows call it.
 # --------------------------------------------------------------------------- #
 def floorplan_row1(blocks: dict[str, dict]) -> tuple[dict, list[dict]]:
-    origins: dict[str, dict[str, float]] = {}
-    domains: list[dict] = []
+    """Row 1's PFET n-well islands, via the plan shared with the wells flow.
 
-    cursor = 0.0
-    ordered_domains: list[str] = []
-    for _bid, _name, domain, *_rest in PFET_DEVICES:
-        if domain not in ordered_domains:
-            ordered_domains.append(domain)
-
-    for domain in ordered_domains:
-        members = [row[0] for row in PFET_DEVICES if row[2] == domain]
-        well_x0 = cursor
-        x = well_x0 + WELL_TAP_MARGIN_UM
-        for block_id in members:
-            origins[block_id] = {"x": x, "y": 0.0}
-            x += BLOCK_PITCH_UM
-        last = members[-1]
-        well_x1 = origins[last]["x"] + blocks[last]["bbox"]["x1"] + WELL_MARGIN_UM
-        top = max(blocks[b]["bbox"]["y1"] for b in members)
-        domains.append(
-            {
-                "id": domain,
-                "net": DOMAIN_TAP_NET[domain],
-                "members": members,
-                "well": {
-                    "x0": well_x0,
-                    "y0": -WELL_BELOW_UM,
-                    "x1": well_x1,
-                    "y1": top + WELL_ABOVE_UM,
-                },
-                "tap": {
-                    "x0": well_x0 + TAP_X0_UM,
-                    "x1": well_x0 + TAP_X1_UM,
-                    "y0": TAP_Y0_UM,
-                    "y1": TAP_Y1_UM,
-                },
-            }
-        )
-        cursor = well_x1 + WELL_GAP_UM
-
-    return origins, domains
+    Returns ``(origins, domains)`` exactly as that shared plan does; this
+    wrapper exists so the rest of this module keeps calling the Row-1 name it
+    already used, and supplies this flow's own local `WELL_GAP_UM` (three
+    readers here, so it stayed local -- see that function's docstring).
+    """
+    return floorplan_pfet_well_islands(
+        blocks, PFET_DEVICES, DOMAIN_TAP_NET, WELL_GAP_UM
+    )
 
 
 def tap_shapes(spec: dict) -> tuple[list[tuple[tuple[int, int], Rect]], float, float]:
@@ -419,89 +357,6 @@ def floorplan_row3(x_start: float, blocks: dict[str, dict]) -> dict:
         width = blocks[block_id]["bbox"]["x1"] - blocks[block_id]["bbox"]["x0"]
         x += width + ROW3_BLOCK_MARGIN_UM
     return origins
-
-
-# --------------------------------------------------------------------------- #
-# Generic per-pin "walk down to met1" + column/track routing
-# --------------------------------------------------------------------------- #
-def _step_down_to_met1(
-    shapes: list[tuple[tuple[int, int], Rect]],
-    x: float,
-    y: float,
-    layer: tuple[int, int],
-    direction: float,
-    met4_escape_y: float | None = None,
-) -> tuple[float, float]:
-    """Emit whatever via stack is needed to reach met1 from ``layer``, and
-    return the **effective** (x, y) the caller should treat as this pin's
-    location from here on (usually the input point unchanged; see the
-    ``L_MET3`` and ``L_MET4`` cases). See this module's docstring, "Routing
-    style", for why every pin -- not just li1 ports -- ends up on met1."""
-    if layer == L_LI1:
-        shapes.append((L_MCON, Rect.centred(x, y, MCON_UM, MCON_UM)))
-        return x, y
-    if layer == L_MET3:
-        # A `cap_array` *_BOT port reports its position AT the bottom plate's
-        # own edge (direction 180 => the plate's left edge is x=0 in the
-        # block's local frame) -- landing a via2 exactly there would poke past
-        # met3's own boundary. Shift the via into the plate (direction 180
-        # faces -x, so "into the plate" is +x) by MET3_VIA_INSET_UM; the
-        # thin met3 strip between the reported edge and the via is already
-        # part of the same bottom-plate conductor, so no extra wire is needed
-        # to bridge it.
-        if direction == 180.0:
-            x = x + MET3_VIA_INSET_UM
-        shapes.append((L_MET2, Rect.centred(x, y, STACK_PAD_UM, STACK_PAD_UM)))
-        shapes.append((L_VIA2, Rect.centred(x, y, VIA23_UM, VIA23_UM)))
-        # The FINAL met1 pad, unlike the via2/via3 landing pads above, only
-        # has to enclose via1 (0.15um) -- WIRE_UM (0.30) already clears that
-        # with margin, and matching it to the jog wire's own width below
-        # avoids a corner notch a wider STACK_PAD_UM pad would leave between
-        # itself and the (narrower) hwire/riser, which read back as a
-        # met1.space.1 violation when first built this way.
-        shapes.append((L_MET1, Rect.centred(x, y, VIA1_SITE_PAD_UM, VIA1_SITE_PAD_UM)))
-        shapes.append((L_VIA1, Rect.centred(x, y, VIA1_UM, VIA1_UM)))
-        return x, y
-    if layer == L_MET4:
-        # A `cap_array` *_TOP port's own via3 + local met3 landing sit
-        # DIRECTLY ABOVE the bottom plate's own met3 sheet, which -- being a
-        # PLATE -- covers this unit's ENTIRE footprint (its reported *_BOT
-        # port width_um spans the whole cell height). Found directly building
-        # this layout: adding a second via3/met3 pad at the port's own (x, y)
-        # -- reasoning that it would merely "duplicate" the generator's own
-        # already-isolated stub -- instead lands squarely inside the bottom
-        # plate's own sheet and SHORTS the two plates together (`klt extract`
-        # reported the top- and bottom-plate nets merged into one, with the
-        # real, now-orphaned top-plate net anonymous). There is no offset
-        # inside the cell's footprint where a new met3 shape is safe, because
-        # the bottom plate occupies the whole footprint.
-        #
-        # Fix: ride MET4 (which the bottom plate never touches) straight up
-        # and OUT of the cell's footprint first -- `met4_escape_y`, past the
-        # unit's own bbox top, supplied by the caller -- and only step down
-        # to met3/met2/met1 once clear of it.
-        if met4_escape_y is None:
-            raise BuildError("L_MET4 port requires met4_escape_y")
-        shapes.append((L_MET4, Rect.vwire(x, y, met4_escape_y)))
-        # An explicit landing pad at the escape point: the vertical wire
-        # alone only encloses via3 in x, not y (it ends exactly AT
-        # met4_escape_y, so via3's own half-width above that point would
-        # otherwise poke past the wire's own end -- a met4.enclosing.via3.1
-        # violation found directly building this layout).
-        shapes.append((L_MET4, Rect.centred(x, met4_escape_y, STACK_PAD_UM, STACK_PAD_UM)))
-        y = met4_escape_y
-        # This met3 pad is the whole met3 shape at this point -- via3 lands on
-        # it from above, via2 leaves it from below, and no met3 wire ever
-        # touches it -- so it has to satisfy m3.6 (min. met3 area) on its own:
-        # MET3_ISLAND_PAD_UM, not STACK_PAD_UM (issue #326).
-        shapes.append((L_MET3, Rect.centred(x, y, MET3_ISLAND_PAD_UM, MET3_ISLAND_PAD_UM)))
-        shapes.append((L_VIA3, Rect.centred(x, y, VIA23_UM, VIA23_UM)))
-        shapes.append((L_MET2, Rect.centred(x, y, STACK_PAD_UM, STACK_PAD_UM)))
-        shapes.append((L_VIA2, Rect.centred(x, y, VIA23_UM, VIA23_UM)))
-        shapes.append((L_MET1, Rect.centred(x, y, VIA1_SITE_PAD_UM, VIA1_SITE_PAD_UM)))
-        shapes.append((L_VIA1, Rect.centred(x, y, VIA1_UM, VIA1_UM)))
-        return x, y
-    raise BuildError(f"no met1 step-down rule for layer {layer!r}")
 
 
 def build(reports_dir: Path) -> tuple[dict, dict, dict]:
@@ -598,27 +453,11 @@ def build(reports_dir: Path) -> tuple[dict, dict, dict]:
             "pin_count": len(xs),
         }
 
-    draw_params = {
-        "shapes": [{"layer": list(layer), "rect_um": rect.as_um()} for layer, rect in shapes],
-        "labels": [
-            {"layer": list(layer), "text": text, "at_um": [x, y]} for layer, text, x, y in labels
-        ],
-    }
+    draw_params = _draw_request(shapes, labels)
 
-    order = list(origins) + ["route"]
-    compose_request = {
-        "schema": "klt.gen_compose.request/1",
-        "pdk": {"variant": "sky130A"},
-        "blocks": [{"id": bid, "generator_report": f"{bid}.json"} for bid in origins]
-        + [{"id": "route", "generator_report": "draw.json"}],
-        "placement": {
-            "strategy": "explicit",
-            "order": order,
-            "origins_um": {**origins, "route": {"x": 0.0, "y": 0.0}},
-        },
-        "connectivity": [],
-    }
+    compose_request = _compose_request(origins)
 
+    domains_summary, island_gaps_um = summarize_pfet_domains(domains, PFET_DEVICES)
     layout_summary = {
         "row1_x_range_um": [0.0, row1_x1],
         "row2_x_range_um": [row2_x0, row2_x1],
@@ -626,22 +465,8 @@ def build(reports_dir: Path) -> tuple[dict, dict, dict]:
         "track_y0_um": track_y0,
         "well_gap_drawn_um": WELL_GAP_UM,
         "nwell_2a_rule_um": 1.27,
-        "domains": [
-            {
-                "id": domain["id"],
-                "tap_net": domain["net"],
-                "members": domain["members"],
-                "schematic_devices": [
-                    row[1] for row in PFET_DEVICES if row[2] == domain["id"]
-                ],
-                "well_um": {k: round(v, 3) for k, v in domain["well"].items()},
-                "tap_um": {k: round(v, 3) for k, v in domain["tap"].items()},
-            }
-            for domain in domains
-        ],
-        "island_gaps_um": [
-            round(b["well"]["x0"] - a["well"]["x1"], 3) for a, b in zip(domains, domains[1:])
-        ],
+        "domains": domains_summary,
+        "island_gaps_um": island_gaps_um,
         "substrate_tap_um": {k: round(v, 3) for k, v in substrate_tap_spec.items()},
         "block_origins_um": origins,
         "nets": summary_nets,
@@ -649,14 +474,29 @@ def build(reports_dir: Path) -> tuple[dict, dict, dict]:
     return draw_params, compose_request, layout_summary
 
 
-def _route_mos_pins(shapes, add_column, block, origin, prefix, d_net, g_net, s_net) -> None:
-    """Route one device's D/G/S pins: mcon to met1, jog by direction, add a
-    column for the shared per-net met2 track pass to pick up later."""
+def _route_pins(
+    shapes,
+    add_column,
+    block,
+    origin,
+    pins,
+    met4_escape_y: float | None = None,
+) -> None:
+    """Walk one block's named ports down to met1, jog each by the direction
+    it faces, and add a column for the shared per-net met2 track pass to pick
+    up later.
+
+    ``pins`` is ``[(port suffix, net)]`` in the order the ports are routed;
+    ``met4_escape_y`` is `step_down_to_met1`'s own, and is only ever a cap
+    unit's (see `_route_cap_pins`).
+    """
     ox, oy = origin["x"], origin["y"]
-    for suffix, net in ((f"{prefix}_D", d_net), (f"{prefix}_G", g_net), (f"{prefix}_S", s_net)):
+    for suffix, net in pins:
         x, y, _width, direction, layer = block["ports"][suffix]
         px, py = ox + x, oy + y
-        px, py = _step_down_to_met1(shapes, px, py, layer, direction)
+        px, py = step_down_to_met1(
+            shapes, px, py, layer, direction, met4_escape_y=met4_escape_y
+        )
         if direction == 180.0:  # faces -x: jog left
             col_x = px - CHANNEL_LEFT_UM
         elif direction == 0.0:  # faces +x: jog right
@@ -668,24 +508,30 @@ def _route_mos_pins(shapes, add_column, block, origin, prefix, d_net, g_net, s_n
         add_column(net, col_x, py)
 
 
+def _route_mos_pins(shapes, add_column, block, origin, prefix, d_net, g_net, s_net) -> None:
+    """Route one device's D/G/S pins: mcon to met1, jog by direction, add a
+    column for the shared per-net met2 track pass to pick up later."""
+    _route_pins(
+        shapes,
+        add_column,
+        block,
+        origin,
+        ((f"{prefix}_D", d_net), (f"{prefix}_G", g_net), (f"{prefix}_S", s_net)),
+    )
+
+
 def _route_cap_pins(shapes, add_column, block, origin, unit_index, top_net, bot_net) -> None:
-    ox, oy = origin["x"], origin["y"]
     # Above the whole cell's own bbox top (the bottom plate's own met3 sheet
-    # spans that full height) -- see _step_down_to_met1's L_MET4 case.
-    escape_y = oy + block["bbox"]["y1"] + CAP_MET4_ESCAPE_MARGIN_UM
-    for suffix, net in ((f"C{unit_index}_TOP", top_net), (f"C{unit_index}_BOT", bot_net)):
-        x, y, _width, direction, layer = block["ports"][suffix]
-        px, py = ox + x, oy + y
-        px, py = _step_down_to_met1(shapes, px, py, layer, direction, met4_escape_y=escape_y)
-        if direction == 180.0:
-            col_x = px - CHANNEL_LEFT_UM
-        elif direction == 0.0:
-            col_x = px + CHANNEL_RIGHT_UM
-        else:
-            col_x = px
-        if abs(col_x - px) > 1e-9:
-            shapes.append((L_MET1, Rect.hwire(px, col_x, py)))
-        add_column(net, col_x, py)
+    # spans that full height) -- see step_down_to_met1's L_MET4 case.
+    escape_y = origin["y"] + block["bbox"]["y1"] + CAP_MET4_ESCAPE_MARGIN_UM
+    _route_pins(
+        shapes,
+        add_column,
+        block,
+        origin,
+        ((f"C{unit_index}_TOP", top_net), (f"C{unit_index}_BOT", bot_net)),
+        met4_escape_y=escape_y,
+    )
 
 
 def main() -> int:
@@ -694,12 +540,12 @@ def main() -> int:
     args = parser.parse_args()
 
     draw_params, compose_request, layout_summary = build(args.reports_dir)
-    (args.reports_dir / "draw.request.json").write_text(json.dumps(draw_params, indent=2) + "\n")
-    (args.reports_dir / "compose.request.json").write_text(json.dumps(compose_request, indent=2) + "\n")
-    (args.reports_dir / "layout.summary.json").write_text(json.dumps(layout_summary, indent=2) + "\n")
-    print(
-        f"build_layout.py: {len(draw_params['shapes'])} shapes, "
-        f"{len(draw_params['labels'])} labels, {len(compose_request['blocks'])} blocks"
+    write_build_artifacts(
+        args.reports_dir,
+        draw_params,
+        compose_request,
+        layout_summary,
+        "layout.summary.json",
     )
     for domain in layout_summary["domains"]:
         well = domain["well_um"]
