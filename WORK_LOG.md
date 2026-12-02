@@ -8,6 +8,11 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 
 ## Entries
 
+### 2026-12-02
+
+- **PR #1129**: test: skip canonical guard suite when standalone guard is absent
+- **Issue #1127** (closed): Checkpoint guard regression suite reports 28 failures when the optional fixture is absent
+
 ### 2026-11-30
 
 - **PR #973**: docs: qualify the newest full-conversion pointer and record the #913 boundary sweep
