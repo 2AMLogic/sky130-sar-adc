@@ -1,15 +1,14 @@
 # Work Plan
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-11-27T18:52:33Z (snapshot; compare against live labels)_
+_Generated: 2026-12-02T02:11:47Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
 - **#842**: docs(spec): state PDK-sourced absolute limits in DR-026 and report them in the proposal *(held: champion ratification hold)*
-- **#973**: docs: qualify the newest full-conversion pointer and record the #913 boundary sweep *(held: champion ratification hold)*
-- **#1036**: sim(cdac): attribute DNL/INL spread and propose the 3.3000 um unit-cap closure (DR-027) *(held: champion ratification hold)*
-- **#1049**: Record CDAC stimulus and transfer checks and declare three spec coverage gaps *(held: champion ratification hold)*
+- **#1049**: Record CDAC stimulus and transfer checks and declare three spec coverage gaps *(held: EE ratification review request-changes on head 2d4061d; DR-026 (proposed, spec gate) needs operator ruling; earlier disclosure flag unresolved)*
+- **#1121**: fix(cdac): weight MC deck bits with mult= (Step 0 shows the INL/DNL shortfall is a deck artifact); propose DR-028 *(held: champion ratification hold)*
 
 ## Very Important
 
@@ -55,8 +54,8 @@ Issues currently being built (`loom:building`).
 - **#773**: Restate 53 stale proposal citations after the sar_sequencer regeneration (PR #772)
 - **#811**: Re-run multi-corner/MC sim records via klt sim under open_pdks f6eeac7 as superseding records (#709 split)
 - **#834**: spec: no absolute maximum ratings exist — Challenge #4's proposal-content list requires "absolute limits"
-- **#965**: Hand-kept status texts drifted past the boundary-sweep landing: ROADMAP newest-record bullet, DR-021 Open items, full-conversion records/LATEST
 - **#1016**: CDAC linearity: design iteration toward INL/DNL <= +-1 LSB at 0.99 yield (the redesign path DR-007 left as future work)
+- **#1118**: CDAC MC deck: bit weights omit the card's mult parameter; re-derive DR-027 sizing (from PR #1036 EE review)
 
 ## PRs Awaiting Review
 
@@ -70,9 +69,9 @@ PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-me
 
 - **#798**: sim: re-mint digital-partition campaign for met2 re-routed sar_sequencer
 - **#842**: docs(spec): state PDK-sourced absolute limits in DR-026 and report them in the proposal — closes #834 *(held: champion ratification hold)*
-- **#973**: docs: qualify the newest full-conversion pointer and record the #913 boundary sweep — closes #965 *(held: champion ratification hold)*
-- **#1036**: sim(cdac): attribute DNL/INL spread and propose the 3.3000 um unit-cap closure (DR-027) — closes #1016 *(held: champion ratification hold)*
-- **#1049**: Record CDAC stimulus and transfer checks and declare three spec coverage gaps *(held: champion ratification hold)*
+- **#1049**: Record CDAC stimulus and transfer checks and declare three spec coverage gaps *(held: EE ratification review request-changes on head 2d4061d; DR-026 (proposed, spec gate) needs operator ruling; earlier disclosure flag unresolved)*
+- **#1121**: fix(cdac): weight MC deck bits with mult= (Step 0 shows the INL/DNL shortfall is a deck artifact); propose DR-028 *(held: champion ratification hold)*
+- **#1124**: chore(loom): resync installed Loom to v0.20.69
 
 ## Proposed
 
@@ -89,10 +88,10 @@ Issues carrying `loom:curated`.
 - **#790**: Re-mint sim/digital-partition campaign after sar-sequencer re-route (PR #788 check:report) *(curated)*
 - **#811**: Re-run multi-corner/MC sim records via klt sim under open_pdks f6eeac7 as superseding records (#709 split) *(curated)*
 - **#834**: spec: no absolute maximum ratings exist — Challenge #4's proposal-content list requires "absolute limits" *(curated)*
-- **#965**: Hand-kept status texts drifted past the boundary-sweep landing: ROADMAP newest-record bullet, DR-021 Open items, full-conversion records/LATEST *(curated)*
 - **#1014**: T1 item 5 (analog): cite spec_row-tagged klt sim envelopes for the ratified analog rows as a 5.analog manifest entry *(curated)* *(held)*
 - **#1016**: CDAC linearity: design iteration toward INL/DNL <= +-1 LSB at 0.99 yield (the redesign path DR-007 left as future work) *(curated)*
 - **#1021**: T1 item 5 (analog): grade V_REF, LSB and sampling cap as full ratified claims, not just top-plate voltages *(curated)*
+- **#1118**: CDAC MC deck: bit weights omit the card's mult parameter; re-derive DR-027 sizing (from PR #1036 EE review) *(curated)*
 
 ## Proposed (Architect / Hermit)
 
@@ -111,12 +110,12 @@ Issues carrying `loom:curated`.
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 4 |
+| Operator merge-risk holds | 3 |
 | Very important | 1 |
 | Important | 10 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
 | In Progress (`loom:building`) | 7 |
-| Held, no other bucket | 15 |
+| Held, no other bucket | 16 |
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 5 |
 | Curated | 15 |
