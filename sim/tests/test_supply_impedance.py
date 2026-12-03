@@ -2130,6 +2130,12 @@ class TestMidscaleBoundaryProbe(unittest.TestCase):
        probe's own development actually hit.
     3. The control variant is mandatory: without it there is no reproduction
        row, and every perturbation row is a delta against nothing.
+    4. The findings may state only what the captured codes support. A
+       perturbed variant whose own arm's `as-committed` run is absent has no
+       baseline, so it is a comparison unavailable -- not a code that moved
+       against `None`; and off-boundary codes that differ between variants are
+       printed as the codes each variant captured, never as inputs that "do
+       not move" (issue #1184).
     """
 
     FRAGMENT = (
@@ -2293,6 +2299,121 @@ class TestMidscaleBoundaryProbe(unittest.TestCase):
         ]
         worst = si_probe.closest_trial(trials, si_probe.MIDSCALE_CONVERSION)
         self.assertEqual(worst["bit"], 9)
+
+    @staticmethod
+    def _probe_point(variant: str, codes: dict[int, int | None]) -> dict:
+        """A probe point carrying only what the findings formatter reads: the
+        variant's name, its arm, its perturbation and the mid-scale codes it
+        captured (per conversion; `None` for an unmeasured one)."""
+        arm, _, pert = variant.partition(":")
+        return dict(
+            variant=variant,
+            arm=arm,
+            perturbation=pert,
+            corner_id="fs_27c_1.80v",
+            supply_v=1.8,
+            lsb_mv=2.0 * 1.8 / 1024 * 1e3,
+            conversions=[
+                dict(conversion=c, fraction=si_common.tb.input_fraction(c), code=codes.get(c))
+                for c in si_probe.MIDSCALE_PROBE_CONVERSIONS
+            ],
+            trials=[],
+            extras={},
+            missing=[],
+            wall_s=0.0,
+            reused=False,
+        )
+
+    def test_findings_report_perturbation_codes_only_against_a_measured_baseline(self) -> None:
+        """A selection the CLI accepts with no `package-r-only:as-committed`
+        run (issue #1184): the control's own 511 is NOT that arm's baseline,
+        so the stepped variant has an unavailable comparison -- not a code that
+        moved against `None`, and not a numeric match against the control."""
+        control = self._probe_point("ideal:as-committed", {2: 384, 3: 511, 4: 640})
+        stepped = self._probe_point("package-r-only:tran-step-0.25n", {2: 385, 3: 511, 4: 640})
+        text = "\n".join(si_probe.midscale_probe_findings_lines([control, stepped]))
+
+        (pert,) = [ln for ln in text.splitlines() if "comparison unavailable" in ln]
+        self.assertIn(
+            "`package-r-only:tran-step-0.25n` reads 511 -- comparison unavailable: "
+            "`package-r-only:as-committed` was not run",
+            pert,
+        )
+        self.assertIn("0 comparable variant–baseline pairs", pert)
+        self.assertIn("1 without a comparison", pert)
+        # Python's `None` is never rendered as a code value
+        self.assertNotIn("None", text.replace("None of these variants changes", ""))
+        self.assertNotIn("move this code", text)
+        self.assertNotIn("moved the mid-scale", text)
+
+    def test_a_supplied_baseline_still_yields_a_numeric_perturbation_comparison(self) -> None:
+        control = self._probe_point("ideal:as-committed", {2: 384, 3: 511, 4: 640})
+        held = self._probe_point("ideal:tran-step-0.25n", {2: 384, 3: 511, 4: 640})
+        offset = self._probe_point("ideal:vin+0.1lsb", {2: 384, 3: 512, 4: 640})
+        text = "\n".join(si_probe.midscale_probe_findings_lines([control, held, offset]))
+
+        self.assertIn(
+            "`ideal:vin+0.1lsb` reads 512 against its own arm's as-committed 511 (+1 LSB)",
+            text,
+        )
+        self.assertIn(
+            "`ideal:tran-step-0.25n` reads 511 against its own arm's as-committed 511 (+0 LSB)",
+            text,
+        )
+        self.assertIn("1 of 2 comparable variants read a different code than their baseline", text)
+        self.assertNotIn("comparison unavailable", text)
+        self.assertIn("None of these variants changes the supply network", text)
+
+    def test_an_unmeasured_perturbed_code_is_unavailable_not_a_move(self) -> None:
+        control = self._probe_point("ideal:as-committed", {2: 384, 3: 511, 4: 640})
+        failed = self._probe_point("ideal:vin+0.1lsb", {2: 384, 3: None, 4: 640})
+        (pert,) = [
+            ln
+            for ln in si_probe.midscale_probe_findings_lines([control, failed])
+            if "comparison unavailable" in ln
+        ]
+        self.assertIn("`ideal:vin+0.1lsb` has no measured mid-scale code", pert)
+        self.assertIn("0 comparable variant–baseline pairs", pert)
+        self.assertNotIn("None", pert.replace("None of these variants changes", ""))
+
+    def test_off_boundary_findings_print_the_captured_codes_without_a_verdict(self) -> None:
+        """The off-boundary codes differ between the two variants here; the
+        finding is the two codes, each attributed to the variant that captured
+        it -- not "do not move at all"."""
+        control = self._probe_point("ideal:as-committed", {2: 384, 3: 511, 4: 640})
+        stepped = self._probe_point("package-r-only:tran-step-0.25n", {2: 385, 3: 511, 4: 640})
+        (off,) = [
+            ln
+            for ln in si_probe.midscale_probe_findings_lines([control, stepped])
+            if "`-0.25*V_REF`" in ln
+        ]
+        self.assertIn(
+            "`-0.25*V_REF`: 384 (`ideal:as-committed`), 385 (`package-r-only:tran-step-0.25n`)",
+            off,
+        )
+        self.assertIn(
+            "`+0.25*V_REF`: 640 (`ideal:as-committed`, `package-r-only:tran-step-0.25n`)", off
+        )
+        for verdict in ("do not move at all", "not of the deck", "do not move"):
+            self.assertNotIn(verdict, off)
+        # the mid-scale code itself belongs to the other findings, not here
+        self.assertNotIn("`+0.00*V_REF`", off)
+
+    def test_off_boundary_findings_mark_an_unmeasured_code(self) -> None:
+        control = self._probe_point("ideal:as-committed", {2: None, 3: 511, 4: 640})
+        (off,) = [
+            ln
+            for ln in si_probe.midscale_probe_findings_lines([control])
+            if "`-0.25*V_REF`" in ln
+        ]
+        self.assertIn("`-0.25*V_REF`: n/a (`ideal:as-committed`)", off)
+        self.assertNotIn("None", off)
+
+    def test_findings_say_so_when_no_perturbed_variant_ran(self) -> None:
+        control = self._probe_point("ideal:as-committed", {2: 384, 3: 511, 4: 640})
+        text = "\n".join(si_probe.midscale_probe_findings_lines([control]))
+        self.assertIn("No perturbed variant was run", text)
+        self.assertNotIn("moved the mid-scale", text)
 
     def test_dr018_exists_and_states_the_reading_rule(self) -> None:
         dr = REPO_ROOT / "spec" / "decision-records" / "DR-018-midscale-code-metastable-msb.md"
