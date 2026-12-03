@@ -5286,7 +5286,7 @@ tracker already owns.
      area) being comparable to the array's `C_u` (quoted there as ~7 fF) —
      "this array's unit capacitor is smaller than the parasitic it drives," a
      sizing relationship no offset/timing/logic change can correct. (**Later
-     corrected by DR-022 and #754 — see the 2026-12-03 update below**: `C_u` is
+     corrected by DR-022 and #754 — see the 2026-12-03 update below**: nominal `C_u` is
      8.66 fF post-DR-019 / 8.65 fF pre-DR-019, and the 13-corner leave-one-out
      measurement shows the `Csamp_x`/`BPREF_x` branch and `Choff_x`, not the
      comparator input pair, dominate `C_par`.)
@@ -5367,7 +5367,8 @@ tracker already owns.
      13/13 corners — 9 ratified PVT plus 4 MiM r+c corners, 11 distinct points;
      uncontrolled worker `sky130A @ c6d73a35` / `ngspice-46` vs submitting-host
      `f6eeac7d` / `ngspice-42` difference, dirty branch tree) measured total
-     hold-state `C_par` at `3.427 C_u` (`hh`/`lh`) to `4.658 C_u` (`ll`/`hl`),
+     hold-state `C_par` (mean over the five bias points, in each corner’s measured
+     `C_u`) at `3.427 C_u` (`hh`/`lh`) to `4.658 C_u` (`ll`/`hl`),
      `3.962 C_u` at `tt_27c_1.80v`, decomposed into the `Csamp_x`/`BPREF_x`
      branch (`1.816–2.737 C_u`, `tt` `2.216`), `Choff_x` (`1.000 C_u` exact),
      the comparator input pair in reset (`0.467–0.705 C_u`, `tt` `0.570`), and
@@ -5402,7 +5403,7 @@ tracker already owns.
      (`run_conversion.py --input-sweep --record`, one 24-unit `klt sim` batch
      request on `sky130A @ f6eeac7` / `ngspice-47` under DR-023's `reltol-gear`
      policy at `f_clk = 12 MHz`; informational, `Supersedes: (none)`, does not
-     move `records/LATEST`), sweeping 24 signed DC levels in `[0.25, 0.78]·V_REF`
+     move `records/LATEST`), sweeping 24 signed DC levels with magnitudes in `[0.25, 0.78]·V_REF`
      (`0.05·V_REF` rungs plus the `±0.78·V_REF` endpoints). All 24/24 levels
      complete with valid phase structure and reproduce
      `20261011-112119-188e94c`'s `tt_27c_1.80v` captured codes at every
@@ -5410,8 +5411,9 @@ tracker already owns.
      `+0.78 → 1023`, across the `c6d73a35` → `f6eeac7d` PDK, local-runner →
      `klt sim` batch, and 5-input sequence vs single-level fragment differences
      between the two records). Positive inputs stay within `±1 LSB` through
-     `+0.30·V_REF` (`667` vs ideal `666`, `+1 LSB`) and clip to `1023`
-     (`+332 LSB`) from `+0.35·V_REF` upward; negative inputs stay within
+     `+0.30·V_REF` (`667` vs ideal `666`, `+1 LSB`). Every tested level from
+     `+0.35·V_REF` to `+0.78·V_REF` clips to `1023`, with errors of `+332 LSB`
+     and `+112 LSB` at those endpoints. Negative inputs stay within
      `±1 LSB` through `−0.35·V_REF` (`334` vs ideal `333`, `+1 LSB`) and
      depart gradually from `−0.40·V_REF` (`322` vs ideal `307`, `+15 LSB`) to
      `−0.78·V_REF` (`214` vs ideal `113`, `+101 LSB`). The other eight ratified
