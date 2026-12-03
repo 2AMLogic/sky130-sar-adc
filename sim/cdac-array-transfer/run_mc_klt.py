@@ -30,7 +30,8 @@ interval disjoint from the nominal's) for the envelope to count as evidence.
 
 PVT. Each request declares its PVT axes explicitly and the record pools the
 nominal samples over them (`source_corners`); the control runs at the
-nominal point only. The per-draw metric is unchanged from run_mc.py, whose
+nominal point only. Its verdict uses nominal draws at that same point.
+The per-draw metric is unchanged from run_mc.py, whose
 UNITS / scope note applies verbatim (array-only, 9-bit sub-array, ratified
 ADC LSB).
 """
@@ -39,11 +40,11 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import shutil
 import statistics
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 SIM_DIR = Path(__file__).resolve().parent.parent
@@ -197,17 +198,27 @@ def cmd_dry_run(n: int, seed: int) -> int:
 
 
 def cmd_run(n: int, seed: int, wait_s: int, max_in_flight: int) -> int:
-    problems = validate_requests(n, seed)
+    problems = validate_requests(n, seed, REQUEST_DIR)
     if problems:
         raise SystemExit("refusing to submit (nothing sent): " + "; ".join(problems))
     record_id = evidence.new_record_id()
     out_dir = KLT_SIM_DIR / record_id
-    out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "inputs").mkdir(exist_ok=True)
+    inputs = out_dir / "inputs"
+    inputs.mkdir(parents=True, exist_ok=False)
     for name in (FIXED_BODY, CONTROL_BODY, FIXED_REQUEST, CONTROL_REQUEST):
-        shutil.copyfile(REQUEST_DIR / name, out_dir / "inputs" / name)
+        shutil.copyfile(REQUEST_DIR / name, inputs / name)
+    try:
+        for name, body, temps, generate in MEMBERS:
+            load_campaign_body(inputs, name, body, temps, generate, n, seed)
+    except (ValueError, OSError) as err:
+        raise SystemExit(f"refusing to submit: {err}") from err
+    info = pdk.resolve()
+    (inputs / "submitter.json").write_text(json.dumps({
+        "pdk": f"{info.variant} @ {pdk.resolved_commit(info)}",
+        "ngspice": toolchain._ngspice_version() or "unknown",
+    }, indent=2) + "\n")
     cmd = klt_sim.batch_set_argv(
-        [REQUEST_DIR / FIXED_REQUEST, REQUEST_DIR / CONTROL_REQUEST], out_dir,
+        [inputs / FIXED_REQUEST, inputs / CONTROL_REQUEST], out_dir,
         max_in_flight=max_in_flight, capacity_wait_s=wait_s)
     print(f"run id {record_id}\n$ {' '.join(cmd)}", flush=True)
     proc = subprocess.run(cmd, capture_output=True, text=True)
@@ -223,37 +234,70 @@ def cmd_run(n: int, seed: int, wait_s: int, max_in_flight: int) -> int:
     return proc.returncode
 
 
-def _corner_label(c: dict) -> str:
-    mc = c.get("monte_carlo") or {}
-    return f"{c.get('process')}/{c.get('temperature_c')}C/vdd={c.get('params', {}).get('vdd_val')}/sample={mc.get('sample_index')}"
+MEMBERS = (
+    (FIXED_REQUEST, FIXED_BODY, NOMINAL_TEMP_C, fixed_body_text),
+    (CONTROL_REQUEST, CONTROL_BODY, CONTROL_TEMP_C, control_body_text),
+)
 
 
-def parse_report(path: Path) -> list[dict]:
-    """One entry per sample: label, vdiff, dnl, inl, ok. Samples whose
-    measurements are missing or non-finite are kept with ok=False so they are
-    counted, never silently dropped."""
-    report = json.loads(path.read_text())
+def load_campaign_body(inputs: Path, name: str, body: str, temps: list[float],
+                       generate: Callable[[], str], n: int, seed: int) -> str:
+    """Bind each role to the single-array experiment described by this recorder."""
+    req = json.loads((inputs / name).read_text())
+    expected = request(body, temps, n, seed)
+    for key in ("netlist", "models", "engine", "analysis", "corners", "monte_carlo", "measurements"):
+        if req.get(key) != expected[key]:
+            raise ValueError(f"{name}: saved {key} differs from the confirming campaign")
+    deck = (inputs / body).read_bytes().decode("utf-8")
+    if deck != generate():
+        raise ValueError(f"{body}: saved deck differs from the single-array {name} deck")
+    return deck
+
+
+def parse_report(report: dict) -> list[dict]:
+    """Keep the PVT point, draw index and linearity metrics for every sample,
+    including errored draws, so yield accounts for missing measurements."""
     out = []
     for c in report.get("corners", []):
         vals = {m["name"]: m.get("value") for m in c.get("measurements", [])}
         vdiff = {}
-        ok = True
+        ok = c.get("status") == "pass"
         for code in run_mc.CODES_MC:
             vp, vn = vals.get(f"vtop_p_{code}"), vals.get(f"vtop_n_{code}")
-            if vp is None or vn is None or not (math.isfinite(vp) and math.isfinite(vn)):
+            if not (klt_sim.finite(vp) and klt_sim.finite(vn)):
                 ok = False
                 vdiff[code] = float("nan")
             else:
                 vdiff[code] = vp - vn
         dnl, inl = run_mc.dnl_inl_from_vdiff(vdiff) if ok else (float("nan"), float("nan"))
-        out.append({"label": _corner_label(c), "process": c.get("process"), "temp_c": c.get("temperature_c"),
-                    "status": c.get("status"), "vdiff": vdiff, "dnl": dnl, "inl": inl, "ok": ok})
+        out.append({"process": c.get("process"), "temp_c": c.get("temperature_c"),
+                    "vdd": (c.get("params") or {}).get("vdd_val"),
+                    "index": (c.get("monte_carlo") or {}).get("sample_index"),
+                    "dnl": dnl, "inl": inl, "ok": ok})
     return out
+
+
+def checked_draws(report: dict, deck_sha: str, temps: list[float], n: int, seed: int) -> list[dict]:
+    env = report.get("environment") or {}
+    if env.get("netlist_sha256") != deck_sha:
+        raise ValueError("report netlist_sha256 differs from the saved deck")
+    mc = env.get("monte_carlo") or {}
+    if (mc.get("n"), mc.get("seed"), mc.get("vary")) != (n, seed, "mismatch"):
+        raise ValueError("report Monte Carlo settings differ from the saved request")
+    draws = parse_report(report)
+    if not any(s["ok"] for s in draws):
+        raise ValueError("zero measurable draws")
+    expected = {(p, t, SUPPLY_V, i) for p in NOMINAL_PROCESS for t in temps for i in range(n)}
+    observed = {(s["process"], s["temp_c"], s["vdd"], s["index"]) for s in draws}
+    if observed != expected or len(draws) != len(expected):
+        raise ValueError("report draw indices or PVT points differ from the saved request")
+    return draws
 
 
 def klt_env_prose(klt_bin: Path | None) -> str:
     if not klt_bin:
         return "klt: not on PATH (no envelope could be minted)"
+    ver = str(klt_bin.name)
     try:
         ver = subprocess.run([str(klt_bin), "--version"], capture_output=True, text=True, timeout=10).stdout.strip()
         py = Path(klt_bin.read_text(errors="replace").splitlines()[0][2:].strip())
@@ -275,6 +319,7 @@ def run_yield(doc: dict, out_json: Path, klt_bin: Path | None) -> dict | None:
     try:
         report = json.loads(proc.stdout)
     except json.JSONDecodeError:
+        print(f"klt yield produced no JSON (exit {proc.returncode}): {proc.stderr.strip()}", file=sys.stderr)
         return None
     if "error" in report:
         print(f"klt yield error: {report['error']}", file=sys.stderr)
@@ -283,13 +328,12 @@ def run_yield(doc: dict, out_json: Path, klt_bin: Path | None) -> dict | None:
     return report
 
 
-def provenance_for(record_id: str, netlist_text: str) -> evidence.ProvenanceInfo:
+def provenance_for(record_id: str, netlist_text: str, submitter: dict) -> evidence.ProvenanceInfo:
     record_path = evidence.write_netlist_snapshot_text(EXPERIMENT_DIR, record_id, netlist_text)
-    info = pdk.resolve()
     return evidence.ProvenanceInfo(
         record_id=record_id, record_path=record_path, netlist_sha=evidence.sha256_text(netlist_text),
-        pdk_line=f"{info.variant} @ {pdk.resolved_commit(info)}",
-        ng_version=toolchain._ngspice_version() or "unknown",
+        pdk_line=submitter.get("pdk") or "unknown",
+        ng_version=submitter.get("ngspice") or "unknown",
     )
 
 
@@ -298,6 +342,9 @@ def cmd_record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
     """Mint the record. Report sources, in order: explicit --nominal-report /
     --control-report (what `klt sim --attach` collects, one file per job), else
     the `--batch-set` envelope the client wrote to client-stdout.json."""
+    inputs = run_dir / "inputs"
+    if not inputs.is_dir():
+        raise SystemExit("missing original inputs/ snapshot; legacy jobs cannot confirm the single-array campaign")
     if nominal_report and control_report:
         reports = {"mc_fixed": nominal_report, "mc_mf": control_report}
     else:
@@ -306,49 +353,63 @@ def cmd_record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
         for req in env.get("requests", []):
             stem = Path(str(req.get("request", ""))).name.replace(".request.json", "")
             reports[stem] = Path(req["report"]) if req.get("report") else None
-    fixed = reports.get("mc_fixed") and parse_report(reports["mc_fixed"])
-    control = reports.get("mc_mf") and parse_report(reports["mc_mf"])
-    if not fixed or not control:
-        raise SystemExit(f"both member reports are required; found { {k: (v is not None) for k, v in reports.items()} }")
-    for stem, path in reports.items():
-        if path is not None and path.resolve() != (run_dir / stem / "report.json").resolve():
-            (run_dir / stem).mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(path, run_dir / stem / "report.json")
-            reports[stem] = run_dir / stem / "report.json"
-    inputs = run_dir / "inputs" if (run_dir / "inputs" / FIXED_REQUEST).exists() else REQUEST_DIR
-    n_req, seed = request_mc(inputs, FIXED_REQUEST)
-    if request_mc(inputs, CONTROL_REQUEST) != (n_req, seed):
-        raise SystemExit("nominal and control requests disagree on n/seed; refusing to mint a record")
+    samples, runs, decks, attachments = {}, {}, {}, {}
+    try:
+        host_file = inputs / "submitter.json"
+        submitter = json.loads(host_file.read_text()) if host_file.exists() else {}
+        n_req, seed = request_mc(inputs, FIXED_REQUEST)
+        for name, body, temps, generate in MEMBERS:
+            stem = name.removesuffix(".request.json")
+            decks[stem] = load_campaign_body(inputs, name, body, temps, generate, n_req, seed)
+            path = reports.get(stem)
+            if not path:
+                raise ValueError(f"missing {stem} report")
+            raw = path.read_bytes()
+            report = json.loads(raw)
+            try:
+                samples[stem] = checked_draws(report, evidence.sha256_text(decks[stem]), temps, n_req, seed)
+            except ValueError as err:
+                raise ValueError(f"{stem}: {err}") from err
+            runs[stem] = klt_sim.run_info(report)
+            dest = run_dir / stem / "report.json"
+            if path.resolve() != dest.resolve():
+                attachments[dest] = raw
+    except (ValueError, KeyError, OSError) as err:
+        raise SystemExit(f"refusing to record: {err}") from err
+    fixed, control = samples["mc_fixed"], samples["mc_mf"]
+    matched = [s for s in fixed if s["temp_c"] in CONTROL_TEMP_C]
+    if not any(s["ok"] for s in matched):
+        raise SystemExit("refusing to record: mc_fixed has zero measurable draws at the control PVT point")
+    for dest, raw in attachments.items():
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(raw)
     fixed_ok = [s for s in fixed if s["ok"]]
     control_ok = [s for s in control if s["ok"]]
     record_id = run_dir.name
-    prov = provenance_for(record_id, (inputs / FIXED_BODY).read_text())
+    prov = provenance_for(record_id, decks["mc_fixed"], submitter)
     YIELD_DIR.mkdir(parents=True, exist_ok=True)
     yield_json = YIELD_DIR / f"{record_id}.json"
 
     nominal_corners = sorted({f"{s['process']}/{s['temp_c']}C/vdd={SUPPLY_V}" for s in fixed})
-    control_corners = sorted({f"{s['process']}/{s['temp_c']}C" for s in control})
+    control_corners = sorted({f"{s['process']}/{s['temp_c']}C/vdd={SUPPLY_V}" for s in control})
     per_point = {pt: sum(1 for s in fixed if f"{s['process']}/{s['temp_c']}C/vdd={SUPPLY_V}" == pt) for pt in nominal_corners}
     desc = (
         "the as-built MF={wt} m={wt} deck (every CDAC MC record before issue #1118; single-unit "
         "fractional mismatch on every bit per Step 0 record 20261130-221608-fe40fcad)"
     )
-    doc = {"measurements": [
-        {
-            "name": "dnl_max_lsb", "unit": "LSB",
-            "samples": [s["dnl"] if s["ok"] else None for s in fixed],
+    doc = {"measurements": []}
+    for metric in ("dnl", "inl"):
+        pooled = {
+            "name": f"{metric}_max_lsb_pooled", "unit": "LSB",
+            "samples": [s[metric] if s["ok"] else None for s in fixed],
             "limits": {"min": -TARGET_LIMIT_LSB, "max": TARGET_LIMIT_LSB, "target_yield": TARGET_YIELD},
             "source_corners": nominal_corners,
-            "negative_control": {"samples": [s["dnl"] if s["ok"] else None for s in control], "description": desc},
-        },
-        {
-            "name": "inl_max_lsb", "unit": "LSB",
-            "samples": [s["inl"] if s["ok"] else None for s in fixed],
-            "limits": {"min": -TARGET_LIMIT_LSB, "max": TARGET_LIMIT_LSB, "target_yield": TARGET_YIELD},
-            "source_corners": nominal_corners,
-            "negative_control": {"samples": [s["inl"] if s["ok"] else None for s in control], "description": desc},
-        },
-    ]}
+        }
+        doc["measurements"].extend([pooled, {
+            **pooled, "name": f"{metric}_max_lsb_27c", "source_corners": control_corners,
+            "samples": [s[metric] if s["ok"] else None for s in matched],
+            "negative_control": {"samples": [s[metric] if s["ok"] else None for s in control], "description": desc},
+        }])
     yield_report = run_yield(doc, yield_json, klt_bin)
 
     def stats(vals):
@@ -359,10 +420,7 @@ def cmd_record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
     d_ctl = [s["dnl"] for s in control_ok]
     i_ctl = [s["inl"] for s in control_ok]
     n_total = len(fixed)
-    rep_fixed = json.loads(reports["mc_fixed"].read_text())
-    rep_ctl = json.loads(reports["mc_mf"].read_text())
-    env_fixed = rep_fixed.get("environment", {})
-    env_ctl = rep_ctl.get("environment", {})
+    executing = klt_sim.executing_environment(prov, runs.values())
 
     L: list[str] = []
     a = L.append
@@ -373,13 +431,13 @@ def cmd_record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
         f"- **Claim**: issue #1118's campaign criterion `<= +-{TARGET_LIMIT_LSB:g} LSB` (the former DRAFT INL/DNL value; "
         "`spec/target-spec.md#target-table` now lists DR-007's `<= +-2.0 LSB` candidate, NOT ratified, and this record "
         "does not test that candidate) evaluated on the `mult=`-weighted CDAC deck (issue #1118 fix, commit b92a8012) at the "
-        "as-built 1.9000 um plate, through `klt sim` on the batch fleet. Informs, but does not by itself substantiate, a "
+        "as-built 1.9000 um plate with the combined-library card (`sw_mm_cmim = 0.47 %·um`). Informs, but does not by itself substantiate, a "
         "full end-to-end ADC DNL/INL claim (see run_mc.py's UNITS/scope note)."
     )
     a(f"- **Supersedes**: {supersedes or 'none. First fleet campaign of this deck; the local-campaign records stay as evidence of the as-built (MF=) deck.'}")
     a(
         "- **Netlist provenance**: schematic, generated (`sim/cdac-array-transfer/gen_fragment.py` via "
-        f"`run_mc_klt.py --build`; body `testbench/klt/{FIXED_BODY}`, unit-cap form `{gen_fragment.cap_params(1)}`); "
+        f"`run_mc_klt.py --build`; saved body `klt-sim/{record_id}/inputs/{FIXED_BODY}`, unit-cap form `{gen_fragment.cap_params(1)}`); "
         f"per-draw metric `run_mc.dnl_inl_from_vdiff` over codes {run_mc.CODES_MC}"
     )
     a(
@@ -398,7 +456,7 @@ def cmd_record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
     )
     a(
         f"- **Negative control**: {len(control)} draws of {desc} at {control_corners}, seed {seed}. `klt yield` verdict "
-        "per measurement below; the envelope counts as evidence only if it reads `detected`."
+        "uses nominal draws at that same PVT point. Both matched comparisons must read `detected`."
     )
     if note:
         a(f"- **Note**: {note}")
@@ -454,12 +512,13 @@ def cmd_record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
             nc = m.get("negative_control") or {}
             ncy = ((nc.get("yield") or {}).get("empirical") or {})
             ncci = ncy.get("confidence_interval") or {}
+            comparison = (f"{ncy.get('estimate', float('nan')):.4f} [{ncci.get('low', float('nan')):.4f}, "
+                          f"{ncci.get('high', float('nan')):.4f}] **{nc.get('verdict')}**" if nc else "—")
             a(
                 f"| `{m.get('name')}` | {m.get('n')} | {emp.get('estimate', float('nan')):.4f} [{ci.get('low', float('nan')):.4f}, "
                 f"{ci.get('high', float('nan')):.4f}] | {cap.get('cpk')} | {cap.get('sigma_to_spec')} | {ss.get('verdict')} "
                 f"(required_n={ss.get('required_n')}, required_n_for_target={ss.get('required_n_for_target')}, method={ss.get('method')}) | "
-                f"{ncy.get('estimate', float('nan')):.4f} [{ncci.get('low', float('nan')):.4f}, {ncci.get('high', float('nan')):.4f}] "
-                f"**{nc.get('verdict')}** |"
+                f"{comparison} |"
             )
         a("")
         for w in yield_report.get("warnings", []):
@@ -469,7 +528,7 @@ def cmd_record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
                 a(f"- klt yield warning (`{m.get('name')}`): {w}")
         a("")
     else:
-        a("`klt yield` produced no report in this environment (see the Environment block); no verdict recorded.")
+        a("The yield tool produced no envelope for these samples. The sample file is available for inspection.")
         a("")
     a("## Interpretation (checked against the tables above)")
     a("")
@@ -495,7 +554,7 @@ def cmd_record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
               for m in yield_report["measurements"]]
         a(
             f"3. `klt yield`: sample-size verdicts {[(n, v) for n, _, v in vs]}; negative-control verdicts "
-            f"{[(n, v) for n, v, _ in vs]} (read from the envelope above, not inferred)."
+            f"{[(n, v) for n, v, _ in vs if v]} (matched PVT point)."
         )
     a(
         "4. Scope: array-only, 9-bit sub-array, DNL/INL in ratified ADC LSB (run_mc.py UNITS note); process axis at the typical "
@@ -509,27 +568,28 @@ def cmd_record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
     a("```sh")
     a(f"python3 sim/cdac-array-transfer/run_mc_klt.py --build --n {n_req} --seed {seed}")
     a(f"python3 sim/cdac-array-transfer/run_mc_klt.py --dry-run --n {n_req} --seed {seed}")
-    a(f"klt sim --batch-set sim/cdac-array-transfer/testbench/klt/{FIXED_REQUEST} sim/cdac-array-transfer/testbench/klt/{CONTROL_REQUEST} \\")
-    a(f"    --wait-for-capacity 600 -o sim/cdac-array-transfer/klt-sim/{record_id} --format json")
-    a("# or, for jobs left queued in the fleet, attach each one (unsharded) and collect its report, then:")
-    a(f"python3 sim/cdac-array-transfer/run_mc_klt.py --record --run-dir sim/cdac-array-transfer/klt-sim/{record_id} \\")
-    a("    --nominal-report <mc_fixed report.json> --control-report <mc_mf report.json>")
+    a(f"python3 sim/cdac-array-transfer/run_mc_klt.py --run --n {n_req} --seed {seed} --wait-for-capacity 600")
+    a("# Use the run directory printed by --run. For manual collection, pass both matching --*-report paths.")
+    a("python3 sim/cdac-array-transfer/run_mc_klt.py --record --run-dir sim/cdac-array-transfer/klt-sim/<run-id>")
     a("```")
     a("")
     a(
         f"Raw evidence (append-only): `sim/cdac-array-transfer/klt-sim/{record_id}/` -- the two member reports "
         "`mc_fixed/report.json` and `mc_mf/report.json` (per-sample measurements, worker environment, job id), plus the "
-        "batch-set client envelope when submitted as a set; body decks under `testbench/klt/`."
+        "batch-set client envelope when submitted as a set. The submitted bodies and requests are under `inputs/`."
     )
     a("")
+    a(executing["note"])
+    a("")
     L.extend(evidence.environment_block(
-        pdk_line=prov.pdk_line, ngspice_line=prov.ng_version, netlist_sha256=prov.netlist_sha,
+        pdk_line=executing["pdk"], ngspice_line=executing["ngspice"], netlist_sha256=prov.netlist_sha,
         extra={
-            "klt sim": f"worker job {env_fixed.get('remote', {}).get('job_id')} / control {env_ctl.get('remote', {}).get('job_id')}; "
-                       f"worker ngspice {env_fixed.get('engine_version')}",
-            "klt": klt_env_prose(klt_bin) if yield_report else "klt yield unavailable here (no verdict recorded)",
+            **executing["attribution_extra"],
+            **{f"{stem} worker jobs": ", ".join(j["job_id"] for j in info["jobs"]) or "unreported"
+               for stem, info in runs.items()},
+            "klt": klt_env_prose(klt_bin),
             "MC seed": str(seed),
-            "Bodies": f"`testbench/klt/{FIXED_BODY}` (nominal), `testbench/klt/{CONTROL_BODY}` (control)",
+            "Control netlist sha256": f"`{evidence.sha256_text(decks['mc_mf'])}`",
         },
     ))
     a("")

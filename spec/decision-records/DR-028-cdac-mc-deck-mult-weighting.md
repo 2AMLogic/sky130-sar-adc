@@ -1,4 +1,4 @@
-# DR-028: CDAC Monte Carlo decks weight each bit with `mult=` (the loaded card's averaging parameter); the as-built 1.9000 um plate's INL/DNL shortfall is a deck artifact, and the DR-027 resize premise does not stand
+# DR-028: CDAC Monte Carlo bit weighting with `mult=` and the evidence for the DR-027 resize
 
 - **Status**: proposed. This record decides a **testbench convention**
   and states a measured consequence for a proposed decision record. It
@@ -76,16 +76,18 @@ items.
    capacitance. `MF=` is not used on this card. `gen_fragment.cap_params`
    implements this for the CDAC array deck (commit b92a8012); the
    hand-authored `tb_cdac_array_transfer.spice` and
-   `run_transfer.check_structural_sizing` follow it.
+   `run_transfer.check_structural_sizing` follow it. This change covers the
+   CDAC array-transfer experiment. Issue #1122 tracks the other decks.
 2. **No resize follows from the INL/DNL shortfall.** The shortfall DR-027
    is sized to close -- as-built 1.9000 um plate missing the former
    `<= +-1 LSB` bound (the criterion issue #1118's campaign tests; the
    current DRAFT row lists DR-007's `<= +-2.0 LSB` candidate) at 0.99
-   yield (0.825 / 0.925 on 40 draws) -- is
-   produced by the deck form above, not shown to be a property of the
-   plate. The DR-019 plate (1.9000 um, `C_u` 8.6640 fF, `sigma_u` 1.4737 %
-   by the libs.ref convention) therefore stands, and this record proposes
-   no change to the Sampling-cap row.
+   yield (0.825 / 0.925 on 40 draws) -- was measured on the per-code
+   `MF=` deck. Those draws cannot establish the yield of the DR-019 plate.
+   The corrected campaign grades the combined-library card at
+   `sw_mm_cmim = 0.47 %·um` (unit sigma 0.2293 % predicted, 0.2366 %
+   measured). DR-019 sized the plate using a unit sigma of 1.4737 %.
+   A sizing decision still requires reconciling these model assumptions.
 3. **DR-027's premise is withdrawn; its disposition is the operator's.** On
    PR #1036 the operator may withdraw DR-027, or recast it on evidence
    produced with the `mult=` deck. This record does not merge, edit or
@@ -105,6 +107,10 @@ items.
   bit and is the form `klt`'s own device-multiplier lint recommends
   ("keep m=N and mult=N for an N-times device"). It remains the reference
   if a future card changes its averaging parameter again.
+  The gf180 SAR ADC models 511 independent unit capacitors with a
+  calibrated behavioral sigma because its PDK lacks a local capacitor
+  mismatch model. Sky130 supplies the `sw_mm_cmim` term measured here.
+  [gf180 Monte Carlo methodology, §2](https://github.com/2AMLogic/gf180-sar-adc/blob/17d1d5d/spec/monte-carlo-methodology-memo.md)
 - **Load the `libs.ref` `mf` card instead (netlist override)** -- not
   chosen: that card's nominal model differs (area + perimeter, `2.8 %`
   constant), so it changes C_u and every deterministic transfer record, a
@@ -133,6 +139,10 @@ declare -- inert at plain corners, wrong at `_mm` corners.
   `20261001-124049-5207381`, DR-007's reanalysis record, PR #1036's
   attribution and N=16 pilot. They are append-only and stay; a fleet
   record on the `mult=` deck supersedes them for the INL/DNL claim.
+  The two Step 0 records address different generated decks. The
+  `Supersedes` field on `20261130-222103-8c4420e3` applies to the
+  generator after the fix. `20261130-221608-fe40fcad` remains the
+  evidence for the scaling of the original generator.
 - **DR-007's INL/DNL candidate (`<= +-2.0 LSB`) rests on the same deck.**
   Its ENOB candidate depends on it too: DR-007's composite ENOB estimate
   (`sim/enob-estimate/`) uses this campaign's mismatch INL, so the ENOB
@@ -140,14 +150,16 @@ declare -- inert at plain corners, wrong at `_mm` corners.
   is withdrawn is an operator decision this record does not make; until
   then the row is DRAFT with its candidate value cited, unchanged.
 - The as-built plate's linearity yield is **not yet established at the N a
-  0.99 claim needs**: a single-sample check through the fleet driver gives
+  0.99 claim needs**: a single-sample check of the legacy per-code decks gave
   max|DNL| 0.265 / max|INL| 0.206 LSB against 0.723 / 0.453 for the
   `MF=` deck on the same derived seed (direction only, N = 1).
 - The transfer-characteristic records (plain corners) are numerically
   unaffected: `MF=` and `mult=` are inert when `MC_MM_SWITCH = 0`, and the
-  re-minted item-9 attestation pins the renamed fragment's hash.
+  re-minted item-9 attestation pins the renamed fragment's hash. Earlier
+  records retain the hashes of their original netlist snapshots.
 - Other decks in this repo that write `MF=` on this card (`cdac-bit-trial-
-  settling`, `top-plate-cpar`, `sampling-frontend`, `design/sar_adc_top.spice`
+  settling`, `top-plate-cpar`, `sampling-frontend`, the `cdac_array_dut.spice`
+  and `sampling_frontend_dut.spice` bodies in `sampling-cdac-handoff`, and `design/sar_adc_top.spice`
   via the symbol) are correct at plain corners and would be under-averaged
   at an `_mm` corner; none of them is run at one today (follow-up issue).
 - The DR-019 `sigma_u = 1.4737 %` design reference uses the libs.ref card's
@@ -161,19 +173,22 @@ declare -- inert at plain corners, wrong at `_mm` corners.
 - **Confirming campaign** (AC of #1118): `run_mc_klt.py` runs the
   `mult=` deck at `tt_mm`, -40/27/125 C, 1.8 V, n = 368 per point (1104
   pooled) with the as-built `MF=` deck as `klt yield`'s negative control
-  (n = 368), reading the envelope's own `sample_size` and
-  `negative_control.verdict`. Two submits in the authoring session were
-  accepted but not launched within the 600 s capacity wait (fleet at its
-  vCPU budget); the requests are dry-run-validated (1104 + 368 units). The
+  (n = 368). The control verdict uses the 368 nominal draws at the same
+  `tt_mm`, 27 C, 1.8 V point. The envelope separately reports pooled
+  nominal yield across all three temperatures. The
   decks are single-array (one P/N array per draw, codes in time slots), so
   each code of a draw reads the same sampled capacitors; the earlier
   single-draw numbers above came from the per-code-array form and are
   direction only. A local single-draw check of the single-array deck gives
   max|DNL| 0.293 / max|INL| 0.235 LSB (`tt_mm`, 27 C, seed 1) and
-  0.265 / 0.221 LSB (seed 2), N = 1 each. Whoever has fleet
-  capacity collects the queued jobs (or resubmits) and runs `--record`;
-  the result lands as a new record and this record's Status line is
-  updated by a superseding PR if it does not support the DRAFT row.
+  0.265 / 0.221 LSB (seed 2), N = 1 each. All jobs queued before the
+  single-array change can supply historical per-code evidence only.
+  Submit a fresh pair with `run_mc_klt.py --run`. Keep its `inputs/`
+  directory together with the reports. `--record` verifies each member's
+  netlist hash against its submitted deck. The campaign informs the
+  ±1 LSB criterion at the simulated points under the combined-library
+  mismatch model. Ratifying a row across the process and supply range
+  requires additional evidence.
 - **Process-axis breadth**: ss/ff/sf/fs `_mm` sections are not in the
   campaign; the deterministic PVT axis is covered by the 9-point transfer
   sweep. A wider mismatch sweep is a later campaign.
