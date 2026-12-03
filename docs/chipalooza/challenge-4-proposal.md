@@ -275,16 +275,15 @@ blank.
 on what the harness or board must provide at that pad. A **figure** appears only
 where a dated `sim/` record puts one there. The four supply rows share the
 records cited below. **"No evidence"** means the pad plausibly carries a
-requirement of this class and no
-campaign in this repository has measured it; the row names the issue that would
-produce the number, and no number is guessed in its place — per `CLAUDE.md`'s
-no-claim-without-a-testbench rule, that is the honest entry, and it is *not*
-the same entry as "none". Both rows that carried that entry on 2026-11-13
-(`VINP`/`VINN` and `VREFP`/`VREFN`) have since been superseded by dated updates
-in their own cells; their retained "No evidence" wording is historical.
-**"None declared"** is a statement about the
-interface's own shape rather than a measurement, and every such row says what
-it does not cover.
+requirement of this class and no campaign in this repository has measured it;
+the row names the issue that would produce the number, and no number is guessed
+in its place — per `CLAUDE.md`'s no-claim-without-a-testbench rule, that is the
+honest entry, and it is *not* the same entry as "none". Both rows that carried
+that entry on 2026-11-13 (`VINP`/`VINN` and `VREFP`/`VREFN`) have since been
+superseded by dated updates in their own cells; their retained "No evidence"
+wording is historical. **"None declared"** is a statement about the interface's
+own shape rather than a measurement, and every such row says what it does not
+cover.
 
 **Supply-terminal evidence (2026-12-03).** The four supply rows report simulated
 die-side peak-to-peak voltage over one steady-state conversion at a 12 MHz clock.
@@ -292,7 +291,9 @@ Each range gives the minimum and maximum for the four-bond `package` network
 across the nine ratified PVT points on the September schematic (DUT SHA-256
 `6a0be472`, PDK `c6d73a35`). The November run covers tt/27 °C/1.80 V on
 schematic `3a519b41` and PDK `f6eeac7d`. Its DUT hash matches
-`design/sar_adc_top.spice` as of this update. [September grid](../../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md) and [November nominal run](../../sim/supply-impedance-sensitivity/records/20261106-205217-9c9a7c9.md).
+`design/sar_adc_top.spice` as of this update; the two runs differ in both DUT
+and PDK revision, so the November values are not points on the September grid.
+[September grid](../../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md) and [November nominal run](../../sim/supply-impedance-sensitivity/records/20261106-205217-9c9a7c9.md).
 
 In both runs, the `package` network models a separate 102.2 mΩ + 1.914 nH bond
 path per terminal. The `no-gnd-pad` comparison removes only the analog ground
@@ -300,7 +301,10 @@ bond, leaving the 30 Ω substrate link to the digital return. These impedances
 are model assumptions. At both −0.25 and +0.25 times `V_REF`, the captured codes
 match the ideal control at every measured corner in both networks. The
 zero-differential input sits at the sign-bit decision boundary, so DR-018
-excludes it from the sensitivity comparison. [Package model (DR-015)](../../spec/decision-records/DR-015-package-parasitic-assumption.md) and [code interpretation (DR-018)](../../spec/decision-records/DR-018-midscale-code-metastable-msb.md).
+excludes it from the sensitivity comparison; both records also exclude the
+`±0.78·V_REF` near-full-scale inputs because they carry pre-existing ~100 LSB
+error at every corner (common-mode saturation at large differential input,
+tracked under issue #267). [Package model (DR-015)](../../spec/decision-records/DR-015-package-parasitic-assumption.md) and [code interpretation (DR-018)](../../spec/decision-records/DR-018-midscale-code-metastable-msb.md).
 
 | Port | Special requirement | Where it comes from |
 |---|---|---|
@@ -310,7 +314,7 @@ excludes it from the sensitivity comparison. [Package model (DR-015)](../../spec
 | `VDD` | **Its own bond, and no on-die metal tie to the digital rail** ([DR-010](../../spec/decision-records/DR-010-digital-supply-domain-partition.md)). No resistance figure is declared | With all four bonds, `VDD` spans 8.574–13.200 mV on the September grid. The November nominal value is 8.969 mV. |
 | `GND` | **Its own bond to the board star point: this pad may not reach the board only through the p-substrate.** Structural, not numeric — there is no resistance figure to meet, there is a bond to provide | [DR-012](../../spec/decision-records/DR-012-analog-ground-pad.md) specifies the bond. With it, analog ground spans 7.710–13.964 mV on the September grid. Removing it increases the excursion at all nine points. Both networks reach their maximum at ff/27 °C/1.80 V, where removing the bond raises the excursion from 13.964 to 17.055 mV. In the November nominal run it rises from 9.620 to 13.383 mV. |
 | `VPWR` | **Its own bond, kept off `VDD` in metal on-die** (DR-010): the standard-cell bank switches coincident with the comparator decision by construction, so a shared metal rail would put its switching current on the comparator's own supply. No resistance figure is declared | With all four bonds, `VPWR` spans 11.190–15.531 mV on the September grid, peaking at tt/27 °C/1.98 V. Its November nominal value is 13.452 mV, the largest of the four terminals. |
-| `VGND` | **Its own bond, so the digital return travels off-die rather than through the die's substrate past the comparator.** One electrical node with `GND` in bulk sky130 — this block's own composed extraction reports them as one net — but a second bond point, which is the intended shape (§2.2). No resistance figure is declared | [DR-013](../../spec/decision-records/DR-013-analog-ground-mesh.md) documents the substrate connection. With all four bonds, the digital return spans 9.549–15.162 mV on the September grid. Its November nominal value is 11.612 mV. |
+| `VGND` | **Its own bond, so the digital return travels off-die rather than through the die's substrate past the comparator.** One electrical node with `GND` in bulk sky130 — this block's own composed extraction reports them as one net — but a second bond point, which is the intended shape (§2.2). No resistance figure is declared | [DR-010](../../spec/decision-records/DR-010-digital-supply-domain-partition.md) gives the digital return its own top-level pin, and [DR-012](../../spec/decision-records/DR-012-analog-ground-pad.md) records the composed-extraction evidence that `GND` and `VGND` share one p-substrate net. With all four bonds, the digital return spans 9.549–15.162 mV on the September grid. Its November nominal value is 11.612 mV. |
 | `CLK` | **None declared.** A static CMOS gate input with no DC path to the pad: at the provisional ≤ 12 MHz clock (DR-006, DRAFT) a pad-scale series resistance costs RC delay against the input capacitance, not conversion accuracy | Design statement, **unmeasured**: every committed `.spice`/`.cir` deck drives `CLK` from an ideal `V` or `B` source with nothing in series. One campaign does put a resistance on a net of this name one level down, and it is not a budget for this pad: [`sim/comparator-decision/testbench/comparator_core_extracted.spice`](../../sim/comparator-decision/testbench/comparator_core_extracted.spice) carries **183–403 Ω** `RCLK_t*` extracted interconnect parasitics on the *comparator's* own clock pin — the same case the `VINP`/`VINN` row names. **What this row does not cover**: an edge-rate or duty-cycle requirement at the pad. This document declares none and no campaign measures one, so the "none" is about resistance to the pad and about nothing else |
 | `RST_B` | **None declared**, on the same basis as `CLK` — a static CMOS gate input into the ring sequencer, asserted on the reset sequence rather than per conversion | Design statement, **unmeasured**, with the same uncovered edge-rate question as the `CLK` row |
 | `DOUT9..DOUT0` | **None declared on resistance to the pad, and no off-chip load is specified.** These are standard-cell outputs read as digital test outputs; a pad-scale series resistance costs RC delay against whatever the harness presents, not the accuracy of the conversion that produced the code | Design statement, **unmeasured at pad scale**: no deck places an off-chip or pad-scale load on these outputs, and no deck places a series resistance on them at all. The only load any committed deck puts on them is [`sim/digital-partition/`](../../sim/digital-partition/)'s declared **5 fF** per-output interface load ([`records/20261010-132019-f757b0e.md`](../../sim/digital-partition/records/20261010-132019-f757b0e.md), that campaign's current record) (`digital_char.LOADS_F["DOUT"]`, labelled there an *experiment assumption* standing in for the on-die downstream readout gate load — not a ratified spec value and not a pad-scale figure), emitted into that campaign's committed decks as e.g. `Cld14 DOUT0 0 5.0000e-15`. **What this row does not cover**: a maximum harness-side load capacitance the harness's digital output pad may present — none is declared or measured here, and [`sim/digital-sta/`](../../sim/digital-sta/) grades the two digital macros' own routed timing against a Liberty corner set, not an off-chip load |
