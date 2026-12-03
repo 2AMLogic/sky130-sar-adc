@@ -494,6 +494,14 @@ def midscale_probe_findings_lines(points: list[dict]) -> list[str]:
     in the tables above it, because the claim being made is a negative one (the
     recorded 6-LSB move is not a measurement of the supply return) and a
     negative claim has to be checkable.
+
+    The two code-summary bullets at the end are observations, not verdicts
+    (issue #1184). A perturbed variant is compared with the `as-committed` run
+    of its OWN arm, and only when both have a measured code -- a variant whose
+    arm's as-committed run is absent or unmeasured is reported as a comparison
+    unavailable, never as a code that moved against nothing. And the
+    off-boundary codes are printed as each variant captured them, so two
+    variants that disagree are printed as disagreeing.
     """
     out: list[str] = []
     by_variant = {p["variant"]: p for p in points}
@@ -555,49 +563,87 @@ def midscale_probe_findings_lines(points: list[dict]) -> list[str]:
             by_variant.get(f"{point['arm']}:as-committed"), MIDSCALE_CONVERSION
         )
 
-    moved = [
-        p
-        for p in points
-        if p["perturbation"] != "as-committed"
-        and _conv_code(p, MIDSCALE_CONVERSION) != as_committed_code(p)
-    ]
-    if moved:
+    perturbed = [p for p in points if p["perturbation"] != "as-committed"]
+    if not perturbed:
         out.append(
-            "- **Supply-unrelated perturbations move this code.** "
-            + "; ".join(
-                f"`{p['variant']}` reads {_conv_code(p, MIDSCALE_CONVERSION)} against "
-                f"its own arm's as-committed {as_committed_code(p)}"
-                for p in moved
-            )
-            + ". None of these variants changes the supply network, a device or the "
-            "netlist -- they change the input DC level by a fraction of an LSB, or "
-            "only the solver's timestep sequence."
+            "- **No perturbed variant was run.** Every variant here is an "
+            "`as-committed` deck, so this probe reports no input-offset or "
+            "timestep comparison at this corner."
         )
     else:
+        clauses = []
+        compared = moved = unavailable = 0
+        for p in perturbed:
+            code = _conv_code(p, MIDSCALE_CONVERSION)
+            base = as_committed_code(p)
+            if code is None:
+                unavailable += 1
+                clauses.append(
+                    f"`{p['variant']}` has no measured mid-scale code -- comparison "
+                    "unavailable"
+                )
+            elif base is None:
+                unavailable += 1
+                why = (
+                    "was not run"
+                    if f"{p['arm']}:as-committed" not in by_variant
+                    else "has no measured code"
+                )
+                clauses.append(
+                    f"`{p['variant']}` reads {code} -- comparison unavailable: "
+                    f"`{p['arm']}:as-committed` {why}"
+                )
+            else:
+                compared += 1
+                if code != base:
+                    moved += 1
+                clauses.append(
+                    f"`{p['variant']}` reads {code} against its own arm's as-committed "
+                    f"{base} ({code - base:+d} LSB)"
+                )
+        tally = (
+            f"{moved} of {compared} comparable variants read a different code than "
+            "their baseline"
+            if compared
+            else "No variant has a measured baseline to compare against"
+        )
+        if unavailable:
+            tally += f"; {unavailable} without a comparison"
         out.append(
-            "- **No supply-unrelated perturbation in this probe moved the mid-scale "
-            "code.** Every variant reads its own arm's as-committed code, so this "
-            "probe does not demonstrate input-offset or timestep sensitivity at this "
-            "corner -- it bounds it below the perturbations tried, and the "
-            "reproduction rows above are what carry the finding."
+            "- **Supply-unrelated perturbations, each read against the "
+            "`as-committed` run of its own arm where both have a measured mid-scale "
+            "code.** "
+            + "; ".join(clauses)
+            + f". {tally}. None of these variants changes the supply network, a "
+            "device or the netlist -- they change the input DC level by a fraction of "
+            "an LSB, or only the solver's timestep sequence."
         )
 
-    off_boundary = []
+    # The off-boundary codes, as each variant captured them. An observation,
+    # not a verdict: variants that read the same code at an input are listed
+    # together, so two variants that disagree are printed as disagreeing.
+    off_boundary: dict[float, dict[int | None, list[str]]] = {}
     for p in points:
         for conv in mid_scale_conversions(p):
             if conv["conversion"] != MIDSCALE_CONVERSION:
-                off_boundary.append((p["variant"], conv["fraction"], conv["code"]))
+                by_code = off_boundary.setdefault(conv["fraction"], {})
+                by_code.setdefault(conv["code"], []).append(p["variant"])
     if off_boundary:
-        codes_by_input: dict[float, set[int]] = {}
-        for _v, frac, code in off_boundary:
-            codes_by_input.setdefault(frac, set()).add(code)
-        stable = [f"{frac:+.2f}: {sorted(codes)}" for frac, codes in sorted(codes_by_input.items())]
+        cells = []
+        for frac, by_code in sorted(off_boundary.items()):
+            readings = ", ".join(
+                f"{'n/a' if code is None else code} "
+                f"({', '.join(f'`{v}`' for v in variants)})"
+                for code, variants in sorted(
+                    by_code.items(), key=lambda kv: (kv[0] is None, kv[0] or 0)
+                )
+            )
+            cells.append(f"`{frac:+.2f}*V_REF`: {readings}")
         out.append(
-            "- **The off-boundary mid-scale inputs do not move at all, in any "
-            "variant.** " + "; ".join(stable) + " across every variant of this probe "
-            "(input fraction: the codes any variant produced). The sensitivity is a "
-            "property of the `+0.00*V_REF` input, not of the deck, the arm or the "
-            "perturbations."
+            "- **Off-boundary mid-scale codes, as captured per variant.** "
+            + "; ".join(cells)
+            + ". Each value is the code that variant captured; variants that "
+            "captured the same code at an input are listed together."
         )
     return out
 
