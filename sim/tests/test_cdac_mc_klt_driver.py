@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -80,9 +81,18 @@ class TestCampaignRecord(unittest.TestCase):
                     volts = {c: c * run_mc_klt.run_mc.ARRAY_IDEAL_STEP_V for c in run_mc_klt.run_mc.CODES_MC}
                     if temp == 27 and i == 1:
                         volts[1] += 0.02
+                    deck = self.root / stem / f"{temp}-{i}" / "corner.cir"
+                    deck.parent.mkdir(parents=True)
+                    deck.write_text("\n".join([
+                        f".options seed={41 + i}", f".param mc_sample_index={i}",
+                        *(m["spice"] for m in req["measurements"]),
+                        ".control", "alterparam vdd_val=1.8", "reset", "save all",
+                        "tran " + req["analysis"]["args"], "quit", ".endc", ".end",
+                    ]))
                     corners.append({
+                        "artifacts": {"deck": str(deck), "log": str(deck.with_suffix(".log"))},
                         "process": "tt_mm", "temperature_c": temp, "params": {"vdd_val": 1.8},
-                        "monte_carlo": {"sample_index": i}, "status": "pass",
+                        "monte_carlo": {"sample_index": i, "seed": 41 + i}, "status": "pass",
                         "measurements": [{"name": f"vtop_{s}_{c}", "value": volts[c] if s == "p" else 0}
                                          for c in volts for s in "pn"],
                     })
@@ -91,13 +101,21 @@ class TestCampaignRecord(unittest.TestCase):
                 "netlist_sha256": run_mc_klt.evidence.sha256_bytes_file(self.inputs / body),
             }}
 
-    def record(self):
+        self.write_logs()
+
+    def write_logs(self):
+        for report in self.reports.values():
+            for corner in report["corners"]:
+                log = Path(corner["artifacts"]["log"])
+                log.write_text("\n".join(f"{m['name']} = {m['value']}" for m in corner["measurements"]))
+
+    def record(self, run=None, supersedes=""):
         paths = []
         for stem, report in self.reports.items():
             path = self.root / (stem + ".json")
             path.write_text(json.dumps(report))
             paths.append(path)
-        return run_mc_klt.cmd_record(self.run, "", "", None, *paths)
+        return run_mc_klt.cmd_record(run or self.run, "", supersedes, None, *paths)
 
     def assert_refused(self, pattern):
         with self.assertRaisesRegex(SystemExit, pattern):
@@ -137,6 +155,103 @@ class TestCampaignRecord(unittest.TestCase):
         with patch.dict(nominal, corners=nominal["corners"][1:]):
             self.assert_refused("mc_fixed.*PVT")
 
+    def test_checks_executed_schedule_of_every_draw_in_both_members(self):
+        for stem, report in self.reports.items():
+            deck = Path(report["corners"][-1]["artifacts"]["deck"])
+            original = deck.read_text()
+            wrong_times = "\n".join(line.split(" AT=")[0] + " AT=500n" if " AT=" in line else line
+                                    for line in original.splitlines())
+            short_tran = original.replace(run_mc_klt.STOP_T, "501n")
+            for altered in (wrong_times, short_tran, wrong_times.replace(run_mc_klt.STOP_T, "501n")):
+                with self.subTest(stem=stem):
+                    deck.write_text(altered)
+                    self.assert_refused(f"{stem}.*executed")
+            deck.unlink()
+            self.assert_refused(f"{stem}.*executed")
+            deck.write_text(original)
+            with patch.dict(report["corners"][-1]["measurements"][0], value=5.0):
+                self.assert_refused(f"{stem}.*executed corner log")
+
+    def test_sampled_inl_can_miss_full_code_peak(self):
+        mc = run_mc_klt.run_mc
+        errors = [sum((0.3 if bit % 2 == 0 else -0.3) for bit in range(8) if code & (1 << bit))
+                  for code in range(512)]
+        for corner in self.reports["mc_fixed"]["corners"]:
+            for m in corner["measurements"]:
+                side, code = m["name"].split("_")[1:]
+                code = int(code)
+                m["value"] = (code * mc.ARRAY_IDEAL_STEP_V + errors[code] * mc.RATIFIED_LSB_V
+                              if side == "p" else 0)
+        self.write_logs()
+        self.assertEqual(self.record(), 0)
+        doc = json.loads((self.yields / "test-run.samples.json").read_text())
+        sampled = next(m for m in doc["measurements"] if m["name"] == "sampled_inl_max_lsb_pooled")
+        self.assertAlmostEqual(sampled["samples"][0], 0.30)
+        self.assertAlmostEqual(abs(errors[170]), 1.20)
+        md = (self.root / "records/test-run.md").read_text()
+        self.assertIn("22 of 512", md)
+        self.assertNotIn("worst-case per draw", md)
+
+    def test_joint_yield_grades_both_limits_on_the_same_draw(self):
+        mc = run_mc_klt.run_mc
+        for corner in self.reports["mc_fixed"]["corners"]:
+            i = corner["monte_carlo"]["sample_index"]
+            for m in corner["measurements"]:
+                side, code = m["name"].split("_")[1:]
+                code = int(code)
+                # A slope error fails DNL only. A broad peak away from
+                # any measured unit step fails INL only.
+                error = (1.1 * code if i == 0 else (1.1 if code in (127, 128) else 0))
+                m["value"] = code * mc.ARRAY_IDEAL_STEP_V + error * mc.RATIFIED_LSB_V if side == "p" else 0
+        self.write_logs()
+        self.assertEqual(self.record(), 0)
+        doc = json.loads((self.yields / "test-run.samples.json").read_text())
+        by_name = {m["name"]: m["samples"] for m in doc["measurements"]}
+        for point in ("-40c", "27c", "125c", "pooled"):
+            for metric in ("dnl", "inl"):
+                vals = by_name[f"sampled_{metric}_max_lsb_{point}"]
+                self.assertEqual(sum(v <= 1 for v in vals), len(vals) // 2)
+            self.assertTrue(all(v > 1 for v in by_name[f"sampled_joint_max_lsb_{point}"]))
+
+    def test_completed_record_is_immutable_on_retry(self):
+        def grade(doc, out_json, klt_bin):
+            out_json.with_suffix(".samples.json").write_text(json.dumps(doc))
+            out_json.write_text(json.dumps({"measurements": []}))
+            return {"measurements": []}
+
+        with patch.object(run_mc_klt, "run_yield", side_effect=grade):
+            self.assertEqual(self.record(), 0)
+            first = {p: p.read_bytes() for base in (self.run, self.yields, self.root / "records",
+                                                     self.root / "netlist-snapshots")
+                     for p in base.rglob("*") if p.is_file()}
+            self.reports["mc_fixed"]["corners"][0]["measurements"][0]["value"] += 0.5
+            with self.assertRaisesRegex(SystemExit, "fresh run ID"):
+                self.record()
+            self.write_logs()
+            correction = self.run.with_name("corrected")
+            shutil.copytree(self.inputs, correction / "inputs")
+            self.assertEqual(self.record(correction, self.run.name), 0)
+            self.assertIn("**Supersedes**: test-run", (self.root / "records/corrected.md").read_text())
+            self.assertEqual({p: p.read_bytes() for p in first}, first)
+
+    def test_interrupted_record_can_retry_and_preserves_collected_report(self):
+        dest = self.run / "mc_fixed/report.json"
+        dest.parent.mkdir()
+        original = json.dumps(self.reports["mc_fixed"]).encode()
+        dest.write_bytes(original)
+        with patch.object(run_mc_klt, "run_yield", side_effect=TimeoutError):
+            with self.assertRaises(TimeoutError):
+                self.record()
+        self.assertEqual(dest.read_bytes(), original)
+        self.assertFalse((self.run / "mc_mf/report.json").exists())
+        self.assertEqual(self.record(), 0)
+        for stem, report in self.reports.items():
+            with zipfile.ZipFile(self.run / stem / "execution.zip") as archive:
+                self.assertEqual(len(archive.namelist()), 2 * len(report["corners"]))
+                for corner in report["corners"]:
+                    path = f'{corner["temperature_c"]:g}C/mc{corner["monte_carlo"]["sample_index"]}.cir'
+                    self.assertEqual(archive.read(path), Path(corner["artifacts"]["deck"]).read_bytes())
+
     def test_preserves_hash_of_equivalent_deck_with_original_header(self):
         body = self.inputs / run_mc_klt.FIXED_BODY
         body.write_bytes(b"* prior single-array header\n" + body.read_bytes())
@@ -155,16 +270,16 @@ class TestCampaignRecord(unittest.TestCase):
         self.assertEqual(self.record(), 0)
         doc = json.loads((self.yields / "test-run.samples.json").read_text())
         measurements = {m["name"]: m for m in doc["measurements"]}
-        for metric in ("dnl", "inl"):
-            matched = measurements[f"{metric}_max_lsb_27c"]
-            pooled = measurements[f"{metric}_max_lsb_pooled"]
+        for metric in ("dnl", "inl", "joint"):
+            matched = measurements[f"sampled_{metric}_max_lsb_27c"]
+            pooled = measurements[f"sampled_{metric}_max_lsb_pooled"]
             self.assertEqual(matched["samples"], matched["negative_control"]["samples"])
             self.assertEqual(sum(v <= 1 for v in matched["samples"]), 1)
             self.assertEqual(sum(v <= 1 for v in pooled["samples"]), 5)
             self.assertNotIn("negative_control", pooled)
             self.assertEqual(matched["source_corners"], ["tt_mm/27.0C/vdd=1.8"])
             for temp in (-40, 125):
-                point = measurements[f"{metric}_max_lsb_{temp}c"]
+                point = measurements[f"sampled_{metric}_max_lsb_{temp}c"]
                 self.assertNotIn("negative_control", point)
                 self.assertEqual(len(point["samples"]), 2)
         md = (self.root / "records" / "test-run.md").read_text()
@@ -179,6 +294,8 @@ class TestCampaignRecord(unittest.TestCase):
         self.assertIn("submitting host (worker environment unknown)", md)
         self.assertIn("- PDK: saved submitter PDK", md)
         self.assertIn("mc_fixed worker jobs: unreported", md)
+        self.assertNotIn("sw_mm_cmim", next(line for line in md.splitlines() if "**Claim**" in line))
+        self.assertIn("Step 0", next(line for line in md.splitlines() if "sw_mm_cmim" in line))
 
     def test_batch_set_receives_snapshots(self):
         with patch.object(run_mc_klt, "REQUEST_DIR", self.inputs), patch.object(run_mc_klt, "KLT_SIM_DIR", self.root), \

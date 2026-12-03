@@ -17,7 +17,7 @@ ONE P and ONE N array per Monte Carlo draw, visited through the codes in time
 slots, so every code of a draw reads the same sampled capacitor values (the
 local-campaign form, gen_fragment(), instantiates a separate array per code
 and therefore samples separate devices per code). Every sample's
-max|DNL|/max|INL| come from `run_mc.dnl_inl_from_vdiff`.
+sampled DNL and INL peaks come from `run_mc.dnl_inl_from_vdiff`.
 
 TWO REQUESTS, ONE NEGATIVE CONTROL. `mc_fixed.request.json` runs the
 generator's deck (since b92a8012 `mult={wt} m={wt}`) at the mismatch
@@ -39,19 +39,24 @@ ADC LSB).
 from __future__ import annotations
 
 import argparse
+import fcntl
+import io
 import json
+import os
 import shutil
 import statistics
 import subprocess
 import sys
+import zipfile
 from collections.abc import Callable
+from contextlib import ExitStack
 from pathlib import Path
 
 SIM_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SIM_DIR))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from harness import evidence, klt_sim, pdk, toolchain  # noqa: E402
+from harness import evidence, klt_sim, measure, pdk, toolchain  # noqa: E402
 import gen_fragment  # noqa: E402
 import run_mc  # noqa: E402
 
@@ -278,7 +283,7 @@ def parse_report(report: dict) -> list[dict]:
         out.append({"process": c.get("process"), "temp_c": c.get("temperature_c"),
                     "vdd": (c.get("params") or {}).get("vdd_val"),
                     "index": (c.get("monte_carlo") or {}).get("sample_index"),
-                    "dnl": dnl, "inl": inl, "ok": ok})
+                    "dnl": dnl, "inl": inl, "joint": max(dnl, inl), "ok": ok})
     return out
 
 
@@ -297,6 +302,49 @@ def checked_draws(report: dict, deck_sha: str, temps: list[float], n: int, seed:
     if observed != expected or len(draws) != len(expected):
         raise ValueError("report draw indices or PVT points differ from the saved request")
     return draws
+
+
+def execution_archive(report: dict, report_dir: Path) -> bytes:
+    """Verify the worker's corner decks and keep them with the collected report."""
+    specs = measurements()
+    names = [m["name"] for m in specs]
+    expected_cards = [m["spice"].lower() for m in specs]
+    expected_control = [".control", f"alterparam vdd_val={SUPPLY_V:g}", "reset", "save all",
+                        f"tran {run_mc.TRAN_STEP} {STOP_T}", "quit", ".endc", ".end"]
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w") as decks:
+        for corner in report["corners"]:
+            if corner["status"] != "pass":
+                continue  # No values from an errored draw enter the yield calculation.
+            mc = corner["monte_carlo"]
+            point = f'{corner["temperature_c"]:g}C/mc{mc["sample_index"]}'
+            artifacts = corner.get("artifacts") or {}
+            try:
+                raw = (report_dir / artifacts["deck"]).read_bytes()
+                log = (report_dir / artifacts["log"]).read_bytes()
+            except (KeyError, OSError, TypeError) as err:
+                raise ValueError(f"{point}: cannot read executed corner deck and log: {err}") from err
+            lines = [" ".join(line.lower().split()) for line in raw.decode().splitlines()
+                     if line.strip() and not line.lstrip().startswith("*")]
+            # klt emits the file-scope measurement cards followed by its control
+            # block. Check the whole block so a second analysis or measurement
+            # cannot replace one of the requested results.
+            cards = [line for line in lines if line.startswith((".meas", ".tran"))]
+            control = lines[lines.index(".control"):] if ".control" in lines else []
+            if cards != expected_cards or control != expected_control:
+                raise ValueError(f"{point}: executed analysis or measurement cards differ from the saved request")
+            if (f".param mc_sample_index={mc['sample_index']}" not in lines
+                    or f".options seed={mc.get('seed')}" not in lines):
+                raise ValueError(f"{point}: executed deck differs from the report's draw index or seed")
+            # Collection paths can be reused. A correct deck from a later run
+            # cannot authenticate older voltages that differ from its log.
+            logged = measure.parse(log.decode(errors="replace"), names)
+            reported = {m["name"]: m.get("value") for m in corner["measurements"]}
+            if any(logged.get(name) != reported.get(name) for name in names):
+                raise ValueError(f"{point}: reported measurements differ from the executed corner log")
+            for suffix, contents in (("cir", raw), ("log", log)):
+                decks.writestr(zipfile.ZipInfo(f"{point}.{suffix}"), contents, compress_type=zipfile.ZIP_DEFLATED)
+    return archive.getvalue()
 
 
 def klt_env_prose(klt_bin: Path | None) -> str:
@@ -344,6 +392,30 @@ def provenance_for(record_id: str, netlist_text: str, submitter: dict) -> eviden
 
 def cmd_record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
                nominal_report: Path | None = None, control_report: Path | None = None) -> int:
+    """Publish one immutable set of artifacts per run ID, with the record written last."""
+    run_dir = run_dir.resolve()
+    record_id = run_dir.name
+    outputs = [EXPERIMENT_DIR / "records" / f"{record_id}.md",
+               EXPERIMENT_DIR / "netlist-snapshots" / f"{record_id}.spice",
+               YIELD_DIR / f"{record_id}.samples.json", YIELD_DIR / f"{record_id}.json"]
+    # The output ID is shared even by different run directories with the same
+    # basename. Lock the experiment directory without creating a stale lockfile.
+    with ExitStack() as lock, ExitStack() as rollback:
+        fd = os.open(EXPERIMENT_DIR, os.O_RDONLY)
+        lock.callback(os.close, fd)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        for path in outputs:
+            if path.exists():
+                raise SystemExit(f"refusing to replace {path.name}; use a fresh run ID and --supersedes {record_id}")
+        for path in outputs:
+            rollback.callback(path.unlink, missing_ok=True)
+        rc = _record(run_dir, note, supersedes, klt_bin, nominal_report, control_report, rollback)
+        rollback.pop_all()
+        return rc
+
+
+def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
+            nominal_report: Path | None, control_report: Path | None, rollback: ExitStack) -> int:
     """Mint the record. Report sources, in order: explicit --nominal-report /
     --control-report (what `klt sim --attach` collects, one file per job), else
     the `--batch-set` envelope the client wrote to client-stdout.json."""
@@ -373,6 +445,7 @@ def cmd_record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
             report = json.loads(raw)
             try:
                 samples[stem] = checked_draws(report, evidence.sha256_text(decks[stem]), temps, n_req, seed)
+                attachments[run_dir / stem / "execution.zip"] = execution_archive(report, path.parent)
             except ValueError as err:
                 raise ValueError(f"{stem}: {err}") from err
             runs[stem] = klt_sim.run_info(report)
@@ -387,7 +460,13 @@ def cmd_record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
         raise SystemExit("refusing to record: mc_fixed has zero measurable draws at the control PVT point")
     for dest, raw in attachments.items():
         dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_bytes(raw)
+        if dest.exists():
+            if dest.read_bytes() != raw:
+                raise SystemExit(f"refusing to replace {dest}; use a fresh run ID")
+            continue
+        with dest.open("xb") as out:
+            rollback.callback(dest.unlink, missing_ok=True)
+            out.write(raw)
     fixed_ok = [s for s in fixed if s["ok"]]
     control_ok = [s for s in control if s["ok"]]
     record_id = run_dir.name
@@ -403,9 +482,9 @@ def cmd_record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
         "fractional mismatch on every bit per Step 0 record 20261130-221608-fe40fcad)"
     )
     doc = {"measurements": []}
-    for metric in ("dnl", "inl"):
+    for metric in ("dnl", "inl", "joint"):
         pooled = {
-            "name": f"{metric}_max_lsb_pooled", "unit": "LSB",
+            "name": f"sampled_{metric}_max_lsb_pooled", "unit": "LSB",
             "samples": [s[metric] if s["ok"] else None for s in fixed],
             "limits": {"min": -TARGET_LIMIT_LSB, "max": TARGET_LIMIT_LSB, "target_yield": TARGET_YIELD},
             "source_corners": nominal_corners,
@@ -413,7 +492,7 @@ def cmd_record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
         doc["measurements"].append(pooled)
         for temp in NOMINAL_TEMP_C:
             point = {
-                **pooled, "name": f"{metric}_max_lsb_{temp:g}c",
+                **pooled, "name": f"sampled_{metric}_max_lsb_{temp:g}c",
                 "source_corners": [f"{NOMINAL_PROCESS[0]}/{temp}C/vdd={SUPPLY_V}"],
                 "samples": [s[metric] if s["ok"] else None for s in fixed if s["temp_c"] == temp],
             }
@@ -443,8 +522,9 @@ def cmd_record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
         f"- **Claim**: issue #1118's campaign criterion `<= +-{TARGET_LIMIT_LSB:g} LSB` (the former DRAFT INL/DNL value; "
         "`spec/target-spec.md#target-table` now lists DR-007's `<= +-2.0 LSB` candidate, NOT ratified, and this record "
         "does not test that candidate) evaluated on the `mult=`-weighted CDAC deck (issue #1118 fix, commit b92a8012) at the "
-        "as-built 1.9000 um plate with the combined-library card (`sw_mm_cmim = 0.47 %·um`). Informs, but does not by itself substantiate, a "
-        "full end-to-end ADC DNL/INL claim (see run_mc.py's UNITS/scope note)."
+        f"as-built 1.9000 um plate. INL covers {len(run_mc.CODES_MC)} of 512 sub-array codes. DNL covers the "
+        f"{len(run_mc.ADJACENT_PAIRS_MC)} adjacent pairs in that set. Joint yield counts draws meeting both sampled limits. "
+        "Full-code and end-to-end ADC linearity remain open."
     )
     a(f"- **Supersedes**: {supersedes or 'none. First fleet campaign of this deck; the local-campaign records stay as evidence of the as-built (MF=) deck.'}")
     a(
@@ -456,7 +536,7 @@ def cmd_record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
         f"- **Statistical convention**: `klt sim` monte_carlo n={sorted(set(per_point.values()))} per PVT point, "
         f"seed {seed} (klt derives per-sample seeds, `monte_carlo` block in the request), vary=mismatch, "
         f"PVT points {nominal_corners} ({len(nominal_corners)} temperature x 1 supply x `{NOMINAL_PROCESS[0]}`); samples are "
-        "POOLED over those points for the yield verdict (`source_corners`). Process axis limited to the typical corner: the "
+        "graded per point and pooled across the three temperatures (`source_corners`). Process axis limited to the typical corner: the "
         "ss/ff/sf/fs `_mm` sections are not in this campaign; the deterministic PVT axis for this DUT is covered by the 9-point "
         "transfer sweep (record 20261001-120402-d24f700)."
     )
@@ -468,21 +548,23 @@ def cmd_record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
     )
     a(
         f"- **Negative control**: {len(control)} draws of {desc} at {control_corners}, seed {seed}. `klt yield` verdict "
-        "uses nominal draws at that same PVT point. Both matched comparisons must read `detected`."
+        "uses nominal draws at that same PVT point. The DNL and INL comparisons must both read `detected`. "
+        "The joint row also reports its control verdict."
     )
     if note:
         a(f"- **Note**: {note}")
     a("- **Bit-weight cross-check** (Step 0 record `20261130-222103-8c4420e3`, tt_mm/27 °C): "
-      "the measured unit spread was 0.0198877 fF. Independent units predict "
+      "the Step 0 model (open_pdks `f6eeac7`) had `sw_mm_cmim = 0.47 %·um`. "
+      "Its measured unit spread was 0.0198877 fF. Independent units predict "
       "sqrt(256) × 0.0198877 = 0.3182 fF for the MSB. The fixed generator measured "
       "0.315782 fF (measured/predicted 0.992). This checks the card's capacitance scaling. "
       "The transfer and yield tables below use this run's reported voltages.")
     a("")
-    a("## DNL/INL distributions (nominal deck, pooled over PVT points, worst-case per draw)")
+    a("## Sampled DNL and INL peaks per draw (nominal deck, pooled over PVT points)")
     a("")
     a("| statistic | N used / N | mean (LSB) | stdev (LSB) | min (LSB) | max (LSB) | draws over the +-1 LSB limit |")
     a("|---|---|---|---|---|---|---|")
-    for name, vals in (("max\\|DNL\\|", d_all), ("max\\|INL\\|", i_all)):
+    for name, vals in (("sampled max\\|DNL\\|", d_all), ("sampled max\\|INL\\|", i_all)):
         m, sd, lo, hi = stats(vals)
         a(f"| {name} | {len(vals)} / {n_total} | {m:.4f} | {sd:.4f} | {lo:.4f} | {hi:.4f} | {sum(1 for v in vals if v > TARGET_LIMIT_LSB)} |")
     a("")
@@ -490,11 +572,11 @@ def cmd_record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
     a("")
     a("| statistic | N used / N | mean (LSB) | stdev (LSB) | min (LSB) | max (LSB) | draws over the +-1 LSB limit |")
     a("|---|---|---|---|---|---|---|")
-    for name, vals in (("max\\|DNL\\|", d_ctl), ("max\\|INL\\|", i_ctl)):
+    for name, vals in (("sampled max\\|DNL\\|", d_ctl), ("sampled max\\|INL\\|", i_ctl)):
         m, sd, lo, hi = stats(vals)
         a(f"| {name} | {len(vals)} / {len(control)} | {m:.4f} | {sd:.4f} | {lo:.4f} | {hi:.4f} | {sum(1 for v in vals if v > TARGET_LIMIT_LSB)} |")
     a("")
-    a("## Per-PVT-point (nominal deck)")
+    a("## Sampled peaks at each PVT point (nominal deck)")
     a("")
     a("| PVT point | N used / N | max\\|DNL\\| mean (LSB) | max\\|DNL\\| stdev | max\\|INL\\| mean (LSB) | max\\|INL\\| stdev |")
     a("|---|---|---|---|---|---|")
@@ -508,7 +590,7 @@ def cmd_record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
         else:
             a(f"| {pt} | {len(subok)} / {len(sub)} | n/a | n/a | n/a | n/a |")
     a("")
-    a("## Machine-checkable yield evidence (`klt yield`)")
+    a("## Sampled-code yield (`klt yield`)")
     a("")
     if yield_report:
         a(
@@ -518,6 +600,8 @@ def cmd_record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
             f"NOT a pass/fail against a ratified line. The composite ENOB estimate (DR-007) uses a mismatch INL from this deck form. Full JSON: `sim/cdac-array-transfer/yield-reports/{record_id}.json`, "
             f"samples `{record_id}.samples.json`."
         )
+        a("")
+        a("The joint measurement grades the larger absolute peak for each individual draw across the sampled codes and transitions.")
         a("")
         a("| measurement | n | yield (empirical, 95% CI) | Cpk | sigma-to-spec | sample-size verdict | negative control (yield, CI, verdict) |")
         a("|---|---|---|---|---|---|---|")
@@ -554,14 +638,14 @@ def cmd_record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
     cdm, cds, _, cdhi = stats(d_ctl)
     cim, cis, _, cihi = stats(i_ctl)
     a(
-        f"1. On the `mult=`-weighted deck at the as-built 1.9000 um plate, pooled over {nominal_corners}, max|DNL| is "
-        f"{dm:.4f} +- {ds:.4f} LSB (mean +- stdev, worst draw {dhi:.4f}) and max|INL| {im:.4f} +- {is_:.4f} LSB (worst {ihi:.4f}); "
+        f"1. On the `mult=`-weighted deck at the as-built 1.9000 um plate, pooled over {nominal_corners}, sampled max|DNL| is "
+        f"{dm:.4f} +- {ds:.4f} LSB (mean +- stdev, worst draw {dhi:.4f}) and sampled max|INL| {im:.4f} +- {is_:.4f} LSB (worst {ihi:.4f}); "
         f"{sum(1 for v in d_all if v > TARGET_LIMIT_LSB)} of {len(d_all)} draws exceed +-{TARGET_LIMIT_LSB:g} LSB on DNL and "
         f"{sum(1 for v in i_all if v > TARGET_LIMIT_LSB)} on INL."
     )
     a(
         f"2. The as-built `MF=` deck under the same N and seed at {control_corners} gives "
-        f"max|DNL| {cdm:.4f} +- {cds:.4f} LSB (worst {cdhi:.4f}) and max|INL| {cim:.4f} +- {cis:.4f} LSB (worst {cihi:.4f}); "
+        f"sampled max|DNL| {cdm:.4f} +- {cds:.4f} LSB (worst {cdhi:.4f}) and sampled max|INL| {cim:.4f} +- {cis:.4f} LSB (worst {cihi:.4f}); "
         f"{sum(1 for v in d_ctl if v > TARGET_LIMIT_LSB)} of {len(d_ctl)} and {sum(1 for v in i_ctl if v > TARGET_LIMIT_LSB)} of {len(i_ctl)} "
         "draws exceed the limit. The control keeps the `MF=` spelling the earlier records used but in the single-array form, so "
         "it differs from them in the array form too; the `mult=`-vs-`MF=` contrast above is within one array form."
@@ -593,7 +677,8 @@ def cmd_record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
     a(
         f"Raw evidence (append-only): `sim/cdac-array-transfer/klt-sim/{record_id}/` -- the two member reports "
         "`mc_fixed/report.json` and `mc_mf/report.json` (per-sample measurements, worker environment, job id), plus the "
-        "batch-set client envelope when submitted as a set. The submitted bodies and requests are under `inputs/`."
+        "batch-set client envelope when submitted as a set. Each member's `execution.zip` preserves the verified "
+        "corner decks and measurement logs by temperature and draw index. The submitted bodies and requests are under `inputs/`."
     )
     a("")
     a(executing["note"])

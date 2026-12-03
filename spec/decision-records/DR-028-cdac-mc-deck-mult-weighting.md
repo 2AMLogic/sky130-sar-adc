@@ -86,9 +86,12 @@ items.
    `MF=` deck. Each bit had single-unit fractional mismatch, and adjacent
    codes sampled different physical arrays. The records do not isolate
    the contributions of those two effects to DNL or establish plate yield.
-   The corrected campaign grades the combined-library card at
+   The Step 0 combined-library card at open_pdks `f6eeac7` has
    `sw_mm_cmim = 0.47 %·um` (unit sigma 0.2293 % predicted, 0.2366 %
-   measured). DR-019 sized the plate using a unit sigma of 1.4737 %.
+   measured). The fleet requests select the same library path. Applying
+   the Step 0 coefficient to a fleet result requires verifying the
+   executing model revision for both the nominal and control members.
+   DR-019 sized the plate using a unit sigma of 1.4737 %.
    The loaded card is provisional as a model of the physical plate.
    A sizing decision still requires reconciling these model assumptions.
 3. **DR-027's premise is withdrawn; its disposition is the operator's.** On
@@ -143,7 +146,7 @@ declare -- inert at plain corners, wrong at `_mm` corners.
   that deck, not about the plate: `20260828-005006-0c70212`,
   `20261001-124049-5207381`, DR-007's reanalysis record, PR #1036's
   attribution and N=16 pilot. They are append-only and stay; a fleet
-  record on the `mult=` deck supersedes them for the INL/DNL claim.
+  record on the `mult=` deck can supersede them for the sampled-code comparison.
   The two Step 0 records address different generated decks. The
   `Supersedes` field on `20261130-222103-8c4420e3` applies to the
   generator after the fix. `20261130-221608-fe40fcad` remains the
@@ -165,10 +168,9 @@ declare -- inert at plain corners, wrong at `_mm` corners.
   via the symbol) are correct at plain corners and would be under-averaged
   at an `_mm` corner; none of them is run at one today (follow-up issue).
 - The DR-019 `sigma_u = 1.4737 %` design reference uses the libs.ref card's
-  constant; the deck the campaigns load has `sw_mm_cmim = 0.47 %` at the
-  same geometry (measured 0.2366 %). The two conventions differ by 6.2x
-  and the spec row carries the former while the simulations use the
-  latter; reconciling them is a separate decision (Open items).
+  constant. Step 0 measured 0.2366 % at the same geometry on its
+  combined-library card (`sw_mm_cmim = 0.47 %·um`). The two unit sigmas
+  differ by 6.2x. Reconciling them is a separate decision (Open items).
 
 ## Open items
 
@@ -176,22 +178,30 @@ declare -- inert at plain corners, wrong at `_mm` corners.
   `mult=` deck at `tt_mm`, -40/27/125 C, 1.8 V, n = 368 per point (1104
   pooled) with the as-built `MF=` deck as `klt yield`'s negative control
   (n = 368). The control verdict uses the 368 nominal draws at the same
-  `tt_mm`, 27 C, 1.8 V point. The envelope reports nominal yield at each
-  temperature and across all three combined. Each draw steps through the
-  codes on one P/N array with the same sampled capacitors.
-  All jobs queued before the
-  single-array change can supply historical per-code evidence only.
+  `tt_mm`, 27 C, 1.8 V point. Each draw measures 22 of 512 sub-array
+  codes on one P/N array. INL is the peak over those codes and DNL the
+  peak over adjacent pairs in that set. The joint yield grades the
+  larger of those two absolute peaks per draw against ±1 LSB, at each
+  temperature and across all three pooled. Separate DNL and INL yields
+  diagnose which limit failed. A full-code peak can exceed the sampled
+  peak, so the 0.99 criterion applies only to the sampled codes.
+  Jobs queued before the single-array change supply historical per-code
+  evidence only.
   Submit a fresh pair with `run_mc_klt.py --run`. Keep its `inputs/`
   directory together with the reports. `--record` verifies each member's
-  netlist hash against its submitted deck. The campaign informs the
-  ±1 LSB criterion at the simulated points under the combined-library
-  mismatch model. Ratifying a row across the process and supply range
-  requires additional evidence.
+  netlist hash against its submitted body. For passing draws it verifies
+  the executed transient, the measurement cards and the voltages in the
+  ngspice log. The report, decks, logs, yield files, snapshot and record
+  are preserved under one run ID.
+  Corrections use a fresh ID and cite the earlier record in `Supersedes`.
+  Ratifying a row across the process and supply range requires additional
+  evidence.
 - **Process-axis breadth**: ss/ff/sf/fs `_mm` sections are not in the
   campaign; the deterministic PVT axis is covered by the 9-point transfer
   sweep. A wider mismatch sweep is a later campaign.
 - **Repo-wide `MF=` convention** (design symbol, DR-005 text, the decks
   named above): tracked as a follow-up issue; not changed here.
 - **DR-027, #1031, #1032**: operator disposition on PR #1036.
-- **DR-007 linearity half and the `sigma_u` convention (1.4737 % vs
-  0.47 %)**: operator / a later decision record.
+- **DR-007 linearity and unit mismatch.** The operator or a later
+  decision record must reconcile DR-019's 1.4737 % unit sigma with the
+  0.2293 % predicted by the Step 0 card at the same geometry.

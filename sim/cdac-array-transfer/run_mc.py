@@ -13,6 +13,10 @@ in this repo uses (sim/README.md "Monte Carlo records"): N draws at the
 mismatch-enabled corner, N draws at the plain corner with the SAME seed
 sequence, and the plain-corner draws must reproduce identically (stdev==0).
 
+The local deck samples a different capacitor array for each code. Its
+outputs characterize that historical deck form. For mismatch linearity
+of a single array across the sampled codes, use run_mc_klt.py (DR-028).
+
     python3 sim/cdac-array-transfer/run_mc.py --check-env
     python3 sim/cdac-array-transfer/run_mc.py --n 50 --seed 1 --record
 
@@ -142,7 +146,7 @@ class Draw:
 
 
 def dnl_inl_from_vdiff(vdiff: dict[int, float]) -> tuple[float, float]:
-    """(max|DNL|, max|INL|) in ratified ADC LSB for one draw's code->V map --
+    """Sampled peaks in ratified ADC LSB on ADJACENT_PAIRS_MC and CODES_MC --
     the per-draw metric shared by `_parse_draw()` (local ngspice log) and the
     `klt sim` Monte Carlo report path (run_mc_klt.py), so both report the
     same quantity from the same code set (issue #1118)."""
