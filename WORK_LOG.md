@@ -11,6 +11,7 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 
 ### 2026-12-03
 
+- **PR #1192**: docs: reconcile VCM drive-budget citations in Challenge 4 proposal
 - **PR #1186**: fix: report mid-scale probe codes as observations, not sensitivity verdicts
 - **PR #1190**: docs: reconcile ERC tie and staleness status in Challenge 4 proposal
 - **PR #1185**: docs(chipalooza): attribute the Power bullet's four-network, single-point scope to its September 25 record
