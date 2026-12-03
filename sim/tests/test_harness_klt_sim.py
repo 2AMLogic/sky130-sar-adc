@@ -740,6 +740,61 @@ class TestExecutingEnvironment(unittest.TestCase):
                         .startswith("submitting host"))
 
 
+class TestCornerReportHelpers(unittest.TestCase):
+    def test_corners_list_is_authoritative_even_with_an_error(self):
+        for corners in ([], [{"process": "tt"}, {"process": "ss"}]):
+            with self.subTest(corners=corners):
+                report = {"corners": corners, "error": {"code": "partial"}}
+                self.assertEqual(klt_sim.report_corners(report), corners)
+
+    def test_rejects_non_object_and_missing_or_non_list_corners(self):
+        with self.assertRaisesRegex(ValueError, "not a JSON object"):
+            klt_sim.report_corners([])
+        for report in ({}, {"corners": None}, {"corners": {}}):
+            with self.subTest(report=report):
+                with self.assertRaisesRegex(ValueError, r"no corners\[\] list"):
+                    klt_sim.report_corners(report)
+
+    def test_error_envelope_includes_json_payload(self):
+        with self.assertRaises(ValueError) as caught:
+            klt_sim.report_corners({"error": {"code": "batch_no_capacity", "retry": True}})
+        self.assertEqual(str(caught.exception),
+                         'klt sim error envelope: {"code": "batch_no_capacity", "retry": true}')
+
+    def test_measurements_keep_last_named_value_and_missing_values(self):
+        corner = {"measurements": [
+            None, {"value": 9}, {"name": "a", "value": 2.0}, {"name": "missing"},
+            {"name": "a", "value": 0.0},
+        ]}
+        self.assertEqual(klt_sim.corner_measurements(corner), {"a": 0.0, "missing": None})
+        self.assertEqual(klt_sim.corner_measurements({}), {})
+
+    def test_error_codes_keep_order_and_only_error_severity(self):
+        corner = {"diagnostics": [
+            None, {"severity": "warning", "code": "limit"},
+            {"severity": "error", "code": 42}, {"severity": "error", "code": "measurement"},
+        ]}
+        self.assertEqual(klt_sim.corner_error_codes(corner), ["42", "measurement"])
+        self.assertEqual(klt_sim.corner_error_codes({}), [])
+
+
+class TestShardJobsTable(unittest.TestCase):
+    def test_header_and_ordered_job_rows(self):
+        header = ["| batch job | state | exit | instance | elapsed (s) | runner klt |",
+                  "|---|---|---|---|---|---|"]
+        self.assertEqual(klt_sim.shard_jobs_table({}), header)
+        jobs = [
+            {"job_id": "b", "state": "done", "exit_code": 0, "instance_type": "c7i",
+             "elapsed_seconds": 12.5, "runner_klt_version": "1.0"},
+            {"job_id": "a", "state": "lost", "exit_code": None, "instance_type": None,
+             "elapsed_seconds": None, "runner_klt_version": None},
+        ]
+        self.assertEqual(klt_sim.shard_jobs_table({"jobs": jobs}), header + [
+            "| `b` | `done` | `0` | `c7i` | 12.5 | `1.0` |",
+            "| `a` | `lost` | `None` | `None` | None | `None` |",
+        ])
+
+
 class TestMeasurementsByCorner(unittest.TestCase):
     """Issue #904: the per-corner transcription is ONE harness function.
 
@@ -780,6 +835,12 @@ class TestMeasurementsByCorner(unittest.TestCase):
             out, _info = klt_sim.measurements_by_corner(
                 self._report(status=status), "vsup")
             self.assertEqual(out["tt_27c_1.80v"], {"step.ctop": None}, status)
+
+    def test_missing_or_non_list_corners_is_refused(self):
+        for report in ({"status": "pass"}, {"corners": {}}):
+            with self.subTest(report=report):
+                with self.assertRaisesRegex(ValueError, r"no corners\[\] list"):
+                    klt_sim.measurements_by_corner(report, "vsup")
 
     def test_an_envelope_beside_corners_is_still_readable(self):
         report = self._report()
@@ -1221,6 +1282,18 @@ class TestNoDriverKeepsItsOwnSubmitBlock(unittest.TestCase):
                     "use harness.klt_sim.measurements_by_corner() for the "
                     "per-corner transcription",
                 )
+
+
+class TestCampaignReportValidation(unittest.TestCase):
+    def test_campaigns_use_shared_report_envelope_validation(self):
+        for path in sorted(SIM_DIR.glob("*/*.py")) + sorted(SIM_DIR.glob("*/*/*.py")):
+            relative = path.relative_to(SIM_DIR)
+            if relative.parts[0] in ("harness", "tests"):
+                continue
+            source = path.read_text()
+            for marker in ("klt sim report has no corners[] list", "klt sim error envelope:"):
+                with self.subTest(module=str(relative), marker=marker):
+                    self.assertFalse(marker in source, "use harness.klt_sim.report_corners()")
 
 
 class TestNoCampaignModuleKeepsItsOwnOatExpansion(unittest.TestCase):
