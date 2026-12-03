@@ -15,6 +15,7 @@ different numbers than the original run, undermining DR-007's evidence."""
 from __future__ import annotations
 
 import hashlib
+import math
 import shutil
 import tempfile
 import statistics
@@ -72,6 +73,19 @@ class TestReanalyzeFromLogs(unittest.TestCase):
         inl_neg = [d.inl_max_lsb for d in result.negctrl]
         self.assertEqual(statistics.pstdev(dnl_neg), 0.0)
         self.assertEqual(statistics.pstdev(inl_neg), 0.0)
+
+    def test_incomplete_historical_draw_is_rejected_before_computing_peaks(self):
+        log = (CDAC_DIR / "mc-draws/20261001-124049-5207381/draw_0_seed1.log").read_text()
+        for name in ("vtop_p_385", "vtop_n_0"):
+            with self.subTest(name=name):
+                partial = "\n".join(line for line in log.splitlines() if line.split("=")[0].strip() != name)
+                draw = run_mc._parse_draw(1, partial)
+                self.assertTrue(math.isnan(draw.dnl_max_lsb))
+                self.assertTrue(math.isnan(draw.inl_max_lsb))
+                self.assertEqual(math.isfinite(run_mc.span_v(draw)), name == "vtop_p_385")
+                result = run_mc.McResult(1, 1, "tt", "tt_mm", [draw], [draw])
+                with self.assertRaisesRegex(ValueError, "incomplete CDAC linearity draw at seed 1"):
+                    run_mc.write_evidence(result)
 
     def test_missing_source_record_raises(self):
         with self.assertRaises(FileNotFoundError):

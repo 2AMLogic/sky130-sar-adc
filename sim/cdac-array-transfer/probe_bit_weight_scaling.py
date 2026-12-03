@@ -30,7 +30,7 @@ capacitance (`@c.<x>.c1[c]`, which ngspice reports with the `m` factor
 already applied -- no solver in the loop) and reports, per form and
 weight: mean, sample stdev across replicas x seeds, and the exponent alpha
 of sigma_abs ~ wt^alpha (least squares on ln sigma vs ln wt, plus the
-two-point log2(sigma(256)/sigma(1))). alpha ~ 0.5 is the sqrt(wt) scaling
+two-point slope log2(sigma(256)/sigma(1)) / log2(256/1)). alpha ~ 0.5 is the sqrt(wt) scaling
 an array of identical units gives; alpha ~ 1 is a single-unit fractional
 sigma scaled by `m`. Because every instance in one process shares one
 RNG stream, the within-seed stdev (over replicas, one seed) vs the pooled
@@ -353,9 +353,11 @@ def analyze(runs: list[Run], replicas: int) -> Analysis:
     fits = {}
     for form in FORMS:
         sig = [per_form[form][wt]["stdev_f"] for wt in WEIGHTS]
+        log_ratio = math.log2(sig[-1] / sig[0])
         fits[form] = {
             "alpha_fit": fit_alpha(WEIGHTS, sig),
-            "alpha_ratio_256_1": math.log2(sig[-1] / sig[0]),
+            "log2_sigma_ratio_256_1": log_ratio,
+            "alpha_two_point": log_ratio / math.log2(WEIGHTS[-1] / WEIGHTS[0]),
             "sse_ln_sqrt": sum((math.log(s / (math.sqrt(w) * s_u))) ** 2 for w, s in zip(WEIGHTS, sig)),
             "sse_ln_linear": sum((math.log(s / (w * s_u))) ** 2 for w, s in zip(WEIGHTS, sig)),
         }
@@ -532,11 +534,11 @@ def write_record(
     a("")
     a("## Fit: sigma_abs vs weight (reference curves use the unit bank's measured sigma_u)")
     a("")
-    a("| form | alpha (lsq fit, ln sigma vs ln wt) | log2(sigma(256)/sigma(1)) | SSE_ln vs sqrt(wt)*sigma_u | SSE_ln vs wt*sigma_u | class |")
-    a("|---|---|---|---|---|---|")
+    a("| form | alpha (lsq fit, ln sigma vs ln wt) | log2(sigma(256)/sigma(1)) | two-point alpha | SSE_ln vs sqrt(wt)*sigma_u | SSE_ln vs wt*sigma_u | class |")
+    a("|---|---|---|---|---|---|---|")
     for form in FORMS:
         ft = an.fits[form]
-        a(f"| {form} | {ft['alpha_fit']:.4f} | {ft['alpha_ratio_256_1']:.4f} | {ft['sse_ln_sqrt']:.4f} | {ft['sse_ln_linear']:.4f} | {ft['class']} |")
+        a(f"| {form} | {ft['alpha_fit']:.4f} | {ft['log2_sigma_ratio_256_1']:.4f} | {ft['alpha_two_point']:.4f} | {ft['sse_ln_sqrt']:.4f} | {ft['sse_ln_linear']:.4f} | {ft['class']} |")
     a("")
     a("## Independence (deck vs mult, paired by seed and replica at equal weight)")
     a("")
@@ -563,7 +565,7 @@ def write_record(
     closer = "sqrt(wt)" if dk["sse_ln_sqrt"] < dk["sse_ln_linear"] else "wt"
     a(
         f"1. **The deck as generated**: sigma_abs scales as {dk['class']} (alpha_fit {dk['alpha_fit']:.3f}; two-point "
-        f"estimate {dk['alpha_ratio_256_1']:.3f}); its ln-space SSE is smaller against the {closer} reference curve "
+        f"estimate {dk['alpha_two_point']:.3f}); its ln-space SSE is smaller against the {closer} reference curve "
         f"({min(dk['sse_ln_sqrt'], dk['sse_ln_linear']):.3f} vs {max(dk['sse_ln_sqrt'], dk['sse_ln_linear']):.3f})."
     )
     gen_is_mult = " mult=" in gen_fragment.cap_params(1)
@@ -666,8 +668,8 @@ def main() -> int:
         print(f"deck form: {gen_fragment.cap_params(256)}")
         for form in FORMS:
             ft = an.fits[form]
-            print(f"  {form:5s}: alpha_fit={ft['alpha_fit']:.4f} alpha_ratio={ft['alpha_ratio_256_1']:.4f} "
-                  f"sse_sqrt={ft['sse_ln_sqrt']:.3f} sse_lin={ft['sse_ln_linear']:.3f} -> {ft['class']}")
+            print(f"  {form:5s}: alpha_fit={ft['alpha_fit']:.4f} alpha_two_point={ft['alpha_two_point']:.4f} "
+                  f"log2_sigma_ratio_256_1={ft['log2_sigma_ratio_256_1']:.4f} sse_sqrt={ft['sse_ln_sqrt']:.3f} sse_lin={ft['sse_ln_linear']:.3f} -> {ft['class']}")
         print(f"  unit  : C_u={an.unit['mean_f'] * 1e15:.4f} fF sigma_u/C={an.unit['frac_sigma_pct']:.4f}% (N={an.unit['n']})")
         print(f"  negctrl {'PASS' if an.negctrl['pass'] else 'FAIL'} (C_u={an.negctrl['c_unit_f'] * 1e15:.4f} fF, "
               f"max dev {an.negctrl['max_abs_dev_from_wt_times_unit_f']:.1e} F); "

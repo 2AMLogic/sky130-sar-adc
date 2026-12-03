@@ -26,10 +26,11 @@ the same single-array circuit. Step 0 measured single-unit fractional mismatch
 with that spelling on open_pdks f6eeac7 and ngspice 47. The earlier per-code
 simulations used c6d73a3 and ngspice 46.
 `klt yield` must report the control `detected` (its Clopper-Pearson yield
-interval disjoint from the nominal's) for the envelope to count as evidence.
+interval disjoint from the nominal's) for both marginal metrics, with every
+requested legacy control draw measurable.
 The third request, mc_zero, checks for repeatable peaks with mismatch disabled
-below the deterministic error budget on the fixed deck and for spread among
-the enabled draws at the same PVT.
+within the deterministic error budget on the fixed deck at 27 °C. The enabled
+DNL and INL peaks must each vary across seeds at every graded temperature.
 
 PVT. Shared seeds pair the two controls with the nominal member at 27 °C.
 Confidence intervals use the draws at each temperature. The pooled pass
@@ -438,7 +439,7 @@ def run_yield(doc: dict, sample_path: Path, klt_bin: Path | None) -> dict:
     return report
 
 
-def qualify_mismatch_grade(report: dict, matched: list[dict], zero: list[dict], runs: dict) -> None:
+def qualify_mismatch_grade(report: dict, samples: dict, runs: dict) -> None:
     """Apply the campaign controls before publishing any statistical grade."""
     reasons = []
     models = {name: info["executed_pdk"] for name, info in runs.items()}
@@ -448,33 +449,51 @@ def qualify_mismatch_grade(report: dict, matched: list[dict], zero: list[dict], 
     if not comparable:
         reasons.append("The workers did not establish a common executing sky130A open_pdks revision.")
 
+    control = samples["mc_mf"]  # checked_draws verified the full requested grid
+    measurable = sum(s["ok"] for s in control)
+    complete = measurable == len(control)
+    if not complete:
+        reasons.append(f"Only {measurable}/{len(control)} legacy-deck control draws were measurable at 27 °C.")
+
     activity = {}
     by_name = {m["name"]: m for m in report["measurements"]}
     for metric in ("dnl", "inl"):
-        disabled = [s[metric] if s["ok"] else None for s in zero]
-        enabled_count = len({s[metric] for s in matched if s["ok"]})
+        disabled = [s[metric] if s["ok"] else None for s in samples["mc_zero"]]
+        counts = {f"{t:g}": len({s[metric] for s in samples["mc_fixed"] if s["ok"] and s["temp_c"] == t})
+                  for t in NOMINAL_TEMP_C}
+        enabled_count = counts["27"]
         detected = (len(disabled) == ZERO_DRAWS and None not in disabled and len(set(disabled)) == 1
                     and max(disabled) <= ZERO_PEAK_LIMIT_LSB and enabled_count > 1)
         activity[metric] = {"disabled_peaks_lsb": disabled, "distinct_enabled_peaks": enabled_count,
+                            "distinct_enabled_peaks_by_temp_c": counts,
                             "verdict": "detected" if detected else "unconfirmed"}
         if not detected:
             reasons.append(f"{metric.upper()} mismatch activity or disabled baseline is unconfirmed.")
-        control = by_name[f"sampled_{metric}_max_lsb_27c"].get("negative_control") or {}
-        if control.get("verdict") != "detected":
+        comparison = by_name[f"sampled_{metric}_max_lsb_27c"].get("negative_control") or {}
+        if comparison.get("verdict") != "detected":
             reasons.append(f"The 27 °C {metric.upper()} legacy-deck comparison did not detect the control.")
 
+    invalid_rows = set(by_name) if reasons else set()
+    for metric, check in activity.items():
+        for temp, count in check["distinct_enabled_peaks_by_temp_c"].items():
+            if temp != "27" and count < 2:
+                reasons.append(f"{metric.upper()} mismatch activity is unconfirmed at {temp} °C ({count} distinct peaks).")
+                invalid_rows.update((f"sampled_{metric}_max_lsb_{temp}c", f"sampled_joint_max_lsb_{temp}c"))
+
     report["mismatch_controls"] = {"executed_pdks": models, "disabled_peak_limit_lsb": ZERO_PEAK_LIMIT_LSB,
+                                   "legacy_control_draws": {"requested": len(control), "measurable": measurable},
                                    "activity": activity, "reasons": reasons}
     report["klt_status"] = report["status"]
     if reasons:
         report["status"] = "insufficient_evidence"
-        for row in report["measurements"]:
+        for name in invalid_rows:
+            row = by_name[name]
             row["klt_status"] = row["status"]
             row["status"] = "insufficient_evidence"
-            control = row.get("negative_control")
-            if control and not comparable:
-                control["klt_verdict"] = control["verdict"]
-                control["verdict"] = "inconclusive"
+            comparison = row.get("negative_control")
+            if comparison and (not comparable or not complete):
+                comparison["klt_verdict"] = comparison["verdict"]
+                comparison["verdict"] = "inconclusive"
 
 
 def provenance_for(record_id: str, netlist_text: str, submitter: dict) -> evidence.ProvenanceInfo:
@@ -593,7 +612,7 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
                 }
             doc["measurements"].append(point)
     yield_report = run_yield(doc, yield_json.with_suffix(".samples.json"), klt_bin)
-    qualify_mismatch_grade(yield_report, matched, samples["mc_zero"], runs)
+    qualify_mismatch_grade(yield_report, samples, runs)
     yield_json.write_text(json.dumps(yield_report, indent=2))
     controls = yield_report["mismatch_controls"]
 
@@ -641,9 +660,9 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
         "and the verdict is read, not assumed."
     )
     a(
-        f"- **Negative control**: {len(control)} draws of {desc} at {control_corners}, seed {seed}. `klt yield` verdict "
+        f"- **Negative control**: {len(control_ok)}/{len(control)} requested draws measurable for {desc} at {control_corners}, seed {seed}. `klt yield` verdict "
         "uses nominal draws at that same PVT point. The DNL and INL comparisons must both read `detected`. "
-        "The joint row also reports its control verdict."
+        "Every requested control draw must be measurable. The joint row also reports its control verdict."
     )
     a(f"- **Mismatch activity at 27 °C**: {ZERO_DRAWS} fixed-deck draws at mismatch_scale=0, "
       "compared with the enabled fixed deck at the same PVT point. All disabled draws must be measurable "
@@ -654,6 +673,9 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
         peaks = ", ".join(f"{v:.6g}" if v is not None else "unmeasurable" for v in check["disabled_peaks_lsb"])
         a(f"  - {metric.upper()}: {check['verdict']} "
           f"(disabled peaks [{peaks}] LSB, {check['distinct_enabled_peaks']} distinct enabled peaks).")
+        counts = check["distinct_enabled_peaks_by_temp_c"]
+        a(f"    Distinct enabled {metric.upper()} peaks by temperature: " +
+          ", ".join(f"{t} °C: {n}" for t, n in counts.items()) + ".")
     a(f"- **Mismatch yield grade** is `{yield_report['status']}`. "
       f"The statistical grade from `klt yield` is `{yield_report['klt_status']}`.")
     for reason in controls["reasons"]:
@@ -715,8 +737,8 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
     a("")
     a("The joint measurement grades the larger absolute peak for each individual draw across the sampled codes and transitions.")
     a("")
-    a("| measurement | n | yield (empirical, 95% CI) | Cpk | sigma-to-spec | sample-size verdict | negative control (yield, CI, verdict) |")
-    a("|---|---|---|---|---|---|---|")
+    a("| measurement | qualified status | n | yield (empirical, 95% CI) | Cpk | sigma-to-spec | sample-size verdict | negative control (yield, CI, verdict) |")
+    a("|---|---|---|---|---|---|---|---|")
     for m in yield_report.get("measurements", []):
         emp = (m.get("yield") or {}).get("empirical") or {}
         ci = emp.get("confidence_interval") or {}
@@ -728,7 +750,7 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
         comparison = (f"{ncy.get('estimate', float('nan')):.4f} [{ncci.get('low', float('nan')):.4f}, "
                       f"{ncci.get('high', float('nan')):.4f}] **{nc.get('verdict')}**" if nc else "—")
         a(
-            f"| `{m.get('name')}` | {m.get('n')} | {emp.get('estimate', float('nan')):.4f} [{ci.get('low', float('nan')):.4f}, "
+            f"| `{m['name']}` | {m['status']} | {m.get('n')} | {emp.get('estimate', float('nan')):.4f} [{ci.get('low', float('nan')):.4f}, "
             f"{ci.get('high', float('nan')):.4f}] | {cap.get('cpk')} | {cap.get('sigma_to_spec')} | {ss.get('verdict')} "
             f"(required_n={ss.get('required_n')}, required_n_for_target={ss.get('required_n_for_target')}, method={ss.get('method')}) | "
             f"{comparison} |"

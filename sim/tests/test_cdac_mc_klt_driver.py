@@ -72,22 +72,29 @@ class TestCampaignRecord(unittest.TestCase):
         self.yields = self.root / "yield-reports"
         self.enterContext(patch.object(run_mc_klt, "EXPERIMENT_DIR", self.root))
         self.enterContext(patch.object(run_mc_klt, "YIELD_DIR", self.yields))
+        self.make_reports(n=2)
+        # Report/provenance tests only need the sample document. The integration
+        # test below exercises the production grader with the pinned native tool.
+        self.grader = patch.object(run_mc_klt, "run_yield", side_effect=self.fixture_yield)
+        self.grader.start()
+        self.addCleanup(self.grader.stop)
+
+    def make_reports(self, n):
         self.reports = {}
         for name, body, temps, _ in run_mc_klt.MEMBERS:
             shutil.copyfile(run_mc_klt.REQUEST_DIR / body, self.inputs / body)
-            req = run_mc_klt.member_request(name, body, temps, n=2, seed=41)
+            req = run_mc_klt.member_request(name, body, temps, n=n, seed=41)
             mc = req["monte_carlo"]
             (self.inputs / name).write_text(json.dumps(req))
             stem = name.removesuffix(".request.json")
             corners = []
             for temp in temps:
-                for i in range(2):
-                    # Both decks have the same error at 27 C, other temperatures are ideal.
+                for i in range(mc["n"]):
                     volts = {c: c * run_mc_klt.run_mc.ARRAY_IDEAL_STEP_V for c in run_mc_klt.run_mc.CODES_MC}
-                    if temp == 27 and i == 1 and mc["mismatch_scale"]:
-                        volts[1] += 0.02
+                    if i == 1 and mc["mismatch_scale"]:
+                        volts[1] += 0.02 if temp == 27 else 0.0002
                     deck = self.root / stem / f"{temp}-{i}" / "corner.cir"
-                    deck.parent.mkdir(parents=True)
+                    deck.parent.mkdir(parents=True, exist_ok=True)
                     deck.write_text("\n".join([
                         f".options seed={41 + i}", f".param mc_sample_index={i}",
                         ".param mc_process_seed=713", f".param mc_mismatch_seed={101+i}",
@@ -113,11 +120,6 @@ class TestCampaignRecord(unittest.TestCase):
             }}
 
         self.write_logs()
-        # Report/provenance tests only need the sample document. The integration
-        # test below exercises the production grader with the pinned native tool.
-        self.grader = patch.object(run_mc_klt, "run_yield", side_effect=self.fixture_yield)
-        self.grader.start()
-        self.addCleanup(self.grader.stop)
 
     @staticmethod
     def fixture_yield(doc, sample_path, klt_bin):
@@ -281,6 +283,75 @@ class TestCampaignRecord(unittest.TestCase):
             self.assertIn(f"{metric}: unconfirmed (disabled peaks [0.3, 0.3] LSB", md)
             for peak in grade["mismatch_controls"]["activity"][metric.lower()]["disabled_peaks_lsb"]:
                 self.assertAlmostEqual(peak, 0.30)
+
+    def test_flat_metric_at_one_temperature_invalidates_its_joint_yield(self):
+        # Shift both ends of an isolated adjacent pair equally to vary only INL.
+        for corner in self.reports["mc_fixed"]["corners"]:
+            if corner["temperature_c"] == -40 and corner["monte_carlo"]["sample_index"] == 1:
+                for m in corner["measurements"]:
+                    code = int(m["name"].split("_")[-1])
+                    if m["name"].startswith("vtop_p_"):
+                        m["value"] = code * run_mc_klt.run_mc.ARRAY_IDEAL_STEP_V
+                        if code in (127, 128):
+                            m["value"] += 0.0002
+            if corner["temperature_c"] == 125:
+                corner["measurements"] = self.reports["mc_zero"]["corners"][0]["measurements"]
+        self.write_logs()
+        self.record()
+        grade = self.grade()
+        self.assertEqual(grade["status"], "insufficient_evidence")
+        md = (self.root / "records/test-run.md").read_text()
+        for row in grade["measurements"]:
+            flat = "125c" in row["name"] or row["name"] in ("sampled_dnl_max_lsb_-40c", "sampled_joint_max_lsb_-40c")
+            self.assertEqual(row["status"], "insufficient_evidence" if flat else "pass")
+            self.assertIn(f"| `{row['name']}` | {row['status']} |", md)
+
+    def test_partial_control_cannot_qualify_a_passing_raw_grade(self):
+        self.reports["mc_mf"]["corners"][0]["status"] = "error"
+        self.record()
+        grade = self.grade()
+        self.assert_inconclusive(grade)
+        self.assertEqual(grade["mismatch_controls"]["legacy_control_draws"], {"measurable": 1, "requested": 2})
+        for row in grade["measurements"]:
+            if row["negative_control"]:
+                self.assertEqual(row["negative_control"], {"verdict": "inconclusive", "klt_verdict": "detected"})
+
+    @unittest.skipUnless(os.environ.get("CDAC_KLT_YIELD_BIN"), "requires the pinned native yield tool")
+    def test_two_failed_controls_with_366_missing_or_within_limit(self):
+        self.grader.stop()
+        klt = Path(os.environ["CDAC_KLT_YIELD_BIN"]).resolve()
+        env = run_mc_klt.evidence
+        self.enterContext(patch.object(env, "git_info", return_value=env.git_info()))
+        self.enterContext(patch.object(env, "REPO_ROOT", self.root))
+        self.make_reports(n=368)
+        for corner in self.reports["mc_fixed"]["corners"] + self.reports["mc_mf"]["corners"]:
+            index = corner["monte_carlo"]["sample_index"]
+            error_lsb = 0.1 + 0.0001 * index
+            peak = next(m for m in corner["measurements"] if m["name"] == "vtop_p_1")
+            peak["value"] = run_mc_klt.run_mc.ARRAY_IDEAL_STEP_V + error_lsb * run_mc_klt.run_mc.RATIFIED_LSB_V
+        controls = self.reports["mc_mf"]["corners"]
+        for corner in controls[:2]:
+            peak = next(m for m in corner["measurements"] if m["name"] == "vtop_p_1")
+            peak["value"] += 2 * run_mc_klt.run_mc.RATIFIED_LSB_V
+        self.write_logs()
+        for status, count, raw in (("error", 2, "detected"), ("pass", 368, "not_detected")):
+            with self.subTest(status=status):
+                run = self.run.with_name(f"control-{status}")
+                shutil.copytree(self.inputs, run / "inputs")
+                for corner in controls[2:]:
+                    corner["status"] = status
+                self.assertEqual(self.record(run, klt_bin=klt), 0)
+                grade = self.grade(run.name)
+                self.assertEqual(grade["status"], "insufficient_evidence")
+                self.assertEqual(grade["mismatch_controls"]["legacy_control_draws"],
+                                 {"measurable": count, "requested": 368})
+                comparisons = [row["negative_control"] for row in grade["measurements"] if row.get("negative_control")]
+                self.assertEqual(len(comparisons), 3)
+                for ctl in comparisons:
+                    self.assertEqual(ctl.get("klt_verdict", ctl["verdict"]), raw)
+                    self.assertEqual(ctl["verdict"], "inconclusive" if count == 2 else raw)
+                if count == 2:
+                    self.assertEqual(grade["klt_status"], "pass")
 
     def test_missing_grader_leaves_run_id_available_for_retry(self):
         self.grader.stop()

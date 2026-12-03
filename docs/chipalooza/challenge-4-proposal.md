@@ -1801,7 +1801,7 @@ here rather than argued to be the same one:
 
 Check 18 counts the row/flow pairs and lists the campaigns that lack a pointer.
 
-> of the **37** (spec row, evidence flow) citation pairs in Section 4's table, **26** name a flow that publishes a `LATEST` pointer and are therefore freshness-checked by check 3; the remaining **11** name a flow that publishes none, whose current record nothing grades: `sim/cdac-array-transfer` (**13** records), `sim/comparator-decision` (**19** records), `sim/digital-functional` (**2** records), `sim/digital-sta` (**2** records), `sim/harness-corner-smoke` (**1** record), `sim/mc-smoke` (**1** record), `sim/sampling-frontend` (**4** records).
+> of the **37** (spec row, evidence flow) citation pairs in Section 4's table, **26** name a flow that publishes a `LATEST` pointer and are therefore freshness-checked by check 3; the remaining **11** name a flow that publishes none, whose current record nothing grades: `sim/cdac-array-transfer` (**15** records), `sim/comparator-decision` (**19** records), `sim/digital-functional` (**2** records), `sim/digital-sta` (**2** records), `sim/harness-corner-smoke` (**1** record), `sim/mc-smoke` (**1** record), `sim/sampling-frontend` (**4** records).
 
 (30 → **31** pairs and 21 → **22** freshness-checked on 2026-11-13,
 issue #841: the **Sample rate** row's new `sim/reference-drive-budget`
@@ -6334,7 +6334,7 @@ tracker already owns.
      snapshot of the renamed DUT netlist that check 25 *does* see, which is
      why the deck count below still moves by one):
 
-     > across the **280** SPICE decks under `sim/`, **0** carry an inductor
+     > across the **282** SPICE decks under `sim/`, **0** carry an inductor
      > card
 
      (164 → **165** on 2026-10-03: issue #525's PR #533 added
@@ -6955,7 +6955,7 @@ and is not claimed to be met.
   [citation gate](check_proposal_citations.py), whose rationale is in
   [`docs/citation-gate.md`](../citation-gate.md) — is what replaces it:
 
-  > **127** of the **132** records under `sim/*/records/` name both an `ngspice`
+  > **129** of the **134** records under `sim/*/records/` name both an `ngspice`
   > version and a 40-hex `open_pdks` commit, while of the **122** records under
   > `layout/*/reports/` and `layout/*/erc-reports/` **121** name a `klt`
   > version and **84** name the `open_pdks` commit

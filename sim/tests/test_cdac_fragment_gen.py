@@ -55,6 +55,18 @@ class TestGenFragmentStructural(unittest.TestCase):
             self.assertTrue(any(t.startswith("mult=") for t in toks), f"cap instance without mult= : {ln!r}")
             self.assertFalse(any(t.startswith("MF=") for t in toks), f"bare MF= on cap instance: {ln!r}")
 
+    def test_square_root_scaling_gives_half_for_both_exponent_estimates(self):
+        import probe_bit_weight_scaling as probe
+
+        nominal = {i: float(i.wt) for i in probe.instances(2)}
+        values = {i: v + (1 if i.replica % 2 else -1) * i.wt ** 0.5 / 100 for i, v in nominal.items()}
+        runs = [probe.Run(probe.MISMATCH_CORNER, 1, label, "", "", values) for label in ("mm_seed1", "mm_seed1_repeat")]
+        runs.append(probe.Run(probe.PLAIN_CORNER, 1, "plain_seed1", "", "", nominal))
+        for fit in probe.analyze(runs, 2).fits.values():
+            self.assertAlmostEqual(fit["log2_sigma_ratio_256_1"], 4.0)
+            self.assertAlmostEqual(fit["alpha_two_point"], 0.5)
+            self.assertAlmostEqual(fit["alpha_fit"], 0.5)
+
     def test_weight_parameter_matches_the_installed_mismatch_corner(self):
         import probe_bit_weight_scaling as probe
 

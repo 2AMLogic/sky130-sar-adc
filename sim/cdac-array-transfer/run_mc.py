@@ -45,6 +45,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import math
 import re
 import shutil
 import statistics
@@ -141,6 +142,8 @@ def dnl_inl_from_vdiff(vdiff: dict[int, float]) -> tuple[float, float]:
     the per-draw metric shared by `_parse_draw()` (local ngspice log) and the
     `klt sim` Monte Carlo report path (run_mc_klt.py), so both report the
     same quantity from the same code set (issue #1118)."""
+    if any(not math.isfinite(vdiff.get(code, math.nan)) for code in CODES_MC):
+        return math.nan, math.nan
     dnl_lsb = {}
     for c1, c2 in ADJACENT_PAIRS_MC:
         actual_step = vdiff[c2] - vdiff[c1]
@@ -166,11 +169,8 @@ def _parse_draw(seed: int | None, log_text: str) -> Draw:
     without re-running the expensive simulation."""
     names = measure_names()
     parsed = measure.parse(log_text, names)
-    vdiff = {}
-    for code in CODES_MC:
-        vp = parsed.get(f"vtop_p_{code}")
-        vn = parsed.get(f"vtop_n_{code}")
-        vdiff[code] = (vp - vn) if (vp is not None and vn is not None) else float("nan")
+    vdiff = {code: parsed.get(f"vtop_p_{code}", math.nan) - parsed.get(f"vtop_n_{code}", math.nan)
+             for code in CODES_MC}
     dnl_max, inl_max = dnl_inl_from_vdiff(vdiff)
     return Draw(
         seed=seed if seed is not None else -1, vdiff=vdiff,
@@ -454,6 +454,9 @@ def write_evidence(
     target_yield: float = 0.99,
     supersedes: str = "",
 ) -> tuple[Path, bool]:
+    for draw in (*result.draws, *result.negctrl):
+        if not (math.isfinite(draw.dnl_max_lsb) and math.isfinite(draw.inl_max_lsb)):
+            raise ValueError(f"incomplete CDAC linearity draw at seed {draw.seed}")
     prov = draw_provenance(result)
     record_id = prov.record_id
     record_path = prov.record_path

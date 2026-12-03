@@ -16,7 +16,7 @@
 - **Superseded by**: (none while this record stands)
 - **Related**: #1118 (this decision), PR #1036 / #1016 (DR-027 and the EE
   review that raised the mechanism), #1031 / #1032 (blocked on DR-027),
-  [DR-003](DR-003-cdac-array-design.md), [DR-005](DR-005-cdac-array-design.md)
+  [DR-003 Item 3](DR-003-numeric-spec-derivation.md#item-3--cdac-unit-cap-and-array-size-matching-limited-at-c_u--865-ff--415-above-the-ktc-floor), [DR-005](DR-005-cdac-array-design.md)
   (documents the `MF=2^i` convention this record replaces for the Monte
   Carlo deck), [DR-007](DR-007-revised-enob-inl-dnl-targets.md),
   [DR-019](DR-019-cdac-unit-cap-grid-legal-plate-resize.md). Evidence:
@@ -27,11 +27,11 @@
 
 ## Context
 
-Every CDAC INL/DNL Monte Carlo record in this repo (#29's `20260828-005006`,
-#498's `20261001-124049`, DR-007's reanalysis of it, and PR #1036's
-attribution study and pilot) was simulated on a deck that weights bit k as
-one `sky130_fd_pr__cap_mim_m3_1` instance written
-`MF=2^k m=2^k`. PR #1036's EE review said that leaves `mult` at 1 so each
+DR-007 derived its linearity candidate by rescoring the August #29 logs
+(`20260828-005006-0c70212`, 1.8988 µm plate). The October #498 run
+(`20261001-124049-5207381`) used the 1.9000 µm plate. Both decks, and
+PR #1036’s attribution study and pilot, represent bit k with one
+`sky130_fd_pr__cap_mim_m3_1` instance written `MF=2^k m=2^k`. PR #1036's EE review said that leaves `mult` at 1 so each
 bit carries a single unit's fractional mismatch; the issue's curation
 countered, from a file read, that the card has `mf` and the deck is correct.
 Both cannot hold, and the question is measurable, so issue #1118 Step 0
@@ -52,8 +52,8 @@ open_pdks `f6eeac7`).
   undeclared parameter.
 - Measured scaling of the per-bit absolute capacitance sigma at `tt_mm`:
   the generator's `MF={wt} m={wt}` form gives `sigma_abs ~ wt^1.000`
-  (log2 sigma(256)/sigma(1) = 8.07); the literal `mult={wt} m={wt}` form
-  gives `wt^0.506` (4.01). The sqrt(wt) exponent is what 2^k independent
+  (two-point exponent 1.0083). The literal `mult={wt} m={wt}` form
+  gives `wt^0.506` (two-point exponent 0.5014). The sqrt(wt) exponent is what 2^k independent
   unit cells give; wt^1 is one unit's fractional sigma scaled by `m`.
   Unit bank: C_u = 8.4047 fF, sigma_u/C = 0.2366 % (card prediction
   8.4050 fF, 0.2293 %). Plain corner reads exactly nominal; seed re-run is
@@ -153,8 +153,13 @@ declare -- inert at plain corners, wrong at `_mm` corners.
   measured the weighting law on `f6eeac7`. The historical deck topology
   alone prevents a plate-yield inference. A fleet record on one array
   per draw can supersede these results for the sampled-code comparison.
-  The Step 0 records measure two different generated decks. Keep both
-  records as independent evidence of the before- and after-fix scaling.
+  Step 0 pairs the two generated decks by seed (1–4) and replica. The
+  literal controls and unit bank repeat exactly across the two records.
+  Count each literal form once (256 draws per weight) and the unit bank
+  once (1,024 draws). For the original and corrected generated decks,
+  the two-point exponents are 1.0083 and 0.5083, respectively.
+  [Original-deck reanalysis](../../sim/cdac-array-transfer/records/20261203-213020-9b29f439.md)
+  and [corrected-deck reanalysis](../../sim/cdac-array-transfer/records/20261203-213021-9b29f439.md).
 - **DR-007's INL/DNL candidate (`<= +-2.0 LSB`) rests on the same deck.**
   Its ENOB candidate depends on it too: DR-007's composite ENOB estimate
   (`sim/enob-estimate/`) uses this campaign's mismatch INL, so the ENOB
@@ -202,7 +207,7 @@ declare -- inert at plain corners, wrong at `_mm` corners.
   `mult=` deck at `tt_mm`, -40/27/125 C, 1.8 V, n = 368 per point (1,104 temperature/draw observations) with the as-built `MF=` deck as `klt yield`'s negative control
   (n = 368). A third request repeats the fixed deck at 27 °C on two seeds
   with `mismatch_scale=0`. Verifying activity requires identical sampled
-  peaks on both disabled draws and spread on the enabled draws. Each disabled
+  peaks on both disabled draws and spread in each enabled metric at each graded temperature. Each disabled
   peak must also be at most 0.25 ADC LSB, a quarter of the 1 LSB campaign
   limit. For scale, the original #498 plain-corner log at seed 1 gives
   0.2364 LSB DNL and 0.1534 LSB INL. The recorder reports each disabled
@@ -227,10 +232,12 @@ declare -- inert at plain corners, wrong at `_mm` corners.
   setting, transient, measurement cards and voltages in the
   ngspice log. The report, decks, logs, yield files, snapshot and record
   are preserved under one run ID. A mismatch yield grade requires both
-  activity checks, detection of both marginal legacy-deck controls, and a
+  activity checks, a measurable result for every requested legacy control draw,
+  detection of both marginal legacy-deck controls, and a
   common identified open_pdks revision across all executing workers for the
-  three requests. When any check fails, the campaign and per-measurement
-  statuses read `insufficient_evidence`. The statistical yields and
+  three requests. A failed 27 °C control or a worker model mismatch makes
+  all grades `insufficient_evidence`. A flat series at −40 or 125 °C makes
+  the affected metric, its joint yield at that temperature and the campaign inconclusive. The statistical yields and
   measured peaks remain available for diagnosis.
   Corrections use a fresh ID and cite the earlier record in `Supersedes`.
   Ratifying a row across the process and supply range requires additional

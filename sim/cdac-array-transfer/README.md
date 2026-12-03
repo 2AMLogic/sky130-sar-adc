@@ -178,6 +178,36 @@ The corrected `mult={wt} m={wt}` gave `wt^0.500` (record
 `c6d73a3` and ngspice 46. Their snapshots establish the per-code topology
 and `MF=` spelling. The scaling on that older revision remains unverified.
 
+#### Recomputing the Step 0 exponents
+
+The before/after runs use the same seeds and replica positions. Each fit uses
+256 samples per weight. The corrected records give the two-point exponent for
+all three forms. [Original deck](records/20261203-213020-9b29f439.md) · [Corrected deck](records/20261203-213021-9b29f439.md)
+
+From the repository root, this prints the nine-weight fit, the raw log ratio and the
+two-point exponent from each original sample file.
+
+```sh
+python3 - <<'PYTHON'
+import csv, math, statistics
+from collections import defaultdict
+from pathlib import Path
+
+for path in sorted(Path("sim/cdac-array-transfer/diagnostics").glob("20261130-22*/samples.csv")):
+    groups = defaultdict(list)
+    with path.open() as samples:
+        for row in csv.DictReader(samples):
+            if row["corner"] == "tt_mm" and not row["label"].endswith("_repeat"):
+                groups[row["form"], int(row["weight"])].append(float(row["c_eff_f"]))
+    weights = [2**i for i in range(9)]
+    for form in ("deck", "mult", "mf"):
+        sigma = [statistics.stdev(groups[form, w]) for w in weights]
+        fit = statistics.linear_regression(list(map(math.log2, weights)), list(map(math.log2, sigma)))
+        ratio = math.log2(sigma[-1] / sigma[0])
+        print(path.parent.name, form, f"{fit.slope:.4f} {ratio:.4f} {ratio / 8:.4f}")
+PYTHON
+```
+
 ### DNL/INL Monte Carlo on the batch fleet (issue #1118)
 
 `run_mc_klt.py` runs the same code set and per-draw `dnl_inl_from_vdiff`
@@ -211,10 +241,9 @@ pooled result is a descriptive pass fraction. A third request runs two
 seeds at 27 °C with mismatch disabled on the corrected deck. The recorder
 reports both disabled DNL and INL peaks. Each must repeat across seeds and
 stay within 0.25 ADC LSB, a quarter of the campaign limit. The enabled
-peaks must vary.
+DNL and INL peaks must each vary across seeds at every graded temperature.
 The DNL and INL control comparisons each use 368 nominal and 368 control
-draws at `tt_mm`, 27 °C and 1.8 V. Both must report `detected` for the
-control to support the campaign.
+draws at `tt_mm`, 27 °C and 1.8 V. All requested control draws must be measurable and both comparisons must report `detected`.
 
 `--run` submits all three requests from the new run's `inputs/` directory.
 For manual collection, attach using those saved requests and the original
@@ -232,11 +261,13 @@ Recording requires a completed `klt yield` grade for all nine measurements.
 If grading fails, correct the inputs or tool and retry the same run ID.
 The campaign JSON retains the statistical result in `klt_status`. Its
 `status` and all nine measurement statuses read `insufficient_evidence`
-if either mismatch-activity check fails, either marginal legacy-deck
-control is undetected, or any member or shard lacks a matching executed
+if the 27 °C activity check fails, the legacy control has missing draws,
+either marginal comparison is undetected, or any member or shard lacks a matching executed
 sky130A open_pdks revision. An image stamp for a staged model cannot
 identify that revision. The `mismatch_controls` field records the reasons,
-worker revisions and disabled peaks alongside the measured yields.
+worker revisions, control draw counts and disabled peaks alongside the measured yields.
+A flat DNL or INL series at −40 or 125 °C makes that metric, its joint yield
+at that temperature, and the overall campaign grade inconclusive.
 
 A completed record ID is immutable. To correct a record using the same
 simulation, copy the original `inputs/` into a fresh run directory, pass
