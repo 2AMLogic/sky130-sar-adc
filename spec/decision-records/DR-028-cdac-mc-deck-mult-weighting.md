@@ -226,7 +226,12 @@ declare -- inert at plain corners, wrong at `_mm` corners.
   the executed circuit fingerprint, model section, temperature, mismatch
   setting, transient, measurement cards and voltages in the
   ngspice log. The report, decks, logs, yield files, snapshot and record
-  are preserved under one run ID.
+  are preserved under one run ID. A mismatch yield grade requires both
+  activity checks, detection of both marginal legacy-deck controls, and a
+  common identified open_pdks revision across all executing workers for the
+  three requests. When any check fails, the campaign and per-measurement
+  statuses read `insufficient_evidence`. The statistical yields and
+  measured peaks remain available for diagnosis.
   Corrections use a fresh ID and cite the earlier record in `Supersedes`.
   Ratifying a row across the process and supply range requires additional
   evidence.

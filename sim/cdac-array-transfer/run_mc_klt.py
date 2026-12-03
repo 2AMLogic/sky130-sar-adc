@@ -416,10 +416,9 @@ def klt_env_prose(klt_bin: Path | None) -> str:
     return f"{ver} (klayout-tools {pv[0]}, klt-yield-native {pv[1]}; klt yield envelope; pin sim/yield-requirements.txt)" if len(pv) == 2 else f"{ver} (klt yield envelope)"
 
 
-def run_yield(doc: dict, out_json: Path, klt_bin: Path | None) -> dict:
+def run_yield(doc: dict, sample_path: Path, klt_bin: Path | None) -> dict:
     if not klt_bin:
         raise SystemExit("cannot grade the campaign: install sim/yield-requirements.txt and pass --klt-yield-bin")
-    sample_path = out_json.with_name(out_json.stem + ".samples.json")
     sample_path.write_text(json.dumps(doc, indent=2))
     cite = str(sample_path.resolve().relative_to(evidence.REPO_ROOT))
     proc = subprocess.run([str(klt_bin), "yield", cite, "--format", "json"], capture_output=True, text=True,
@@ -436,8 +435,46 @@ def run_yield(doc: dict, out_json: Path, klt_bin: Path | None) -> dict:
             raise ValueError("grade or measurements differ from the requested campaign")
     except (ValueError, KeyError, TypeError) as err:
         raise SystemExit(f"invalid klt yield envelope: {err}") from err
-    out_json.write_text(json.dumps(report, indent=2))
     return report
+
+
+def qualify_mismatch_grade(report: dict, matched: list[dict], zero: list[dict], runs: dict) -> None:
+    """Apply the campaign controls before publishing any statistical grade."""
+    reasons = []
+    models = {name: info["executed_pdk"] for name, info in runs.items()}
+    fixed_model = models["mc_fixed"]
+    comparable = (fixed_model is not None and fixed_model.startswith("sky130A @ ")
+                  and len(set(models.values())) == 1)
+    if not comparable:
+        reasons.append("The workers did not establish a common executing sky130A open_pdks revision.")
+
+    activity = {}
+    by_name = {m["name"]: m for m in report["measurements"]}
+    for metric in ("dnl", "inl"):
+        disabled = [s[metric] if s["ok"] else None for s in zero]
+        enabled_count = len({s[metric] for s in matched if s["ok"]})
+        detected = (len(disabled) == ZERO_DRAWS and None not in disabled and len(set(disabled)) == 1
+                    and max(disabled) <= ZERO_PEAK_LIMIT_LSB and enabled_count > 1)
+        activity[metric] = {"disabled_peaks_lsb": disabled, "distinct_enabled_peaks": enabled_count,
+                            "verdict": "detected" if detected else "unconfirmed"}
+        if not detected:
+            reasons.append(f"{metric.upper()} mismatch activity or disabled baseline is unconfirmed.")
+        control = by_name[f"sampled_{metric}_max_lsb_27c"].get("negative_control") or {}
+        if control.get("verdict") != "detected":
+            reasons.append(f"The 27 °C {metric.upper()} legacy-deck comparison did not detect the control.")
+
+    report["mismatch_controls"] = {"executed_pdks": models, "disabled_peak_limit_lsb": ZERO_PEAK_LIMIT_LSB,
+                                   "activity": activity, "reasons": reasons}
+    report["klt_status"] = report["status"]
+    if reasons:
+        report["status"] = "insufficient_evidence"
+        for row in report["measurements"]:
+            row["klt_status"] = row["status"]
+            row["status"] = "insufficient_evidence"
+            control = row.get("negative_control")
+            if control and not comparable:
+                control["klt_verdict"] = control["verdict"]
+                control["verdict"] = "inconclusive"
 
 
 def provenance_for(record_id: str, netlist_text: str, submitter: dict) -> evidence.ProvenanceInfo:
@@ -507,6 +544,8 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
             except ValueError as err:
                 raise ValueError(f"{stem}: {err}") from err
             runs[stem] = klt_sim.run_info(report)
+            # The Environment block must name the models used by the simulation.
+            runs[stem]["worker_pdk"] = runs[stem]["executed_pdk"]
             dest = run_dir / stem / "report.json"
             if path.resolve() != dest.resolve():
                 attachments[dest] = raw
@@ -553,7 +592,10 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
                     "samples": [s[metric] if s["ok"] else None for s in control], "description": desc,
                 }
             doc["measurements"].append(point)
-    yield_report = run_yield(doc, yield_json, klt_bin)
+    yield_report = run_yield(doc, yield_json.with_suffix(".samples.json"), klt_bin)
+    qualify_mismatch_grade(yield_report, matched, samples["mc_zero"], runs)
+    yield_json.write_text(json.dumps(yield_report, indent=2))
+    controls = yield_report["mismatch_controls"]
 
     def stats(vals):
         return (statistics.fmean(vals), statistics.stdev(vals) if len(vals) > 1 else float("nan"), min(vals), max(vals))
@@ -603,20 +645,21 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
         "uses nominal draws at that same PVT point. The DNL and INL comparisons must both read `detected`. "
         "The joint row also reports its control verdict."
     )
-    zero = samples["mc_zero"]
     a(f"- **Mismatch activity at 27 °C**: {ZERO_DRAWS} fixed-deck draws at mismatch_scale=0, "
       "compared with the enabled fixed deck at the same PVT point. All disabled draws must be measurable "
       "and identical, and the enabled draws must vary across seeds. "
       f"Each disabled peak must be ≤ {ZERO_PEAK_LIMIT_LSB:g} LSB (one quarter of the sampled limit). "
       "An unconfirmed control precludes using the yields as mismatch evidence.")
-    for metric in ("dnl", "inl"):
-        disabled = [s[metric] for s in zero if s["ok"]]
-        enabled = {s[metric] for s in matched if s["ok"]}
-        detected = (len(disabled) == ZERO_DRAWS and len(set(disabled)) == 1
-                    and max(disabled) <= ZERO_PEAK_LIMIT_LSB and len(enabled) > 1)
-        peaks = ", ".join(f"{s[metric]:.6g}" if s["ok"] else "unmeasurable" for s in zero)
-        a(f"  - {metric.upper()}: {'detected' if detected else 'unconfirmed'} "
-          f"(disabled peaks [{peaks}] LSB, {len(enabled)} distinct enabled peaks).")
+    for metric, check in controls["activity"].items():
+        peaks = ", ".join(f"{v:.6g}" if v is not None else "unmeasurable" for v in check["disabled_peaks_lsb"])
+        a(f"  - {metric.upper()}: {check['verdict']} "
+          f"(disabled peaks [{peaks}] LSB, {check['distinct_enabled_peaks']} distinct enabled peaks).")
+    a(f"- **Mismatch yield grade** is `{yield_report['status']}`. "
+      f"The statistical grade from `klt yield` is `{yield_report['klt_status']}`.")
+    for reason in controls["reasons"]:
+        a(f"  - {reason}")
+    for member, model in controls["executed_pdks"].items():
+        a(f"  - The executing PDK for `{member}` is `{model or 'unconfirmed'}`.")
     a("- **Pooled fractions** across repeated seeds and three temperatures (descriptive only):")
     for metric in ("dnl", "inl", "joint"):
         passed = sum(s["ok"] and s[metric] <= TARGET_LIMIT_LSB for s in fixed)
@@ -719,7 +762,7 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
     vs = [(m.get("name"), (m.get("negative_control") or {}).get("verdict"), (m.get("sample_size") or {}).get("verdict"))
           for m in yield_report["measurements"]]
     a(
-        f"3. `klt yield`: sample-size verdicts {[(n, v) for n, _, v in vs]}; negative-control verdicts "
+        f"3. Sample-size verdicts are {[(n, v) for n, _, v in vs]}. Negative-control verdicts are "
         f"{[(n, v) for n, v, _ in vs if v]} (matched PVT point)."
     )
     a(

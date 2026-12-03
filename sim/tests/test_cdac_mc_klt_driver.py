@@ -62,6 +62,8 @@ class TestBodiesAreSingleArray(unittest.TestCase):
 
 
 class TestCampaignRecord(unittest.TestCase):
+    PDK_SHA = "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"
+
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.run = self.root / "klt-sim" / "test-run"
@@ -104,6 +106,8 @@ class TestCampaignRecord(unittest.TestCase):
                                          for c in volts for s in "pn"],
                     })
             self.reports[stem] = {"corners": corners, "environment": {
+                "remote": {"worker_environment": {"pdk": {"variant": "sky130A", "models_staged": False,
+                                                         "stamp_text": f"open_pdks {self.PDK_SHA}"}}},
                 "monte_carlo": {**mc, "mismatch_param": "mc_mm_switch"},
                 "netlist_sha256": run_mc_klt.evidence.sha256_bytes_file(self.inputs / body),
             }}
@@ -116,11 +120,25 @@ class TestCampaignRecord(unittest.TestCase):
         self.addCleanup(self.grader.stop)
 
     @staticmethod
-    def fixture_yield(doc, out_json, klt_bin):
-        out_json.with_suffix(".samples.json").write_text(json.dumps(doc))
-        envelope = {"measurements": []}
-        out_json.write_text(json.dumps(envelope))
-        return envelope
+    def fixture_yield(doc, sample_path, klt_bin):
+        # A statistically passing result isolates the campaign-specific gates.
+        sample_path.write_text(json.dumps(doc))
+        return {"status": "pass", "measurements": [
+            {"name": m["name"], "status": "pass",
+             "negative_control": {"verdict": "detected"} if "negative_control" in m else None}
+            for m in doc["measurements"]
+        ]}
+
+    def grade(self, record_id="test-run"):
+        return json.loads((self.yields / f"{record_id}.json").read_text())
+
+    def assert_inconclusive(self, grade):
+        self.assertEqual(grade["klt_status"], "pass")
+        self.assertEqual(grade["status"], "insufficient_evidence")
+        self.assertEqual(len(grade["measurements"]), 9)
+        for row in grade["measurements"]:
+            self.assertEqual(row["status"], "insufficient_evidence")
+            self.assertEqual(row["klt_status"], "pass")
 
     def write_logs(self):
         for stem, report in self.reports.items():
@@ -245,17 +263,24 @@ class TestCampaignRecord(unittest.TestCase):
         md = (self.root / "records/test-run.md").read_text()
         for metric in ("DNL", "INL"):
             self.assertIn(f"{metric}: unconfirmed", md)
+        self.assert_inconclusive(self.grade())
+        self.assertEqual(self.grade()["mismatch_controls"]["activity"]["dnl"]["distinct_enabled_peaks"], 1)
 
     def test_large_repeatable_disabled_error_invalidates_the_control(self):
         for corner in self.reports["mc_zero"]["corners"]:
             level = next(m for m in corner["measurements"] if m["name"] == "vtop_p_1")
-            level["value"] += 0.5 * run_mc_klt.run_mc.RATIFIED_LSB_V
+            level["value"] += 0.30 * run_mc_klt.run_mc.RATIFIED_LSB_V
         self.write_logs()
         self.record()
         md = (self.root / "records/test-run.md").read_text()
+        grade = self.grade()
+        self.assert_inconclusive(grade)
+        self.assertEqual(grade["mismatch_controls"]["disabled_peak_limit_lsb"], 0.25)
         self.assertIn("≤ 0.25 LSB", md)
         for metric in ("DNL", "INL"):
-            self.assertIn(f"{metric}: unconfirmed (disabled peaks [0.5, 0.5] LSB", md)
+            self.assertIn(f"{metric}: unconfirmed (disabled peaks [0.3, 0.3] LSB", md)
+            for peak in grade["mismatch_controls"]["activity"][metric.lower()]["disabled_peaks_lsb"]:
+                self.assertAlmostEqual(peak, 0.30)
 
     def test_missing_grader_leaves_run_id_available_for_retry(self):
         self.grader.stop()
@@ -288,7 +313,9 @@ class TestCampaignRecord(unittest.TestCase):
         self.assertEqual(self.record(klt_bin=klt), 0)
         report = json.loads((self.yields / "test-run.json").read_text())
         self.assertEqual(len(report["measurements"]), 9)
-        self.assertEqual(report["status"], "fail")  # valid grade, fixture misses target
+        self.assertEqual(report["klt_status"], "fail")  # the empirical yield misses the target
+        self.assertEqual(report["status"], "insufficient_evidence")  # legacy control is indistinguishable
+        self.assertTrue(any("legacy-deck comparison" in r for r in report["mismatch_controls"]["reasons"]))
         self.assertTrue((self.root / "records/test-run.md").is_file())
 
     def test_sampled_inl_can_miss_full_code_peak(self):
@@ -376,7 +403,8 @@ class TestCampaignRecord(unittest.TestCase):
         self.assertEqual((self.root / "netlist-snapshots/test-run.spice").read_bytes(), body.read_bytes())
 
     def test_matched_control_and_worker_provenance(self):
-        worker = {"pdk": {"variant": "sky130A", "stamp_text": "open_pdks abc123"},
+        worker = {"pdk": {"variant": "sky130A", "stamp_scope": "executed",
+                          "stamp_text": f"open_pdks {self.PDK_SHA}\nmagic {'a' * 40}"},
                   "simulator": {"version_banner": "** ngspice-47 : simulator"}}
         self.reports["mc_fixed"]["environment"]["remote"] = {"fleet": [
             {"job_id": job, "worker_environment": worker} for job in ("nom-a", "nom-b")]}
@@ -385,6 +413,10 @@ class TestCampaignRecord(unittest.TestCase):
         self.assertEqual(self.record(), 0)
         doc = json.loads((self.yields / "test-run.samples.json").read_text())
         measurements = {m["name"]: m for m in doc["measurements"]}
+        grade = self.grade()
+        self.assertEqual(grade["status"], "pass")
+        self.assertEqual(grade["mismatch_controls"]["reasons"], [])
+        self.assertEqual(set(grade["mismatch_controls"]["executed_pdks"].values()), {f"sky130A @ {self.PDK_SHA}"})
         for metric in ("dnl", "inl", "joint"):
             matched = measurements[f"sampled_{metric}_max_lsb_27c"]
             self.assertNotIn(f"sampled_{metric}_max_lsb_pooled", measurements)
@@ -399,14 +431,48 @@ class TestCampaignRecord(unittest.TestCase):
         for metric in ("DNL", "INL"):
             self.assertRegex(md, rf"{metric}: detected \(disabled peaks \[.*?\] LSB, 2 distinct enabled peaks\)")
             self.assertIn(f"{metric}: 5/6 (83.33%)", md)
-        for value in ("nom-a, nom-b", "ctrl", "- PDK: sky130A @ abc123", "- ngspice: ngspice-47",
+        for value in ("nom-a, nom-b", "ctrl", f"- PDK: sky130A @ {self.PDK_SHA}", "- ngspice: ngspice-47",
                       "as run by the executing worker", self.reports["mc_mf"]["environment"]["netlist_sha256"]):
             self.assertIn(value, md)
 
+    def test_inconclusive_when_members_or_shards_lack_a_matching_executed_revision(self):
+        for i, (member, change) in enumerate((
+            ("mc_mf", {"stamp_text": "open_pdks " + "a" * 40}),
+            ("mc_zero", {"stamp_text": "open_pdks unknown"}),
+            ("mc_zero", {"models_staged": True, "stamp_scope": "image"}),
+            ("mc_fixed", {"stamp_text": "open_pdks " + "a" * 40}),
+            ("mc_fixed", {"stamp_text": ""}),
+        )):
+            with self.subTest(member=member, change=change):
+                env = self.reports[member]["environment"]
+                pdk = env["remote"]["worker_environment"]["pdk"]
+                changed = {"worker_environment": {"pdk": {**pdk, **change}}}
+                remote = {"fleet": [env["remote"], changed]} if member == "mc_fixed" else changed
+                run = self.run.with_name(f"revision-{i}")
+                shutil.copytree(self.inputs, run / "inputs")
+                with patch.dict(env, remote=remote):
+                    self.assertEqual(self.record(run), 0)
+                grade = self.grade(run.name)
+                self.assert_inconclusive(grade)
+                for row in grade["measurements"]:
+                    if row["negative_control"]:
+                        self.assertEqual(row["negative_control"]["verdict"], "inconclusive")
+                self.assertTrue((run / member / "execution.zip").is_file())
+
+    def test_missing_listed_worker_invalidates_the_grade(self):
+        env = self.reports["mc_fixed"]["environment"]
+        env["remote"] = {"job_ids": ["first", "second"], "fleet": [{"job_id": "first", **env["remote"]}]}
+        self.assertEqual(self.record(), 0)
+        self.assert_inconclusive(self.grade())
+        self.assertIsNone(self.grade()["mismatch_controls"]["executed_pdks"]["mc_fixed"])
+
     def test_missing_worker_attribution_is_labelled(self):
+        for report in self.reports.values():
+            del report["environment"]["remote"]
         (self.inputs / "submitter.json").write_text(json.dumps({"pdk": "saved submitter PDK", "ngspice": "ngspice-46"}))
         self.assertEqual(self.record(), 0)
         md = (self.root / "records" / "test-run.md").read_text()
+        self.assert_inconclusive(self.grade())
         self.assertIn("submitting host (worker environment unknown)", md)
         self.assertIn("- PDK: saved submitter PDK", md)
         self.assertIn("mc_fixed worker jobs: unreported", md)

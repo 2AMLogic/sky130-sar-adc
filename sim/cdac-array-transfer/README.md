@@ -230,7 +230,13 @@ for the fleet data when available.
 
 Recording requires a completed `klt yield` grade for all nine measurements.
 If grading fails, correct the inputs or tool and retry the same run ID.
-A valid grade that misses a target is recorded with its verdict.
+The campaign JSON retains the statistical result in `klt_status`. Its
+`status` and all nine measurement statuses read `insufficient_evidence`
+if either mismatch-activity check fails, either marginal legacy-deck
+control is undetected, or any member or shard lacks a matching executed
+sky130A open_pdks revision. An image stamp for a staged model cannot
+identify that revision. The `mismatch_controls` field records the reasons,
+worker revisions and disabled peaks alongside the measured yields.
 
 A completed record ID is immutable. To correct a record using the same
 simulation, copy the original `inputs/` into a fresh run directory, pass
