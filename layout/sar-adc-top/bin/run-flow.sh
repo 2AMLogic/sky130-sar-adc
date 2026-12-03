@@ -337,7 +337,7 @@ DECAP_BASELINE_ARG=()
 if [ -n "$PREV_RECORD" ] && [ -f "$TOP_DIR/reports/$PREV_RECORD/sar_adc_top.gds" ]; then
   DECAP_BASELINE_ARG=(--baseline "$TOP_DIR/reports/$PREV_RECORD")
 fi
-python3 "$TOP_DIR/bin/probe-decap-sites.py" \
+"$LAYOUT_DIR/.venv/bin/python3" "$TOP_DIR/bin/probe-decap-sites.py" \
   --record "$OUT_DIR" "${DECAP_BASELINE_ARG[@]}" --format json \
   > "$OUT_DIR/decap-ties.json"
 
