@@ -6573,8 +6573,17 @@ and is not claimed to be met.
   extraction via [KLayout](https://www.klayout.de/) driven by
   [klayout-tools](https://github.com/2AMLogic/klayout-tools/) (`klt`); the
   sky130A PDK fetched and pinned via
-  [volare](https://github.com/efabless/volare)
+  [ciel](https://github.com/fossi-foundation/ciel)
   (`docs/environment-setup.md`, `sim/pdk.json`).
+
+  **Installer correction (2026-12-03, issue #121).** When this proposal was
+  written (PR #140, 2026-09-05), `sim/pdk.json` used `volare enable` to
+  install the `c6d73a3…` revision of `open_pdks`. On 2026-10-15, commit
+  `7e426b55` switched the command to `ciel enable` for revision `f6eeac7…`
+  and updated `docs/environment-setup.md` to describe installation with ciel.
+  Both references then named ciel while this bullet still directed readers
+  to volare. `sim/tests/test_proposal_pdk_installer.py` now checks this
+  instruction against the installer in `sim/pdk.json`.
 - **How far that pin actually reaches, counted rather than claimed**: a
   brief's deliverable is evidence a third party can re-run, so this section
   used to assert that "every simulation record cites its exact pinned
