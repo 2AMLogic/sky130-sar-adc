@@ -2339,7 +2339,7 @@ class TestMidscaleBoundaryProbe(unittest.TestCase):
             "`package-r-only:as-committed` was not run",
             pert,
         )
-        self.assertIn("No variant has a measured baseline to compare against", pert)
+        self.assertIn("0 comparable variant–baseline pairs", pert)
         self.assertIn("1 without a comparison", pert)
         # Python's `None` is never rendered as a code value
         self.assertNotIn("None", text.replace("None of these variants changes", ""))
@@ -2373,7 +2373,7 @@ class TestMidscaleBoundaryProbe(unittest.TestCase):
             if "comparison unavailable" in ln
         ]
         self.assertIn("`ideal:vin+0.1lsb` has no measured mid-scale code", pert)
-        self.assertIn("No variant has a measured baseline to compare against", pert)
+        self.assertIn("0 comparable variant–baseline pairs", pert)
         self.assertNotIn("None", pert.replace("None of these variants changes", ""))
 
     def test_off_boundary_findings_print_the_captured_codes_without_a_verdict(self) -> None:

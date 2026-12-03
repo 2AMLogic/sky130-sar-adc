@@ -605,7 +605,7 @@ def midscale_probe_findings_lines(points: list[dict]) -> list[str]:
             f"{moved} of {compared} comparable variants read a different code than "
             "their baseline"
             if compared
-            else "No variant has a measured baseline to compare against"
+            else "0 comparable variant–baseline pairs"
         )
         if unavailable:
             tally += f"; {unavailable} without a comparison"
