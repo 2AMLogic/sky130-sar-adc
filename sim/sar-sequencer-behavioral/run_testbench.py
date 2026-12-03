@@ -732,13 +732,9 @@ def decode_row_report(report: dict) -> tuple[list[dict], bool]:
     explicit in each corner's params (never assumed nominal). A corner whose
     own status is a limit failure keeps its finite readings; a reading that
     is absent or non-finite is reported missing, never zero."""
-    if not isinstance(report, dict):
-        raise ValueError("klt sim report is not a JSON object")
-    if "error" in report and "corners" not in report:
-        raise ValueError(f"klt sim error envelope: {json.dumps(report['error'])}")
     points = []
     overall_ok = True
-    for corner in report.get("corners") or []:
+    for corner in klt_sim.report_corners(report):
         params = corner.get("params") or {}
         if VDD_PARAM not in params or not klt_sim.finite(params[VDD_PARAM]):
             raise ValueError(
@@ -752,11 +748,7 @@ def decode_row_report(report: dict) -> tuple[list[dict], bool]:
         # Readings are kept for every corner that reported them, including a
         # corner whose own status is a limit failure: the values are the
         # diagnostic. Only a missing / non-finite reading is reported MISSING.
-        values = {
-            m["name"]: m.get("value")
-            for m in (corner.get("measurements") or [])
-            if isinstance(m, dict) and "name" in m
-        }
+        values = klt_sim.corner_measurements(corner)
         for name in sorted(EXPECTED_BITS):
             expected_bit = EXPECTED_BITS[name]
             margin_v = values.get(name)

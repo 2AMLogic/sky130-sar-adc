@@ -24,6 +24,7 @@ from .common import (
     R_SUB_OHM,
     _assumption_lines,
     _avg_current_cells,
+    _corners_environment_block,
     _mv,
     _open_corners_record,
     _provenance_bullet,
@@ -337,15 +338,10 @@ def write_record(
         )
 
     lines.extend(
-        evidence.environment_block(
-            pdk_line=prov.pdk_line,
-            ngspice_line=prov.ng_version,
-            netlist_sha256=prov.netlist_sha,
+        _corners_environment_block(
+            prov,
+            runs=f"{len(points)} ({len(arms_run)} arms x {len(corner_ids)} corner points)",
             extra={
-                "tran step": f"{tb.TRAN_STEP_NS} ns",
-                "simulated span": f"{tb.t_stop_ns():.1f} ns per run",
-                "runs": f"{len(points)} ({len(arms_run)} arms x {len(corner_ids)} corner points)",
-                "testbench fragment sha256": f"`{evidence.sha256_file(tb.FRAGMENT_PATH)}`",
                 "package assumption": (
                     f"R = {PACKAGE_R_OHM * 1e3:.1f} mOhm, L = {PACKAGE_L_H * 1e9:.3f} nH "
                     f"per bonded terminal; R_SUB = {R_SUB_OHM:g} Ohm, "

@@ -1,94 +1,12 @@
 #!/usr/bin/env python3
-"""Append-only gate for `sim/` evidence (issue #599).
+"""Compare two committed Git trees and report changes to existing simulation evidence.
 
-    python3 sim/check_append_only.py                         # local default
-    python3 sim/check_append_only.py --base REV [--head REV]  # explicit base tree
-    python3 sim/check_append_only.py --merge-base-of REV [--head REV]
-    python3 sim/check_append_only.py --root DIR ...           # another checkout
+    python3 sim/check_append_only.py
+    python3 sim/check_append_only.py --base HEAD^ --head HEAD
+    python3 sim/check_append_only.py --merge-base-of origin/main --head HEAD
 
-`sim/README.md` ("Append-only rule") makes everything a simulation run leaves
-behind append-only evidence: a record or raw artifact is never edited, deleted
-or renamed once it exists, not even to fix a typo. Until this gate that rule
-was enforced by prose and reviewer attention only, and an in-place edit is
-silent everywhere else: the file stays well-formed, and every hash check
-re-pins to the edited bytes. This script compares two committed trees and
-fails if any **pre-existing** protected path was changed.
-
-## What is protected (the policy, as data below)
-
-Repository-relative path components, never a glob, and an experiment is
-exactly one directory below `sim/`:
-
-  * `sim/<experiment>/records/*.md`: direct Markdown children only.
-  * every file, at any depth, below `sim/<experiment>/<dir>/` for each `<dir>`
-    in `PROTECTED_ARTIFACT_DIRS` (`corners`, `mc-draws`, `netlist-snapshots`,
-    `diagnostics`, `runs`, `yield-reports`). No extension filter applies:
-    raw logs, frozen decks, JSON yield reports and persisted samples all
-    carry evidence.
-
-  * `manifests/artifacts/<name>.manifest.json` (issue #717): the only committed
-    handle on evidence bytes that live in the artifact store, so it may not be
-    edited, deleted or renamed either (`MANIFEST_RE`).
-
-Excluded: `sim/<experiment>/records/LATEST` is a pointer that is meant to move
-(sim/README.md, "The `records/LATEST` pointer"). It is not a `.md` file, so the
-records rule never matches it; it is still listed in `MUTABLE_POINTERS` so
-the carve-out stays reviewable. No basename-`LATEST` exception applies inside
-the artifact directories. Everything else is outside this gate: experiment
-READMEs, testbenches, runner/harness sources, `sim/pdk.json`, spec-coverage
-files, tests, `docs/characterization-report.md`, and all of `layout/` and
-`signoff/`. Layout reports and ERC records have their own append-only
-convention and sign-off is regenerated deliberately, but this gate checks
-neither, and makes no claim about them.
-
-## What fails
-
-Any `M` (modified), `D` (deleted), `R` (renamed) or `T` (type-changed) entry
-in `git diff --name-status -z --find-renames=100% <base> <head>` whose
-**pre-image** path is protected. A rename fails on its source, even when the
-destination is outside the protected set. A rename that also edits the file
-appears as `D` + `A` and fails on the `D`. Additions pass, including a record
-that a branch added and then edited again, since it is absent from the base
-tree. `C` (copy) leaves its source intact and is treated as an addition. Any
-status this script does not recognise, or output it cannot parse, fails
-rather than being dropped.
-
-There is no override flag. A wrong record is corrected by minting a NEW record
-whose **Supersedes** field names the one it replaces. That field is governed by
-sim/check_supersedes_capability.py and read by the two citation gates.
-
-## Which trees are compared
-
-Only committed trees are compared. Staged and unstaged changes are not
-checked: commit them first, or compare them separately.
-
-  * `--base REV`: compare REV's tree directly to the head's tree. The caller
-    chooses what REV means (a merge-base, a prior push SHA). Use this for a
-    push to main: `github.event.before` against `github.sha` covers every
-    commit in the push, and still sees evidence removed by a history rewrite.
-  * `--merge-base-of REV`: compare `git merge-base REV <head>` to head. Use
-    this for a PR, with REV = the PR base SHA and head = the PR head SHA
-    (NOT the synthetic merge commit CI checks out).
-  * neither (local default): `--merge-base-of origin/main`. On main itself
-    this compares a commit to itself and checks no history. PR and main-push
-    CI runs provide the history guard.
-  * `--head REV` defaults to `HEAD`.
-
-`APPEND_ONLY_BASE`, `APPEND_ONLY_MERGE_BASE_OF` and `APPEND_ONLY_HEAD` supply
-the same values from the environment, so that `npm run check:ci` can forward
-CI's event-specific revisions without a second invocation. CLI flags take
-precedence over the environment. A variable that is set but empty is an error,
-not "unset".
-
-This script never fetches. It fails nonzero with a diagnostic when a revision
-does not resolve, the base is the all-zero SHA (a branch-creation push), no
-merge-base exists, a merge-base is requested in a shallow clone, or any git
-command fails. Missing history never counts as a pass, and the script never
-substitutes `HEAD` for a base it could not resolve. Checkout and fetch depth
-are the caller's job (CI uses `fetch-depth: 0`).
-
-Pure git plumbing: no ngspice, no PDK, no network. Runs in the headless
-`checks` CI job via `npm run check:append-only`, which is part of `check:ci`.
+For protected paths and comparison rules, see "The mechanical gate" under
+"Append-only rule" in sim/README.md.
 """
 
 from __future__ import annotations
@@ -109,7 +27,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 # evidence trail is protected against -- treat an edit here as a policy change.
 # --------------------------------------------------------------------------
 
-#: Top-level directory every protected path lives under.
+#: Top-level directory for simulation experiments.
 SIM_DIR = "sim"
 
 #: `sim/<experiment>/records/<name>.md` (direct children only) is protected.

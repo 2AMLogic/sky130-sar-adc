@@ -95,13 +95,9 @@ from harness import evidence, klt_sim, measure, pdk, testbench, toolchain  # noq
 from harness.acquisition import (  # noqa: E402
     BUDGET_PROBE_AT_NS,
     CONFIRM_AT_NS,
-    EDGE_TR_NS,
     SIDES,
-    T_INPUT_TOGGLE_NS,
     T_PHASE_SLOW_NS,
     T_PHASE_WORST_NS,
-    T_SAMPLE1_FALL_NS,
-    T_SAMPLE1_RISE_NS,
     T_SAMPLE1_WIDTH_NS,
     T_SAMPLE2_RISE_NS,
     TRAN_STOP_NS,
@@ -110,6 +106,7 @@ from harness.acquisition import (  # noqa: E402
     V_FINAL_P,
     V_INITIAL_N,
     V_INITIAL_P,
+    acquisition_pwl_points,
     acquisition_sources,
 )
 
@@ -1268,35 +1265,6 @@ def candidate_cdac_fragment() -> tuple[str, int]:
     return header + "\n" + "\n".join(lines), n
 
 
-def _candidate_pwl_points() -> tuple[list[tuple[float, float]], list[tuple[float, float]], list[tuple[float, float]]]:
-    """(sample-control, vinp, vinn) PWL point lists, the baseline
-    acquisition stimulus with SAMPLE pulse #2 widened (see
-    CAND_T_SAMPLE2_WIDTH_NS). The SAMPLE control is NORMALISED 0..1 (scaled
-    by v(VDD) in the body); the input extremes keep the baseline campaign's
-    own fixed levels."""
-    sample = [
-        (0.0, 0.0),
-        (T_SAMPLE1_RISE_NS, 0.0),
-        (T_SAMPLE1_RISE_NS + EDGE_TR_NS, 1.0),
-        (T_SAMPLE1_FALL_NS, 1.0),
-        (T_SAMPLE1_FALL_NS + EDGE_TR_NS, 0.0),
-        (T_SAMPLE2_RISE_NS, 0.0),
-        (T_SAMPLE2_RISE_NS + EDGE_TR_NS, 1.0),
-        (CAND_T_SAMPLE2_FALL_NS, 1.0),
-        (CAND_T_SAMPLE2_FALL_NS + EDGE_TR_NS, 0.0),
-        (CAND_TRAN_STOP_NS, 0.0),
-    ]
-    vinp = [
-        (0.0, V_INITIAL_P), (T_INPUT_TOGGLE_NS, V_INITIAL_P),
-        (T_INPUT_TOGGLE_NS + EDGE_TR_NS, V_FINAL_P), (CAND_TRAN_STOP_NS, V_FINAL_P),
-    ]
-    vinn = [
-        (0.0, V_INITIAL_N), (T_INPUT_TOGGLE_NS, V_INITIAL_N),
-        (T_INPUT_TOGGLE_NS + EDGE_TR_NS, V_FINAL_N), (CAND_TRAN_STOP_NS, V_FINAL_N),
-    ]
-    return sample, vinp, vinn
-
-
 def build_candidate_body(code_name: str = CORNERS_CODE_STATE) -> str:
     """Circuit BODY for the candidate study's `klt sim` requests: no `.lib`,
     `.temp`, `.control`, `.meas` or `.end` (klt emits those). The front-end
@@ -1307,7 +1275,11 @@ def build_candidate_body(code_name: str = CORNERS_CODE_STATE) -> str:
     control are normalised sources scaled by the corner supply (the
     input-drive-budget campaign's own re-expression); VCM and the input
     extremes stay fixed at the baseline campaign's values."""
-    sample, vinp, vinn = _candidate_pwl_points()
+    sample, vinp, vinn = acquisition_pwl_points(
+        sample_high=1.0,
+        sample2_fall_ns=CAND_T_SAMPLE2_FALL_NS,
+        stop_ns=CAND_TRAN_STOP_NS,
+    )
     code_bits = CODE_STATES[code_name]
     L: list[str] = [
         "* sim/sampling-cdac-handoff -- DR-027 candidate-geometry study",

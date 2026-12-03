@@ -22,8 +22,9 @@
 # including when the failing check is reached through another function in
 # this file (`flow_init` -> `require_klt`).
 #
-# Call shape for a non-P&R block flow (#915). The caller derives only what it
-# needs to find this file; everything else is established here:
+# Call shape for a non-P&R block flow (#915, stage helpers #1161). The caller
+# derives only what it needs to find this file; everything else is
+# established here:
 #
 #     set -euo pipefail
 #     BLOCK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -31,8 +32,14 @@
 #     source "$LAYOUT_DIR/bin/_flow_common.sh"
 #     flow_init "$BLOCK_DIR"            # REPO_ROOT/KLT/PDK_VARIANT/PDK + gates
 #     flow_begin_record "$BLOCK_DIR"    # RECORD_ID/OUT_DIR
-#     ...                               # the block's own stages
+#     ...                               # gen_blocks.py: the device blocks
 #     drc_blocks_fanout "$OUT_DIR" "${BLOCKS[@]}"
+#     ...                               # build_layout.py: the two requests
+#     draw_and_compose_route "$BLOCK_DIR" "$TOP" <block>.gds [ROUTE]
+#     ...                              # DRC/precheck/extract on the deliverable
+#     run_drc_fixture <fixture.json> <FIXTURE_CELL> drc.fixture.json   # if any
+#     ...                               # reference preparation
+#     run_lvs_case <suffix> <block>.gds "$TOP" <ref-top> <true|false>
 #     finish_record "$BLOCK_DIR" "$OUT_DIR" "$RECORD_ID"   # terminal
 #
 # The P&R-specific `run_pnr_drc_lvs_flow` below mints the record itself
@@ -150,6 +157,103 @@ drc_blocks_fanout() {
     done
     echo '}'
   } > "$out_dir/drc.blocks.json"
+}
+
+# draw_and_compose_route <block-dir> <top> <deliverable> [cell-name]
+#
+# The routing-cell draw + compose + composed-GDS guard + rename shared by the
+# five composed block flows (#1161): draws the routing cell the block's
+# build_layout.py requested (`draw.request.json` -> `route.gds`, envelope in
+# `draw.json`), composes it with the generated blocks (`compose.request.json`
+# -> `<top>.gds`, envelope in `compose.json`), and moves `<top>.gds` to
+# `<deliverable>`, a filename under $OUT_DIR. <cell-name> is the routing
+# cell's own name, ROUTE unless a flow has a reason to differ (sar-adc-top's
+# SAR_ADC_TOP_ROUTE, which must not collide with a sub-block's internal ROUTE
+# once the GDS files are merged).
+#
+# The composed GDS is checked for, not assumed, and the guard is terminal: it
+# exits the calling script with 1 after printing the compose envelope, and
+# still moves `reports/LATEST` -- the record directory already holds the two
+# requests and the envelope that explain the failure, so a later reader must
+# be able to find it, the same reason `finish_record` keeps the pointer on a
+# failed verdict. Reads the RECORD_ID/OUT_DIR/KLT that flow_init +
+# flow_begin_record set.
+draw_and_compose_route() {
+  local block_dir="$1" top="$2" deliverable="$3" cell_name="${4:-ROUTE}"
+  local prog
+  prog="$(flow_caller_name)"
+
+  ( cd "$OUT_DIR" && "$KLT" draw --params draw.request.json --cell-name "$cell_name" \
+      -o route.gds --format json > draw.json )
+  ( cd "$OUT_DIR" && "$KLT" gen-compose compose.request.json --format json > compose.json )
+  if [[ ! -f "$OUT_DIR/${top}.gds" ]]; then
+    echo "$prog: gen-compose did not write ${top}.gds -- see compose.json" >&2
+    cat "$OUT_DIR/compose.json" >&2
+    echo "$RECORD_ID" > "$block_dir/reports/LATEST"
+    exit 1
+  fi
+  mv "$OUT_DIR/${top}.gds" "$OUT_DIR/$deliverable"
+}
+
+# run_drc_fixture <fixture-json> <cell-name> <drc-out-json> -- run a DRC
+# negative control: copy the deliberately-illegal <fixture-json> into $OUT_DIR
+# under its own basename, draw it as <cell-name> (`<stem>.gds`, envelope in
+# `draw.fixture.json`), and run it through the same sky130 deck the block's
+# composed layout was graded with, into <drc-out-json>. Without it a "clean"
+# on the composed layout would be indistinguishable from a deck that matched
+# nothing (#1161).
+#
+# `|| true` on the `klt drc` for the same reason as drc_blocks_fanout: the
+# fixture exists to violate, so exit 3 is the EXPECTED outcome, and the
+# verdict is asserted from the envelope by render-record.py.
+run_drc_fixture() {
+  local fixture_json="$1" cell_name="$2" drc_out_json="$3"
+  local stem
+  stem="$(basename "$fixture_json" .json)"
+  cp "$fixture_json" "$OUT_DIR/${stem}.json"
+  ( cd "$OUT_DIR" && "$KLT" draw --params "${stem}.json" \
+      --cell-name "$cell_name" -o "${stem}.gds" --format json > draw.fixture.json )
+  ( cd "$OUT_DIR" && "$KLT" drc "${stem}.gds" --deck sky130 \
+      --format json > "$drc_out_json" ) || true
+}
+
+# run_lvs_case <suffix> <layout-file> <layout-top> <ref-top> <combine-devices>
+#
+# One `klt lvs` run of a composed block flow (#1161): writes the
+# `klt.lvs.request/1` comparing <layout-file> (a filename under $OUT_DIR, top
+# cell <layout-top>) against `$OUT_DIR/reference<suffix>.spice` (top
+# <ref-top>) and runs it, envelope in `lvs<suffix>.json`. <suffix> is "" for
+# the known-good reference and `.broken-...` for the negative controls, so
+# all of a flow's variants differ only in their arguments. Preparing the
+# reference itself (a `cp`, or generate-lvs-reference.py --variant) stays
+# with the caller.
+#
+# <combine-devices> is each block's own deliberate choice -- true or false,
+# klayout-tools#1185 -- written as a JSON boolean.
+#
+# `|| true`: `klt lvs` exits 3 on a mismatch, the expected outcome of every
+# negative control, and the verdict is asserted from the envelope by
+# render-record.py -- the same discipline as drc_blocks_fanout.
+run_lvs_case() {
+  local suffix="$1" layout_file="$2" layout_top="$3" ref_top="$4" combine_devices="$5"
+  cat > "$OUT_DIR/lvs${suffix}.request.json" <<EOF
+{
+  "schema": "klt.lvs.request/1",
+  "engine": "klayout",
+  "layout": {
+    "file": "${layout_file}",
+    "deck": "sky130",
+    "top": "${layout_top}"
+  },
+  "reference": {
+    "netlist": "reference${suffix}.spice",
+    "top": "${ref_top}"
+  },
+  "options": { "combine_devices": ${combine_devices} }
+}
+EOF
+  ( cd "$OUT_DIR" && "$KLT" lvs "lvs${suffix}.request.json" --format json \
+      > "lvs${suffix}.json" ) || true
 }
 
 # finish_record <block-dir> <out-dir> <record-id> -- the `klt report` +
