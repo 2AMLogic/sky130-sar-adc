@@ -231,9 +231,32 @@ on them citing a README rather than a dated record. That is not a
 theoretical drift class here: `layout/cdac-array/`'s first LVS "match"
 verdict did not reproduce against its own committed artefacts (#148), and
 a hand re-read is what caught it. Which flows the real document must state
-a readout for is asserted, by name, in
+a readout for is asserted in
 `sim/tests/test_proposal_citations.py`, so dropping one is a test failure
 rather than a silently narrower gate.
+
+**How that membership is derived, and why not by name (2026-12-03).** That
+test carried a hand-kept list of six flow names until 2026-12-03, and it
+went stale without anything failing: issue #401 re-composed the top level
+on 2026-10-01 (`top_glue` and `halflsb_offset` in, `seln_inverters` out),
+check 14 followed because its census is read off `compose.json`, and
+nothing forced the check-9 list to. The two new blocks then had no gated
+readout for nine weeks -- their DRC/LVS figures lived only in Section 7's
+dated prose, which this check deliberately does not parse -- while the
+retired block kept its line under the heading "the five sub-block flows the
+top-level composition is built from". The same stretch also left an
+*ungated* gloss beside the readouts that overstated the records' mismatch
+entries by two in total, which is the ordinary check-9 limit rather than a
+new one: only the fixed sentence form is graded. The test now derives the sub-block half from the
+document's own composition-input readouts (the check-14 sentences, which
+that check already forces to state every composed input) and cross-checks
+their count against `composition_inputs("sar-adc-top")`, so a block that
+enters or leaves the composition moves the expectation with it. Two members
+stay named, each for a stated reason: the composed top level (it is the
+composing flow, not an input) and `layout/seln-inverters/` (no longer
+composed, but Section 3 still states its verdict in prose). The document
+has therefore stated eight readouts since 2026-12-03; the "six" in the
+paragraph above is the 2026-09-17 count.
 
 What it does NOT do, stated rather than glossed: it does not parse the
 numbers out of Section 4's or Section 7's prose. Those sections are full
