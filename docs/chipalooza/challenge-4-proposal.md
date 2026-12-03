@@ -22,7 +22,11 @@ pass fetched, whose proposal-content I/O item is worded longer than
 `rules-4.html`'s — the per-pad special-requirements declaration it asks for
 now lives there. §2.2.4 records the four pages checked on 2026-11-13,
 including the published launch date and the harness details still pending
-at the time. The published proposal deadline was 2026-11-23.**
+at the time. The published proposal deadline was 2026-11-23. Update
+2026-12-03: §2.2.5 fetches the two pages the earlier passes did not, the
+Challenge #4 schedule page and the series FAQ, and grades ten `rules-4.html`
+passages none of them had quoted. The four earlier pages are byte-unchanged,
+so every §2.2.1 to §2.2.4 figure stands, and no spec row moves.**
 
 **Source repository**: `2AMLogic/sky130-sar-adc` (`visibility: public`,
 flipped 2026-08-25 per Epic #542 Phase 4A — confirmed via `gh repo view`
@@ -407,6 +411,130 @@ in preparation. It also directs applicants to the Chipalooza channel on fossi-ch
 changes to the terms are announced first. The digests above cover only the
 HTML received on November 13. Checking for later announcements requires
 reading the forum.
+
+### 2.2.5 Fourth reconciliation pass (2026-12-03): the two unfetched pages, and the `rules-4.html` passages the earlier passes did not grade
+
+Issue #121 acceptance criterion 4, fourth pass. Between them the three
+earlier passes fetched four pages: `rules-4.html` (§2.2.1, §2.2.2),
+`get-involved.html` (§2.2.3), and with `challenge-4.html` and the series
+index, the four-page table in §2.2.4. Two more pages are one link away from
+those four and no pass fetched either. `challenge-4.html` links a schedule
+page from its "Timeline" card, described there as the "Milestone schedule
+from proposals through design reviews and Chip Foundry tapeout", and the
+series index closes its own schedule table with "See each challenge's own
+page above for its full milestone-by-milestone schedule." The series index
+also links the FAQ from its site navigation. All six pages were fetched on
+2026-12-03 from `https://opencircuitdesign.com/chipalooza/`. They are
+third-party and mutable; the figures below are what they said on that date,
+not a pinned record.
+
+| Page | Reached from | HTTP | Bytes | SHA-256 prefix | Server `Last-Modified` (GMT) |
+|---|---|---|---:|---|---|
+| `rules-4.html` | §2.2.1 | 200 | 13 704 | `120db18a` | Mon, 09 Nov 2026 18:49:58 |
+| `challenge-4.html` | §2.2.4 | 200 | 4 770 | `3153de5b` | Mon, 09 Nov 2026 18:12:56 |
+| `get-involved.html` | §2.2.3 | 200 | 4 245 | `6cc41a25` | Mon, 09 Nov 2026 18:14:16 |
+| `index.html` | §2.2.4 | 200 | 8 055 | `241b6b7b` | Mon, 09 Nov 2026 19:10:01 |
+| `schedule-4.html` | `challenge-4.html`, "Timeline" card | 200 | 3 066 | `ca642f9a` | Mon, 09 Nov 2026 18:50:02 |
+| `faq.html` | `index.html`, site navigation | 200 | 15 787 | `296a19f4` | Sun, 23 Aug 2026 22:09:26 |
+
+**The four earlier pages are unchanged.** Each matches §2.2.4's table in
+bytes, digest prefix and `Last-Modified`, and `rules-4.html`'s full digest is
+still the one §2.2.2 pinned. Every §2.2.1 to §2.2.4 row stands, including the
+published 1–3 dedicated-pin ceiling. For the two new pages, so that the next
+pass can compare byte-exactly: `schedule-4.html` sha256
+`ca642f9a698f6b4a535f771e9c13857ce632679d35abc59924ffef06c4d2467d`
+(3 066 bytes) and `faq.html` sha256
+`296a19f413facc69c431c91b03fcc48dd86bc152a06c686b68782c3258458a84`
+(15 787 bytes).
+
+**The schedule page dates the work between the review gates.** Its four
+review weeks are the ones §2.2.1's Schedule row and §2.2.2's last row already
+carry. What it adds is the window that each gate closes:
+
+| Dates | Milestone, as published |
+|---|---|
+| Nov 9, 2026 | Challenge launches |
+| Nov 9–23, 2026 | Write proposals |
+| Nov 23, 2026 | Proposals due |
+| Week of Nov 23, 2026 | Proposal review |
+| Nov 23–Dec 28, 2026 | Schematic design & pre-layout verification |
+| Week of Dec 28, 2026 | Schematic design review |
+| Dec 28, 2026–Feb 1, 2027 | Layout & post-layout verification |
+| Week of Feb 1, 2027 | Layout design review; slot assignments |
+| Feb 1–22, 2027 | Slot integration |
+| Week of Feb 22, 2027 | Final design review |
+| Feb 22–May 19, 2027 | Chip top-level integration |
+| May 19, 2027 | Chip Foundry tapeout |
+
+- **Tapeout date.** "The May 19, 2027 tapeout date is taken from the shuttle
+  schedule published on the Chip Foundry website, which may still change."
+  This is the second page to attribute the date to the foundry, which is the
+  two-day gap §2.2.4 recorded: 27 weeks from November 9 end on May 17.
+- **Post-tapeout.** "Post-tapeout milestones (return from manufacture,
+  packaging, shipping, and testing dates) will be added once set." No testing
+  date is published. §5 stays a plan for a packaged part, without a date.
+- **The proposal deadline has passed.** §2.2.2's last row recorded November
+  23 as ten days away. On the date of this pass it was ten days past. This
+  repository records no submission either way, and that row stands: whether
+  and under whose name to submit is an operator decision.
+- **Where this design stands on 2026-12-03**, inside the "Schematic design &
+  pre-layout verification" window and 25 days before the schematic design
+  review's week: §4's "Post-layout PVT simulation, full ADC" is UNMET and
+  "DRC/LVS-clean GDS, full ADC" is PARTIAL. The page places "Layout &
+  post-layout verification" in the window that opens December 28. That is a
+  date set against verdicts §4 already carries, not a new verdict.
+
+**The FAQ is the series FAQ, not a Challenge #4 page, and where it differs
+from `rules-4.html` the rules page governs.** It says its answers are "drawn
+from designer questions on the forum". Its server `Last-Modified` is August
+23, 2026, before the Challenge #4 launch; its own navigation links "Challenge
+#2" and no other challenge; and many of its answers are given for the IHP
+run. It says of pin allocation that it "may vary from challenge to
+challenge". It also names where challenge-specific definitions appear: "When
+there are updates to the project wrapper definition for a challenge, you will
+find them in the 'Rules and Regulations' page of the corresponding
+challenge." That is the page §2.2.1, §2.2.2 and §2.2.4 re-fetched. Nine of
+its answers touch this proposal, in eight rows:
+
+| What the FAQ says | What it bears on here | Status for Challenge #4 |
+|---|---|---|
+| "It is very important that your proposal declare how many pads are needed, and if any of the pads must be low resistance and cannot be shared. If too many projects demand exclusive access to pads, some last-minute arbitration is going to happen." | §2.2 declares the pad count: 3, or 5 if the reference is not harness-supplied. §2.2.3 declares a requirement at every pad but a numeric resistance at neither `VINP`/`VINN` nor `VREFP`/`VREFN`, which is why its verdict is PARTIAL. #836 carries the pad overrun | **Consistent** with §2.2.3 and §7 item 14. The two gaps those sections track are the two things this answer asks a proposal to declare |
+| "This depends on the challenge; For IHP I have budgeted for a 7.5mm² chip area. … a reasonable estimate for project slot size on that would be 520µm × 250µm. If I scale that chip size up to 10mm², the slot size would be around 750µm × 340µm … I will have to see the set of proposals before I make a final decision on that." | These are the only slot-area figures on any of the six pages, and they are IHP estimates. Challenge #4's slot size is still TBD (§2.2.1). For scale only: the composed extent in §4's Area row, 290.500 µm × 386.200 µm, would not fit 520 µm × 250 µm in either orientation, because its shorter side, 290.5 µm, exceeds 250 µm, and would fit 750 µm × 340 µm only rotated | **Not graded.** Neither estimate is a Challenge #4 constraint. Recorded because the slot's aspect ratio, not only its area, is among the TBDs §2.2.1 lists |
+| `rules-4.html` lists "A bandgap-referenced bias voltage (see voltage reference specification)" with no link. Of the six pages only the FAQ carries that specification: "Voltage reference: two scales (low scale 0.3V to 2.4V in steps of 0.3V, high scale 0.4V to 3.2V in steps of 0.4V)", prefaced by "I may elect to change the design of either the voltage or current reference", and followed by "You may want to make your circuit block optionally self-biasing based on a configuration input." | §2.2's reference row and §7 items 5 and 11(a)(ii). What the FAQ specifies is one positive voltage, which is how §2.2.1 read the resource list. Its self-biasing suggestion points the way item 11(a)(ii) names, a design change this repository has not made. One fact those items do not state: §5 sets `VREFN` to 0 V on the bench, and every authored deck under [`sim/`](../../sim/) that drives the reference ports, across eight campaigns, drives `VREFP` at the corner supply and `VREFN` at 0 V ([`sim/full-conversion-transient/gen_full_conversion_tb.py`](../../sim/full-conversion-transient/gen_full_conversion_tb.py), [`sim/reference-drive-budget/run_reference_drive_budget.py`](../../sim/reference-drive-budget/run_reference_drive_budget.py), [`sim/cdac-array-transfer/run_transfer.py`](../../sim/cdac-array-transfer/run_transfer.py), which states its two levels in its own words, and the bit-trial, handoff, hold-kick, top-plate and supply-impedance runners) | **Informational.** Whether the harness's one bias voltage could serve as `VREFP`, with `VREFN` at the ground return, and what that would do to the 5-of-3 pad count, is a design and operator decision (#836) not made here. §2.2's counts and both items stand as written |
+| "This is more refined now and is settling to an architecture with 24 bits of digital control (multiplexed between projects) and 12 bits of digital status (also multiplexed between projects)." | §2.2's 2 of ≤24 inputs and 11 of ≤12 outputs | **Consistent** with `rules-4.html` and §2.2.1 |
+| "There will be a dedicated power-on signal for every slot driving the power pFET switch." Another answer gives that switch's resistance for the IHP test tapeout as "nominally 1.4 ohms" | `rules-4.html` lists supply voltages for Challenge #4 and names no switch. §7 item 9's campaign models a bond path per supply terminal (§2.2.3's supply-terminal evidence) | **Not graded.** The switch and its figure belong to the IHP run |
+| The shared-line switches on the earlier Sky130 test chips "had a nominal resistance of 220 ohms", to be brought "down to 50 ohms for the IHP tapeout" | §2.2.1's shared-analog-line row and §7 item 11(a)(iii), which quote `rules-4.html`'s "less than 5 ohms" | **Superseded for this challenge** by the rules page's later, challenge-specific figure. Recorded so the two are not confused |
+| Testing: "The plan is to have packaged chips assembled onto daughterboards and mailed to the designers along with a test board." | §5 | **Not graded.** The plan is stated for the IHP run |
+| Metal use ("Try to keep the block to as few metal layers as you can") and fill ("Large areas of fill block are problematic, so avoid them if possible.") | The layout flows. `rules-4.html` states no metal-stack or fill requirement for Challenge #4 | **Not graded.** The answer is given for the IHP process |
+
+**`rules-4.html` passages that none of the earlier passes quoted.** §2.2.1
+graded the resource list and the review dates, §2.2.2 the proposal-content,
+repository and AI clauses, and §7 item 11 the pad routes. Ten passages on the
+same page appear in none of them. Each is graded here against the tree:
+
+| `rules-4.html` text, as published | Where this repository stands | Verdict |
+|---|---|---|
+| "The design will need to meet the given specification in post-layout verification." | §4's two sign-off-bar rows: "Post-layout PVT simulation, full ADC" is UNMET and "DRC/LVS-clean GDS, full ADC" is PARTIAL | **UNMET**, as §4 records. This is the sentence acceptance criterion 3 of issue #121 turns on |
+| "Slot assignments will be made when the harness chip final design is ready, directly after the layout design review at the latest. The layout design review is for the standalone circuit block, with the final design review for checking the integration of the circuit block into the slot." | The standalone block is the cell `layout/sar-adc-top/` composes, whose extent §4's Area row states and whose LVS device match is UNMET under #103. The slot-integration form has not been started: no wrapper cell exists under [`layout/`](../../layout/), and `challenge-4.html` still lists the wrapper template as forthcoming (§2.2.4) | Standalone form **PARTIAL**; slot-integration form **NOT STARTED**, waiting on the template and on #103 |
+| "Designs not ready for tapeout by the final design review may not make it to Chip Foundry tapeout." | Readiness is what the two rows above measure. The final design review is the week of February 22, 2027 | **Exposure noted.** A date, not a verdict, and nothing this document can resolve |
+| "The design should not expand to fill the slot simply because the area is available. Extra slot area may be used for artwork provided that density rules are met." | No slot size is published, so there is nothing to expand to. The extent in §4's Area row is the assembly's own bounding box | **No action possible** until the harness repository publishes a slot size |
+| "If more than one project shares a slot, each project should still be an independent repository, and only one of them should contain the slot layout" | Applies only to a shared slot. §7 item 11(a)(iv) records why sharing does not relieve this design's pad overrun | **Not applicable as filed.** That item is unchanged |
+| "All source files needed to generate all views of the design must be available in the repository. It must be possible for anyone using the design to modify the design as needed for their purposes, using open source EDA tools." | Schematic and netlist: [`design/sar_adc_top.sch`](../../design/sar_adc_top.sch) and [`design/sar_adc_top.spice`](../../design/sar_adc_top.spice), the second regenerated from the schematic hierarchy by [`design/regen_netlist.sh`](../../design/regen_netlist.sh). Layout: composed by [`layout/sar-adc-top/bin/build_layout.py`](../../layout/sar-adc-top/bin/build_layout.py), with its compare reference derived by [`layout/sar-adc-top/bin/generate-lvs-reference.py`](../../layout/sar-adc-top/bin/generate-lvs-reference.py). Simulation: the decks under [`sim/`](../../sim/), entered through [`sim/README.md`](../../sim/README.md) | **MET for the views that exist.** The slot-integration view is the NOT STARTED row above |
+| "The full behavioral description of the circuit must be documented, with documentation available in the repository." | §3 of this document, which is in the repository | **MET** by §3's location. §2.2.2 graded the same section as the proposal's functional description |
+| "The designer is responsible for wiring up the IP block inside the wrapper cell." | Not started. It needs the wrapper template | **NOT STARTED**, as §2.2.1's Layout forms row says |
+| "The design environment and workflow are up to the participant, but the template mentioned above has instructions for using the IIC-OSIC-TOOLS workflow, which is encouraged for participants who don't already have an established analog workflow." | This repository's workflow is §8's | **Optional; not adopted.** Not graded |
+| "Designers may work as individuals or as a team. It is preferable to keep teams to three people or fewer, but not a requirement." | Who submits is the operator decision §2.2.2's last row names | **N/A here — operator action** |
+
+**What this pass does not establish.** No §4 verdict moves and no spec row is
+relaxed. Nothing on either new page changes a §2.2.1 to §2.2.4 figure: the
+resource list, the 1–3 dedicated-pin ceiling and the review weeks are stated
+on `rules-4.html` as before, and the schedule page repeats the review weeks.
+The FAQ's slot-area figures are not a Challenge #4 slot size, and its
+reference figures are the IHP run's. `challenge-4.html` says the harness
+repository, slot sizes and I/O configuration "will be posted here when
+available", and gives no date. The schedule page places slot assignments in
+the week of February 1, 2027, and `rules-4.html` says they fall "directly
+after the layout design review at the latest".
 
 ### 2.3 What this repo's own port list is, verbatim
 
@@ -4842,6 +4970,18 @@ tracker already owns.
    on-chip single-to-differential conversion is unresolved and is not
    guessed at here; it should be revisited once `rules-4.html` states the
    real slot categories.
+
+   **Update (2026-12-03, §2.2.5).** `rules-4.html` has published and lists
+   one "bandgap-referenced bias voltage". The only reference specification
+   on the six pages the fourth pass fetched is the FAQ's, a single
+   programmable voltage described for the IHP run, with optional
+   self-biasing suggested for blocks that depend on references. One fact
+   this item did not state: §5 sets `VREFN` to 0 V,
+   and every committed deck the fourth pass read that drives the reference
+   ports drives `VREFP` at the corner supply and `VREFN` at 0 V. Whether
+   that makes the harness's one bias voltage sufficient for `VREFP`, with
+   `VREFN` at the ground return, is not decided here; it belongs with the
+   pad-count decision in item 11(a) (#836).
 6. **`VCM` drive-impedance/decoupling budget: as of this pass, quantified at
    every ratified corner on all four legs (bare `R_source` and `C_decouple`,
    each at both the worst-case and legacy windows) — the "still
@@ -5282,7 +5422,8 @@ tracker already owns.
    `layout/sar-adc-top/`'s composition (§7 Item 1) needed no further re-run
    beyond the one already described in §4's sample-rate row above.
 7. **`rules-4.html` had not published — the reconciliation this item owed is
-   now done, in §2.2.1 (2026-11-10), §2.2.2 and §2.2.4 (2026-11-13).** The item is
+   now done, in §2.2.1 (2026-11-10), §2.2.2 and §2.2.4 (2026-11-13), and
+   §2.2.5 (2026-12-03).** The item is
    kept, with its re-check chain intact below, because that chain is the
    record of *when* each §2 figure was still an assumption; it is no longer an
    open gap. As originally filed: every slot-budget assumption in §2 was
@@ -6781,6 +6922,19 @@ tracker already owns.
     sizes and I/O configuration as forthcoming. The published ceiling was
     therefore the basis for the proposal due November 23. The pad allocation
     and overvoltage protection remain operator decisions in #836.
+
+    **Schedule and FAQ notes for #836 (2026-12-03, §2.2.5).** `rules-4.html`
+    makes slot assignments "directly after the layout design review at the
+    latest", and the schedule page places that review in the week of
+    February 1, 2027. It reviews the standalone block there and the block's
+    integration into the slot at the final review the week of February 22,
+    2027. The FAQ asks a proposal to "declare how many pads are needed, and
+    if any of the pads must be low resistance and cannot be shared", and
+    warns that "some last-minute arbitration is going to happen" where too
+    many projects demand exclusive pads. Both are context for the operator
+    decision, not inputs this repository can supply: the pad count is
+    declared in §2.2, the numeric resistance requirements are the open part
+    of §2.2.3 and item 14, and the choice of route is unchanged.
 
 12. **Three brief requirements that no spec row covers (added 2026-11-13,
     issue #121 criterion 4, second pass; detail in §2.2.2).** Each is tracked:
