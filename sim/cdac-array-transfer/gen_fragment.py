@@ -159,6 +159,75 @@ def gen_fragment(codes: list[int]) -> str:
     return "\n".join(parts) + "\n\n"
 
 
+# ---- Single-array, time-multiplexed form (issue #1118 review) ----------------
+#
+# gen_fragment() above builds one array copy PER CODE, so under a mismatch
+# corner every copy samples its own device values: the "same" physical bit
+# differs between codes and a DNL step subtracts two different devices. The
+# generator below instead builds ONE P and ONE N array (9 bit caps + 1
+# termination cap per side) and steps through the codes in time slots, so a
+# Monte Carlo draw is one physical device and every code reads the same
+# sampled capacitor values. Each slot: reset (top plate pinned to vcm, all
+# bottom plates at vrefn), release, switch the code's bit-1 cells to vrefp,
+# settle, measure, then restore the baseline.
+SLOT_NS = 520.0       # slot pitch
+SETTLE_NS = 500.0     # measure instant inside a slot (same settling as the per-code form)
+
+
+def slot_measure_time_ns(slot: int) -> float:
+    return slot * SLOT_NS + SETTLE_NS
+
+
+def sequential_stop_time_ns(n_codes: int) -> float:
+    return n_codes * SLOT_NS
+
+
+def _pwl(points: list[tuple[float, str]]) -> str:
+    return "pwl(" + " ".join(f"{t:.1f}n {v}" for t, v in points) + ")"
+
+
+def gen_sequential_fragment(codes: list[int]) -> str:
+    """One P/N array, `codes` visited in order (slot k = codes[k])."""
+    hi = "{vdd_val}"
+    ctrl = [(0.0, hi)]
+    for k in range(len(codes)):
+        t0 = k * SLOT_NS
+        if k:
+            ctrl.append((t0 + 0.1, hi))
+        ctrl += [(t0 + 0.9, hi), (t0 + 1.1, "0"), (t0 + 508.0, "0"), (t0 + 509.0, hi)]
+    ctrl.append((len(codes) * SLOT_NS, hi))
+    parts = [HEADER.rstrip("\n").split("\nVctrl_reset")[0].rstrip("\n"), "",
+             "* SINGLE-ARRAY TIME-MULTIPLEXED FORM (gen_sequential_fragment): one P and one N array",
+             f"* visited through codes {codes} in {SLOT_NS:g} ns slots; the top-plate voltage of slot k is",
+             f"* measured at t = k*{SLOT_NS:g}n + {SETTLE_NS:g}n. Every device is instantiated once, so a",
+             "* mismatch draw gives each physical bit one value across all codes.",
+             f"Vctrl_reset nctrl_reset 0 {_pwl(ctrl)}",
+             ".model SWMOD SW(Ron=1 Roff=1e12 Vt={vdd_val/2} Vh=0.05)", ""]
+    for side in "pn":
+        label = "P" if side == "p" else "N"
+        parts.append(f"* ---- side {label}: bit i is 1 in slot k when bit i of the side code ({'code' if side == 'p' else '511-code'}) is 1")
+        for i in range(9):
+            wt = WEIGHTS[i]
+            pts = [(0.0, hi)]
+            for k, code in enumerate(codes):
+                sc = code if side == "p" else 511 - code
+                t0 = k * SLOT_NS
+                lvl = "0" if (sc >> i) & 1 else hi
+                if k:
+                    pts.append((t0 + 0.1, hi))
+                pts += [(t0 + 0.9, hi), (t0 + 1.1, lvl), (t0 + 505.0, lvl), (t0 + 506.0, hi)]
+            pts.append((len(codes) * SLOT_NS, hi))
+            c, top = f"bot_{side}{i}", f"top_{side}"
+            parts += [f"Vsel_{side}{i} sel_{side}{i} 0 {_pwl(pts)}",
+                      f"Xc_{side}{i}  {c} {top}   {cap_params(wt)}",
+                      f"Xn_{side}{i}  {c} sel_{side}{i} vrefn vss sky130_fd_pr__nfet_01v8 L=0.15 W=1 nf=1",
+                      f"Xp_{side}{i}  {c} sel_{side}{i} vrefp vdd  sky130_fd_pr__pfet_01v8 L=0.15 W=2 nf=1"]
+        parts += [f"Xterm_{side} vrefn top_{side} {cap_params(1)}",
+                  f"Sreset_{side} top_{side} vcm nctrl_reset 0 SWMOD",
+                  f"Rdc_{side} top_{side} vcm 1T", ""]
+    return "\n".join(parts) + "\n"
+
+
 if __name__ == "__main__":
     import sys
     from pathlib import Path

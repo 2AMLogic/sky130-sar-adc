@@ -20,7 +20,7 @@ CDAC_DIR = SIM_DIR / "cdac-array-transfer"
 sys.path.insert(0, str(SIM_DIR))
 sys.path.insert(0, str(CDAC_DIR))
 
-from gen_fragment import gen_fragment  # noqa: E402
+from gen_fragment import gen_fragment, SLOT_NS  # noqa: E402
 
 
 class TestGenFragmentMatchesHandAuthored(unittest.TestCase):
@@ -83,6 +83,48 @@ class TestGenFragmentStructural(unittest.TestCase):
             bit_n = (side_code_n >> i) & 1
             self.assertEqual(f"Vsel_{code}p{i} " in text, bool(bit_p))
             self.assertEqual(f"Vsel_{code}n{i} " in text, bool(bit_n))
+
+
+class TestSequentialSingleArray(unittest.TestCase):
+    """Issue #1118 review: one physical P/N array per Monte Carlo draw."""
+
+    CODES = [0, 1, 2, 3, 4, 100, 510, 511]
+
+    def test_each_physical_cap_is_instantiated_exactly_once(self):
+        from gen_fragment import gen_sequential_fragment
+
+        text = gen_sequential_fragment(self.CODES)
+        caps = [ln.split()[0] for ln in text.splitlines() if ln.startswith(("Xc_", "Xterm_"))]
+        self.assertEqual(len(caps), 20)  # (9 bits + 1 termination) x 2 sides, independent of the code count
+        self.assertEqual(len(set(caps)), 20)
+        self.assertEqual(set(caps), {f"Xc_{s}{i}" for s in "pn" for i in range(9)} | {"Xterm_p", "Xterm_n"})
+
+    def test_every_code_is_measured_inside_its_own_slot_in_order(self):
+        import gen_fragment as g
+
+        times = [g.slot_measure_time_ns(k) for k in range(len(self.CODES))]
+        self.assertEqual(times, sorted(times))
+        for k, t in enumerate(times):
+            self.assertTrue(k * g.SLOT_NS < t < (k + 1) * g.SLOT_NS)
+        self.assertGreater(g.sequential_stop_time_ns(len(self.CODES)), times[-1])
+
+    def test_pwl_times_strictly_increase_and_drive_matches_the_side_code(self):
+        import re
+        from gen_fragment import SLOT_NS, gen_sequential_fragment
+
+        text = gen_sequential_fragment(self.CODES)
+        for ln in text.splitlines():
+            if ln.startswith(("Vsel_", "Vctrl_reset")):
+                ts = [float(x) for x in re.findall(r"([0-9.]+)n ", ln)]
+                self.assertEqual(ts, sorted(set(ts)), ln[:40])
+        for side in "pn":
+            for i in range(9):
+                ln = next(l for l in text.splitlines() if l.startswith(f"Vsel_{side}{i} "))
+                pts = re.findall(r"([0-9.]+)n (\S+)", ln)
+                for k, code in enumerate(self.CODES):
+                    sc = code if side == "p" else 511 - code
+                    level = dict((float(t), v) for t, v in pts)[k * SLOT_NS + 1.1]
+                    self.assertEqual(level == "0", bool((sc >> i) & 1), (side, i, code))
 
 
 class TestRunTransferStructuralSizing(unittest.TestCase):

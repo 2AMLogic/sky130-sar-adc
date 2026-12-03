@@ -179,16 +179,22 @@ emits `mult={wt} m={wt}` (`~ wt^0.500`; record `20261130-222103-8c4420e3`).
 
 ### DNL/INL Monte Carlo on the batch fleet (issue #1118)
 
-`run_mc_klt.py` runs the same campaign (`gen_fragment(CODES_MC)`, same
-per-draw `dnl_inl_from_vdiff` metric) through `klt sim` on the batch fleet,
+`run_mc_klt.py` runs the same code set and per-draw `dnl_inl_from_vdiff`
+metric through `klt sim` on the batch fleet,
 which host rules require for the N a `klt yield` 0.99 claim needs (368 draws
 at a 100 % pass rate) -- `run_mc.py`'s one-local-`ngspice`-per-draw loop is
-for debug-size N only:
+for debug-size N only. The fleet deck is built by
+`gen_fragment.gen_sequential_fragment(CODES_MC)`: ONE P and ONE N array per
+draw, stepped through the codes in 520 ns slots, so each physical capacitor
+has one sampled value across all codes of a draw. `run_mc.py`'s local deck
+(`gen_fragment(CODES_MC)`) still instantiates a separate array per code and
+so samples separate devices per code; its records are evidence about that
+deck form only.
 
 ```sh
 python3 sim/cdac-array-transfer/run_mc_klt.py --build [--n 368 --seed 1]   # bodies + requests under testbench/klt/
-python3 sim/cdac-array-transfer/run_mc_klt.py --dry-run                    # unit_count check, no simulation
-python3 sim/cdac-array-transfer/run_mc_klt.py --run --wait-for-capacity 600 # klt sim --batch-set, two fleet jobs
+python3 sim/cdac-array-transfer/run_mc_klt.py --dry-run [--n 368 --seed 1]  # unit_count + n/seed check, no simulation
+python3 sim/cdac-array-transfer/run_mc_klt.py --run [--n 368 --seed 1] --wait-for-capacity 600 # refuses if the saved requests differ from --n/--seed; klt sim --batch-set, two fleet jobs
 python3 sim/cdac-array-transfer/run_mc_klt.py --record --run-dir sim/cdac-array-transfer/klt-sim/<id> \
     [--klt-yield-bin <klt with the native yield extension, pin sim/yield-requirements.txt>]
 ```

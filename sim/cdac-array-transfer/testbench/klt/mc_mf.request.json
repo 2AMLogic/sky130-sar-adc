@@ -8,7 +8,7 @@
   },
   "analysis": {
     "kind": "tran",
-    "args": "0.5n 500n"
+    "args": "0.5n 11440n"
   },
   "corners": {
     "process": [
@@ -32,222 +32,222 @@
     {
       "name": "vtop_p_0",
       "unit": "V",
-      "spice": ".meas tran vtop_p_0 FIND v(top_0p) AT=500n"
+      "spice": ".meas tran vtop_p_0 FIND v(top_p) AT=500n"
     },
     {
       "name": "vtop_n_0",
       "unit": "V",
-      "spice": ".meas tran vtop_n_0 FIND v(top_0n) AT=500n"
+      "spice": ".meas tran vtop_n_0 FIND v(top_n) AT=500n"
     },
     {
       "name": "vtop_p_1",
       "unit": "V",
-      "spice": ".meas tran vtop_p_1 FIND v(top_1p) AT=500n"
+      "spice": ".meas tran vtop_p_1 FIND v(top_p) AT=1020n"
     },
     {
       "name": "vtop_n_1",
       "unit": "V",
-      "spice": ".meas tran vtop_n_1 FIND v(top_1n) AT=500n"
+      "spice": ".meas tran vtop_n_1 FIND v(top_n) AT=1020n"
     },
     {
       "name": "vtop_p_2",
       "unit": "V",
-      "spice": ".meas tran vtop_p_2 FIND v(top_2p) AT=500n"
+      "spice": ".meas tran vtop_p_2 FIND v(top_p) AT=1540n"
     },
     {
       "name": "vtop_n_2",
       "unit": "V",
-      "spice": ".meas tran vtop_n_2 FIND v(top_2n) AT=500n"
+      "spice": ".meas tran vtop_n_2 FIND v(top_n) AT=1540n"
     },
     {
       "name": "vtop_p_3",
       "unit": "V",
-      "spice": ".meas tran vtop_p_3 FIND v(top_3p) AT=500n"
+      "spice": ".meas tran vtop_p_3 FIND v(top_p) AT=2060n"
     },
     {
       "name": "vtop_n_3",
       "unit": "V",
-      "spice": ".meas tran vtop_n_3 FIND v(top_3n) AT=500n"
+      "spice": ".meas tran vtop_n_3 FIND v(top_n) AT=2060n"
     },
     {
       "name": "vtop_p_4",
       "unit": "V",
-      "spice": ".meas tran vtop_p_4 FIND v(top_4p) AT=500n"
+      "spice": ".meas tran vtop_p_4 FIND v(top_p) AT=2580n"
     },
     {
       "name": "vtop_n_4",
       "unit": "V",
-      "spice": ".meas tran vtop_n_4 FIND v(top_4n) AT=500n"
+      "spice": ".meas tran vtop_n_4 FIND v(top_n) AT=2580n"
     },
     {
       "name": "vtop_p_7",
       "unit": "V",
-      "spice": ".meas tran vtop_p_7 FIND v(top_7p) AT=500n"
+      "spice": ".meas tran vtop_p_7 FIND v(top_p) AT=3100n"
     },
     {
       "name": "vtop_n_7",
       "unit": "V",
-      "spice": ".meas tran vtop_n_7 FIND v(top_7n) AT=500n"
+      "spice": ".meas tran vtop_n_7 FIND v(top_n) AT=3100n"
     },
     {
       "name": "vtop_p_8",
       "unit": "V",
-      "spice": ".meas tran vtop_p_8 FIND v(top_8p) AT=500n"
+      "spice": ".meas tran vtop_p_8 FIND v(top_p) AT=3620n"
     },
     {
       "name": "vtop_n_8",
       "unit": "V",
-      "spice": ".meas tran vtop_n_8 FIND v(top_8n) AT=500n"
+      "spice": ".meas tran vtop_n_8 FIND v(top_n) AT=3620n"
     },
     {
       "name": "vtop_p_15",
       "unit": "V",
-      "spice": ".meas tran vtop_p_15 FIND v(top_15p) AT=500n"
+      "spice": ".meas tran vtop_p_15 FIND v(top_p) AT=4140n"
     },
     {
       "name": "vtop_n_15",
       "unit": "V",
-      "spice": ".meas tran vtop_n_15 FIND v(top_15n) AT=500n"
+      "spice": ".meas tran vtop_n_15 FIND v(top_n) AT=4140n"
     },
     {
       "name": "vtop_p_16",
       "unit": "V",
-      "spice": ".meas tran vtop_p_16 FIND v(top_16p) AT=500n"
+      "spice": ".meas tran vtop_p_16 FIND v(top_p) AT=4660n"
     },
     {
       "name": "vtop_n_16",
       "unit": "V",
-      "spice": ".meas tran vtop_n_16 FIND v(top_16n) AT=500n"
+      "spice": ".meas tran vtop_n_16 FIND v(top_n) AT=4660n"
     },
     {
       "name": "vtop_p_31",
       "unit": "V",
-      "spice": ".meas tran vtop_p_31 FIND v(top_31p) AT=500n"
+      "spice": ".meas tran vtop_p_31 FIND v(top_p) AT=5180n"
     },
     {
       "name": "vtop_n_31",
       "unit": "V",
-      "spice": ".meas tran vtop_n_31 FIND v(top_31n) AT=500n"
+      "spice": ".meas tran vtop_n_31 FIND v(top_n) AT=5180n"
     },
     {
       "name": "vtop_p_32",
       "unit": "V",
-      "spice": ".meas tran vtop_p_32 FIND v(top_32p) AT=500n"
+      "spice": ".meas tran vtop_p_32 FIND v(top_p) AT=5700n"
     },
     {
       "name": "vtop_n_32",
       "unit": "V",
-      "spice": ".meas tran vtop_n_32 FIND v(top_32n) AT=500n"
+      "spice": ".meas tran vtop_n_32 FIND v(top_n) AT=5700n"
     },
     {
       "name": "vtop_p_63",
       "unit": "V",
-      "spice": ".meas tran vtop_p_63 FIND v(top_63p) AT=500n"
+      "spice": ".meas tran vtop_p_63 FIND v(top_p) AT=6220n"
     },
     {
       "name": "vtop_n_63",
       "unit": "V",
-      "spice": ".meas tran vtop_n_63 FIND v(top_63n) AT=500n"
+      "spice": ".meas tran vtop_n_63 FIND v(top_n) AT=6220n"
     },
     {
       "name": "vtop_p_64",
       "unit": "V",
-      "spice": ".meas tran vtop_p_64 FIND v(top_64p) AT=500n"
+      "spice": ".meas tran vtop_p_64 FIND v(top_p) AT=6740n"
     },
     {
       "name": "vtop_n_64",
       "unit": "V",
-      "spice": ".meas tran vtop_n_64 FIND v(top_64n) AT=500n"
+      "spice": ".meas tran vtop_n_64 FIND v(top_n) AT=6740n"
     },
     {
       "name": "vtop_p_127",
       "unit": "V",
-      "spice": ".meas tran vtop_p_127 FIND v(top_127p) AT=500n"
+      "spice": ".meas tran vtop_p_127 FIND v(top_p) AT=7260n"
     },
     {
       "name": "vtop_n_127",
       "unit": "V",
-      "spice": ".meas tran vtop_n_127 FIND v(top_127n) AT=500n"
+      "spice": ".meas tran vtop_n_127 FIND v(top_n) AT=7260n"
     },
     {
       "name": "vtop_p_128",
       "unit": "V",
-      "spice": ".meas tran vtop_p_128 FIND v(top_128p) AT=500n"
+      "spice": ".meas tran vtop_p_128 FIND v(top_p) AT=7780n"
     },
     {
       "name": "vtop_n_128",
       "unit": "V",
-      "spice": ".meas tran vtop_n_128 FIND v(top_128n) AT=500n"
+      "spice": ".meas tran vtop_n_128 FIND v(top_n) AT=7780n"
     },
     {
       "name": "vtop_p_255",
       "unit": "V",
-      "spice": ".meas tran vtop_p_255 FIND v(top_255p) AT=500n"
+      "spice": ".meas tran vtop_p_255 FIND v(top_p) AT=8300n"
     },
     {
       "name": "vtop_n_255",
       "unit": "V",
-      "spice": ".meas tran vtop_n_255 FIND v(top_255n) AT=500n"
+      "spice": ".meas tran vtop_n_255 FIND v(top_n) AT=8300n"
     },
     {
       "name": "vtop_p_256",
       "unit": "V",
-      "spice": ".meas tran vtop_p_256 FIND v(top_256p) AT=500n"
+      "spice": ".meas tran vtop_p_256 FIND v(top_p) AT=8820n"
     },
     {
       "name": "vtop_n_256",
       "unit": "V",
-      "spice": ".meas tran vtop_n_256 FIND v(top_256n) AT=500n"
+      "spice": ".meas tran vtop_n_256 FIND v(top_n) AT=8820n"
     },
     {
       "name": "vtop_p_383",
       "unit": "V",
-      "spice": ".meas tran vtop_p_383 FIND v(top_383p) AT=500n"
+      "spice": ".meas tran vtop_p_383 FIND v(top_p) AT=9340n"
     },
     {
       "name": "vtop_n_383",
       "unit": "V",
-      "spice": ".meas tran vtop_n_383 FIND v(top_383n) AT=500n"
+      "spice": ".meas tran vtop_n_383 FIND v(top_n) AT=9340n"
     },
     {
       "name": "vtop_p_384",
       "unit": "V",
-      "spice": ".meas tran vtop_p_384 FIND v(top_384p) AT=500n"
+      "spice": ".meas tran vtop_p_384 FIND v(top_p) AT=9860n"
     },
     {
       "name": "vtop_n_384",
       "unit": "V",
-      "spice": ".meas tran vtop_n_384 FIND v(top_384n) AT=500n"
+      "spice": ".meas tran vtop_n_384 FIND v(top_n) AT=9860n"
     },
     {
       "name": "vtop_p_385",
       "unit": "V",
-      "spice": ".meas tran vtop_p_385 FIND v(top_385p) AT=500n"
+      "spice": ".meas tran vtop_p_385 FIND v(top_p) AT=10380n"
     },
     {
       "name": "vtop_n_385",
       "unit": "V",
-      "spice": ".meas tran vtop_n_385 FIND v(top_385n) AT=500n"
+      "spice": ".meas tran vtop_n_385 FIND v(top_n) AT=10380n"
     },
     {
       "name": "vtop_p_510",
       "unit": "V",
-      "spice": ".meas tran vtop_p_510 FIND v(top_510p) AT=500n"
+      "spice": ".meas tran vtop_p_510 FIND v(top_p) AT=10900n"
     },
     {
       "name": "vtop_n_510",
       "unit": "V",
-      "spice": ".meas tran vtop_n_510 FIND v(top_510n) AT=500n"
+      "spice": ".meas tran vtop_n_510 FIND v(top_n) AT=10900n"
     },
     {
       "name": "vtop_p_511",
       "unit": "V",
-      "spice": ".meas tran vtop_p_511 FIND v(top_511p) AT=500n"
+      "spice": ".meas tran vtop_p_511 FIND v(top_p) AT=11420n"
     },
     {
       "name": "vtop_n_511",
       "unit": "V",
-      "spice": ".meas tran vtop_n_511 FIND v(top_511n) AT=500n"
+      "spice": ".meas tran vtop_n_511 FIND v(top_n) AT=11420n"
     }
   ],
   "options": {

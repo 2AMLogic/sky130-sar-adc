@@ -78,8 +78,10 @@ items.
    hand-authored `tb_cdac_array_transfer.spice` and
    `run_transfer.check_structural_sizing` follow it.
 2. **No resize follows from the INL/DNL shortfall.** The shortfall DR-027
-   is sized to close -- as-built 1.9000 um plate missing the DRAFT
-   `<= +-1 LSB` row at 0.99 yield (0.825 / 0.925 on 40 draws) -- is
+   is sized to close -- as-built 1.9000 um plate missing the former
+   `<= +-1 LSB` bound (the criterion issue #1118's campaign tests; the
+   current DRAFT row lists DR-007's `<= +-2.0 LSB` candidate) at 0.99
+   yield (0.825 / 0.925 on 40 draws) -- is
    produced by the deck form above, not shown to be a property of the
    plate. The DR-019 plate (1.9000 um, `C_u` 8.6640 fF, `sigma_u` 1.4737 %
    by the libs.ref convention) therefore stands, and this record proposes
@@ -114,7 +116,9 @@ items.
 
 None. `spec/target-spec.md` is unchanged: the Sampling-cap row keeps the
 DR-019 1.9000 um plate and `C_u` 8.6640 fF; the INL/DNL row stays DRAFT at
-`<= +-1 LSB` with DR-007's candidate value cited, pending the operator.
+DR-007's `<= +-2.0 LSB` candidate (the former value was `<= +-1 LSB`),
+pending the operator. The campaign this record's open item describes keeps
+`<= +-1 LSB` as issue #1118's own test criterion, labelled as such.
 This record changes a simulation-deck convention (`sim/README.md`'s
 harness conventions) and names a divergence: DR-005 Item 3's "`MF=1` for
 the base unit ... Bit `i` scales this by `MF=2^i`" and the xschem symbol's
@@ -130,7 +134,9 @@ declare -- inert at plain corners, wrong at `_mm` corners.
   attribution and N=16 pilot. They are append-only and stay; a fleet
   record on the `mult=` deck supersedes them for the INL/DNL claim.
 - **DR-007's INL/DNL candidate (`<= +-2.0 LSB`) rests on the same deck.**
-  Its ENOB candidate is a separate matter. Whether DR-007's linearity half
+  Its ENOB candidate depends on it too: DR-007's composite ENOB estimate
+  (`sim/enob-estimate/`) uses this campaign's mismatch INL, so the ENOB
+  numbers inherit the same deck form (DR-007-revised-enob-inl-dnl-targets, Context). Whether DR-007's linearity half
   is withdrawn is an operator decision this record does not make; until
   then the row is DRAFT with its candidate value cited, unchanged.
 - The as-built plate's linearity yield is **not yet established at the N a
@@ -158,8 +164,13 @@ declare -- inert at plain corners, wrong at `_mm` corners.
   (n = 368), reading the envelope's own `sample_size` and
   `negative_control.verdict`. Two submits in the authoring session were
   accepted but not launched within the 600 s capacity wait (fleet at its
-  vCPU budget); the requests are dry-run-validated (1104 + 368 units) and
-  both decks passed a single-unit end-to-end check. Whoever has fleet
+  vCPU budget); the requests are dry-run-validated (1104 + 368 units). The
+  decks are single-array (one P/N array per draw, codes in time slots), so
+  each code of a draw reads the same sampled capacitors; the earlier
+  single-draw numbers above came from the per-code-array form and are
+  direction only. A local single-draw check of the single-array deck gives
+  max|DNL| 0.293 / max|INL| 0.235 LSB (`tt_mm`, 27 C, seed 1) and
+  0.265 / 0.221 LSB (seed 2), N = 1 each. Whoever has fleet
   capacity collects the queued jobs (or resubmits) and runs `--record`;
   the result lands as a new record and this record's Status line is
   updated by a superseding PR if it does not support the DRAFT row.
