@@ -156,17 +156,18 @@ is read across that mapping, which is stated here rather than left implicit.
 
 ## Decision
 
-The table gives the PDK device bounds, the external pin windows chosen
-within those bounds, and a proposed budget for package-induced return motion.
 Use each pin's own domain return (`GND` for analog, `VGND` for digital,
-per DR-010). Check both the package budget in row 14 and the signal voltage
-against the receiving domain's instantaneous return and rail.
+per DR-010). Check signal voltages against the receiving domain's instantaneous
+rails and any pin-specific constraints below. Row 14's ±15 mV historical
+allocation is informational. Joint qualification of die-return motion and the
+pin windows on the current design is **open**.
 
 | Pin / quantity | Limit | Kind of limit | Sourced from |
 |---|---|---|---|
 | `VDD` (analog supply) | 0 to **1.95 V** | PDK model-validity bound | `nfet_01v8`/`pfet_01v8` `V_DS`/`V_GS` |
 | `VPWR` (digital supply) | 0 to **1.95 V** | PDK model-validity bound | `nfet_01v8` and `pfet_01v8_hvt` (the `sky130_fd_sc_hd` cells are built from them; the `hvt` bound is identical), **excluding** the 84 `special_nfet_01v8` devices in `dfrtp_1` (Open item 8); corroborated by the `1v95` Liberty top corner |
-| `VINP`, `VINN`, `VCM` (analog inputs) | 0 to **1.95 V**, and never above `VDD` — a bound on the *pin*, **not** on the internal bootstrap nodes (Open item 6) | chosen external drive window, inside the per-pin body-source inequalities (below), over pin-connected terminal pairs only | `nfet_01v8`/`pfet_01v8` terminal-pair bounds |
+| 3a. `VINP`, `VINN` (analog inputs) | 0 to **1.95 V** above `GND`, never above `VDD` | chosen external drive window within the body–source bounds (internal bootstrap nodes in Open item 6) | `nfet_01v8`/`pfet_01v8` body–source spans |
+| 3b. `VCM` (common-mode input) | 0 to **1.95 V** above `GND`, never above `VDD` | chosen external drive window within the body–source bounds. At every `VCM` with `VPWR > VGND`, at least one fixed-gate switch is outside its published gate–source model span. | `XMoff_p_cmn` requires `VCM ≤ VGND` and `XMoff_p_cmp` requires `VCM ≥ VPWR` (derivation below) |
 | `VREFP`, `VREFN` (reference inputs) | 0 to **1.95 V**, and never above `VDD`; `VREFP` must also satisfy **0 ≤ `VREFP` − `VGND` ≤ 1.95 V** for the fixed gate of `XMoff_p_refp` (see below); an external drive constraint — the terminal envelope through CDAC switching is not derived (Open item 6) | chosen external drive window, inside the per-pin body-source inequalities (below), over pin-connected terminal pairs only | `nfet_01v8`/`pfet_01v8` terminal-pair bounds (`XCp_term`/`XCn_term` tie `VREFN` to internal `TOP_P`/`TOP_N`; plate differential is carried on the CDAC unit-cap row and Open item 9) |
 | `CLK`, `RST_B` (digital inputs) | 0 to **1.95 V**, and never above `VPWR`, both with respect to `VGND` | chosen external drive window | `V_GS` of the rail-sourced input FETs in `dfrtp_1` (derivation below) |
 | `DOUT9..DOUT0`, `BUSY` (digital outputs) | Keep any externally applied (back-drive) voltage between `VGND` and `VPWR`, at most **1.95 V** above `VGND` | chosen external drive window (below) | `pfet_01v8_hvt` `V_BS` of the `sky130_fd_sc_hd` output-stage devices (source on the output pin, body on `VPWR`) |
@@ -177,7 +178,7 @@ against the receiving domain's instantaneous return and rail.
 | ESD (HBM / CDM) and latch-up current | **OPEN — no PDK-published rating** | — | see Open items 3 |
 | `res_generic_po` terminal voltage (smoke test only, not in the ADC) | **OPEN — the PDK publishes no bound for it** | — | see Open items 4 |
 | Internal bootstrap nodes (`G_P`/`G_N` and the devices on them) | **OPEN** — the isolated front end gives 3.2878 V across drain and source of `XSd_p` at TT/27 °C/1.80 V | — | see Open items 6 |
-| `VGND` − `GND` at the die pins | **−15 to +15 mV** (historical allocation; joint qualification with the pin windows on the current design is **open**) | proposed budget for return motion with separate bonds and on-die decoupling during the 12 MHz midscale conversion (3.2–4.2 µs) | [Earlier nine-corner run](../../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md) and [current-design TT repeat](../../sim/supply-impedance-sensitivity/records/20261106-200009-13a2d50.md). Nine-corner verification on the current design and tolerance to imposed offsets are open (item 7) |
+| `VGND` − `GND` at the die pins | **OPEN** for the current design with compliant pin drives | Informational historical allocation of **±15 mV** for return motion with separate bonds and on-die decoupling during the 12 MHz midscale conversion (3.2–4.2 µs) | [Earlier nine-corner run](../../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md) and [current-design TT repeat](../../sim/supply-impedance-sensitivity/records/20261106-200009-13a2d50.md). Nine-corner verification on the current design and tolerance to imposed offsets are open (item 7) |
 | `sky130_fd_pr__special_nfet_01v8` (84 devices in `dfrtp_1` on `VPWR`) | **OPEN — bound not carried by this record** | — | see Open items 8 |
 | `TOP_P` / `TOP_N` (sampling-front-end / CDAC / comparator summing nodes) | **OPEN — no bound stated** | — | see Open items 9 |
 
@@ -202,14 +203,25 @@ the pin-connected body–source pairs give these intervals (in volts):
   `design/sar_adc_top.spice:87`). Its published PFET `V_GS` span of 0 to
   −1.95 V requires `0 ≤ VREFP − VGND ≤ 1.95 V`. The `VREFP` pin must meet
   this window and the analog-rail window above together. Example, with
-  `GND = 0`: `VDD = VREFP = 1.95 V` and `VGND = −15 mV` satisfy the listed
-  supply, reference and return limits yet give `V_GS = −1.965 V`. The
-  analog-rail window alone is therefore not sufficient for `VREFP`.
+  `GND = 0`, `VDD = VREFP = 1.95 V` and `VGND = −15 mV` place `VREFP` at
+  the upper analog rail and the return offset at the edge of the historical
+  allocation. The resulting `V_GS = −1.965 V` falls outside the PFET span.
 - `VREFN`: `[−0.30, 1.95]` for the NFET with its body at `GND`.
 
 When the die supply is within its 0–1.95 V span, the chosen drive window
-from die `GND` to die `VDD` lies inside each interval. Open item 1 gives
-the separate necessary undershoot condition for the input NFETs.
+from die `GND` to die `VDD` lies inside each **body–source** interval
+above. Open item 1 gives the separate necessary undershoot condition for
+the input NFETs.
+
+**Fixed gates on `VCM`.** Both off-state switches at lines 88–89 of the
+[top-level netlist](../../design/sar_adc_top.spice#L88-L89) have their source
+at `VCM`. The NFET `XMoff_p_cmn` has its gate at `VGND`. Its gate–source
+span requires `VGND − 1.95 V ≤ VCM ≤ VGND`. The PFET `XMoff_p_cmp` has
+its gate at `VPWR` and requires `VPWR ≤ VCM ≤ VPWR + 1.95 V`. At
+`VGND = 0 V` and `VPWR = 1.80 V`, the intervals are `[−1.95, 0] V` and
+`[1.80, 3.75] V`. At `VCM = 0.90 V`, the two gate–source voltages are
+−0.90 V and +0.90 V respectively. Whenever `VPWR > VGND`, the intervals
+are disjoint. This limitation concerns the published SPICE model spans.
 
 **Digital inputs.** The sequencer connects `CLK` and `RST_B` to the
 `CLK` and `RESET_B` gates of `dfrtp_1` (e.g. `xbreg9` in
@@ -233,15 +245,6 @@ driven logic levels and transient extrema would require measurements at
 specified loads and corners relative to the instantaneous die rails.
 Qualification for external back-drive also requires the output state,
 permitted contention or injection current, and duration.
-
-The window is **not** a sufficient condition for every device in the block,
-and nothing here claims it is. Example: `XMoff_p_cmn` (G on `VGND`, S on
-`VCM`, `design/sar_adc_top.spice:88`) and `XMoff_p_cmp` (G on `VPWR`, S on
-`VCM`, `:89`) have both gate and source on pins; at nominal bias with
-`VCM = 0.90 V` they sit at `V_GS = -0.90 V` (`nfet_01v8`) and `+0.90 V`
-(`pfet_01v8`), outside the one-sided published `V_GS` spans. These are
-off-state transmission-gate biases: a model-validity note, not a damage
-threshold, and it is carried here as a disclosed gap, not resolved.
 
 The isolated sampling-front-end bench measures `V_GS(Msw_p) = G_P − TOP_P`
 between two internal nodes. Its ground-referenced
@@ -503,11 +506,10 @@ outside its published model span (Open item 6).
    yet have (e.g. a terminal-extrema measurement over the front end and
    CDAC across the ratified corner set).
 
-7. **Package-induced return offset (row 14).** The ±15 mV figure is the
-   proposed *historical allocation* from the earlier netlist and PDK, not a
-   qualified pin configuration. Joint qualification of the pin windows and
-   the return budget on the current design is **open**. The proposed ±15 mV allocation
-   for the die-pin difference `Δ = VGND − GND` comes from the [September
+7. **Package-induced return offset (row 14).** The limit for the current
+   design operating within its pin windows is **open**. The informational
+   ±15 mV allocation for the die-pin difference `Δ = VGND − GND` comes
+   from the [September
    nine-corner run](../../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md).
    It used open_pdks `c6d73a35` and netlist SHA-256 `6a0be472…` with
    1.8988 µm CDAC unit sides. The `package` arm models separate bonds to
@@ -521,8 +523,8 @@ outside its published model span (Open item 6).
    an upper bound. The widest bounds occur at
    [ff/27 °C/1.80 V](../../sim/supply-impedance-sensitivity/corners/20260926-050045-8e62675/package__ff_27c_1.80v.log).
    In mV they are `−9.03893 − 5.46911 = −14.50804` and
-   `6.12273 − (−8.49541) = 14.61814`. Rounding outward gives the proposed
-   ±15 mV budget. The two returns can reach their extrema at different times.
+   `6.12273 − (−8.49541) = 14.61814`. Rounding outward gives the historical
+   ±15 mV allocation. The two returns can reach their extrema at different times.
 
    The [November repeat](../../sim/supply-impedance-sensitivity/records/20261106-200009-13a2d50.md)
    used the current open_pdks pin `f6eeac7d` and netlist SHA-256
@@ -536,8 +538,9 @@ outside its published model span (Open item 6).
 
    For example, a digital input driven relative to analog ground sees
    `V(pin) − VGND = (V(pin) − GND) − Δ`. Check that voltage against
-   `[0, VPWR − VGND]` while meeting row 14. For an analog input driven
-   relative to digital ground, add Δ and check against `[0, VDD − GND]`.
+   `[0, VPWR − VGND]` using the rails at the same instant. For an analog
+   input driven relative to digital ground, add the instantaneous Δ and
+   check against `[0, VDD − GND]` and the applicable pin-specific constraints.
 
    **Pin check on the November package run.** Its [TT deck](../../sim/supply-impedance-sensitivity/corners/20261106-200009-13a2d50/package__tt_27c_1.80v.cir)
    drives the references and digital inputs from the board star. In the
@@ -554,7 +557,8 @@ outside its published model span (Open item 6).
    about 1.46 V and 0.23 V respectively, inside the digital window at
    both instants. Checking the whole window requires evaluating
    `CLK − VGND` and `VPWR − CLK` at matching times and taking the minimum
-   of each difference. The log reports only the rail extrema.
+   of each difference. The archived log reports only the rail extrema.
+   Full-window `CLK` compliance on the current design remains **open**.
 
    **Replay results (ngspice-47; the archived logs are ngspice-46).** Two
    reviewers replayed the November TT deck on ngspice-47 and reported
@@ -575,8 +579,9 @@ outside its published model span (Open item 6).
    `0 ≤ VREFP − VGND ≤ 1.95 V` (`XMoff_p_refp`, above), so driving it at die
    `VDD` is compliant only while `VDD − VGND` is within 0 to 1.95 V; at
    `VDD = 1.95 V` that needs `VGND ≥ GND`. Digital drive must likewise stay within the
-   instantaneous digital rails. The ±15 mV budget alone cannot establish
-   pin compliance for board-referenced sources.
+   instantaneous digital rails. The November TT run stayed inside the
+   historical allocation while the three fixed board drives crossed their
+   pin windows.
 
 8. **`sky130_fd_pr__special_nfet_01v8` on `VPWR`.** Four of these sit in each
    `sky130_fd_sc_hd__dfrtp_1`, which the netlist instantiates 21 times

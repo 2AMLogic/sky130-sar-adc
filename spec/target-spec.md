@@ -231,15 +231,17 @@ published 1.95 V device model ceiling.
 
 [DR-026](decision-records/DR-026-absolute-maximum-ratings.md) proposes the
 limits below. Voltages use the pin's own domain return (`GND` for analog,
-`VGND` for digital, per DR-010). Apply the package budget in row 14
-together with each external pin window. At a crossing, check the pin
-against the receiving domain's instantaneous return and rail.
+`VGND` for digital, per DR-010). At a crossing, check the pin against the
+receiving domain's instantaneous rails and the pin-specific constraints below.
+Row 14's ±15 mV historical allocation is informational. Joint qualification
+of die-return motion and the pin windows on the current design is **open**.
 
 | Pin / quantity | Limit | Kind of limit |
 |---|---|---|
 | `VDD` (analog supply) | 0 to `1.95 V` | PDK model-validity bound |
 | `VPWR` (digital supply) | 0 to `1.95 V`, bounding `nfet_01v8`/`pfet_01v8_hvt`; excludes `special_nfet_01v8` (see its own row below) | PDK model-validity bound |
-| `VINP`, `VINN`, `VCM` (analog inputs) | 0 to `1.95 V`, never above `VDD` — a pin bound, **not** a bound on the internal bootstrap nodes (DR-026, item 6) | chosen external drive window inside the per-pin body-source inequalities (DR-026), over pin-connected terminal pairs only |
+| 3a. `VINP`, `VINN` (analog inputs) | 0 to `1.95 V` above `GND`, never above `VDD` | chosen external drive window within the body–source bounds (internal bootstrap nodes in DR-026, item 6) |
+| 3b. `VCM` (common-mode input) | 0 to `1.95 V` above `GND`, never above `VDD` | chosen external drive window within the body–source bounds. The fixed-gate NFET requires `VCM ≤ VGND` and the fixed-gate PFET requires `VCM ≥ VPWR`. At every `VCM` with `VPWR > VGND`, at least one switch is outside its published gate–source model span (DR-026). |
 | `VREFP`, `VREFN` (reference inputs) | 0 to `1.95 V`, never above `VDD`; `VREFP` also `0 ≤ VREFP − VGND ≤ 1.95 V` (DR-026); external drive constraint, terminal envelope through CDAC switching not derived | chosen external drive window inside the per-pin body-source inequalities (DR-026), over pin-connected terminal pairs only |
 | `CLK`, `RST_B` (digital inputs) | 0 to `1.95 V` w.r.t. `VGND`, never above `VPWR` | chosen window within the gate–source spans of the rail-sourced input FETs (DR-026) |
 | `DOUT9..DOUT0`, `BUSY` (digital outputs) | Keep any externally applied (back-drive) voltage between `VGND` and `VPWR`, at most `1.95 V` above `VGND` | chosen external drive window (DR-026) |
@@ -250,7 +252,7 @@ against the receiving domain's instantaneous return and rail.
 | ESD (HBM / CDM) and latch-up current | **open — no PDK-published rating** | — |
 | `res_generic_po` terminal voltage | **open — the PDK publishes no bound** | — |
 | Internal bootstrap nodes (`G_P`/`G_N` and the devices on them) | **open** — the isolated front end gives 3.2878 V across drain and source of `XSd_p` at TT/27 °C/1.80 V | — |
-| `VGND` − `GND` at the die pins | **−15 to +15 mV** (historical allocation; joint qualification with the pin windows on the current design is open) | Proposed budget from the [earlier nine-corner run](../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md) with separate bonds and on-die decoupling during the 12 MHz midscale conversion (3.2–4.2 µs). The [current-design repeat](../sim/supply-impedance-sensitivity/records/20261106-200009-13a2d50.md) covers TT/27 °C/1.80 V only. Nine-corner coverage and tolerance to imposed offsets remain open (DR-026, item 7). |
+| `VGND` − `GND` at the die pins | **open** for the current design with compliant pin drives | Informational historical allocation of **±15 mV** from the [earlier nine-corner run](../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md) with separate bonds and on-die decoupling during the 12 MHz midscale conversion (3.2–4.2 µs). The [current-design repeat](../sim/supply-impedance-sensitivity/records/20261106-200009-13a2d50.md) covers TT/27 °C/1.80 V only. Nine-corner coverage and tolerance to imposed offsets remain open (DR-026, item 7). |
 | `sky130_fd_pr__special_nfet_01v8` (84 devices in `dfrtp_1` on `VPWR`) | **open — bound not carried by DR-026** | — |
 | `TOP_P` / `TOP_N` (internal summing nodes) | **open — no bound stated** | — |
 

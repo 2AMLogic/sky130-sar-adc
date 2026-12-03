@@ -225,7 +225,7 @@ and no row of §4 is relaxed or moved by this pass.
 | Proposal states "the type of IP block", and the block "should be … useful within the context of a system-on-chip" | §1 — a 10-bit differential charge-redistribution SAR ADC, a block class an SoC routinely needs; the device inventory behind that description is re-derived from [`design/sar_adc_top.spice`](../../design/sar_adc_top.spice) by check 20 of the [citation gate](check_proposal_citations.py) rather than asserted. The page points participants at the earlier Efabless challenge's designs as a starting point; per `CLAUDE.md`'s clean-room rule this design takes nothing from any of them, which costs nothing here — the page permits reuse, it does not require it | **MET** |
 | "List of I/O, including test ports" | §2.2 pad table (every port categorised against a slot) and §2.3's verbatim `.subckt sar_adc_top` port list; both are machine-checked against `design/sar_adc_top.spice` by check 10 of the [citation gate](check_proposal_citations.py), so a port cannot be added, dropped or re-categorised here without failing CI | **MET** for the port list. For the additional clause in `get-involved.html`, see the per-pad declarations in §2.2.3 and the source comparison in §2.2.4. |
 | "Functional description of the IP block" | §3 | **MET** |
-| "A target specification with all relevant characteristics, including average, minimum, and maximum values (as appropriate), **and absolute limits**" | §4 carries a `Target (min/typ/max)` column and a per-row verdict for every row, traced to [`spec/target-spec.md`](../../spec/target-spec.md) or a dated `sim/` record. §4 and [DR-026](../../spec/decision-records/DR-026-absolute-maximum-ratings.md) apply PDK model-validity bounds to the supplies and CDAC unit-cap plates. The PDK gives no foundry stress rating for these devices. The digital supply bound covers the ordinary NFET and HVT PFET devices and excludes the 84 `special_nfet_01v8` devices in `dfrtp_1`. DR-026 chooses rail-tracking external drive windows for the signal inputs and output back-drive. Row 14 proposes a ±15 mV die-return budget from the earlier bonded, decoupled package simulation during the 12 MHz midscale conversion (3.2–4.2 µs). The current-design repeat covers TT/27 °C/1.80 V only (§4). Pin undershoot, operating and storage temperature, ESD/latch-up, internal bootstrap nodes, the special NFETs and the CDAC summing nodes remain open. DR-003 requires verification at 1.62, 1.80 and 1.98 V. The top point exceeds the 1.95 V device model ceiling and awaits operator disposition. | **PARTIAL — min/typ/max MET; absolute limits STATED for the bounded pin classes, remaining rows still open, DR-026 unratified** (§7 item 12) |
+| "A target specification with all relevant characteristics, including average, minimum, and maximum values (as appropriate), **and absolute limits**" | §4 carries a `Target (min/typ/max)` column and a per-row verdict for every row, traced to [`spec/target-spec.md`](../../spec/target-spec.md) or a dated `sim/` record. §4 and [DR-026](../../spec/decision-records/DR-026-absolute-maximum-ratings.md) apply PDK model-validity bounds to the supplies and CDAC unit-cap plates. The PDK gives no foundry stress rating for these devices. The digital supply bound covers the ordinary NFET and HVT PFET devices and excludes the 84 `special_nfet_01v8` devices in `dfrtp_1`. DR-026 chooses rail-tracking external drive windows for the signal inputs and output back-drive. Row 14 records an informational historical allocation of ±15 mV for die-return motion during the 12 MHz midscale conversion (3.2–4.2 µs) in the earlier bonded, decoupled package simulation. The current-design repeat covers TT/27 °C/1.80 V only. Joint qualification with the pin windows remains open (§4). Pin undershoot, operating and storage temperature, ESD/latch-up, internal bootstrap nodes, the special NFETs and the CDAC summing nodes remain open. DR-003 requires verification at 1.62, 1.80 and 1.98 V. The top point exceeds the 1.95 V device model ceiling and awaits operator disposition. | **PARTIAL — min/typ/max MET; absolute limits STATED for the bounded pin classes, remaining rows still open, DR-026 unratified** (§7 item 12) |
 | "An outline of a test plan for validating the IP block through measurement" | §5, written against the current port list and gated for port parity by the citation gate's test-plan check | **MET** |
 | "List of any equipment available for use in testing" and "CVs of the designers", both "sent separately from the proposal document" | Outside this document by the page's own instruction, and outside what this repository holds: both are operator-held material | **N/A here — operator action** |
 | "personal and institutional details are to be left out of the main proposal document" | This document names no individual. The single institutional string in it is §8's Apache-2.0 attribution line ("Copyright 2026 2AM Logic"), which is a licence fact rather than designer identification — removing it would misstate the licence this repository ships under | **Flagged, not changed** — whether the organisers read a licence copyright line as an institutional detail is theirs to say, not this pass's to assume |
@@ -2274,11 +2274,17 @@ domain, per §2.1 and
   The bound does **not** cover the 84 `special_nfet_01v8` devices in the
   `dfrtp_1` flops on `VPWR` (DR-026 Open item 8), whose bound that record does
   not carry.
-- **`VINP`, `VINN`, `VCM` (analog inputs)** and **`VREFP`, `VREFN`
-  (reference inputs)** — 0 to `1.95 V`, and never above `VDD`. `VREFP` must
-  also satisfy `0 ≤ VREFP − VGND ≤ 1.95 V` (fixed gate of `XMoff_p_refp`,
-  DR-026). These bound the external pins. The isolated front-end measurement below shows the
-  bootstrap discharge NFET exceeding its drain–source model span.
+- **`VINP`, `VINN` (analog inputs)** — 0 to `1.95 V` above `GND`, never above
+  `VDD`. The isolated front-end measurement below shows the internal bootstrap
+  discharge NFET exceeding its drain–source model span.
+- **`VCM` (common-mode input)** — the chosen external window of 0 to `1.95 V`
+  above `GND`, never above `VDD`, satisfies the body–source bounds. The
+  fixed-gate NFET requires `VCM ≤ VGND` and the fixed-gate PFET requires
+  `VCM ≥ VPWR`. Whenever `VPWR > VGND`, at least one switch is outside its
+  published gate–source model span for every choice of `VCM` (DR-026).
+- **`VREFP`, `VREFN` (reference inputs)** — 0 to `1.95 V` above `GND`, never
+  above `VDD`. `VREFP` must also satisfy `0 ≤ VREFP − VGND ≤ 1.95 V`
+  for the fixed gate of `XMoff_p_refp` (DR-026).
 - **`CLK`, `RST_B` (digital inputs)** — 0 to `1.95 V`, and never above
   `VPWR`. For **`DOUT9..DOUT0` and `BUSY`**, keep any externally applied
   (back-drive) voltage between `VGND` and `VPWR`, at most `1.95 V` above
@@ -2288,16 +2294,15 @@ domain, per §2.1 and
   model-validity bound on `|V_c0 − V_c1|` between `TOP_P`/`TOP_N` and each
   unit cap's bottom plate; worst-case plate differential across the input
   range and switching phases is not derived here — DR-026 Open item 9).
-- **Die-return offset.** DR-026 item 7 carries **±15 mV** as the proposed
-  historical allocation; joint qualification with the pin windows on the
-  current design is **open**. It is a budget for
-  `VGND − GND` with separate bonds and on-die decoupling during the 12 MHz
+- **Die-return offset.** The limit for the current design with compliant pin
+  drives is **open**. DR-026 item 7 records an informational historical
+  allocation of **±15 mV** for `VGND − GND` with separate bonds and on-die
+  decoupling during the 12 MHz
   midscale conversion (3.2–4.2 µs). The [nine-corner run](../../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md)
   used the earlier netlist and PDK. The [current-design repeat](../../sim/supply-impedance-sensitivity/records/20261106-200009-13a2d50.md)
   covers TT/27 °C/1.80 V only. Nine-corner verification and qualification
-  for externally imposed offsets remain open. Apply the package budget
-  together with the pin windows above. At a crossing, check the pin against
-  the receiving domain's instantaneous return and supply. In the TT repeat,
+  for externally imposed offsets remain open. At a crossing, evaluate each
+  pin window against the receiving domain's rails at the same instant. In the TT repeat,
   board-driven `VREFP`, `VREFN` and `RST_B` cross their chosen die-pin
   windows by 5.19, 4.51 and 5.34 mV respectively. The archived rail
   extrema alone leave clock compliance over the conversion open. Two ngspice-47
@@ -6871,7 +6876,8 @@ tracker already owns.
     (a) #834 — **addressed in part, 2026-11-13; see below**, (b) #835 — closed by this pass, item 13 — (c) no
     separate issue — it is a standing note on this document's own two DRAFT
     rows rather than a unit of work. (a) **Absolute limits: stated this pass
-    for most pin classes, seven proposal rows still open, and one conflict with the
+    for most pin classes, seven proposal rows without ratings, an open die-return
+    limit, and one conflict with the
     ratified corner grid surfaced (#834).** When this item was first written
     the page's proposal-content list asked for "absolute limits" alongside
     average/minimum/maximum values, §4 gave only min/typ/max per row, and
@@ -6883,11 +6889,11 @@ tracker already owns.
     unit-cap plates. The `VPWR` bound covers `nfet_01v8` and `pfet_01v8_hvt`
     and excludes the 84 `special_nfet_01v8` devices in `dfrtp_1`. DR-026
     chooses rail-tracking windows for external drive of the analog, reference
-    and digital inputs and for output back-drive. Its proposed ±15 mV
-    die-return budget comes from the earlier
-    nine-corner run with separate bonds and on-die decoupling during the
-    12 MHz midscale conversion (3.2–4.2 µs). The current-design repeat
-    covers TT/27 °C/1.80 V only. §4's
+    and digital inputs and for output back-drive. The informational historical
+    allocation of ±15 mV for die-return motion comes from the earlier nine-corner
+    run with separate bonds and on-die decoupling during the 12 MHz midscale
+    conversion (3.2–4.2 µs). The current-design repeat covers TT/27 °C/1.80 V
+    only. Joint qualification with the pin windows remains open. §4's
     "Absolute limits" subsection reports them, and `spec/target-spec.md`
     carries them in a section of its own outside its `## Target table`. **What
     has not changed**: the ±10 % supply span §4 reports at is still a
