@@ -1521,6 +1521,46 @@ def _fixture_record_digest(write: Callable[[], tuple[Path, Path]]) -> str:
     return evidence.sha256_bytes_file(record)
 
 
+def _record_point(
+    arm: str,
+    gnd_pp: float,
+    *,
+    corner: tuple[str, float, float] = ("tt", 27.0, 1.8),
+    **overrides,
+) -> dict:
+    """One fresh synthetic run for the record-writer tests below: the five
+    captured codes at `corner`, the die-ground bounce `gnd_pp`, and the
+    readings every one of those writers shares. A writer's own readings --
+    another corner, other supply currents, other probes -- stay beside that
+    writer and replace the shared ones by key through `overrides`, so a
+    change to the common shape lands in one place (issue #1172). Each
+    writer's complete-record digest is what proves its bytes did not move."""
+    process, temp, supply = corner
+    cid = si_common.corners_mod.corner_id(*corner)
+    point = {
+        "arm": arm,
+        "corner_id": cid,
+        "process_corner": process,
+        "temp_c": temp,
+        "supply_v": supply,
+        "point_id": f"{arm}@{cid}",
+        "conversions": [
+            {"conversion": i + 1, "fraction": f, "code": c}
+            for i, (f, c) in enumerate(zip(si_common.tb.INPUT_FRACTIONS, [214, 383, 511, 641, 1023]))
+        ],
+        "currents": {"i_vdd": 1e-6, "i_vpwr": 2e-6},
+        "power_w": 27.9e-6,
+        "extras": {"gnd_die_pp": gnd_pp, "i_gnda": 2.2e-6},
+        "missing": [],
+        "log_text": "LOG\n",
+        "deck_text": "* deck\n",
+        "wall_s": 600.0,
+        "reused": False,
+    }
+    point.update(overrides)
+    return point
+
+
 class TestSweepRecordIsNotTheCampaignsCurrentRecord(unittest.TestCase):
     """The sweep writes its own record and must NOT move `records/LATEST`.
 
@@ -1541,32 +1581,8 @@ class TestSweepRecordIsNotTheCampaignsCurrentRecord(unittest.TestCase):
         tmp_dir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp_dir, ignore_errors=True)
 
-        base = [214, 383, 511, 641, 1023]
-
-        def point(arm: str, gnd_pp: float) -> dict:
-            return {
-                "arm": arm,
-                "corner_id": "tt_27c_1.80v",
-                "process_corner": "tt",
-                "temp_c": 27.0,
-                "supply_v": 1.8,
-                "point_id": f"{arm}@tt_27c_1.80v",
-                "conversions": [
-                    {"conversion": i + 1, "fraction": f, "code": c}
-                    for i, (f, c) in enumerate(zip(si_common.tb.INPUT_FRACTIONS, base))
-                ],
-                "currents": {"i_vdd": 1e-6, "i_vpwr": 2e-6},
-                "power_w": 27.9e-6,
-                "extras": {"gnd_die_pp": gnd_pp, "i_gnda": 2.2e-6},
-                "missing": [],
-                "log_text": "LOG\n",
-                "deck_text": "* deck\n",
-                "wall_s": 600.0,
-                "reused": False,
-            }
-
-        points = [point(si_common.CONTROL_ARM, 0.0)] + [
-            point(arm.name, 0.037)
+        points = [_record_point(si_common.CONTROL_ARM, 0.0)] + [
+            _record_point(arm.name, 0.037)
             for arm in si_sweep.sweep_arms(si_sweep.SWEEP_L_MULTIPLIERS, si_sweep.SWEEP_RSUBX_OHM)
         ]
         with provenance_fixture.fake_provenance(si_common, tmp_dir):
@@ -1689,32 +1705,11 @@ class TestCornerSliceRecordDoesNotMoveThePointer(unittest.TestCase):
         tmp_dir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp_dir, ignore_errors=True)
 
-        base = [214, 383, 511, 641, 1023]
-
         def point(arm: str, cid: str, gnd_pp: float) -> dict:
-            process, temp, supply = next(
+            corner = next(
                 p for p in si_common.full_ratified_grid() if si_common.corners_mod.corner_id(*p) == cid
             )
-            return {
-                "arm": arm,
-                "corner_id": cid,
-                "process_corner": process,
-                "temp_c": temp,
-                "supply_v": supply,
-                "point_id": f"{arm}@{cid}",
-                "conversions": [
-                    {"conversion": i + 1, "fraction": f, "code": c}
-                    for i, (f, c) in enumerate(zip(si_common.tb.INPUT_FRACTIONS, base))
-                ],
-                "currents": {"i_vdd": 1e-6, "i_vpwr": 2e-6},
-                "power_w": 27.9e-6,
-                "extras": {"gnd_die_pp": gnd_pp, "i_gnda": 2.2e-6},
-                "missing": [],
-                "log_text": "LOG\n",
-                "deck_text": "* deck\n",
-                "wall_s": 600.0,
-                "reused": False,
-            }
+            return _record_point(arm, gnd_pp, corner=corner)
 
         points = [
             point(arm, cid, 0.0 if arm == si_common.CONTROL_ARM else 0.037)
@@ -1795,33 +1790,18 @@ class TestNullOptionRecordIsNotTheCampaignsCurrentRecord(unittest.TestCase):
         tmp_dir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp_dir, ignore_errors=True)
 
-        base = [214, 383, 511, 641, 1023]
-
         def point(arm: str, gnd_pp: float, bonded_gnd: bool) -> dict:
-            return {
-                "arm": arm,
-                "corner_id": "tt_27c_1.80v",
-                "process_corner": "tt",
-                "temp_c": 27.0,
-                "supply_v": 1.8,
-                "point_id": f"{arm}@tt_27c_1.80v",
-                "conversions": [
-                    {"conversion": i + 1, "fraction": f, "code": c}
-                    for i, (f, c) in enumerate(zip(si_common.tb.INPUT_FRACTIONS, base))
-                ],
-                "currents": {"i_vdd": 1e-6, "i_vpwr": 2e-6},
-                "power_w": 27.3e-6,
-                "extras": (
+            return _record_point(
+                arm,
+                gnd_pp,
+                power_w=27.3e-6,
+                wall_s=500.0,
+                extras=(
                     {"gnd_die_pp": gnd_pp, "vgnd_die_pp": 0.004, "i_gnda": 2.2e-6}
                     if bonded_gnd
                     else {"gnd_die_pp": gnd_pp, "vgnd_die_pp": 0.004}
                 ),
-                "missing": [],
-                "log_text": "LOG\n",
-                "deck_text": "* deck\n",
-                "wall_s": 500.0,
-                "reused": False,
-            }
+            )
 
         points = [point(si_common.CONTROL_ARM, 0.0, True)] + [
             point(arm.name, 0.065, False) for arm in si_null_sweep.null_sweep_arms(si_null_sweep.NULL_SWEEP_RSUBX_OHM)
@@ -2664,33 +2644,18 @@ class TestDecapEsrRecordDoesNotMoveThePointer(unittest.TestCase):
         tmp_dir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp_dir, ignore_errors=True)
 
-        base = [214, 383, 511, 641, 1023]
         ties = si_decap.load_decap_ties()
 
         def point(arm: str, pp: float) -> dict:
-            return {
-                "arm": arm,
-                "corner_id": "tt_27c_1.80v",
-                "process_corner": "tt",
-                "temp_c": 27.0,
-                "supply_v": 1.8,
-                "point_id": f"{arm}@tt_27c_1.80v",
-                "conversions": [
-                    {"conversion": i + 1, "fraction": f, "code": c}
-                    for i, (f, c) in enumerate(zip(si_common.tb.INPUT_FRACTIONS, base))
-                ],
-                "currents": {"i_vdd": 1e-6, "i_vpwr": 2e-6, "i_vrefp": 1e-6, "i_vcm": 1e-7},
-                "power_w": 27.9e-6,
-                "extras": {
+            return _record_point(
+                arm,
+                pp,
+                currents={"i_vdd": 1e-6, "i_vpwr": 2e-6, "i_vrefp": 1e-6, "i_vcm": 1e-7},
+                extras={
                     **{f"{probe}_pp": pp for probe, _n, _l in si_common.RAIL_PROBES},
                     "i_gnda": 2.2e-6,
                 },
-                "missing": [],
-                "log_text": "LOG\n",
-                "deck_text": "* deck\n",
-                "wall_s": 600.0,
-                "reused": False,
-            }
+            )
 
         points = [point(si_common.CONTROL_ARM, 0.0)] + [
             point(si_decap.decap_esr_arm_name(m), 0.040 - 0.005 * m)
