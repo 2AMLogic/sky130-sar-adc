@@ -5,55 +5,11 @@
 * top-level vdd_val below per corner.
 
 .param vdd_val = 1.8
-* tb_cdac_array_transfer -- CDAC array DAC transfer characteristic (issue #53).
-*
-* Netlist FRAGMENT. sim/cdac-array-transfer/run_transfer.py supplies the
-* .lib corner section, .temp, .param vdd_val, and the .control/.measure
-* block; this fragment is transient-analysis-only (the harness's generic
-* run_corners.py/tb.json path only emits `.control op`, which cannot
-* express charge redistribution on a floating capacitor network -- see
-* spec/decision-records/DR-005-cdac-array-design.md and
-* sim/cdac-array-transfer/README.md for why this experiment ships its own
-* small runner instead of reusing run_corners.py directly).
-*
-* METHOD. Each of the 5 representative 9-bit sub-array codes below (0,
-* 128, 256, 384, 511 -- spanning the code range; the omitted 507 codes
-* are, by construction, the same cap+2-switch unit-cell pattern per bit,
-* per design/cdac/cdac_array.sch) gets its OWN copy of the array, on
-* BOTH sides (P side driven with the code directly, N side driven with
-* its 9-bit complement, 511-code, i.e. the standard differential-CDAC
-* mirrored drive) so all 5 points are measured in ONE transient run.
-* Every copy shares one reset event at t=1n: an IDEAL testbench-only
-* switch (NOT part of the design source -- issue #53's acceptance
-* criteria explicitly allow an ideal switch model for this exact
-* purpose) pins each copy's top-plate node to Vcm while every bit's
-* bottom plate sits at its pre-code baseline (all bits = 0, i.e. all
-* bottom plates at VREFN); at t=1n the ideal switch opens and, in the
-* SAME instant, every bit position whose target code bit is 1 transitions
-* its REAL nfet_01v8/pfet_01v8 switch pair (design/cdac/cdac_unit_cell.sch's
-* pattern) from VREFN to VREFP. Bit positions whose target bit is 0 never
-* move (their SEL gate is tied directly to the vdd rail throughout, since
-* SEL=1 is this array's 'bit=0 -> VREFN' state -- see
-* design/cdac/cdac_unit_cell.sch header). The resulting top-plate voltage
-* at t=500n (>>RC of any path active in this circuit) is the array's DAC
-* output for that code, read via .measure.
-*
-* IDEAL EXPECTED VALUE (derived from charge conservation, VREFN=0,
-* Vcm=vdd_val/2, C_total=512 unit caps/side per DR-003 Item 3):
-*   vdiff_ideal(code) = vdd_val * (2*code - 511) / 512
-* computed independently in Python by run_transfer.py and compared
-* against the measured vdiff_<code> below.
-
 Vrefp vrefp 0 dc {vdd_val}
 Vrefn vrefn 0 dc 0
 Vdd    vdd   0 dc {vdd_val}
 Vss    vss   0 dc 0
 Vcm    vcm   0 dc {vdd_val/2}
-
-* Shared ideal reset switch control (testbench-only, NOT a design
-* device): high (closed) before t=1n pins every top_<code><side> node to
-* Vcm; low (open) after t=1n lets each float and redistribute charge as
-* its bit-1 positions step to VREFP.
 
 * SINGLE-ARRAY TIME-MULTIPLEXED FORM (gen_sequential_fragment): one P and one N array
 * visited through codes [0, 1, 2, 3, 4, 7, 8, 15, 16, 31, 32, 63, 64, 127, 128, 255, 256, 383, 384, 385, 510, 511] in 520 ns slots; the top-plate voltage of slot k is

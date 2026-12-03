@@ -137,6 +137,15 @@ class TestCampaignRecord(unittest.TestCase):
         with patch.dict(nominal, corners=nominal["corners"][1:]):
             self.assert_refused("mc_fixed.*PVT")
 
+    def test_preserves_hash_of_equivalent_deck_with_original_header(self):
+        body = self.inputs / run_mc_klt.FIXED_BODY
+        body.write_bytes(b"* prior single-array header\n" + body.read_bytes())
+        original_sha = run_mc_klt.evidence.sha256_bytes_file(body)
+        self.assert_refused("mc_fixed.*netlist_sha256")
+        self.reports["mc_fixed"]["environment"]["netlist_sha256"] = original_sha
+        self.assertEqual(self.record(), 0)
+        self.assertEqual((self.root / "netlist-snapshots/test-run.spice").read_bytes(), body.read_bytes())
+
     def test_matched_control_and_worker_provenance(self):
         worker = {"pdk": {"variant": "sky130A", "stamp_text": "open_pdks abc123"},
                   "simulator": {"version_banner": "** ngspice-47 : simulator"}}
@@ -154,6 +163,10 @@ class TestCampaignRecord(unittest.TestCase):
             self.assertEqual(sum(v <= 1 for v in pooled["samples"]), 5)
             self.assertNotIn("negative_control", pooled)
             self.assertEqual(matched["source_corners"], ["tt_mm/27.0C/vdd=1.8"])
+            for temp in (-40, 125):
+                point = measurements[f"{metric}_max_lsb_{temp}c"]
+                self.assertNotIn("negative_control", point)
+                self.assertEqual(len(point["samples"]), 2)
         md = (self.root / "records" / "test-run.md").read_text()
         for value in ("nom-a, nom-b", "ctrl", "- PDK: sky130A @ abc123", "- ngspice: ngspice-47",
                       "as run by the executing worker", self.reports["mc_mf"]["environment"]["netlist_sha256"]):

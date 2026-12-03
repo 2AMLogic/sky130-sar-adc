@@ -249,7 +249,12 @@ def load_campaign_body(inputs: Path, name: str, body: str, temps: list[float],
         if req.get(key) != expected[key]:
             raise ValueError(f"{name}: saved {key} differs from the confirming campaign")
     deck = (inputs / body).read_bytes().decode("utf-8")
-    if deck != generate():
+    # An older header can describe the same circuit. The report must still
+    # match the hash of the exact submitted bytes, including that header.
+    def statements(text: str) -> list[str]:
+        return [line for line in text.splitlines() if line.strip() and not line.startswith("*")]
+
+    if statements(deck) != statements(generate()):
         raise ValueError(f"{body}: saved deck differs from the single-array {name} deck")
     return deck
 
@@ -405,11 +410,18 @@ def cmd_record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
             "limits": {"min": -TARGET_LIMIT_LSB, "max": TARGET_LIMIT_LSB, "target_yield": TARGET_YIELD},
             "source_corners": nominal_corners,
         }
-        doc["measurements"].extend([pooled, {
-            **pooled, "name": f"{metric}_max_lsb_27c", "source_corners": control_corners,
-            "samples": [s[metric] if s["ok"] else None for s in matched],
-            "negative_control": {"samples": [s[metric] if s["ok"] else None for s in control], "description": desc},
-        }])
+        doc["measurements"].append(pooled)
+        for temp in NOMINAL_TEMP_C:
+            point = {
+                **pooled, "name": f"{metric}_max_lsb_{temp:g}c",
+                "source_corners": [f"{NOMINAL_PROCESS[0]}/{temp}C/vdd={SUPPLY_V}"],
+                "samples": [s[metric] if s["ok"] else None for s in fixed if s["temp_c"] == temp],
+            }
+            if temp in CONTROL_TEMP_C:
+                point["negative_control"] = {
+                    "samples": [s[metric] if s["ok"] else None for s in control], "description": desc,
+                }
+            doc["measurements"].append(point)
     yield_report = run_yield(doc, yield_json, klt_bin)
 
     def stats(vals):
@@ -460,6 +472,11 @@ def cmd_record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
     )
     if note:
         a(f"- **Note**: {note}")
+    a("- **Bit-weight cross-check** (Step 0 record `20261130-222103-8c4420e3`, tt_mm/27 °C): "
+      "the measured unit spread was 0.0198877 fF. Independent units predict "
+      "sqrt(256) × 0.0198877 = 0.3182 fF for the MSB. The fixed generator measured "
+      "0.315782 fF (measured/predicted 0.992). This checks the card's capacitance scaling. "
+      "The transfer and yield tables below use this run's reported voltages.")
     a("")
     a("## DNL/INL distributions (nominal deck, pooled over PVT points, worst-case per draw)")
     a("")

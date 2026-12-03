@@ -78,15 +78,18 @@ items.
    hand-authored `tb_cdac_array_transfer.spice` and
    `run_transfer.check_structural_sizing` follow it. This change covers the
    CDAC array-transfer experiment. Issue #1122 tracks the other decks.
-2. **No resize follows from the INL/DNL shortfall.** The shortfall DR-027
+2. **The existing results cannot justify a resize.** The shortfall DR-027
    is sized to close -- as-built 1.9000 um plate missing the former
    `<= +-1 LSB` bound (the criterion issue #1118's campaign tests; the
    current DRAFT row lists DR-007's `<= +-2.0 LSB` candidate) at 0.99
    yield (0.825 / 0.925 on 40 draws) -- was measured on the per-code
-   `MF=` deck. Those draws cannot establish the yield of the DR-019 plate.
+   `MF=` deck. Each bit had single-unit fractional mismatch, and adjacent
+   codes sampled different physical arrays. The records do not isolate
+   the contributions of those two effects to DNL or establish plate yield.
    The corrected campaign grades the combined-library card at
    `sw_mm_cmim = 0.47 %·um` (unit sigma 0.2293 % predicted, 0.2366 %
    measured). DR-019 sized the plate using a unit sigma of 1.4737 %.
+   The loaded card is provisional as a model of the physical plate.
    A sizing decision still requires reconciling these model assumptions.
 3. **DR-027's premise is withdrawn; its disposition is the operator's.** On
    PR #1036 the operator may withdraw DR-027, or recast it on evidence
@@ -121,7 +124,9 @@ items.
 ## Spec lines affected
 
 None. `spec/target-spec.md` is unchanged: the Sampling-cap row keeps the
-DR-019 1.9000 um plate and `C_u` 8.6640 fF; the INL/DNL row stays DRAFT at
+DR-019 1.9000 um plate and `C_u` 8.6640 fF. At that geometry the loaded
+card predicts 8.4050 fF, about 3.0 % below the spec's sizing basis.
+The INL/DNL row stays DRAFT at
 DR-007's `<= +-2.0 LSB` candidate (the former value was `<= +-1 LSB`),
 pending the operator. The campaign this record's open item describes keeps
 `<= +-1 LSB` as issue #1118's own test criterion, labelled as such.
@@ -149,10 +154,7 @@ declare -- inert at plain corners, wrong at `_mm` corners.
   numbers inherit the same deck form (DR-007-revised-enob-inl-dnl-targets, Context). Whether DR-007's linearity half
   is withdrawn is an operator decision this record does not make; until
   then the row is DRAFT with its candidate value cited, unchanged.
-- The as-built plate's linearity yield is **not yet established at the N a
-  0.99 claim needs**: a single-sample check of the legacy per-code decks gave
-  max|DNL| 0.265 / max|INL| 0.206 LSB against 0.723 / 0.453 for the
-  `MF=` deck on the same derived seed (direction only, N = 1).
+- The as-built plate's linearity yield at the 0.99 target remains open.
 - The transfer-characteristic records (plain corners) are numerically
   unaffected: `MF=` and `mult=` are inert when `MC_MM_SWITCH = 0`, and the
   re-minted item-9 attestation pins the renamed fragment's hash. Earlier
@@ -174,14 +176,10 @@ declare -- inert at plain corners, wrong at `_mm` corners.
   `mult=` deck at `tt_mm`, -40/27/125 C, 1.8 V, n = 368 per point (1104
   pooled) with the as-built `MF=` deck as `klt yield`'s negative control
   (n = 368). The control verdict uses the 368 nominal draws at the same
-  `tt_mm`, 27 C, 1.8 V point. The envelope separately reports pooled
-  nominal yield across all three temperatures. The
-  decks are single-array (one P/N array per draw, codes in time slots), so
-  each code of a draw reads the same sampled capacitors; the earlier
-  single-draw numbers above came from the per-code-array form and are
-  direction only. A local single-draw check of the single-array deck gives
-  max|DNL| 0.293 / max|INL| 0.235 LSB (`tt_mm`, 27 C, seed 1) and
-  0.265 / 0.221 LSB (seed 2), N = 1 each. All jobs queued before the
+  `tt_mm`, 27 C, 1.8 V point. The envelope reports nominal yield at each
+  temperature and across all three combined. Each draw steps through the
+  codes on one P/N array with the same sampled capacitors.
+  All jobs queued before the
   single-array change can supply historical per-code evidence only.
   Submit a fresh pair with `run_mc_klt.py --run`. Keep its `inputs/`
   directory together with the reports. `--record` verifies each member's

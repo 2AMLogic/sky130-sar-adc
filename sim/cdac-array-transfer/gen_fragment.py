@@ -93,6 +93,13 @@ def gen_code_block(code: int) -> str:
     return p + "\n\n" + n
 
 
+SUPPLIES = """Vrefp vrefp 0 dc {vdd_val}
+Vrefn vrefn 0 dc 0
+Vdd    vdd   0 dc {vdd_val}
+Vss    vss   0 dc 0
+Vcm    vcm   0 dc {vdd_val/2}"""
+
+
 HEADER = """* tb_cdac_array_transfer -- CDAC array DAC transfer characteristic (issue #53).
 *
 * Netlist FRAGMENT. sim/cdac-array-transfer/run_transfer.py supplies the
@@ -132,11 +139,7 @@ HEADER = """* tb_cdac_array_transfer -- CDAC array DAC transfer characteristic (
 * computed independently in Python by run_transfer.py and compared
 * against the measured vdiff_<code> below.
 
-Vrefp vrefp 0 dc {vdd_val}
-Vrefn vrefn 0 dc 0
-Vdd    vdd   0 dc {vdd_val}
-Vss    vss   0 dc 0
-Vcm    vcm   0 dc {vdd_val/2}
+""" + SUPPLIES + """
 
 * Shared ideal reset switch control (testbench-only, NOT a design
 * device): high (closed) before t=1n pins every top_<code><side> node to
@@ -196,7 +199,7 @@ def gen_sequential_fragment(codes: list[int]) -> str:
             ctrl.append((t0 + 0.1, hi))
         ctrl += [(t0 + 0.9, hi), (t0 + 1.1, "0"), (t0 + 508.0, "0"), (t0 + 509.0, hi)]
     ctrl.append((len(codes) * SLOT_NS, hi))
-    parts = [HEADER.rstrip("\n").split("\nVctrl_reset")[0].rstrip("\n"), "",
+    parts = [SUPPLIES, "",
              "* SINGLE-ARRAY TIME-MULTIPLEXED FORM (gen_sequential_fragment): one P and one N array",
              f"* visited through codes {codes} in {SLOT_NS:g} ns slots; the top-plate voltage of slot k is",
              f"* measured at t = k*{SLOT_NS:g}n + {SETTLE_NS:g}n. Every device is instantiated once, so a",
