@@ -1025,24 +1025,28 @@ placing all five sub-block layouts
   graded spec on purpose to `36ade38f…` when retiring `ties_disclosure` and
   adding `ties[]`, #685 moved `erc-supply-spec.graded.json` to `sha256:7053bf86…`
   with `81/4` well selectors, and #684 / DR-024 moved it to `sha256:47f37718…`,
-  shared by #708), and the current run
-  ([`erc-reports/20261021-104830-ddc1d72/record.md`](../../layout/sar-adc-top/erc-reports/20261021-104830-ddc1d72/record.md),
-  (issue #708: the same graded spec (`erc-supply-spec.graded.json` hash identical, `sha256:47f37718…`), re-run under `open_pdks` `f6eeac7` against `layout/sar-adc-top/reports/20261021-104809-ddc1d72/sar_adc_top.gds` (then `reports/LATEST`; now stale against `20261203-015327-2ebfc40f`) — `erc_status` **clean**, 0 findings, supply continuity unchanged. The graded GDS is **not** the file the earlier record graded (that one graded `20261001-211249-1ca34e6`'s), so the comparison "clean before, clean now" changes the PDK pin and the layout together and is not an isolated PDK effect; it advances `erc-reports/LATEST` only and does not change `signoff/block-manifest.json` or `signoff/t1-report.json`), supersedes
+  shared by #708). The current run,
+  [`erc-reports/20261021-104830-ddc1d72/record.md`](../../layout/sar-adc-top/erc-reports/20261021-104830-ddc1d72/record.md)
+  (#708), graded `reports/20261021-104809-ddc1d72/sar_adc_top.gds`
+  (`sha256:a2b58035…`). Its predecessor,
   [`erc-reports/20261018-005757-5d07fe65/record.md`](../../layout/sar-adc-top/erc-reports/20261018-005757-5d07fe65/record.md)
-  (issue #684 / DR-024: the same GDS, graded with the two boosted-side n-wells
-  declared as `ties[]` to `BOOST_P` / `BOOST_N` — `erc_status` **clean**, 0
-  findings, supply continuity unchanged; it supersedes
-  [`erc-reports/20261017-225729-4bb47e17/record.md`](../../layout/sar-adc-top/erc-reports/20261017-225729-4bb47e17/record.md),
-  issue #685: the same GDS, graded on klt 0.7.0 with each n-well `ties[]`
-  entry restricted to its own rail's wells by the std-cell marker 81/4 — 2
-  `erc.missing_tie` findings, the two wells issue #684 tracks — which in turn
-  supersedes
-  [`erc-reports/20261017-193237-9522693e/record.md`](../../layout/sar-adc-top/erc-reports/20261017-193237-9522693e/record.md),
-  issue #677, the first record to *compute* `erc.missing_tie`: the spec then
-  declared n-well `ties[]` and dropped the `tool_limitation` disclosure, since
-  klayout-tools#2169 is fixed in klt 0.6.0, and the same GDS reported 28
-  `erc.missing_tie` findings and no false `erc.supply_short`) — which
-  supersedes
+  (#684), graded the `20261001-211249-1ca34e6` GDS (`sha256:9d7c1a4c…`).
+  The layout-generation records give the `open_pdks` pins as `c6d73a3`
+  for the #684 input and `f6eeac7` for the #708 input. Both ERC runs used
+  the same built-in deck (`sha256:f8f2c3f4…`) and graded spec. Both reported
+  `erc_status: clean` with 0 findings. #708 advanced `erc-reports/LATEST`.
+  Its input has since been superseded by `reports/LATEST`, as detailed below.
+
+  In #684, DR-024 declared the two boosted-side n-well ties to `BOOST_P` and
+  `BOOST_N`. On the same GDS,
+  [#685](../../layout/sar-adc-top/erc-reports/20261017-225729-4bb47e17/record.md)
+  had used the standard-cell marker `81/4` to separate the VPWR and VDD
+  wells on klt 0.7.0, leaving two `erc.missing_tie` findings.
+  [#677](../../layout/sar-adc-top/erc-reports/20261017-193237-9522693e/record.md)
+  first computed `erc.missing_tie` after klt 0.6.0 fixed klayout-tools#2169.
+  It dropped the `tool_limitation` disclosure, declared n-well `ties[]`, and
+  found 28 missing ties on that GDS with no false `erc.supply_short`.
+  The last continuity-only run was
   [`erc-reports/20261001-211722-1ca34e6/record.md`](../../layout/sar-adc-top/erc-reports/20261001-211722-1ca34e6/record.md)
   (issue #501, the fourth record in this chain graded on *different geometry*
   rather than on re-minted prose — the composition now embeds DR-019's resized
@@ -1067,15 +1071,17 @@ placing all five sub-block layouts
   `20260925-011943-f981dc9` (issue #364's second prose
   re-mint), `20260924-234116-66dca3c` (issue #377's analog ground mesh),
   `20260924-214731-b323061` (issue #362's analog ground pad), and
-  `20260924-190825-f3622fc` (issue #355) — **not one of which moved a number in
-  this bullet**, #440, #465, #401 and #501 included; what #401 moved is the
-  gate-net denominator beside it, 210 → 257, and the ablated-mesh island count,
-  2 → 3, the new island being `halflsb_offset`'s own ground terminal, and #501
-  moved neither — 257 gate nets and 3 ablated islands at the same three bboxes)
-  report all four supplies at one island each, no `erc.supply_short`. **That is
-  the continuity half**: the checklist item also requires zero `erc.missing_tie`
-  from a tie the run actually checked. The records through #501's reported
-  `erc_status: clean`, 0 findings because no `ties[]` was declared; #677
+  [`20260924-190825-f3622fc`](../../layout/sar-adc-top/erc-reports/20260924-190825-f3622fc/record.md)
+  (issue #355). #401 raised the gate-net count from 210 to 257 and the
+  ablated-mesh island count from 2 to 3. The new island was
+  `halflsb_offset`'s own ground terminal. #501 retained the 257 gate nets and
+  the three ablated islands at the same bounding boxes.
+  #344 reported `erc_status: violations` with two continuity findings, one
+  each for `VPWR` and `VGND`. From #355 through #501, all four supplies had
+  one island each and every run reported `erc_status: clean`, 0 findings.
+  From #344 through #501 the spec omitted `ties[]`, so ERC did not check for
+  missing ties. The checklist item also requires a tie check with zero
+  `erc.missing_tie` findings. #677
   (`20261017-193237-9522693e`) then declared two unselected n-well `ties[]` and
   reported `erc_status: violations` with 28 `erc.missing_tie` (26 distinct
   wells, 2 with no tap on either rail), #685 (on `klt 0.7.0` with drawn marker
@@ -5366,12 +5372,20 @@ tracker already owns.
    construction, so a shared metal rail would land the standard-cell bank's
    switching current on the comparator's own supply). The current run,
    [`layout/sar-adc-top/erc-reports/20261021-104830-ddc1d72/record.md`](../../layout/sar-adc-top/erc-reports/20261021-104830-ddc1d72/record.md)
-   (issue #708: the same graded spec (`erc-supply-spec.graded.json` hash identical, `sha256:47f37718…`), re-run under `open_pdks` `f6eeac7` against `layout/sar-adc-top/reports/20261021-104809-ddc1d72/sar_adc_top.gds` (then `reports/LATEST`; now stale against `20261203-015327-2ebfc40f`) — `erc_status` **clean**, 0 findings, supply continuity unchanged. The graded GDS is **not** the file the earlier record graded (that one graded `20261001-211249-1ca34e6`'s), so the comparison "clean before, clean now" changes the PDK pin and the layout together and is not an isolated PDK effect; it advances `erc-reports/LATEST` only and does not change `signoff/block-manifest.json` or `signoff/t1-report.json`), supersedes
+   (#708), graded `reports/20261021-104809-ddc1d72/sar_adc_top.gds`
+   (`sha256:a2b58035…`). The preceding run,
    [`layout/sar-adc-top/erc-reports/20261018-005757-5d07fe65/record.md`](../../layout/sar-adc-top/erc-reports/20261018-005757-5d07fe65/record.md)
-   (issue #684 / DR-024: the same GDS, the two boosted-side n-wells declared
-   as `ties[]` to `BOOST_P` / `BOOST_N` — `erc_status` **clean**, 0 findings,
-   supply continuity unchanged; a spec declaration, no layout change),
-   supersedes
+   (#684), graded the `20261001-211249-1ca34e6` GDS (`sha256:9d7c1a4c…`).
+   Both used the same graded spec and built-in ERC deck (`sha256:f8f2c3f4…`).
+   The layout-generation records pin `open_pdks` to `c6d73a3` for the
+   [older GDS](../../layout/sar-adc-top/reports/20261001-211249-1ca34e6/record.md)
+   and `f6eeac7` for the [newer GDS](../../layout/sar-adc-top/reports/20261021-104809-ddc1d72/record.md).
+   The ERC records disagree about #684's
+   environment. Its own provenance names `f6eeac7`, while #708's comparison
+   table lists `c6d73a3` for #684.
+
+   In #684, DR-024 added the two boosted-side n-well ties to `BOOST_P` and
+   `BOOST_N` on the same GDS previously graded by
    [`layout/sar-adc-top/erc-reports/20261017-225729-4bb47e17/record.md`](../../layout/sar-adc-top/erc-reports/20261017-225729-4bb47e17/record.md)
    (issue #685: the same GDS as the record below, re-graded on klt 0.7.0 with
    each n-well `ties[]` entry restricted to its own rail's wells —
@@ -5401,10 +5415,9 @@ tracker already owns.
    are each a series element in a declared supply's own drawn path, which in turn
    supersedes `20260926-081822-203cca3`, the first such record: issue #440's
    placement of DR-017's two per-domain decoupling capacitors, each of which is
-   new drawn conductor on an already-declared supply) —
-   reports `erc_status: clean`, **0** findings — both supply continuity and the
-   four declared n-well `ties[]` pass on #684 and #708 (after intermediate
-   `violations` runs #677 with 28 and #685 with 2 `erc.missing_tie`):
+   new drawn conductor on an already-declared supply).
+   Both #684 and #708 report `erc_status: clean` with **0** findings across
+   supply continuity and the four declared n-well ties.
 
    | Supply | Islands, 2026-09-23 | Islands, now | Continuity verdict |
    |---|---:|---:|---|
@@ -5599,15 +5612,15 @@ tracker already owns.
      `ties[]` (28 `erc.missing_tie`), #685 (on `klt 0.7.0` with marker `81/4`
      well selectors) reported 2 `erc.missing_tie`, and #684 (DR-024) and #708
      (`20261021-104830-ddc1d72`) check all four n-well entries with `erc_status:
-     clean`, 0 findings and empty `skipped`/`inapplicable` lists. Three caveats
-     remain: (i) three of the four entries (`nwell_tap_vdd`,
-     `nwell_tap_boost_p`, `nwell_tap_boost_n`) sit in
-     `erc_coverage.checked_by_well_assertion` (caller-named tap boxes per
-     DR-024; only `nwell_tap_vpwr` uses drawn marker `81/4`); (ii) the
-     p-substrate half is still undeclared (sky130 draws no bulk pwell shape;
-     klayout-tools#3750); and (iii) `signoff/block-manifest.json` item 11 still
-     cites #677's 28-finding `20261017-193237-9522693e/erc.json` beside the
-     mismatched LVS (item 4).
+     clean`, 0 findings and empty `skipped`/`inapplicable` lists.
+     `nwell_tap_vpwr` requires the drawn marker `81/4` as its sole well
+     selector. Each BOOST entry selects its well by its DR-024 tap box.
+     `nwell_tap_vdd` excludes both boxes and wells marked `81/4`. Those box
+     selectors put `nwell_tap_boost_p`, `nwell_tap_boost_n` and `nwell_tap_vdd`
+     in `erc_coverage.checked_by_well_assertion`. The p-substrate half remains
+     undeclared because sky130 draws no bulk pwell shape (klayout-tools#3750).
+     Item 11 in `signoff/block-manifest.json` still cites #677's 28-finding
+     `20261017-193237-9522693e/erc.json` beside the mismatched LVS (item 4).
    - **The ERC record is again stale against `reports/LATEST` (check 16
      above).** That qualification, carried by the 2026-09-23 pass, was
      discharged from 2026-09-24 through #501 (2026-10-01) — including the
