@@ -1,7 +1,7 @@
 # Work Plan
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-03T08:45:05Z (snapshot; compare against live labels)_
+_Generated: 2026-12-03T10:12:02Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -42,6 +42,7 @@ _None._
 
 `loom:issue` issues an open linked PR already holds — native admission would refuse them (`OPEN_PR`); listed with the PR and its stage, not counted above.
 
+- **#121**: [Epic #542] 4B — Chipalooza Challenge #4 (Sky130) brief document + sign-off — open PR #1194 (approved)
 - **#784**: layout: move sar-sequencer and seln-inverters PnR io.layer_v off li1 (rejected by klt place-and-route) — open PR #788 (held)
 - **#790**: Re-mint sim/digital-partition campaign after sar-sequencer re-route (PR #788 check:report) — open PR #798 (approved)
 - **#1021**: T1 item 5 (analog): grade V_REF, LSB and sampling cap as full ratified claims, not just top-plate voltages — open PR #1049 (held)
@@ -50,7 +51,6 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-- **#121**: [Epic #542] 4B — Chipalooza Challenge #4 (Sky130) brief document + sign-off
 - **#680**: layout/sar-sequencer: sar_sequencer.v is stale against design/sar_sequencer.sch (since #263); regenerate and re-run flows
 - **#773**: Restate 53 stale proposal citations after the sar_sequencer regeneration (PR #772)
 - **#811**: Re-run multi-corner/MC sim records via klt sim under open_pdks f6eeac7 as superseding records (#709 split)
@@ -73,7 +73,7 @@ PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-me
 - **#1049**: Record CDAC stimulus and transfer checks and declare three spec coverage gaps *(held: EE ratification review request-changes on head 2d4061d; DR-026 (proposed, spec gate) needs operator ruling; earlier disclosure flag unresolved)*
 - **#1121**: fix(cdac): weight MC deck bits with mult= (Step 0 shows the INL/DNL shortfall is a deck artifact); propose DR-028 *(held: champion ratification hold)*
 - **#1191**: chore(loom): resync installed Loom to v0.20.78 *(held: champion merge-risk hold)*
-- **#1192**: docs: reconcile VCM drive-budget citations in Challenge 4 proposal
+- **#1194**: docs: reconcile whole-ADC code-correctness and gain-error tracking
 
 ## Proposed
 
@@ -117,7 +117,7 @@ Issues carrying `loom:curated`.
 | Very important | 1 |
 | Important | 10 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 7 |
+| In Progress (`loom:building`) | 6 |
 | Held, no other bucket | 16 |
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 6 |
