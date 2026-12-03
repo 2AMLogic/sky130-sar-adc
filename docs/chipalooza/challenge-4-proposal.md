@@ -2124,18 +2124,21 @@ line to grade it against.
 which is the one thing checks 3–13 structurally cannot see: each of those
 grades a claim against the record it cites, and none looks at what that record
 was built *from*. Three rows of this table — the two sign-off-bar rows and the
-Area row — are graded on `layout/sar-adc-top/`'s composition, while §3's five
-sub-block readouts are recomputed from each sub-block flow's own current
-record. Re-run a sub-block and check 9 moves §3 forward while the composition
-keeps grading the superseded geometry, every other check green. §3's "What the
+Area row — are graded on `layout/sar-adc-top/`'s composition. As of
+2026-12-03, §3 reports seven sub-block sign-off readouts from their flows'
+current records. Six cover flows used by the composition and one covers the
+retired inverter bank. §4 gives the composed top level's own readout.
+A sub-block re-run can advance its §3 figures while §4 still grades a
+composition that embeds the older geometry. §3's "What the
 composed top level is actually built from" block now states each composed
 input's provenance — how many records of its own flow the embedded copy
 reproduces, the newest of them, and whether that flow's pointer is among them
-— and check 14 recomputes all of it by fingerprint on every CI run. **No row
-below is re-graded by it**: two of the five inputs do trace to superseded
-records today, but a layer-by-layer XOR (run by hand this pass, recorded in
-§3) shows the composed geometry is identical to what those flows publish now,
-so the three rows stand as written.
+— and check 14 recomputes all of it by fingerprint on every CI run. On the
+morning of 2026-09-18, two of the five inputs traced to superseded records.
+The layer-by-layer XOR recorded in §3 found identical geometry for all five
+inputs against their flows' then-current records, so the three row verdicts
+stood. As of 2026-12-03, check 14 reports all six composed inputs as
+**current**.
 
 **Check 15 gates the Status column's upstream** (added 2026-09-18). Check 7
 holds this table's Status cells to `spec/target-spec.md`'s own words, which is

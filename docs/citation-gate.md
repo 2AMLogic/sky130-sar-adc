@@ -222,10 +222,10 @@ when no readout is stated; that the real proposal states one is asserted
 by `sim/tests/test_proposal_citations.py`.
 
 The check is per *stated readout*, not per document, so it covers as many
-flows as the document states -- since 2026-09-17 that is six rather than
-one: the composed `layout/sar-adc-top/` whose numbers the brief's two
-sign-off-bar rows quote (Section 4), plus the five sub-block flows that
-composition is built from (Section 3), whose DRC/LVS verdicts had been
+flows as the document states. On 2026-09-17 it covered six flows. They were
+the composed `layout/sar-adc-top/` whose numbers the brief's two
+sign-off-bar rows quote (Section 4), plus the five sub-block flows the
+composition then used (Section 3), whose DRC/LVS verdicts had been
 prose ("all DRC-clean and LVS-clean") with the one Section 4 row grading
 on them citing a README rather than a dated record. That is not a
 theoretical drift class here: `layout/cdac-array/`'s first LVS "match"
@@ -247,16 +247,14 @@ retired block kept its line under the heading "the five sub-block flows the
 top-level composition is built from". The same stretch also left an
 *ungated* gloss beside the readouts that overstated the records' mismatch
 entries by two in total, which is the ordinary check-9 limit rather than a
-new one: only the fixed sentence form is graded. The test now derives the sub-block half from the
-document's own composition-input readouts (the check-14 sentences, which
-that check already forces to state every composed input) and cross-checks
-their count against `composition_inputs("sar-adc-top")`, so a block that
-enters or leaves the composition moves the expectation with it. Two members
-stay named, each for a stated reason: the composed top level (it is the
-composing flow, not an input) and `layout/seln-inverters/` (no longer
-composed, but Section 3 still states its verdict in prose). The document
-has therefore stated eight readouts since 2026-12-03; the "six" in the
-paragraph above is the 2026-09-17 count.
+new one: only the fixed sentence form is graded. The test now requires one
+sign-off readout per distinct source flow named by the document's check-14
+sentences. Several input cells can share that readout when they come from
+the same flow. A separate test compares the cell IDs in those sentences
+with the input cells in the composition manifest. The test also requires
+readouts for the composed top level itself and for `layout/seln-inverters/`,
+whose verdict Section 3 still cites after the flow's retirement. The document
+states eight sign-off readouts as of 2026-12-03.
 
 What it does NOT do, stated rather than glossed: it does not parse the
 numbers out of Section 4's or Section 7's prose. Those sections are full
@@ -420,20 +418,20 @@ the set to `klt gen-compose`. That resolution happens at run time and is not
 recorded anywhere: `compose.json` names each block, its offset and its bounding
 box, but nothing about *which record* the geometry came from -- no source path,
 no digest, no stamp. (Filed generically upstream, since it is a `klt` output
-gap rather than a fact about this design.) The record is therefore a snapshot
-of five sub-block records taken on one day, with no trace back to them.
+gap rather than a fact about this design.) The composed record preserves
+a snapshot of its inputs.
 
 That is exactly where Section 3 and Section 4 can silently disagree. Section
-3's five sub-block sign-off readouts are recomputed from each flow's *current*
+3's sub-block sign-off readouts are recomputed from each flow's *current*
 record by check 9, while Section 4's two sign-off-bar rows and its Area row are
 graded on the *composed* record. Re-run a sub-block and check 9 moves Section
 3's numbers forward; the composition is untouched and keeps grading geometry
 from the superseded record, with every other check green. It is not a
 hypothetical: it is the tree's state as of 2026-09-18. Issue #323's
 version-parity pass (PR #327) re-ran three sub-block flows under the pinned
-`klt 0.5.0` on 2026-09-17, and the composition `reports/LATEST` resolves to was
-built on 2026-09-15 -- so two of its five embedded inputs reproduce records
-their own flow no longer points at.
+`klt 0.5.0` on 2026-09-17, and the composition `reports/LATEST` then named was
+built on 2026-09-15. On the morning of 2026-09-18, two of its five
+embedded inputs reproduced records their own flows had superseded.
 
 So the document states, per composed input, how many records of the named flow
 the embedded copy reproduces, the newest of them, what that flow's pointer

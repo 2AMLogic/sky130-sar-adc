@@ -2957,9 +2957,9 @@ class TestAgainstTheRealProposal(unittest.TestCase):
         readout while the retired one kept its line under the heading "the
         five sub-block flows the top-level composition is built from". The
         composed set is now read out of the document's own check-14
-        composition-input sentences, which that check already forces to state
-        every composed input, so a block entering or leaving the composition
-        moves this expectation with it.
+        composition-input sentences. Each distinct source flow needs one
+        sign-off readout, even when it supplies multiple cells. The cell
+        membership test compares the input cells with the manifest.
 
         Asserted as a set with an explicit expected membership, not merely a
         non-empty list: a sub-block flow whose readout is dropped is exactly
@@ -2975,16 +2975,11 @@ class TestAgainstTheRealProposal(unittest.TestCase):
             match.group("flow")
             for match in checker.READOUT_RE.finditer(collapsed)
         ]
-        composed = {
+        composed_flows = {
             match.group("flow")
             for match in checker.COMPOSITION_INPUT_RE.finditer(collapsed)
         }
-        self.assertEqual(
-            len(composed),
-            len(checker.composition_inputs("sar-adc-top")),
-            "the composition-input readouts do not cover the composition",
-        )
-        expected = composed | {"layout/sar-adc-top", "layout/seln-inverters"}
+        expected = composed_flows | {"layout/sar-adc-top", "layout/seln-inverters"}
         self.assertEqual(sorted(stated), sorted(expected), stated)
         self.assertEqual(len(stated), len(set(stated)), f"a flow is stated twice: {stated}")
 
