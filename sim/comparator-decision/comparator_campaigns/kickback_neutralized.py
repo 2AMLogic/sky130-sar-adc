@@ -15,6 +15,8 @@ from .kickback import (
     KICKBACK_EVALUATE_NS,
     KICKBACK_RSRC_OHM,
     KickbackPoint,
+    _kickback_peak_table,
+    _kickback_recovery_table,
 )
 from .regen import (
     _finalize_record,
@@ -182,31 +184,7 @@ def write_kickback_neutralized_evidence(
     a("")
     a("## Measured value(s)")
     a("")
-    a(
-        "| Vindiff (mV) | peak+ (mV) | pin / time (ns) | peak- (mV) | "
-        "pin / time (ns) | CM+ (mV) @ t (ns) | CM- (mV) @ t (ns) | "
-        "diff+ (mV) @ t (ns) | diff- (mV) @ t (ns) |"
-    )
-    a("|---|---|---|---|---|---|---|---|---|")
-
-    def _at(dev_v: float | None, time_ns: float | None) -> str:
-        if dev_v is None:
-            return "n/a"
-        when = f"{time_ns:.3f}" if time_ns is not None else "n/a"
-        return f"{dev_v * 1000:+.4f} @ {when}"
-
-    for p in sorted(points, key=lambda p: p.vindiff_mv):
-        pos_ns = f"{p.peak_pos_time_ns:.3f}" if p.peak_pos_time_ns is not None else "n/a"
-        neg_ns = f"{p.peak_neg_time_ns:.3f}" if p.peak_neg_time_ns is not None else "n/a"
-        a(
-            f"| {p.vindiff_mv:+.4f} | {p.peak_pos_dev_v * 1000:+.4f} | "
-            f"{p.peak_pos_pin} @ {pos_ns} | {p.peak_neg_dev_v * 1000:+.4f} | "
-            f"{p.peak_neg_pin} @ {neg_ns} | "
-            f"{_at(p.peak_cm_pos_dev_v, p.peak_cm_pos_time_ns)} | "
-            f"{_at(p.peak_cm_neg_dev_v, p.peak_cm_neg_time_ns)} | "
-            f"{_at(p.peak_diff_pos_dev_v, p.peak_diff_pos_time_ns)} | "
-            f"{_at(p.peak_diff_neg_dev_v, p.peak_diff_neg_time_ns)} |"
-        )
+    lines.extend(_kickback_peak_table(points))
     a("")
     a(
         "Column definitions are unchanged from #390's baseline record -- see "
@@ -249,14 +227,7 @@ def write_kickback_neutralized_evidence(
         "residual-at-next-decision measurable DR-011's Open items name."
     )
     a("")
-    a("| Vindiff (mV) | pick-off | t (ns) | CM deviation (mV) | differential deviation (mV) |")
-    a("|---|---|---|---|---|")
-    for p in sorted(points, key=lambda p: p.vindiff_mv):
-        for r in p.recovery:
-            a(
-                f"| {p.vindiff_mv:+.4f} | {r.label} | {r.time_ns:.3f} | "
-                f"{r.cm_dev_v * 1000:+.4f} | {r.diff_dev_v * 1000:+.4f} |"
-            )
+    lines.extend(_kickback_recovery_table(points))
     a("")
     a(
         "No spec/target-spec.md line is added, edited, relaxed, or graded "

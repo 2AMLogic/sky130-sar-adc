@@ -826,6 +826,98 @@ class TestSpecTableFreshness(unittest.TestCase):
         )
         self.assertEqual(self.tree.check(body), [])
 
+    def _pex_row(self, block, current, source, responses, *, extracted_cell=None):
+        gds_name = block.replace("-", "_")
+        for layout_stamp in {current, source}:
+            self.tree.add_layout_record(
+                block,
+                layout_stamp,
+                latest=layout_stamp == current,
+                drc={"file": f"{gds_name}.gds"},
+                gds={gds_name: b"block gds"},
+            )
+        reports = f"layout/{block}/reports"
+        gds = f"{reports}/{source}/{extracted_cell or gds_name}.gds"
+        if extracted_cell:
+            (self.tree.root / gds).write_bytes(b"component gds")
+        stamp = "20261121-103712-a71fe14a"
+        self.tree.add_layout_record(
+            block, stamp, provenance=f"- layout source: `{gds}`\n"
+        )
+        report = self.tree.root / reports / stamp
+        for name in ("extract.json", *responses):
+            field = "file" if name == "extract.json" else "layout"
+            (report / name).write_text(json.dumps({field: {"path": gds}}))
+        row = f"| Post-layout PVT | brief | — | UNMET | [PEX](../../{reports}/{stamp}/record.md) |"
+        return spec_table(row), report
+
+    def test_pex_record_extracted_from_current_latest_passes(self):
+        current = "20261027-193302-4433671f"
+        body, _ = self._pex_row("cdac-array", current, current, ["pex.json"])
+        self.assertEqual(self.tree.check(body), [])
+
+    def test_pex_from_component_of_current_block_is_reported(self):
+        current = "20261027-193302-4433671f"
+        for block, component, responses in (
+            ("cdac-array", "cdac_unit_cell", ["pex.json"]),
+            ("comparator", "inpair", ["pex_zero.json", "pex_cal.json"]),
+            ("sampling-frontend", "csamp", ["pex.json"]),
+        ):
+            with self.subTest(block=block):
+                body, _ = self._pex_row(
+                    block, current, current, responses, extracted_cell=component
+                )
+                misses = self.tree.check(body)
+                self.assertEqual(len(misses), 1, misses)
+                self.assertIn('spec row "Post-layout PVT"', misses[0])
+
+    def test_pex_checks_the_archived_drc_input_path(self):
+        current = "20261027-193302-4433671f"
+        body, report = self._pex_row("cdac-array", current, current, ["pex.json"])
+        drc = report.parent / current / "drc.json"
+        source = f"layout/cdac-array/reports/{current}/cdac_array.gds"
+        for field, accepted in (
+            (f"/build/checkout/{source}", True),
+            (source, True),
+            ({"scope": "repo", "path": source}, True),
+            ("/build/other-report/cdac_array.gds", False),
+            (None, False),
+        ):
+            with self.subTest(field=field):
+                drc.write_text(json.dumps({"file": field}))
+                misses = self.tree.check(body)
+                self.assertEqual(not misses, accepted, misses)
+
+    def test_pex_record_extracted_from_superseded_gds_is_reported(self):
+        current = "20261027-183338-b96026c2"
+        body, _ = self._pex_row(
+            "comparator",
+            current,
+            "20260906-113406-2d66a6a",
+            ["pex_zero.json", "pex_cal.json"],
+        )
+        misses = self.tree.check(body)
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn(current, misses[0])
+
+    def test_current_pex_claim_requires_matching_gds_in_every_envelope(self):
+        current = "20261027-183338-b96026c2"
+        old = "20260906-113406-2d66a6a"
+        self.tree.add_layout_record("comparator", old, gds={"comparator": b"old gds"})
+        body, report = self._pex_row(
+            "comparator", current, current, ["pex_zero.json", "pex_cal.json"]
+        )
+        self.assertEqual(self.tree.check(body), [])
+        for name in ("extract.json", "pex_zero.json", "pex_cal.json"):
+            with self.subTest(envelope=name):
+                envelope = report / name
+                original = envelope.read_text()
+                envelope.write_text(original.replace(current, old))
+                self.assertTrue(self.tree.check(body))
+                envelope.unlink()
+                self.assertTrue(self.tree.check(body))
+                envelope.write_text(original)
+
 
 class TestPointerClaims(unittest.TestCase):
     def setUp(self):
@@ -2852,14 +2944,30 @@ class TestAgainstTheRealProposal(unittest.TestCase):
         that flow and still exit 0 -- the same vacuity trap checks 4, 6 and 8
         each needed a guard for. The flows asserted are every one this
         design's sign-off rests on: the composed top level the brief's two
-        sign-off-bar rows are graded on (Section 4), and the five sub-blocks
+        sign-off-bar rows are graded on (Section 4), and every sub-block flow
         that composition is built from (Section 3), whose own "DRC-clean and
         LVS-clean" verdicts were prose until 2026-09-17.
 
+        The sub-block half is derived, not remembered. This list was six
+        hand-written names until 2026-12-03, and it went stale when issue
+        #401 re-composed the top level (PR #500, 2026-10-01): `top_glue` and
+        `halflsb_offset` entered the composition and `seln_inverters` left
+        it. Check 14 followed, because its census is read off `compose.json`,
+        but nothing forced this list to, so the two new blocks had no gated
+        readout while the retired one kept its line under the heading "the
+        five sub-block flows the top-level composition is built from". The
+        composed set is now read out of the document's own check-14
+        composition-input sentences. Each distinct source flow needs one
+        sign-off readout, even when it supplies multiple cells. The cell
+        membership test compares the input cells with the manifest.
+
         Asserted as a set with an explicit expected membership, not merely a
         non-empty list: a sub-block flow whose readout is dropped is exactly
-        the regression this guards, and a *new* sub-block flow gaining a
-        readout should be a deliberate edit here rather than a silent pass.
+        the regression this guards. Two members are named rather than
+        derived, each for a stated reason: the composed top level (it is the
+        composing flow, not an input), and `layout/seln-inverters/` (no
+        longer composed since issue #401, but Section 3 still states its
+        DRC/LVS verdict in prose, so its readout stays gated).
         """
         doc = CHIPALOOZA_DIR / "challenge-4-proposal.md"
         collapsed, _offsets = checker._collapse_quoted_prose(doc.read_text())
@@ -2867,18 +2975,12 @@ class TestAgainstTheRealProposal(unittest.TestCase):
             match.group("flow")
             for match in checker.READOUT_RE.finditer(collapsed)
         ]
-        self.assertEqual(
-            sorted(stated),
-            [
-                "layout/cdac-array",
-                "layout/comparator",
-                "layout/sampling-frontend",
-                "layout/sar-adc-top",
-                "layout/sar-sequencer",
-                "layout/seln-inverters",
-            ],
-            stated,
-        )
+        composed_flows = {
+            match.group("flow")
+            for match in checker.COMPOSITION_INPUT_RE.finditer(collapsed)
+        }
+        expected = composed_flows | {"layout/sar-adc-top", "layout/seln-inverters"}
+        self.assertEqual(sorted(stated), sorted(expected), stated)
         self.assertEqual(len(stated), len(set(stated)), f"a flow is stated twice: {stated}")
 
     def test_every_stated_signoff_readout_is_backed_by_real_verdict_files(self):
@@ -5200,8 +5302,7 @@ class TestCornerGridCensus(unittest.TestCase):
     def _body(self, sentence: str = "", grid: str = "") -> str:
         return f"{self._table()}\n{grid or self.GRID}\n\n{sentence}"
 
-    def test_all_three_record_shapes_are_parsed(self):
-        """Keying on the campaign line alone would misreport two of the three."""
+    def test_campaign_budget_and_monte_carlo_declarations_are_parsed(self):
         full = checker.declared_pvt_points(
             corner_matrix_line(self.PROCESS, self.TEMPS, self.SUPPLIES)
         )
@@ -5217,6 +5318,61 @@ class TestCornerGridCensus(unittest.TestCase):
         self.assertEqual(monte["points"], 1, monte)
 
         self.assertIsNone(checker.declared_pvt_points("fixture record\n"))
+
+    def test_plain_corner_matrix_label_in_batch_noise_record(self):
+        plain = (
+            "- Corner matrix run: process=['ff', 'fs', 'sf', 'ss', 'tt'], "
+            "temperature_c=[-40, 27.0, 125], supply_v=[1.62, 1.8, 1.98] "
+            "(9 points, one-at-a-time per sim/README.md)"
+        )
+        expected = {
+            "points": 9,
+            "process": self.PROCESS,
+            "temps": self.TEMPS,
+            "supplies": self.SUPPLIES,
+        }
+        self.assertEqual(checker.declared_pvt_points(plain), expected)
+        self.assertIsNone(checker.declared_pvt_points("Earlier record used " + plain))
+
+    def test_liberty_corners_come_from_result_rows_once_per_point(self):
+        for header in ("Corner", "SDF Liberty corner"):
+            with self.subTest(header=header):
+                record = (
+                    f"| Macro | {header} | Result |\n"
+                    "|---|---|---|\n"
+                    "| `sequencer` | tt_025C_1v80 | 8 |\n"
+                    "| `sequencer` | tt_100C_1v80 | 8 |\n"
+                    "| `sequencer` | ss_100C_1v60 | 8 |\n"
+                    "| `sequencer` | ff_n40C_1v95 | 8 |\n"
+                    "| `glue` | ff_n40C_1v95 | 6 |\n\n"
+                    "| Macro | Missing corner | Reason |\n"
+                    "|---|---|---|\n"
+                    "| `glue` | ff_125C_1v80 | no Liberty file |\n"
+                )
+                self.assertEqual(
+                    checker.declared_pvt_points(record),
+                    {
+                        "points": 4,
+                        "process": ("ff", "ss", "tt"),
+                        "temps": (-40.0, 25.0, 100.0),
+                        "supplies": (1.6, 1.8, 1.95),
+                    },
+                )
+
+    def test_suffixed_sim_record_stamp_resolves_full_filename(self):
+        self.tree.add_sim_record("digital-sta", "20261029-185629-5bb0e1e-sdf")
+        row = (
+            "| **Post-layout PVT simulation, full ADC** | brief sign-off bar | — | "
+            "**UNMET** | [SDF STA](../../sim/digital-sta/records/"
+            "20261029-185629-5bb0e1e-sdf.md) |"
+        )
+        body = f"{spec_table(row)}\n{self.GRID}\n"
+        census = checker.corner_grid_census(body)
+        self.assertEqual(
+            census["records"],
+            [("sim/digital-sta/records/20261029-185629-5bb0e1e-sdf.md", None)],
+            census,
+        )
 
     def test_census_of_a_known_table_is_computed_per_row_record_pair(self):
         census = checker.corner_grid_census(self._body())

@@ -640,8 +640,8 @@ deleted (`D`), renamed (`R`) or type-changed (`T`). A rename fails on its
 source path even when the destination is outside the protected set. A rename
 that also edits the file shows up as `D` + `A` and fails on the `D`.
 
-**Protected** (path components, and an experiment is exactly one directory
-below `sim/`):
+The checker protects the repository-relative paths below. Each `<experiment>`
+is one directory directly below `sim/`.
 
 | Class | Path |
 |---|---|
@@ -652,11 +652,12 @@ below `sim/`):
 | Diagnostics | `sim/<experiment>/diagnostics/**` |
 | Run logs | `sim/<experiment>/runs/**` |
 | Yield envelopes and samples | `sim/<experiment>/yield-reports/**` |
+| Stored-evidence manifests | `manifests/artifacts/<name>.manifest.json` (direct children only) |
 
 The six artifact directories are protected recursively, with no extension
-filter. The policy is kept as data at the top of the script
-(`PROTECTED_ARTIFACT_DIRS`, `RECORDS_DIR`, `MUTABLE_POINTERS`), so a change to
-it shows up in review.
+filter. Each stored-evidence manifest identifies the bytes kept in the
+[artifact store](#stored-evidence-artifact-store-issue-717). The policy
+constants at the top of `sim/check_append_only.py` define these path rules.
 
 **Not protected:** `records/LATEST`, which is meant to move (see the next
 section). There is no `LATEST` exemption inside the artifact directories.
@@ -669,11 +670,17 @@ check either of them.
 
 **Allowed:** additions, including a record that a branch adds and then edits
 again before merge (it is absent from the base tree), `records/LATEST` moves,
-and renaming an unprotected file into a new protected path.
+and renaming an unprotected file into a new protected path. The checker treats
+a Git copy (`C`) as an addition because the source stays intact.
 
 **Correcting a result:** mint a new record whose **Supersedes** field names the
 record it replaces (`--supersedes` on every runner, see
-`sim/check_supersedes_capability.py`). The gate has no override flag.
+`sim/check_supersedes_capability.py`). The characterization report check
+(`sim/report/generate.py`) looks for a sibling record whose **Supersedes**
+field names a cited record to detect stale citations; for a simulation flow
+that publishes `records/LATEST`, the proposal's Section 4 citation check
+(`docs/chipalooza/check_proposal_citations.py`) compares cited record IDs
+against that pointer (see the next section). The gate has no override flag.
 
 **Which trees are compared.** Only committed trees are checked. Staged and
 unstaged changes are not, so commit before running it, or compare them some
@@ -686,20 +693,22 @@ other way.
 | `--merge-base-of REV` / `$APPEND_ONLY_MERGE_BASE_OF` | `git merge-base REV <head>` | same |
 | CI `pull_request` | merge-base of the PR base SHA and the PR head SHA | PR head SHA (not the synthetic merge commit) |
 | CI `push` to main | `github.event.before`, directly | `github.sha` |
+| CI `merge_group` | `merge_group.base_sha`, directly | `merge_group.head_sha` |
 | CI `schedule` / `workflow_dispatch` | local default | `HEAD` |
 
 CLI flags take precedence over the environment variables. The CI workflow sets
-the variables per event, so `check:ci` invokes the checker once. On main
-itself, the local default compares a commit to itself, and the script prints
-that this checks no history. The PR and push runs provide the history guard.
+the variables per event, so `check:ci` invokes the checker once. Comparing the
+trees before and after a push covers the whole push, including evidence lost
+in a history rewrite. When `HEAD` matches `origin/main`, the local default
+compares a commit to itself and reports that it checked no history.
 
 The script never fetches. A revision that does not resolve, an all-zero base
 (a branch-creation push), a missing merge-base, a merge-base request in a
 shallow clone, an empty `APPEND_ONLY_*` variable, or any git failure exits
-nonzero (exit 2) with a diagnostic. It never falls back to a passing
-comparison. A violation exits 1. CI checks out with `fetch-depth: 0` for this
-reason. Tests: `sim/tests/test_append_only.py` builds temporary git
-repositories and needs no PDK.
+nonzero (exit 2) with a diagnostic. An unrecognised Git status or malformed
+diff output also exits 2. A change to existing protected evidence exits 1.
+CI checks out with `fetch-depth: 0` to supply the history. The checker and
+`sim/tests/test_append_only.py` run locally with Python and Git.
 
 ## The `records/LATEST` pointer (issue #405)
 

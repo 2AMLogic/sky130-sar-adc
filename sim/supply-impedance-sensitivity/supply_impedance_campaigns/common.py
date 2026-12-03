@@ -633,6 +633,15 @@ def arm_network_lines(arm: Arm) -> list[str]:
     return lines
 
 
+def arm_networks_match(arm_a: Arm, arm_b: Arm) -> bool:
+    """Compare the emitted SPICE cards in order, ignoring comments and empty lines."""
+
+    def cards(arm: Arm) -> list[str]:
+        return [line for line in arm_network_lines(arm) if line and not line.startswith("*")]
+
+    return cards(arm_a) == cards(arm_b)
+
+
 def assemble_deck(
     dut_netlist_text: str,
     pdk_info: pdk.PdkInfo,
@@ -1352,6 +1361,24 @@ def _open_corners_record(
     temps = sorted({p["temp_c"] for p in points})
     supplies = sorted({p["supply_v"] for p in points})
     return prov, lines, corner_ids, processes, temps, supplies
+
+
+def _corners_environment_block(
+    prov: evidence.ProvenanceInfo, runs: str, extra: dict[str, str] | None = None
+) -> list[str]:
+    """Render the common corners provenance fields followed by campaign-specific fields."""
+    return evidence.environment_block(
+        pdk_line=prov.pdk_line,
+        ngspice_line=prov.ng_version,
+        netlist_sha256=prov.netlist_sha,
+        extra={
+            "tran step": f"{tb.TRAN_STEP_NS} ns",
+            "simulated span": f"{tb.t_stop_ns():.1f} ns per run",
+            "runs": runs,
+            "testbench fragment sha256": f"`{evidence.sha256_file(tb.FRAGMENT_PATH)}`",
+            **(extra or {}),
+        },
+    )
 
 
 def subset_corner_lines(
