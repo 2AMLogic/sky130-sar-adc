@@ -49,7 +49,10 @@ import math
 import re
 import sys
 import unittest
+from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
+from unittest.mock import patch
 
 SIM_DIR = Path(__file__).resolve().parent.parent
 REPO_ROOT = SIM_DIR.parent
@@ -274,6 +277,19 @@ class TestBondWireArithmetic(unittest.TestCase):
 
 
 class TestArms(unittest.TestCase):
+    def test_network_match_ignores_arm_name_and_summary(self) -> None:
+        base = si_common.ARMS_BY_NAME["package"]
+        renamed = replace(base, name="fixture", summary="same circuit")
+        self.assertTrue(si_common.arm_networks_match(base, renamed))
+
+    def test_network_match_detects_a_changed_card(self) -> None:
+        self.assertFalse(
+            si_common.arm_networks_match(
+                si_null_sweep.null_sweep_arm(3.0),
+                si_null_sweep.null_sweep_arm(30.0),
+            )
+        )
+
     def test_control_arm_is_truly_zero_impedance(self) -> None:
         ideal = si_common.ARMS_BY_NAME[si_common.CONTROL_ARM]
         self.assertEqual(set(ideal.bonds), set(si_common.TERMINAL_ORDER))
@@ -1395,6 +1411,29 @@ class TestSweepFindings(unittest.TestCase):
         self.assertIn("upper bound rather than a prediction", text)
 
 
+class TestCornersEnvironmentBlock(unittest.TestCase):
+    def test_shared_fields_precede_campaign_fields_in_insertion_order(self) -> None:
+        import tempfile
+
+        evidence = si_common.evidence
+        resolve = provenance_fixture.make_fake_resolve(
+            pdk_line="test PDK", ng_version="test ngspice", netlist_sha="netlist"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            prov = resolve(Path(tmp), "* test netlist\n")
+        expected = evidence.environment_block("test PDK", "test ngspice", "netlist") + [
+            f"- tran step: {si_common.tb.TRAN_STEP_NS} ns",
+            f"- simulated span: {si_common.tb.t_stop_ns():.1f} ns per run",
+            "- runs: 2 arms",
+            f"- testbench fragment sha256: `{evidence.sha256_file(si_common.tb.FRAGMENT_PATH)}`",
+        ]
+        self.assertEqual(si_common._corners_environment_block(prov, "2 arms"), expected)
+        self.assertEqual(
+            si_common._corners_environment_block(prov, "2 arms", {"ladder": "3", "band": "2%"}),
+            expected + ["- ladder: 3", "- band: 2%"],
+        )
+
+
 class TestSharedRecordTableHelpers(unittest.TestCase):
     """The three table-rendering helpers issue #486 extracted out of
     `write_sweep_record`, `write_null_sweep_record`, and
@@ -1472,6 +1511,16 @@ class TestSharedRecordTableHelpers(unittest.TestCase):
         )
 
 
+def _fixture_record_digest(write: Callable[[], tuple[Path, Path]]) -> str:
+    """Compare complete Markdown against pre-refactor bytes with fixed git provenance."""
+    evidence = si_common.evidence
+    with patch.object(
+        evidence, "git_info", return_value=evidence.GitInfo("fixture", "main", False)
+    ):
+        record, _ = write()
+    return evidence.sha256_bytes_file(record)
+
+
 class TestSweepRecordIsNotTheCampaignsCurrentRecord(unittest.TestCase):
     """The sweep writes its own record and must NOT move `records/LATEST`.
 
@@ -1525,6 +1574,12 @@ class TestSweepRecordIsNotTheCampaignsCurrentRecord(unittest.TestCase):
                 points, "* netlist\n", si_sweep.SWEEP_L_MULTIPLIERS, si_sweep.SWEEP_RSUBX_OHM
             )
         return path, tmp_dir
+
+    def test_complete_record_bytes(self) -> None:
+        self.assertEqual(
+            _fixture_record_digest(self._write),
+            "09e6e309ee4a97845bb913473620e431349f626b3d614283f2728c15cd9b4b59",
+        )
 
     def test_the_latest_pointer_is_not_moved(self) -> None:
         _path, tmp_dir = self._write()
@@ -1681,6 +1736,12 @@ class TestCornerSliceRecordDoesNotMoveThePointer(unittest.TestCase):
         _path, tmp_dir = self._write(["tt_27c_1.80v", "ss_27c_1.80v"])
         self.assertFalse((tmp_dir / "records" / "LATEST").exists())
 
+    def test_complete_record_bytes(self) -> None:
+        self.assertEqual(
+            _fixture_record_digest(lambda: self._write(["tt_27c_1.80v", "ss_27c_1.80v"])),
+            "ea6b6a6863ad9bc12bbbecdbcdfe3dd44ffe3f1dedde3a14f10c3926542e0344",
+        )
+
     def test_a_baseline_corner_record_still_moves_the_pointer(self) -> None:
         """The disposition is about the CORNER AXIS, not about arm subsets --
         the two committed baseline-corner records both ran an arm subset and
@@ -1768,6 +1829,12 @@ class TestNullOptionRecordIsNotTheCampaignsCurrentRecord(unittest.TestCase):
         with provenance_fixture.fake_provenance(si_common, tmp_dir):
             path = si_null_sweep.write_null_sweep_record(points, "* netlist\n", si_null_sweep.NULL_SWEEP_RSUBX_OHM)
         return path, tmp_dir
+
+    def test_complete_record_bytes(self) -> None:
+        self.assertEqual(
+            _fixture_record_digest(self._write),
+            "52fee1cf57f7c5a7bbeab923f507f67b76a38b5f3c383f38e82c8f3ab15d6360",
+        )
 
     def test_the_latest_pointer_is_not_moved(self) -> None:
         _path, tmp_dir = self._write()
@@ -2393,6 +2460,11 @@ class TestDecapEsrLadder(unittest.TestCase):
         netlist."""
         self.assertEqual(si_decap.decap_esr_arm(0.0, self.ties).decap_ties, ())
 
+    def test_anchor_rejects_changed_dut_ties_with_matching_network_cards(self) -> None:
+        rung_with_ties = si_decap.decap_esr_arm(1.0, self.ties)
+        with patch.object(si_decap, "decap_esr_arm", return_value=rung_with_ties):
+            self.assertFalse(si_decap.decap_esr_anchor_matches_base_arm(self.ties))
+
     def test_the_ladder_moves_only_the_tie_resistance(self) -> None:
         base = si_common.ARMS_BY_NAME[si_decap.DECAP_ESR_BASE_ARM]
         for mult in (0.0, 1.0, 2.5):
@@ -2629,6 +2701,12 @@ class TestDecapEsrRecordDoesNotMoveThePointer(unittest.TestCase):
                 points, "* netlist\n", si_decap.DECAP_ESR_MULTIPLIERS, ties
             )
         return path, tmp_dir
+
+    def test_complete_record_bytes(self) -> None:
+        self.assertEqual(
+            _fixture_record_digest(self._write),
+            "9c1bf2858a96f926e2921c687070e1f9f5c1c630a474b782fd2005cbe66c62f8",
+        )
 
     def test_the_latest_pointer_is_not_moved(self) -> None:
         _path, tmp_dir = self._write()
