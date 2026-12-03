@@ -11,6 +11,13 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 
 ### 2026-12-03
 
+- **PR #1187**: fix: build hold-kick record summaries from the experiments actually run
+- **PR #1182**: docs: correct supply-pad PVT coverage in the Challenge 4 proposal
+- **PR #1181**: fix: validate corner lists across klt sim report readers
+- **PR #1180**: docs: link layout setup to the klayout-tools release pin
+- **Issue #1177** (closed): Remove unconditional conclusions from hold-kick experiment records
+- **Issue #1171** (closed): Share klt sim report-corner parsing and sharded-job table helpers in sim/harness/klt_sim.py
+- **Issue #1173** (closed): Link the layout install instructions to the klayout-tools pin
 - **PR #1174**: docs: name ciel, not volare, as the proposal's PDK installer
 - **PR #1176**: refactor: extract _record_point for the four supply-impedance record-writer tests
 - **PR #1170**: fix: run the step 7b decap probe on the layout venv python
