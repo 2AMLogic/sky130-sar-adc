@@ -2944,14 +2944,30 @@ class TestAgainstTheRealProposal(unittest.TestCase):
         that flow and still exit 0 -- the same vacuity trap checks 4, 6 and 8
         each needed a guard for. The flows asserted are every one this
         design's sign-off rests on: the composed top level the brief's two
-        sign-off-bar rows are graded on (Section 4), and the five sub-blocks
+        sign-off-bar rows are graded on (Section 4), and every sub-block flow
         that composition is built from (Section 3), whose own "DRC-clean and
         LVS-clean" verdicts were prose until 2026-09-17.
 
+        The sub-block half is derived, not remembered. This list was six
+        hand-written names until 2026-12-03, and it went stale when issue
+        #401 re-composed the top level (PR #500, 2026-10-01): `top_glue` and
+        `halflsb_offset` entered the composition and `seln_inverters` left
+        it. Check 14 followed, because its census is read off `compose.json`,
+        but nothing forced this list to, so the two new blocks had no gated
+        readout while the retired one kept its line under the heading "the
+        five sub-block flows the top-level composition is built from". The
+        composed set is now read out of the document's own check-14
+        composition-input sentences. Each distinct source flow needs one
+        sign-off readout, even when it supplies multiple cells. The cell
+        membership test compares the input cells with the manifest.
+
         Asserted as a set with an explicit expected membership, not merely a
         non-empty list: a sub-block flow whose readout is dropped is exactly
-        the regression this guards, and a *new* sub-block flow gaining a
-        readout should be a deliberate edit here rather than a silent pass.
+        the regression this guards. Two members are named rather than
+        derived, each for a stated reason: the composed top level (it is the
+        composing flow, not an input), and `layout/seln-inverters/` (no
+        longer composed since issue #401, but Section 3 still states its
+        DRC/LVS verdict in prose, so its readout stays gated).
         """
         doc = CHIPALOOZA_DIR / "challenge-4-proposal.md"
         collapsed, _offsets = checker._collapse_quoted_prose(doc.read_text())
@@ -2959,18 +2975,12 @@ class TestAgainstTheRealProposal(unittest.TestCase):
             match.group("flow")
             for match in checker.READOUT_RE.finditer(collapsed)
         ]
-        self.assertEqual(
-            sorted(stated),
-            [
-                "layout/cdac-array",
-                "layout/comparator",
-                "layout/sampling-frontend",
-                "layout/sar-adc-top",
-                "layout/sar-sequencer",
-                "layout/seln-inverters",
-            ],
-            stated,
-        )
+        composed_flows = {
+            match.group("flow")
+            for match in checker.COMPOSITION_INPUT_RE.finditer(collapsed)
+        }
+        expected = composed_flows | {"layout/sar-adc-top", "layout/seln-inverters"}
+        self.assertEqual(sorted(stated), sorted(expected), stated)
         self.assertEqual(len(stated), len(set(stated)), f"a flow is stated twice: {stated}")
 
     def test_every_stated_signoff_readout_is_backed_by_real_verdict_files(self):

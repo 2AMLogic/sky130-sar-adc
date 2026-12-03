@@ -578,9 +578,11 @@ record. No check in this document's [citation gate](check_proposal_citations.py)
 could see that claim at all: check 3 grades the records a §4 row cites, and
 that row cited none, while check 9 recomputed DRC/LVS figures for exactly one
 flow, `layout/sar-adc-top/`. The five sub-block flows the top-level
-composition is built from now state their live verdicts in the same gated
-sentence form, each recomputed field by field from that flow's own
-`reports/LATEST` `drc.json`/`lvs.json` by check 9 (`python3
+composition is built from — five as of that date; the list has stated the
+six composed flows plus one retired one since the 2026-12-03 correction
+below — now state their live verdicts in the same gated sentence form, each
+recomputed field by field from that flow's own `reports/LATEST`
+`drc.json`/`lvs.json` by check 9 (`python3
 docs/chipalooza/check_proposal_citations.py --stats` prints them, so a re-run
 that moves a number is pasted back rather than hand-transcribed):
 
@@ -604,26 +606,103 @@ that moves a number is pasted back rather than hand-transcribed):
 > **match** with **0** mismatches and **0** errors; devices **760** layout /
 > **760** reference / **760** matched; nets **395** / **395** / **395**
 > matched; pins **30** / **28** / **30** matched; no mismatch categories.
+> - on the record `layout/top-glue/reports/LATEST` resolves to, `klt drc`
+> reports status **clean** with **0** violations, and `klt lvs` reports status
+> **match** with **9** mismatches and **0** errors; devices **234** layout /
+> **234** reference / **234** matched; nets **134** / **134** / **134**
+> matched; pins **48** / **48** / **48** matched; by category `topology: 9`.
+> - on the record `layout/halflsb-offset/reports/LATEST` resolves to, `klt
+> drc` reports status **clean** with **0** violations, and `klt lvs` reports
+> status **match** with **1** mismatches and **0** errors; devices **8**
+> layout / **8** reference / **8** matched; nets **12** / **12** / **12**
+> matched; pins **12** / **12** / **12** matched; by category `topology: 1`.
 > - on the record `layout/seln-inverters/reports/LATEST` resolves to, `klt
 > drc` reports status **clean** with **0** violations, and `klt lvs` reports
 > status **match** with **9** mismatches and **0** errors; devices **18**
 > layout / **18** reference / **18** matched; nets **20** / **20** / **20**
 > matched; pins **20** / **20** / **20** matched; by category `topology: 9`.
 
+**Corrected 2026-12-03 (issue #121): this list had not followed the
+composition.** Issue #401's re-composition (PR #500, merged 2026-10-01) took
+`seln_inverters.gds` out of the assembly and put `top_glue.gds` and
+`halflsb_offset.gds` in — the "Updated 2026-10-01" paragraph further down
+records that for the composition-input readouts, whose census check 14 reads
+off `compose.json`. This sign-off readout list had no such mechanism: it kept
+the retired inverter bank's line and stated nothing for the two blocks that
+replaced it, so for nine weeks their DRC/LVS figures appeared in this
+document only as §7 Item 1's dated prose, the form check 9 deliberately does
+not grade. The two lines above now carry them, pasted from `--stats`.
+`layout/seln-inverters/` stays last on purpose: the paragraph above still
+states that flow's verdict in words, so its readout stays gated. The test that
+pins this membership
+([`sim/tests/test_proposal_citations.py`](../../sim/tests/test_proposal_citations.py))
+now derives the sub-block half from the composition-input readouts further
+down rather than from a hand-kept list of names, so the next block to enter
+or leave the composition fails that test instead of passing it.
+
+**What the two new `match` verdicts establish, and what they do not.** Each
+block's own flow documents a compare `klt lvs` cannot close by itself, and
+neither caveat is retired by the readout:
+
+- `layout/top-glue/` is compared against a reference generated from the same
+  post-route netlist its GDS was routed from, so the two sides of that
+  compare are not independent: the `match` establishes layout ≡ netlist, not
+  netlist ≡ schematic. The independent anchor is
+  `layout/top-glue/bin/check-schematic-parity.py` (wired as
+  `npm run check:glue-parity`), which re-derives the expected instance list
+  from `design/sar_adc_top.spice` on every run — the gate whose absence let
+  the superseded `SELn<i> = NOT(DOUT<i>)` glue stay DRC/LVS-clean for two
+  weeks after DR-008 replaced it (§7 Item 1).
+- `layout/halflsb-offset/` is compared against a reference generated from
+  the schematic, so its reference side is anchored; but `klt lvs` reports the
+  same `match` against that flow's own swapped-enable negative control
+  (`HALF_LSB_EN` and `HALF_LSB_ENN` exchanged, an isomorphism to
+  `NetlistComparer`), so the verdict word does not establish DR-009's
+  load-bearing enable polarity. What does is the same record's own
+  name-identical net correspondence, which `bin/render-record.py` grades,
+  together with `layout/halflsb-offset/bin/check-schematic-parity.py` (wired
+  as `npm run check:halflsb-parity`), which compares the drawn device table
+  against the schematic's eight top-level primitive cards terminal for terminal.
+
 Three things those readouts state that the prose above does not, each read out
 of the records themselves rather than inferred from the verdict word:
 
 - **A `match` verdict with a non-zero mismatch count is this flow's normal
-  shape, not a hidden failure.** Four of the five report mismatch entries (9
-  for `seln-inverters`, 2 each for `cdac-array` and `sampling-frontend`, 1 for
-  `comparator`) while `klt lvs` still returns `match`. Every one of those
-  entries is `severity: warning` against `error_count: 0` and an empty
-  `category_error_counts` — checked in each record's own `lvs.json` — and they
-  are all `topology` ("nets were paired ambiguously; the comparer resolved it
-  structurally") or `device.body_unverified` entries. Stating both numbers is
+  shape, not a hidden failure.** On the current records six of the seven
+  sub-block readouts report mismatch entries while `klt lvs` still returns
+  `match` — 9 each for `top-glue` and `seln-inverters`, 1 each for
+  `cdac-array`, `comparator`, `sampling-frontend` and `halflsb-offset`, and
+  none for `sar-sequencer`. Every one of those entries is `severity: warning`
+  against `error_count: 0` and an empty `category_error_counts` — checked in
+  each record's own `lvs.json` — and every one is `topology`, in two distinct
+  shapes: the two standard-cell macros that report any (`top-glue` and
+  `seln-inverters`) read "nets were paired ambiguously; the comparer resolved
+  it structurally", while each analog block's single entry reads "device class
+  has no counterpart on the other side, but no devices of this class were
+  extracted either -- not a real topology mismatch". Stating both numbers is
   the point: an entry that changes *kind*, a warning becoming an error, moves a
   figure this document is now gated on instead of leaving the word "match"
-  unchanged.
+  unchanged. **Corrected 2026-12-03**: this bullet read "Four of the five …
+  (9 for `seln-inverters`, 2 each for `cdac-array` and `sampling-frontend`, 1
+  for `comparator`) … `topology` (…) or `device.body_unverified` entries",
+  which had been stale since 2026-09-24, the day each of those two flows'
+  `device.body_unverified` warning left its record. In
+  `layout/sampling-frontend/` it left between
+  [`20260924-232543-66dca3c`](../../layout/sampling-frontend/reports/20260924-232543-66dca3c/record.md)
+  and [`20260924-232823-66dca3c`](../../layout/sampling-frontend/reports/20260924-232823-66dca3c/record.md),
+  by issue #377's `GND` pin promotion — the later record's own text says the
+  substrate net gained a real name where it had read as the deck's `vsubs`.
+  In `layout/cdac-array/` it left between
+  [`20260924-232637-66dca3c`](../../layout/cdac-array/reports/20260924-232637-66dca3c/record.md)
+  and [`20260924-233231-66dca3c`](../../layout/cdac-array/reports/20260924-233231-66dca3c/record.md),
+  two records whose `record.md` files differ only in their own record id, so
+  the change is read out of the artifacts: the later record's 18 NFET body
+  nets extract as `VSS` where the earlier record's read `vsubs`, its
+  `body_verification` reads `verified` where the earlier record's read
+  `unverified`, and its `drc.json` differs from the earlier record's only
+  in the recorded input hash and file path — `clean`, 0 violations on
+  both. The gated sentences above moved with the records each time; this
+  ungated gloss did not.
 - **`layout/sar-sequencer/`'s pin counts are asymmetric** — 30 layout / 28
   reference / 30 matched — and that is the flow's own `lvs.json`, not a
   transcription slip. Its reference side,
@@ -664,10 +743,16 @@ of the records themselves rather than inferred from the verdict word:
   `klt 0.4.0` predecessor — same DRC-clean verdict, same LVS verdict, same
   device/net/pin counts, same mismatch categories (see each flow's own
   README for the record-pair comparison). No regression, so no upstream
-  `klt` issue was filed for this pass.
+  `klt` issue was filed for this pass. **As of 2026-12-03** the "same build"
+  property still holds across the wider list, at a newer build: all seven
+  sub-block records the readouts above name, and the composed record, state
+  `klt 0.6.0` and `open_pdks` `f6eeac7d` in their own Provenance blocks —
+  the pin `layout/requirements.txt` has carried since its 2026-09-23 bump,
+  by that file's own note — so the `0.5.0` in this bullet's narrative is
+  history, not the current pin.
 
 **What the composed top level is actually built from, machine-checked** (added
-2026-09-18). The five readouts above are recomputed from each sub-block flow's
+2026-09-18). The seven readouts above are recomputed from each sub-block flow's
 *current* record. §4's two sign-off-bar rows and its Area row are graded on a
 different artefact — the *composed* record `layout/sar-adc-top/reports/LATEST`
 resolves to — and nothing tied the two together.
@@ -1906,7 +1991,11 @@ physical implementation*) cited a README rather than a dated record. §3's
 form, so a sub-block re-run that moves a device count, a category, or a verdict
 word fails CI here. That is not a hypothetical drift class for this design:
 `layout/cdac-array/`'s first LVS "match" verdict did not reproduce against its
-own committed artefacts (#148), and a hand re-read is what caught it.
+own committed artefacts (#148), and a hand re-read is what caught it. **Since
+2026-12-03 it covers eight flows**: issue #401's re-composition (PR #500,
+2026-10-01) changed which sub-blocks the composition is built from, and §3's
+block now states those six plus the retired inverter bank — see the dated
+correction there for how the list came to lag the composition.
 
 What this check deliberately does **not** do is parse figures out of §4's or
 §7's prose: those
@@ -2035,18 +2124,21 @@ line to grade it against.
 which is the one thing checks 3–13 structurally cannot see: each of those
 grades a claim against the record it cites, and none looks at what that record
 was built *from*. Three rows of this table — the two sign-off-bar rows and the
-Area row — are graded on `layout/sar-adc-top/`'s composition, while §3's five
-sub-block readouts are recomputed from each sub-block flow's own current
-record. Re-run a sub-block and check 9 moves §3 forward while the composition
-keeps grading the superseded geometry, every other check green. §3's "What the
+Area row — are graded on `layout/sar-adc-top/`'s composition. As of
+2026-12-03, §3 reports seven sub-block sign-off readouts from their flows'
+current records. Six cover flows used by the composition and one covers the
+retired inverter bank. §4 gives the composed top level's own readout.
+A sub-block re-run can advance its §3 figures while §4 still grades a
+composition that embeds the older geometry. §3's "What the
 composed top level is actually built from" block now states each composed
 input's provenance — how many records of its own flow the embedded copy
 reproduces, the newest of them, and whether that flow's pointer is among them
-— and check 14 recomputes all of it by fingerprint on every CI run. **No row
-below is re-graded by it**: two of the five inputs do trace to superseded
-records today, but a layer-by-layer XOR (run by hand this pass, recorded in
-§3) shows the composed geometry is identical to what those flows publish now,
-so the three rows stand as written.
+— and check 14 recomputes all of it by fingerprint on every CI run. On the
+morning of 2026-09-18, two of the five inputs traced to superseded records.
+The layer-by-layer XOR recorded in §3 found identical geometry for all five
+inputs against their flows' then-current records, so the three row verdicts
+stood. As of 2026-12-03, check 14 reports all six composed inputs as
+**current**.
 
 **Check 15 gates the Status column's upstream** (added 2026-09-18). Check 7
 holds this table's Status cells to `spec/target-spec.md`'s own words, which is
