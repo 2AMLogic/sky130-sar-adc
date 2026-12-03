@@ -132,31 +132,16 @@ drc_blocks_fanout "$OUT_DIR" "${BLOCKS[@]}"
 # --- 3. Floorplan, n-well islands, taps, routing ---------------------------
 python3 "$HLO_DIR/bin/build_layout.py" "$OUT_DIR"
 
-# --- 4. Draw the wells, taps and every wire --------------------------------
-( cd "$OUT_DIR" && "$KLT" draw --params draw.request.json --cell-name ROUTE \
-    -o route.gds --format json > draw.json )
-
-# --- 5. Place the blocks + the well/routing cell ---------------------------
-( cd "$OUT_DIR" && "$KLT" gen-compose compose.request.json --format json > compose.json )
-if [[ ! -f "$OUT_DIR/${TOP}.gds" ]]; then
-  echo "run-flow.sh: gen-compose did not write ${TOP}.gds -- see compose.json" >&2
-  cat "$OUT_DIR/compose.json" >&2
-  echo "$RECORD_ID" > "$HLO_DIR/reports/LATEST"
-  exit 1
-fi
-mv "$OUT_DIR/${TOP}.gds" "$OUT_DIR/$DELIVERABLE"
+# --- 4/5. Draw the wells, taps and every wire; place the blocks + the
+# well/routing cell ------------------------------------------------------------
+draw_and_compose_route "$HLO_DIR" "$TOP" "$DELIVERABLE"
 
 # --- 6. Curated-deck DRC on the composed layout: must be CLEAN -------------
 ( cd "$OUT_DIR" && "$KLT" drc "$DELIVERABLE" --deck sky130 \
     --format json > drc.json ) || true
 
 # --- 7. DRC negative control: the illegal n-well fixture, SAME deck --------
-cp "$NWELL_FIXTURE" "$OUT_DIR/nwell_rules_fixture.json"
-( cd "$OUT_DIR" && "$KLT" draw --params nwell_rules_fixture.json \
-    --cell-name NWELL_RULES_FIXTURE -o nwell_rules_fixture.gds \
-    --format json > draw.fixture.json )
-( cd "$OUT_DIR" && "$KLT" drc nwell_rules_fixture.gds --deck sky130 \
-    --format json > drc.fixture.json ) || true
+run_drc_fixture "$NWELL_FIXTURE" NWELL_RULES_FIXTURE drc.fixture.json
 
 # --- 8. Layout hygiene, on both grids --------------------------------------
 ( cd "$OUT_DIR" && "$KLT" precheck "$DELIVERABLE" --deck sky130 \
@@ -189,24 +174,7 @@ for variant in good broken-device broken-topology swapped-enable; do
   fi
   python3 "$HLO_DIR/bin/generate-lvs-reference.py" \
     "$OUT_DIR/reference${suffix}.spice" --variant "$variant"
-  cat > "$OUT_DIR/lvs${suffix}.request.json" <<EOF
-{
-  "schema": "klt.lvs.request/1",
-  "engine": "klayout",
-  "layout": {
-    "file": "${DELIVERABLE}",
-    "deck": "sky130",
-    "top": "${TOP}"
-  },
-  "reference": {
-    "netlist": "reference${suffix}.spice",
-    "top": "halflsb_offset"
-  },
-  "options": { "combine_devices": false }
-}
-EOF
-  ( cd "$OUT_DIR" && "$KLT" lvs "lvs${suffix}.request.json" --format json \
-      > "lvs${suffix}.json" ) || true
+  run_lvs_case "$suffix" "$DELIVERABLE" "$TOP" halflsb_offset false
 done
 
 # --- 12/13. Combined human-readable report + record summary (pass/fail

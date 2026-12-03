@@ -19,12 +19,14 @@
 # EXECUTED in the fixture (real check-main-clean.sh / sweep-checkpoint.sh;
 # the latter needs a resolvable loom-daemon) and its output files asserted.
 # Both implementations are exercised: the vendored guard via the real
-# dispatcher, and the Repo Skills canonical guard invoked directly.
+# dispatcher on every run, and the Repo Skills canonical guard invoked
+# directly when the standalone file is installed (one SKIP line otherwise).
 
 set -uo pipefail
 VERBOSE=0; [[ "${1:-}" == "-v" ]] && VERBOSE=1
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+STANDALONE_GUARD="$REPO_ROOT/.claude/skills/repo/hooks/guard-destructive.sh"
 PASS=0; FAIL=0
 pass() { PASS=$((PASS+1)); printf 'PASS %s\n' "$1"; }
 fail() { FAIL=$((FAIL+1)); printf 'FAIL %s\n' "$1"; }
@@ -285,8 +287,12 @@ run_suite() {
 
 echo "=== sweep checkpoint vs worktree-write-confinement (#615) ==="
 run_suite vendored
-run_suite canonical
-make_fixture canonical
-echo "dispatcher selection with the installed Repo Skills guard: $(dispatcher_selection "$FIXTURE_ROOT")"
+if [[ -f "$STANDALONE_GUARD" ]]; then
+    run_suite canonical
+    make_fixture canonical
+    echo "dispatcher selection with the installed Repo Skills guard: $(dispatcher_selection "$FIXTURE_ROOT")"
+else
+    echo "SKIP canonical suite: standalone Repo Skills guard not installed at $STANDALONE_GUARD"
+fi
 echo "Results: $PASS passed, $FAIL failed"
 [[ $FAIL -eq 0 ]]

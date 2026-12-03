@@ -631,23 +631,14 @@ def read_report(report: dict) -> tuple[dict[str, UnitResult], dict]:
     every other batch campaign, so this one cannot regress to a
     single-job-only read that reports `job None` and no version skew for a
     sharded run (issues #865, #888)."""
-    if not isinstance(report, dict):
-        raise ValueError("klt sim report is not a JSON object")
-    if "error" in report and "corners" not in report:
-        raise ValueError(f"klt sim error envelope: {report['error']}")
-    corners = report.get("corners")
-    if not isinstance(corners, list):
-        raise ValueError("klt sim report has no corners[] list")
     results: dict[str, UnitResult] = {}
-    for c in corners:
+    for c in klt_sim.report_corners(report):
         sv = (c.get("supply_v") or {}).get(SUPPLY_KEY)
         if not _finite(sv) or c.get("process") is None or not _finite(c.get("temperature_c")):
             raise ValueError(f"corner without process/temperature/{SUPPLY_KEY}: {c.get('corner_id')}")
         cid = corners_mod.corner_id(c["process"], float(c["temperature_c"]), float(sv))
-        vals = {m["name"]: m.get("value") for m in (c.get("measurements") or [])
-                if isinstance(m, dict) and "name" in m}
-        errs = [str(d.get("code")) for d in (c.get("diagnostics") or [])
-                if isinstance(d, dict) and d.get("severity") == "error"]
+        vals = klt_sim.corner_measurements(c)
+        errs = klt_sim.corner_error_codes(c)
         msgs = [str(d.get("message")) for d in (c.get("diagnostics") or [])
                 if isinstance(d, dict) and d.get("severity") == "error" and d.get("code") != "measurement"]
         results[cid] = UnitResult(cid, str(c.get("status")), vals, errs, msgs[:2])

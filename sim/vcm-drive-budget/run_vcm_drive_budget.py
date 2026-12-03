@@ -1690,6 +1690,47 @@ def corners_environment_lines(prov, info: dict | None) -> list[str]:
     )
 
 
+def _finish_corners_record(
+    lines: list[str],
+    notes: list[str],
+    prov: evidence.ProvenanceInfo,
+    info: dict | None,
+    *,
+    sweep: str,
+    window: str,
+    supersedes: str,
+) -> Path:
+    """Append the result and run details, then publish the completed corner record."""
+    lines += ["## Result", ""]
+    lines.extend(f"- {note}" for note in notes)
+    lines += ["", "## Reproduction", ""]
+    window_flag = "" if window == "worst" else f" --window {window}"
+    sweep_flag = "" if sweep == "rsource" else f" --sweep {sweep}"
+    lines += [
+        (
+            "```bash\n# One-time machine bootstrap: docs/environment-setup.md "
+            "sections 1-3.\nsource sim/env.sh\npython3 "
+            "sim/vcm-drive-budget/run_vcm_drive_budget.py --corners"
+            f"{window_flag}{sweep_flag} --record\n```"
+        ),
+        "",
+        (
+            "The grid is ONE `klt sim` request submitted to the batch fleet with "
+            f"`--wait-for-capacity {CAPACITY_WAIT_S:g}`; no `ngspice` loop runs on "
+            "the submitting host (CLAUDE.md's host rule). `--probe` runs a single "
+            "corner at a single swept point locally and is the only path that "
+            "does."
+        ),
+        "",
+    ]
+    lines += corners_klt_run_lines(prov, info, sweep, window, prov.record_id)
+    lines += corners_environment_lines(prov, info)
+    lines += evidence.footer_lines(written_by=WRITTEN_BY, supersedes=supersedes)
+    record_path = evidence.close_record(prov, lines, "Record")
+    evidence.write_latest_pointer(EXPERIMENT_DIR, prov.record_id)
+    return record_path
+
+
 def write_corners_decouple_record(points: list[dict], point: str,
                                    window: str = "worst",
                                    supersedes: str = "",
@@ -1707,7 +1748,6 @@ def write_corners_decouple_record(points: list[dict], point: str,
     netlist_text = DUT_FRAGMENT.read_text()
     prov = evidence.resolve_provenance(EXPERIMENT_DIR, netlist_text)
     record_id = prov.record_id
-    record_path = prov.record_path
     write_corners_artifacts(record_id, artifacts)
     complete, _incomplete = split_complete(points)
 
@@ -1938,39 +1978,9 @@ def write_corners_decouple_record(points: list[dict], point: str,
         "design yet (docs/chipalooza/challenge-4-proposal.md Section 2.2)."
     )
 
-    a("## Result")
-    a("")
-    for n in notes:
-        a(f"- {n}")
-    a("")
-
-    a("## Reproduction")
-    a("")
-    window_flag = "" if window == "worst" else f" --window {window}"
-    a(
-        "```bash\n# One-time machine bootstrap: docs/environment-setup.md "
-        "sections 1-3.\nsource sim/env.sh\npython3 "
-        "sim/vcm-drive-budget/run_vcm_drive_budget.py --corners"
-        f"{window_flag} --sweep decouple --record\n```"
+    return _finish_corners_record(
+        lines, notes, prov, info, sweep="decouple", window=window, supersedes=supersedes
     )
-    a("")
-    a(
-        "The grid is ONE `klt sim` request submitted to the batch fleet with "
-        f"`--wait-for-capacity {CAPACITY_WAIT_S:g}`; no `ngspice` loop runs on "
-        "the submitting host (CLAUDE.md's host rule). `--probe` runs a single "
-        "corner at a single swept point locally and is the only path that "
-        "does."
-    )
-    a("")
-    lines += corners_klt_run_lines(prov, info, "decouple", window, record_id)
-    lines += corners_environment_lines(prov, info)
-    lines += evidence.footer_lines(
-        written_by=WRITTEN_BY,
-        supersedes=supersedes,
-    )
-    evidence.close_record(prov, lines, "Record")
-    evidence.write_latest_pointer(EXPERIMENT_DIR, record_id)
-    return record_path
 
 
 def write_corners_record(points: list[dict], point: str,
@@ -1988,7 +1998,6 @@ def write_corners_record(points: list[dict], point: str,
     netlist_text = DUT_FRAGMENT.read_text()
     prov = evidence.resolve_provenance(EXPERIMENT_DIR, netlist_text)
     record_id = prov.record_id
-    record_path = prov.record_path
     write_corners_artifacts(record_id, artifacts)
     complete, _incomplete = split_complete(points)
 
@@ -2243,39 +2252,9 @@ def write_corners_record(points: list[dict], point: str,
         "(docs/chipalooza/challenge-4-proposal.md Section 2.2)."
     )
 
-    a("## Result")
-    a("")
-    for n in notes:
-        a(f"- {n}")
-    a("")
-
-    a("## Reproduction")
-    a("")
-    window_flag = "" if window == "worst" else f" --window {window}"
-    a(
-        "```bash\n# One-time machine bootstrap: docs/environment-setup.md "
-        "sections 1-3.\nsource sim/env.sh\npython3 "
-        "sim/vcm-drive-budget/run_vcm_drive_budget.py --corners"
-        f"{window_flag} --record\n```"
+    return _finish_corners_record(
+        lines, notes, prov, info, sweep="rsource", window=window, supersedes=supersedes
     )
-    a("")
-    a(
-        "The grid is ONE `klt sim` request submitted to the batch fleet with "
-        f"`--wait-for-capacity {CAPACITY_WAIT_S:g}`; no `ngspice` loop runs on "
-        "the submitting host (CLAUDE.md's host rule). `--probe` runs a single "
-        "corner at a single swept point locally and is the only path that "
-        "does."
-    )
-    a("")
-    lines += corners_klt_run_lines(prov, info, "rsource", window, record_id)
-    lines += corners_environment_lines(prov, info)
-    lines += evidence.footer_lines(
-        written_by=WRITTEN_BY,
-        supersedes=supersedes,
-    )
-    evidence.close_record(prov, lines, "Record")
-    evidence.write_latest_pointer(EXPERIMENT_DIR, record_id)
-    return record_path
 
 
 def write_record(all_results: dict, supersedes: str = "") -> None:

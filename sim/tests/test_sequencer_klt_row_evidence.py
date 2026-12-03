@@ -316,6 +316,12 @@ class TestDecodeRowReport(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.decode_row_report({"error": {"code": "batch_no_capacity"}})
 
+    def test_missing_or_non_list_corners_is_refused(self):
+        for report in ({"status": "pass"}, {"corners": {}}):
+            with self.subTest(report=report):
+                with self.assertRaisesRegex(ValueError, r"no corners\[\] list"):
+                    m.decode_row_report(report)
+
     def test_binding_corner_is_the_tightest(self):
         tight = _nominal_margins()
         tight["phb1_c1"] = 0.8099

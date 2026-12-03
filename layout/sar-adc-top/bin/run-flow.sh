@@ -209,19 +209,11 @@ python3 "$TOP_DIR/bin/build_layout.py" "$OUT_DIR"
     -o decap_unit.gds --format json > decap.json )
 python3 "$TOP_DIR/bin/build_layout.py" --verify-decap "$OUT_DIR/decap.json"
 
-# --- 3. Draw every wire, via and label --------------------------------------
-( cd "$OUT_DIR" && "$KLT" draw --params draw.request.json --cell-name "$ROUTE_CELL_NAME" \
-    -o route.gds --format json > draw.json )
-
-# --- 4. Place the six sub-blocks + the routing cell into one composed cell
-( cd "$OUT_DIR" && "$KLT" gen-compose compose.request.json --format json > compose.json )
-if [[ ! -f "$OUT_DIR/${TOP}.gds" ]]; then
-  echo "run-flow.sh: gen-compose did not write ${TOP}.gds -- see compose.json" >&2
-  cat "$OUT_DIR/compose.json" >&2
-  echo "$RECORD_ID" > "$TOP_DIR/reports/LATEST"
-  exit 1
-fi
-mv "$OUT_DIR/${TOP}.gds" "$OUT_DIR/sar_adc_top.gds"
+# --- 3/4. Draw every wire, via and label; place the six sub-blocks + the
+# routing cell into one composed cell -----------------------------------------
+# The routing cell keeps this flow's own name rather than the generic ROUTE
+# (step 3 in the header above), hence the explicit fourth argument.
+draw_and_compose_route "$TOP_DIR" "$TOP" sar_adc_top.gds "$ROUTE_CELL_NAME"
 GDS="$OUT_DIR/sar_adc_top.gds"
 # Every `klt` verb records the input path it was INVOKED with, verbatim, as its
 # envelope's own `file` field. Invoking with an absolute path therefore bakes
@@ -345,7 +337,7 @@ DECAP_BASELINE_ARG=()
 if [ -n "$PREV_RECORD" ] && [ -f "$TOP_DIR/reports/$PREV_RECORD/sar_adc_top.gds" ]; then
   DECAP_BASELINE_ARG=(--baseline "$TOP_DIR/reports/$PREV_RECORD")
 fi
-python3 "$TOP_DIR/bin/probe-decap-sites.py" \
+"$LAYOUT_DIR/.venv/bin/python3" "$TOP_DIR/bin/probe-decap-sites.py" \
   --record "$OUT_DIR" "${DECAP_BASELINE_ARG[@]}" --format json \
   > "$OUT_DIR/decap-ties.json"
 

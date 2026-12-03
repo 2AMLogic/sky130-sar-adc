@@ -49,7 +49,10 @@ import math
 import re
 import sys
 import unittest
+from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
+from unittest.mock import patch
 
 SIM_DIR = Path(__file__).resolve().parent.parent
 REPO_ROOT = SIM_DIR.parent
@@ -274,6 +277,19 @@ class TestBondWireArithmetic(unittest.TestCase):
 
 
 class TestArms(unittest.TestCase):
+    def test_network_match_ignores_arm_name_and_summary(self) -> None:
+        base = si_common.ARMS_BY_NAME["package"]
+        renamed = replace(base, name="fixture", summary="same circuit")
+        self.assertTrue(si_common.arm_networks_match(base, renamed))
+
+    def test_network_match_detects_a_changed_card(self) -> None:
+        self.assertFalse(
+            si_common.arm_networks_match(
+                si_null_sweep.null_sweep_arm(3.0),
+                si_null_sweep.null_sweep_arm(30.0),
+            )
+        )
+
     def test_control_arm_is_truly_zero_impedance(self) -> None:
         ideal = si_common.ARMS_BY_NAME[si_common.CONTROL_ARM]
         self.assertEqual(set(ideal.bonds), set(si_common.TERMINAL_ORDER))
@@ -1395,6 +1411,29 @@ class TestSweepFindings(unittest.TestCase):
         self.assertIn("upper bound rather than a prediction", text)
 
 
+class TestCornersEnvironmentBlock(unittest.TestCase):
+    def test_shared_fields_precede_campaign_fields_in_insertion_order(self) -> None:
+        import tempfile
+
+        evidence = si_common.evidence
+        resolve = provenance_fixture.make_fake_resolve(
+            pdk_line="test PDK", ng_version="test ngspice", netlist_sha="netlist"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            prov = resolve(Path(tmp), "* test netlist\n")
+        expected = evidence.environment_block("test PDK", "test ngspice", "netlist") + [
+            f"- tran step: {si_common.tb.TRAN_STEP_NS} ns",
+            f"- simulated span: {si_common.tb.t_stop_ns():.1f} ns per run",
+            "- runs: 2 arms",
+            f"- testbench fragment sha256: `{evidence.sha256_file(si_common.tb.FRAGMENT_PATH)}`",
+        ]
+        self.assertEqual(si_common._corners_environment_block(prov, "2 arms"), expected)
+        self.assertEqual(
+            si_common._corners_environment_block(prov, "2 arms", {"ladder": "3", "band": "2%"}),
+            expected + ["- ladder: 3", "- band: 2%"],
+        )
+
+
 class TestSharedRecordTableHelpers(unittest.TestCase):
     """The three table-rendering helpers issue #486 extracted out of
     `write_sweep_record`, `write_null_sweep_record`, and
@@ -1472,6 +1511,56 @@ class TestSharedRecordTableHelpers(unittest.TestCase):
         )
 
 
+def _fixture_record_digest(write: Callable[[], tuple[Path, Path]]) -> str:
+    """Compare complete Markdown against pre-refactor bytes with fixed git provenance."""
+    evidence = si_common.evidence
+    with patch.object(
+        evidence, "git_info", return_value=evidence.GitInfo("fixture", "main", False)
+    ):
+        record, _ = write()
+    return evidence.sha256_bytes_file(record)
+
+
+def _record_point(
+    arm: str,
+    gnd_pp: float,
+    *,
+    corner: tuple[str, float, float] = ("tt", 27.0, 1.8),
+    **overrides,
+) -> dict:
+    """One fresh synthetic run for the record-writer tests below: the five
+    captured codes at `corner`, the die-ground bounce `gnd_pp`, and the
+    readings every one of those writers shares. A writer's own readings --
+    another corner, other supply currents, other probes -- stay beside that
+    writer and replace the shared ones by key through `overrides`, so a
+    change to the common shape lands in one place (issue #1172). Each
+    writer's complete-record digest is what proves its bytes did not move."""
+    process, temp, supply = corner
+    cid = si_common.corners_mod.corner_id(*corner)
+    point = {
+        "arm": arm,
+        "corner_id": cid,
+        "process_corner": process,
+        "temp_c": temp,
+        "supply_v": supply,
+        "point_id": f"{arm}@{cid}",
+        "conversions": [
+            {"conversion": i + 1, "fraction": f, "code": c}
+            for i, (f, c) in enumerate(zip(si_common.tb.INPUT_FRACTIONS, [214, 383, 511, 641, 1023]))
+        ],
+        "currents": {"i_vdd": 1e-6, "i_vpwr": 2e-6},
+        "power_w": 27.9e-6,
+        "extras": {"gnd_die_pp": gnd_pp, "i_gnda": 2.2e-6},
+        "missing": [],
+        "log_text": "LOG\n",
+        "deck_text": "* deck\n",
+        "wall_s": 600.0,
+        "reused": False,
+    }
+    point.update(overrides)
+    return point
+
+
 class TestSweepRecordIsNotTheCampaignsCurrentRecord(unittest.TestCase):
     """The sweep writes its own record and must NOT move `records/LATEST`.
 
@@ -1492,32 +1581,8 @@ class TestSweepRecordIsNotTheCampaignsCurrentRecord(unittest.TestCase):
         tmp_dir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp_dir, ignore_errors=True)
 
-        base = [214, 383, 511, 641, 1023]
-
-        def point(arm: str, gnd_pp: float) -> dict:
-            return {
-                "arm": arm,
-                "corner_id": "tt_27c_1.80v",
-                "process_corner": "tt",
-                "temp_c": 27.0,
-                "supply_v": 1.8,
-                "point_id": f"{arm}@tt_27c_1.80v",
-                "conversions": [
-                    {"conversion": i + 1, "fraction": f, "code": c}
-                    for i, (f, c) in enumerate(zip(si_common.tb.INPUT_FRACTIONS, base))
-                ],
-                "currents": {"i_vdd": 1e-6, "i_vpwr": 2e-6},
-                "power_w": 27.9e-6,
-                "extras": {"gnd_die_pp": gnd_pp, "i_gnda": 2.2e-6},
-                "missing": [],
-                "log_text": "LOG\n",
-                "deck_text": "* deck\n",
-                "wall_s": 600.0,
-                "reused": False,
-            }
-
-        points = [point(si_common.CONTROL_ARM, 0.0)] + [
-            point(arm.name, 0.037)
+        points = [_record_point(si_common.CONTROL_ARM, 0.0)] + [
+            _record_point(arm.name, 0.037)
             for arm in si_sweep.sweep_arms(si_sweep.SWEEP_L_MULTIPLIERS, si_sweep.SWEEP_RSUBX_OHM)
         ]
         with provenance_fixture.fake_provenance(si_common, tmp_dir):
@@ -1525,6 +1590,12 @@ class TestSweepRecordIsNotTheCampaignsCurrentRecord(unittest.TestCase):
                 points, "* netlist\n", si_sweep.SWEEP_L_MULTIPLIERS, si_sweep.SWEEP_RSUBX_OHM
             )
         return path, tmp_dir
+
+    def test_complete_record_bytes(self) -> None:
+        self.assertEqual(
+            _fixture_record_digest(self._write),
+            "09e6e309ee4a97845bb913473620e431349f626b3d614283f2728c15cd9b4b59",
+        )
 
     def test_the_latest_pointer_is_not_moved(self) -> None:
         _path, tmp_dir = self._write()
@@ -1634,32 +1705,11 @@ class TestCornerSliceRecordDoesNotMoveThePointer(unittest.TestCase):
         tmp_dir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp_dir, ignore_errors=True)
 
-        base = [214, 383, 511, 641, 1023]
-
         def point(arm: str, cid: str, gnd_pp: float) -> dict:
-            process, temp, supply = next(
+            corner = next(
                 p for p in si_common.full_ratified_grid() if si_common.corners_mod.corner_id(*p) == cid
             )
-            return {
-                "arm": arm,
-                "corner_id": cid,
-                "process_corner": process,
-                "temp_c": temp,
-                "supply_v": supply,
-                "point_id": f"{arm}@{cid}",
-                "conversions": [
-                    {"conversion": i + 1, "fraction": f, "code": c}
-                    for i, (f, c) in enumerate(zip(si_common.tb.INPUT_FRACTIONS, base))
-                ],
-                "currents": {"i_vdd": 1e-6, "i_vpwr": 2e-6},
-                "power_w": 27.9e-6,
-                "extras": {"gnd_die_pp": gnd_pp, "i_gnda": 2.2e-6},
-                "missing": [],
-                "log_text": "LOG\n",
-                "deck_text": "* deck\n",
-                "wall_s": 600.0,
-                "reused": False,
-            }
+            return _record_point(arm, gnd_pp, corner=corner)
 
         points = [
             point(arm, cid, 0.0 if arm == si_common.CONTROL_ARM else 0.037)
@@ -1680,6 +1730,12 @@ class TestCornerSliceRecordDoesNotMoveThePointer(unittest.TestCase):
     def test_a_corner_slice_leaves_the_pointer_alone(self) -> None:
         _path, tmp_dir = self._write(["tt_27c_1.80v", "ss_27c_1.80v"])
         self.assertFalse((tmp_dir / "records" / "LATEST").exists())
+
+    def test_complete_record_bytes(self) -> None:
+        self.assertEqual(
+            _fixture_record_digest(lambda: self._write(["tt_27c_1.80v", "ss_27c_1.80v"])),
+            "ea6b6a6863ad9bc12bbbecdbcdfe3dd44ffe3f1dedde3a14f10c3926542e0344",
+        )
 
     def test_a_baseline_corner_record_still_moves_the_pointer(self) -> None:
         """The disposition is about the CORNER AXIS, not about arm subsets --
@@ -1734,33 +1790,18 @@ class TestNullOptionRecordIsNotTheCampaignsCurrentRecord(unittest.TestCase):
         tmp_dir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp_dir, ignore_errors=True)
 
-        base = [214, 383, 511, 641, 1023]
-
         def point(arm: str, gnd_pp: float, bonded_gnd: bool) -> dict:
-            return {
-                "arm": arm,
-                "corner_id": "tt_27c_1.80v",
-                "process_corner": "tt",
-                "temp_c": 27.0,
-                "supply_v": 1.8,
-                "point_id": f"{arm}@tt_27c_1.80v",
-                "conversions": [
-                    {"conversion": i + 1, "fraction": f, "code": c}
-                    for i, (f, c) in enumerate(zip(si_common.tb.INPUT_FRACTIONS, base))
-                ],
-                "currents": {"i_vdd": 1e-6, "i_vpwr": 2e-6},
-                "power_w": 27.3e-6,
-                "extras": (
+            return _record_point(
+                arm,
+                gnd_pp,
+                power_w=27.3e-6,
+                wall_s=500.0,
+                extras=(
                     {"gnd_die_pp": gnd_pp, "vgnd_die_pp": 0.004, "i_gnda": 2.2e-6}
                     if bonded_gnd
                     else {"gnd_die_pp": gnd_pp, "vgnd_die_pp": 0.004}
                 ),
-                "missing": [],
-                "log_text": "LOG\n",
-                "deck_text": "* deck\n",
-                "wall_s": 500.0,
-                "reused": False,
-            }
+            )
 
         points = [point(si_common.CONTROL_ARM, 0.0, True)] + [
             point(arm.name, 0.065, False) for arm in si_null_sweep.null_sweep_arms(si_null_sweep.NULL_SWEEP_RSUBX_OHM)
@@ -1768,6 +1809,12 @@ class TestNullOptionRecordIsNotTheCampaignsCurrentRecord(unittest.TestCase):
         with provenance_fixture.fake_provenance(si_common, tmp_dir):
             path = si_null_sweep.write_null_sweep_record(points, "* netlist\n", si_null_sweep.NULL_SWEEP_RSUBX_OHM)
         return path, tmp_dir
+
+    def test_complete_record_bytes(self) -> None:
+        self.assertEqual(
+            _fixture_record_digest(self._write),
+            "52fee1cf57f7c5a7bbeab923f507f67b76a38b5f3c383f38e82c8f3ab15d6360",
+        )
 
     def test_the_latest_pointer_is_not_moved(self) -> None:
         _path, tmp_dir = self._write()
@@ -2083,6 +2130,12 @@ class TestMidscaleBoundaryProbe(unittest.TestCase):
        probe's own development actually hit.
     3. The control variant is mandatory: without it there is no reproduction
        row, and every perturbation row is a delta against nothing.
+    4. The findings may state only what the captured codes support. A
+       perturbed variant whose own arm's `as-committed` run is absent has no
+       baseline, so it is a comparison unavailable -- not a code that moved
+       against `None`; and off-boundary codes that differ between variants are
+       printed as the codes each variant captured, never as inputs that "do
+       not move" (issue #1184).
     """
 
     FRAGMENT = (
@@ -2247,6 +2300,121 @@ class TestMidscaleBoundaryProbe(unittest.TestCase):
         worst = si_probe.closest_trial(trials, si_probe.MIDSCALE_CONVERSION)
         self.assertEqual(worst["bit"], 9)
 
+    @staticmethod
+    def _probe_point(variant: str, codes: dict[int, int | None]) -> dict:
+        """A probe point carrying only what the findings formatter reads: the
+        variant's name, its arm, its perturbation and the mid-scale codes it
+        captured (per conversion; `None` for an unmeasured one)."""
+        arm, _, pert = variant.partition(":")
+        return dict(
+            variant=variant,
+            arm=arm,
+            perturbation=pert,
+            corner_id="fs_27c_1.80v",
+            supply_v=1.8,
+            lsb_mv=2.0 * 1.8 / 1024 * 1e3,
+            conversions=[
+                dict(conversion=c, fraction=si_common.tb.input_fraction(c), code=codes.get(c))
+                for c in si_probe.MIDSCALE_PROBE_CONVERSIONS
+            ],
+            trials=[],
+            extras={},
+            missing=[],
+            wall_s=0.0,
+            reused=False,
+        )
+
+    def test_findings_report_perturbation_codes_only_against_a_measured_baseline(self) -> None:
+        """A selection the CLI accepts with no `package-r-only:as-committed`
+        run (issue #1184): the control's own 511 is NOT that arm's baseline,
+        so the stepped variant has an unavailable comparison -- not a code that
+        moved against `None`, and not a numeric match against the control."""
+        control = self._probe_point("ideal:as-committed", {2: 384, 3: 511, 4: 640})
+        stepped = self._probe_point("package-r-only:tran-step-0.25n", {2: 385, 3: 511, 4: 640})
+        text = "\n".join(si_probe.midscale_probe_findings_lines([control, stepped]))
+
+        (pert,) = [ln for ln in text.splitlines() if "comparison unavailable" in ln]
+        self.assertIn(
+            "`package-r-only:tran-step-0.25n` reads 511 -- comparison unavailable: "
+            "`package-r-only:as-committed` was not run",
+            pert,
+        )
+        self.assertIn("0 comparable variant–baseline pairs", pert)
+        self.assertIn("1 without a comparison", pert)
+        # Python's `None` is never rendered as a code value
+        self.assertNotIn("None", text.replace("None of these variants changes", ""))
+        self.assertNotIn("move this code", text)
+        self.assertNotIn("moved the mid-scale", text)
+
+    def test_a_supplied_baseline_still_yields_a_numeric_perturbation_comparison(self) -> None:
+        control = self._probe_point("ideal:as-committed", {2: 384, 3: 511, 4: 640})
+        held = self._probe_point("ideal:tran-step-0.25n", {2: 384, 3: 511, 4: 640})
+        offset = self._probe_point("ideal:vin+0.1lsb", {2: 384, 3: 512, 4: 640})
+        text = "\n".join(si_probe.midscale_probe_findings_lines([control, held, offset]))
+
+        self.assertIn(
+            "`ideal:vin+0.1lsb` reads 512 against its own arm's as-committed 511 (+1 LSB)",
+            text,
+        )
+        self.assertIn(
+            "`ideal:tran-step-0.25n` reads 511 against its own arm's as-committed 511 (+0 LSB)",
+            text,
+        )
+        self.assertIn("1 of 2 comparable variants read a different code than their baseline", text)
+        self.assertNotIn("comparison unavailable", text)
+        self.assertIn("None of these variants changes the supply network", text)
+
+    def test_an_unmeasured_perturbed_code_is_unavailable_not_a_move(self) -> None:
+        control = self._probe_point("ideal:as-committed", {2: 384, 3: 511, 4: 640})
+        failed = self._probe_point("ideal:vin+0.1lsb", {2: 384, 3: None, 4: 640})
+        (pert,) = [
+            ln
+            for ln in si_probe.midscale_probe_findings_lines([control, failed])
+            if "comparison unavailable" in ln
+        ]
+        self.assertIn("`ideal:vin+0.1lsb` has no measured mid-scale code", pert)
+        self.assertIn("0 comparable variant–baseline pairs", pert)
+        self.assertNotIn("None", pert.replace("None of these variants changes", ""))
+
+    def test_off_boundary_findings_print_the_captured_codes_without_a_verdict(self) -> None:
+        """The off-boundary codes differ between the two variants here; the
+        finding is the two codes, each attributed to the variant that captured
+        it -- not "do not move at all"."""
+        control = self._probe_point("ideal:as-committed", {2: 384, 3: 511, 4: 640})
+        stepped = self._probe_point("package-r-only:tran-step-0.25n", {2: 385, 3: 511, 4: 640})
+        (off,) = [
+            ln
+            for ln in si_probe.midscale_probe_findings_lines([control, stepped])
+            if "`-0.25*V_REF`" in ln
+        ]
+        self.assertIn(
+            "`-0.25*V_REF`: 384 (`ideal:as-committed`), 385 (`package-r-only:tran-step-0.25n`)",
+            off,
+        )
+        self.assertIn(
+            "`+0.25*V_REF`: 640 (`ideal:as-committed`, `package-r-only:tran-step-0.25n`)", off
+        )
+        for verdict in ("do not move at all", "not of the deck", "do not move"):
+            self.assertNotIn(verdict, off)
+        # the mid-scale code itself belongs to the other findings, not here
+        self.assertNotIn("`+0.00*V_REF`", off)
+
+    def test_off_boundary_findings_mark_an_unmeasured_code(self) -> None:
+        control = self._probe_point("ideal:as-committed", {2: None, 3: 511, 4: 640})
+        (off,) = [
+            ln
+            for ln in si_probe.midscale_probe_findings_lines([control])
+            if "`-0.25*V_REF`" in ln
+        ]
+        self.assertIn("`-0.25*V_REF`: n/a (`ideal:as-committed`)", off)
+        self.assertNotIn("None", off)
+
+    def test_findings_say_so_when_no_perturbed_variant_ran(self) -> None:
+        control = self._probe_point("ideal:as-committed", {2: 384, 3: 511, 4: 640})
+        text = "\n".join(si_probe.midscale_probe_findings_lines([control]))
+        self.assertIn("No perturbed variant was run", text)
+        self.assertNotIn("moved the mid-scale", text)
+
     def test_dr018_exists_and_states_the_reading_rule(self) -> None:
         dr = REPO_ROOT / "spec" / "decision-records" / "DR-018-midscale-code-metastable-msb.md"
         self.assertTrue(dr.is_file(), "DR-018 is missing")
@@ -2392,6 +2560,11 @@ class TestDecapEsrLadder(unittest.TestCase):
         with two extra nodes, and the point of that rung is to BE the committed
         netlist."""
         self.assertEqual(si_decap.decap_esr_arm(0.0, self.ties).decap_ties, ())
+
+    def test_anchor_rejects_changed_dut_ties_with_matching_network_cards(self) -> None:
+        rung_with_ties = si_decap.decap_esr_arm(1.0, self.ties)
+        with patch.object(si_decap, "decap_esr_arm", return_value=rung_with_ties):
+            self.assertFalse(si_decap.decap_esr_anchor_matches_base_arm(self.ties))
 
     def test_the_ladder_moves_only_the_tie_resistance(self) -> None:
         base = si_common.ARMS_BY_NAME[si_decap.DECAP_ESR_BASE_ARM]
@@ -2592,33 +2765,18 @@ class TestDecapEsrRecordDoesNotMoveThePointer(unittest.TestCase):
         tmp_dir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp_dir, ignore_errors=True)
 
-        base = [214, 383, 511, 641, 1023]
         ties = si_decap.load_decap_ties()
 
         def point(arm: str, pp: float) -> dict:
-            return {
-                "arm": arm,
-                "corner_id": "tt_27c_1.80v",
-                "process_corner": "tt",
-                "temp_c": 27.0,
-                "supply_v": 1.8,
-                "point_id": f"{arm}@tt_27c_1.80v",
-                "conversions": [
-                    {"conversion": i + 1, "fraction": f, "code": c}
-                    for i, (f, c) in enumerate(zip(si_common.tb.INPUT_FRACTIONS, base))
-                ],
-                "currents": {"i_vdd": 1e-6, "i_vpwr": 2e-6, "i_vrefp": 1e-6, "i_vcm": 1e-7},
-                "power_w": 27.9e-6,
-                "extras": {
+            return _record_point(
+                arm,
+                pp,
+                currents={"i_vdd": 1e-6, "i_vpwr": 2e-6, "i_vrefp": 1e-6, "i_vcm": 1e-7},
+                extras={
                     **{f"{probe}_pp": pp for probe, _n, _l in si_common.RAIL_PROBES},
                     "i_gnda": 2.2e-6,
                 },
-                "missing": [],
-                "log_text": "LOG\n",
-                "deck_text": "* deck\n",
-                "wall_s": 600.0,
-                "reused": False,
-            }
+            )
 
         points = [point(si_common.CONTROL_ARM, 0.0)] + [
             point(si_decap.decap_esr_arm_name(m), 0.040 - 0.005 * m)
@@ -2629,6 +2787,12 @@ class TestDecapEsrRecordDoesNotMoveThePointer(unittest.TestCase):
                 points, "* netlist\n", si_decap.DECAP_ESR_MULTIPLIERS, ties
             )
         return path, tmp_dir
+
+    def test_complete_record_bytes(self) -> None:
+        self.assertEqual(
+            _fixture_record_digest(self._write),
+            "9c1bf2858a96f926e2921c687070e1f9f5c1c630a474b782fd2005cbe66c62f8",
+        )
 
     def test_the_latest_pointer_is_not_moved(self) -> None:
         _path, tmp_dir = self._write()

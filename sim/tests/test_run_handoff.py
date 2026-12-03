@@ -37,7 +37,7 @@ sys.path.insert(0, str(SIM_DIR / "tests"))
 sys.path.insert(0, str(HANDOFF_DIR))
 sys.path.insert(0, str(ACQUISITION_DIR))
 
-from harness import corners as corners_mod  # noqa: E402
+from harness import acquisition, corners as corners_mod  # noqa: E402
 import provenance_fixture  # noqa: E402
 import run_handoff as rh  # noqa: E402
 import run_acquisition_settling as ras  # noqa: E402
@@ -372,7 +372,7 @@ class TestDR027CandidateStimulusWindows(unittest.TestCase):
     def test_both_deadlines_and_late_read_are_inside_pulse_two(self):
         # pulse #2 spans T_SAMPLE2_RISE_NS (+ its 0.2 ns edge) to
         # CAND_T_SAMPLE2_FALL_NS; every probe must sit strictly inside it.
-        active_from = rh.T_SAMPLE2_RISE_NS + rh.EDGE_TR_NS
+        active_from = rh.T_SAMPLE2_RISE_NS + acquisition.EDGE_TR_NS
         for at in (rh.CAND_FAST_AT_NS, rh.CAND_SLOW_AT_NS, rh.CAND_LATE_AT_NS):
             self.assertGreater(at, active_from)
             self.assertLess(at, rh.CAND_T_SAMPLE2_FALL_NS,
@@ -387,7 +387,11 @@ class TestDR027CandidateStimulusWindows(unittest.TestCase):
         )
 
     def test_pwl_points_extend_the_pulse_and_inputs_to_the_window_end(self):
-        sample, vinp, vinn = rh._candidate_pwl_points()
+        sample, vinp, vinn = acquisition.acquisition_pwl_points(
+            sample_high=1.0,
+            sample2_fall_ns=rh.CAND_T_SAMPLE2_FALL_NS,
+            stop_ns=rh.CAND_TRAN_STOP_NS,
+        )
         self.assertEqual(max(t for t, _v in sample), rh.CAND_TRAN_STOP_NS)
         self.assertEqual(max(t for t, _v in vinp), rh.CAND_TRAN_STOP_NS)
         self.assertEqual(max(t for t, _v in vinn), rh.CAND_TRAN_STOP_NS)
@@ -428,7 +432,19 @@ class TestDR027CandidateBodyAndRequest(unittest.TestCase):
     def test_supply_scaled_sources_replace_corner_baked_levels(self):
         body = rh.build_candidate_body()
         self.assertIn(f"{rh.CAND_SUPPLY_KEY} VDD 0 DC {rh.VDD}", body)
-        self.assertIn("Bsample SAMPLE 0 V=v(SMPN)*v(VDD)", body)
+        self.assertEqual(
+            [
+                line for line in body.splitlines()
+                if line.startswith(("Vinp ", "Vinn ", "Vsmpn ", "Bsample "))
+            ],
+            [
+                "Vinp VINP 0 pwl(0n 0.2 130n 0.2 130.2n 1.6 1040n 1.6)",
+                "Vinn VINN 0 pwl(0n 1.6 130n 1.6 130.2n 0.2 1040n 0.2)",
+                "Vsmpn SMPN 0 pwl(0n 0 10n 0 10.2n 1 110n 1 110.2n 0 "
+                "160n 0 160.2n 1 1020n 1 1020.2n 0 1040n 0)",
+                "Bsample SAMPLE 0 V=v(SMPN)*v(VDD)",
+            ],
+        )
         self.assertIn("Bvrefp VREFP 0 V=v(VDD)", body)
         # the baseline campaign's fixed levels stay fixed
         self.assertIn(f"Vvcm VCM 0 DC {rh.VCM}", body)

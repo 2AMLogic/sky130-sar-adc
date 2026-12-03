@@ -46,6 +46,7 @@ from _record_common_strict import (  # noqa: E402
     render_blocks_table,
     render_lvs_counts_row,
     render_lvs_findings,
+    render_lvs_negative_control_rows,
     render_net_correspondence,
     render_provenance_header,
     render_verdict_checklist,
@@ -172,16 +173,10 @@ def main() -> int:
     )
     for line in render_lvs_counts_row(lvs, "good reference"):
         a(line)
-    a(
-        f"| LVS (device-parameter negative control) | {lvs_bad_dev.get('status')} | "
-        f"mismatch_count={lvs_bad_dev.get('mismatch_count')}, "
-        f"categories={lvs_bad_dev.get('category_counts')} |"
-    )
-    a(
-        f"| LVS (topology negative control) | {lvs_bad_topo.get('status')} | "
-        f"mismatch_count={lvs_bad_topo.get('mismatch_count')}, "
-        f"categories={lvs_bad_topo.get('category_counts')} |"
-    )
+    for line in render_lvs_negative_control_rows(
+        (("device-parameter", lvs_bad_dev), ("topology", lvs_bad_topo))
+    ):
+        a(line)
     a("")
 
     a("## Differential routing symmetry")
