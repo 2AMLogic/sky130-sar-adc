@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -108,6 +109,18 @@ class TestCampaignRecord(unittest.TestCase):
             }}
 
         self.write_logs()
+        # Report/provenance tests only need the sample document. The integration
+        # test below exercises the production grader with the pinned native tool.
+        self.grader = patch.object(run_mc_klt, "run_yield", side_effect=self.fixture_yield)
+        self.grader.start()
+        self.addCleanup(self.grader.stop)
+
+    @staticmethod
+    def fixture_yield(doc, out_json, klt_bin):
+        out_json.with_suffix(".samples.json").write_text(json.dumps(doc))
+        envelope = {"measurements": []}
+        out_json.write_text(json.dumps(envelope))
+        return envelope
 
     def write_logs(self):
         for stem, report in self.reports.items():
@@ -118,13 +131,13 @@ class TestCampaignRecord(unittest.TestCase):
                 log.write_text("\n".join(f"{m['name']} = {m['value']}" for m in corner["measurements"])
                                + f"\n{marker} = 1.8\n")
 
-    def record(self, run=None, supersedes=""):
+    def record(self, run=None, supersedes="", klt_bin=None):
         paths = []
         for stem, report in self.reports.items():
             path = self.root / (stem + ".json")
             path.write_text(json.dumps(report))
             paths.append(path)
-        return run_mc_klt.cmd_record(run or self.run, "", supersedes, None, *paths)
+        return run_mc_klt.cmd_record(run or self.run, "", supersedes, klt_bin, *paths)
 
     def assert_refused(self, pattern):
         with self.assertRaisesRegex(SystemExit, pattern):
@@ -233,6 +246,51 @@ class TestCampaignRecord(unittest.TestCase):
         for metric in ("DNL", "INL"):
             self.assertIn(f"{metric}: unconfirmed", md)
 
+    def test_large_repeatable_disabled_error_invalidates_the_control(self):
+        for corner in self.reports["mc_zero"]["corners"]:
+            level = next(m for m in corner["measurements"] if m["name"] == "vtop_p_1")
+            level["value"] += 0.5 * run_mc_klt.run_mc.RATIFIED_LSB_V
+        self.write_logs()
+        self.record()
+        md = (self.root / "records/test-run.md").read_text()
+        self.assertIn("≤ 0.25 LSB", md)
+        for metric in ("DNL", "INL"):
+            self.assertIn(f"{metric}: unconfirmed (disabled peaks [0.5, 0.5] LSB", md)
+
+    def test_missing_grader_leaves_run_id_available_for_retry(self):
+        self.grader.stop()
+        with self.assertRaisesRegex(SystemExit, "cannot grade the campaign"):
+            self.record()
+        self.assertFalse((self.root / "records/test-run.md").exists())
+        self.assertFalse((self.root / "netlist-snapshots/test-run.spice").exists())
+        self.assertTrue((self.inputs / run_mc_klt.FIXED_REQUEST).exists())
+
+    @unittest.skipUnless(os.environ.get("CDAC_KLT_YIELD_BIN"), "set CDAC_KLT_YIELD_BIN to the sim/yield-requirements.txt binary")
+    def test_native_yield_error_at_one_temperature_rolls_back_and_can_retry(self):
+        self.grader.stop()
+        klt = Path(os.environ["CDAC_KLT_YIELD_BIN"]).resolve()
+        env = run_mc_klt.evidence
+        self.enterContext(patch.object(env, "git_info", return_value=env.git_info()))
+        self.enterContext(patch.object(env, "REPO_ROOT", self.root))
+        corners = self.reports["mc_fixed"]["corners"]
+        for temp in (-40, 125):
+            with self.subTest(temp=temp):
+                for c in corners:
+                    c["status"] = "error" if c["temperature_c"] == temp else "pass"
+                with self.assertRaisesRegex(SystemExit, "(?s)klt yield failed.*0 usable sample"):
+                    self.record(klt_bin=klt)
+                self.assertTrue(self.inputs.is_dir())
+                self.assertTrue((self.root / "mc_fixed.json").is_file())
+                for directory in ("records", "netlist-snapshots", "yield-reports"):
+                    self.assertFalse(any((self.root / directory).glob("test-run.*")))
+        for c in corners:
+            c["status"] = "pass"
+        self.assertEqual(self.record(klt_bin=klt), 0)
+        report = json.loads((self.yields / "test-run.json").read_text())
+        self.assertEqual(len(report["measurements"]), 9)
+        self.assertEqual(report["status"], "fail")  # valid grade, fixture misses target
+        self.assertTrue((self.root / "records/test-run.md").is_file())
+
     def test_sampled_inl_can_miss_full_code_peak(self):
         mc = run_mc_klt.run_mc
         errors = [sum((0.3 if bit % 2 == 0 else -0.3) for bit in range(8) if code & (1 << bit))
@@ -275,25 +333,19 @@ class TestCampaignRecord(unittest.TestCase):
             self.assertTrue(all(v > 1 for v in by_name[f"sampled_joint_max_lsb_{point}"]))
 
     def test_completed_record_is_immutable_on_retry(self):
-        def grade(doc, out_json, klt_bin):
-            out_json.with_suffix(".samples.json").write_text(json.dumps(doc))
-            out_json.write_text(json.dumps({"measurements": []}))
-            return {"measurements": []}
-
-        with patch.object(run_mc_klt, "run_yield", side_effect=grade):
-            self.assertEqual(self.record(), 0)
-            first = {p: p.read_bytes() for base in (self.run, self.yields, self.root / "records",
-                                                     self.root / "netlist-snapshots")
-                     for p in base.rglob("*") if p.is_file()}
-            self.reports["mc_fixed"]["corners"][0]["measurements"][0]["value"] += 0.5
-            with self.assertRaisesRegex(SystemExit, "fresh run ID"):
-                self.record()
-            self.write_logs()
-            correction = self.run.with_name("corrected")
-            shutil.copytree(self.inputs, correction / "inputs")
-            self.assertEqual(self.record(correction, self.run.name), 0)
-            self.assertIn("**Supersedes**: test-run", (self.root / "records/corrected.md").read_text())
-            self.assertEqual({p: p.read_bytes() for p in first}, first)
+        self.assertEqual(self.record(), 0)
+        first = {p: p.read_bytes() for base in (self.run, self.yields, self.root / "records",
+                                                 self.root / "netlist-snapshots")
+                 for p in base.rglob("*") if p.is_file()}
+        self.reports["mc_fixed"]["corners"][0]["measurements"][0]["value"] += 0.5
+        with self.assertRaisesRegex(SystemExit, "fresh run ID"):
+            self.record()
+        self.write_logs()
+        correction = self.run.with_name("corrected")
+        shutil.copytree(self.inputs, correction / "inputs")
+        self.assertEqual(self.record(correction, self.run.name), 0)
+        self.assertIn("**Supersedes**: test-run", (self.root / "records/corrected.md").read_text())
+        self.assertEqual({p: p.read_bytes() for p in first}, first)
 
     def test_interrupted_record_can_retry_and_preserves_collected_report(self):
         dest = self.run / "mc_fixed/report.json"
@@ -345,7 +397,7 @@ class TestCampaignRecord(unittest.TestCase):
                 self.assertEqual(len(point["samples"]), 2)
         md = (self.root / "records" / "test-run.md").read_text()
         for metric in ("DNL", "INL"):
-            self.assertIn(f"{metric}: detected (1 distinct disabled peaks, 2 enabled)", md)
+            self.assertRegex(md, rf"{metric}: detected \(disabled peaks \[.*?\] LSB, 2 distinct enabled peaks\)")
             self.assertIn(f"{metric}: 5/6 (83.33%)", md)
         for value in ("nom-a, nom-b", "ctrl", "- PDK: sky130A @ abc123", "- ngspice: ngspice-47",
                       "as run by the executing worker", self.reports["mc_mf"]["environment"]["netlist_sha256"]):

@@ -174,19 +174,13 @@ guessed:**
   Monte Carlo DNL/INL campaign, `sim/comparator-decision/` offset Monte
   Carlo campaign, `sim/enob-estimate/` behavioral-accelerated ENOB
   estimate) — see each record's own `klt yield` report against these DRAFT
-  targets. **The evidence reports the DRAFT targets are not currently
-  met** at the nominal (`tt`/27 °C/1.8 V) mismatch corner sampled: the CDAC
-  mismatch Monte Carlo campaign's `klt yield` verdict is `0.825`/`0.925`
-  empirical yield (N=40) against the `≤ ±1 LSB` target's `0.99` target
-  yield, and the composite behavioral ENOB estimate is `8.491`
-  bit (mean-case) / `7.749` bit (worst-case) against the `> 9.0` bit
-  baseline target — both informational (the target values are DRAFT, not
-  ratified), neither relaxed nor reinterpreted to force a pass, per
-  `CLAUDE.md`'s "do not relax a spec line to make a result pass" rule.
-  That evidence existing (or its shortfall) does not itself ratify or
-  reject these target values; ratification (or a superseding decision
-  record, if the targets prove unmeetable as currently designed) is a
-  future decision record's job, not this one's.
+  targets. At the nominal 27 °C, 1.8 V point, the legacy per-code CDAC deck
+  yielded `0.825` for DNL and `0.925` for INL (N=40) against the former
+  `≤ ±1 LSB` target at `0.99` yield. The composite ENOB estimate, which
+  uses that deck’s INL, gave `8.491` bits mean-case and `7.749` bits
+  worst-case against the former `> 9.0` bit baseline. Both shortfalls
+  describe the historical estimates. Single-array yield and end-to-end
+  converter performance against these targets remain open.
 
   **Update (2026-08-28, DR-007 via #129):** that future decision record now
   exists. [DR-007](decision-records/DR-007-revised-enob-inl-dnl-targets.md)
@@ -219,7 +213,7 @@ and the device-level evidence each number is read from:
 | INL / DNL | ≤ ±2.0 LSB (target) | DRAFT (target value, DR-007 candidate) | statistical — #29 MC yields describe the legacy per-code `MF=` deck (DR-028); single-array yield pending (#1118); #28 covers deterministic process corners; revised candidate proposed (DR-007 via #129, was `≤ ±1 LSB`); ratification still open |
 | `V_REF` | `1.8 V` (= `V_DD`, at the rail) | **RATIFIED** (DR-003 via #27) | derived from the ratified 1.8 V core rail (DR-001) |
 | LSB (differential) | `2·V_REF/2^N = 3.5156 mV` | **RATIFIED** (DR-003 via #27) | derived |
-| Sampling cap (CDAC unit × array) | `C_u ≈ 8.66 fF` (`1.9000 µm` square plate, 5 nm-grid-legal), `2^9 = 512` positions/side | **RATIFIED** (DR-003 via #27; plate resized to a grid-legal side by DR-019 via #496) | matching-limited; kT/C floor is `≈ 415×` looser |
+| Sampling cap (CDAC unit × array) | `C_u ≈ 8.66 fF` (`1.9000 µm` square plate, 5 nm-grid-legal), `2^9 = 512` positions/side | **RATIFIED** (DR-003 via #27; plate resized to a grid-legal side by DR-019 via #496) | matching-limited; kT/C floor is `≈ 415×` looser. Evidence update (DR-028): DR-019 uses 8.6640 fF and 1.4737 % unit mismatch. At the same geometry the Step 0 combined card (`f6eeac7`) predicts 8.4050 fF and 0.2293 %. Physical sizing awaits model reconciliation. |
 | Comparator input-referred noise | `≤ 1.0148 mV rms` (baseline) / `≤ 0.5859 mV rms` (stretch) | **RATIFIED** (DR-003 via #27) | `28.86 %` / `16.67 %` of LSB; one-third of the total non-quant budget |
 | Kickback | `≤ 5 mV` peak pin disturbance into a `1 kΩ` series source impedance, single decision edge (target); stretch `≤ 2 mV` | DRAFT (new row, DR-011 candidate) | new row proposed (DR-011 via #361) against #346's baseline (`sim/comparator-decision/records/20260924-041815-afcb1b5.md`: `73.3673 mV`, `tt`/27 °C only — `≈ 14.7×` the target, `≈ 36.7×` the stretch); bound **adopted verbatim** from sibling `2AMLogic/sky130-comparator`'s DR-002-ratified row as a stated interim choice, not derived from this block's own budget; stated at the ratified corner set, evidenced at one point; ratification still open. Mitigation evaluated by [DR-014](decision-records/DR-014-comparator-kickback-mitigation-no-static-preamp.md) (#349): static preamp **not adopted** (DR-004 §1 stands) and no mitigation adopted yet. Row unchanged and still unmet, and the next gate is the common-mode / differential split (#390) |
 | Gain error, systematic | `<= 1.42 LSB` span-referred (`<= 0.139 %` of full scale), untrimmed, excluding `V_REF` error | DRAFT (new row, DR-022 candidate) | proposed by [DR-022](decision-records/DR-022-cdac-gain-error-specified-not-sized.md) via #269; method ported from gf180-sar-adc DR-0012 (equal share with the mismatch term), value re-derived from DR-003 Item 3's `1.42 LSB`. Binding condition: the full ratified PVT corner set plus the MiM r+c corners, zero mismatch. Measured `8.2–8.3 LSB` at `tt`/27 °C at `1.80 V` and `1.62 V` (`sim/full-conversion-transient/records/20260912-011519-9aaf1ca.md`, schematic; the other corners and the r+c corners are unmeasured), about `5.8×` over. Recorded, not relaxed; closure is a later DR (DR-022 Open item 2). Ratification still open |

@@ -169,13 +169,14 @@ python3 sim/cdac-array-transfer/probe_bit_weight_scaling.py --check-env
 python3 sim/cdac-array-transfer/probe_bit_weight_scaling.py --record [--supersedes <record-id>]
 ```
 
-Why it exists: the combined-library card the decks load
-(`libs.tech/combined/continuous/models_capacitors.spice`) declares `mult`, not
-`mf` -- the `mf` spelling belongs to the `libs.ref` card that is NOT in the
-closure -- so the `MF={wt} m={wt}` form every CDAC Monte Carlo record before
-issue #1118 used left each bit at single-unit fractional mismatch
-(`sigma_abs ~ wt^1.000`; record `20261130-221608-fe40fcad`). The generator now
-emits `mult={wt} m={wt}` (`~ wt^0.500`; record `20261130-222103-8c4420e3`).
+Step 0 used open_pdks `f6eeac7` and ngspice 47. Its combined-library
+card (`libs.tech/combined/continuous/models_capacitors.spice`) declares
+`mult`. On this card the legacy `MF={wt} m={wt}` spelling gave
+`sigma_abs ~ wt^1.000` (record `20261130-221608-fe40fcad`).
+The corrected `mult={wt} m={wt}` gave `wt^0.500` (record
+`20261130-222103-8c4420e3`). The original #29 and #498 simulations used
+`c6d73a3` and ngspice 46. Their snapshots establish the per-code topology
+and `MF=` spelling. The scaling on that older revision remains unverified.
 
 ### DNL/INL Monte Carlo on the batch fleet (issue #1118)
 
@@ -208,7 +209,9 @@ meeting both sampled ±1 LSB limits. The record also reports the individual
 metric yields at each temperature. Temperatures share the same seeds, so the
 pooled result is a descriptive pass fraction. A third request runs two
 seeds at 27 °C with mismatch disabled on the corrected deck. The recorder
-checks that its peaks repeat and the enabled peaks vary.
+reports both disabled DNL and INL peaks. Each must repeat across seeds and
+stay within 0.25 ADC LSB, a quarter of the campaign limit. The enabled
+peaks must vary.
 The DNL and INL control comparisons each use 368 nominal and 368 control
 draws at `tt_mm`, 27 °C and 1.8 V. Both must report `detected` for the
 control to support the campaign.
@@ -224,6 +227,10 @@ the ngspice log and saves the verified decks and logs in the member's
 `execution.zip`. The 0.47 %·µm coefficient belongs to
 the Step 0 PDK revision. The Environment section reports worker provenance
 for the fleet data when available.
+
+Recording requires a completed `klt yield` grade for all nine measurements.
+If grading fails, correct the inputs or tool and retry the same run ID.
+A valid grade that misses a target is recorded with its verdict.
 
 A completed record ID is immutable. To correct a record using the same
 simulation, copy the original `inputs/` into a fresh run directory, pass

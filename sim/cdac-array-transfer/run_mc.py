@@ -403,16 +403,40 @@ def reanalysis_prose_line(source_record_id: str) -> str:
     )
 
 
+def simulation_environment(source: str) -> tuple[str, dict[str, str]]:
+    """Trace reanalysis records back to the simulator, checking copied logs at each hop."""
+    visited = set()
+    while source not in visited:
+        visited.add(source)
+        record = (EXPERIMENT_DIR / "records" / f"{source}.md").read_text()
+        section = record.split("## Environment\n", 1)[1].split("\n## ", 1)[0]
+        env = dict(line[2:].split(": ", 1) for line in section.splitlines()
+                   if line.startswith("- ") and ": " in line)
+        if "Reanalysis of" not in env:
+            return source, env
+        link = re.match(r"`sim/cdac-array-transfer/records/([\w-]+)\.md`", env["Reanalysis of"])
+        if not link:
+            raise ValueError(f"{source}: malformed Reanalysis of reference")
+        parent = link[1]
+        copies = EXPERIMENT_DIR / "mc-draws" / source
+        originals = copies.parent / parent
+        names = {p.name for p in copies.glob("*.log")}
+        if not names or names != {p.name for p in originals.glob("*.log")}:
+            raise ValueError(f"{source}: draw log set differs from {parent}")
+        for name in sorted(names):
+            if (copies / name).read_bytes() != (originals / name).read_bytes():
+                raise ValueError(f"{source}: {name} differs from {parent}")
+        source = parent
+    raise ValueError(f"{source}: cycle in Reanalysis of references")
+
+
 def draw_provenance(result: McResult) -> evidence.ProvenanceInfo:
     if result.source_record_id is None:
         deck = build_netlist(pdk.resolve(), result.mismatch_corner, TEMP_C, NOMINAL_SUPPLY_V, result.seed)
         return evidence.resolve_provenance(EXPERIMENT_DIR, deck)
 
-    source = result.source_record_id
+    source, env = simulation_environment(result.source_record_id)
     snapshot = EXPERIMENT_DIR / "netlist-snapshots" / f"{source}.spice"
-    record = (EXPERIMENT_DIR / "records" / f"{source}.md").read_text()
-    env = dict(line[2:].split(": ", 1) for line in record.split("## Environment\n", 1)[1].splitlines()
-               if line.startswith("- ") and ": " in line)
     deck = snapshot.read_bytes()
     digest = hashlib.sha256(deck).hexdigest()
     if env["DUT netlist sha256"].strip("`") != digest:

@@ -2,7 +2,7 @@
 
 - **Status**: proposed. This record decides a **testbench convention**
   and states a measured consequence for a proposed decision record. It
-  updates the ENOB and INL/DNL evidence notes in `spec/target-spec.md`. It leaves
+  updates the ENOB, INL/DNL and Sampling-cap evidence notes in `spec/target-spec.md`. It leaves
   all target values and statuses in place. It does not
   touch PR #1036 (DR-027) -- the disposition of DR-027, #1031 and #1032 is
   the operator's, on that PR. Ratification of this record is the operator's
@@ -84,9 +84,10 @@ items.
    `<= +-1 LSB` bound (the criterion issue #1118's campaign tests; the
    current DRAFT row lists DR-007's `<= +-2.0 LSB` candidate) at 0.99
    yield (0.825 / 0.925 on 40 draws) -- was measured on the per-code
-   `MF=` deck. Each bit had single-unit fractional mismatch, and adjacent
-   codes sampled different physical arrays. The records do not isolate
-   the contributions of those two effects to DNL or establish plate yield.
+   `MF=` deck. The original #29 and #498 snapshots instantiate a separate
+   array per code. Their logs therefore cannot establish the linearity yield
+   of one physical plate. Both original simulations used open_pdks `c6d73a3`
+   and ngspice 46. The per-bit scaling on that revision is unverified.
    The Step 0 combined-library card at open_pdks `f6eeac7` has
    `sw_mm_cmim = 0.47 %·um` (unit sigma 0.2293 % predicted, 0.2366 %
    measured). The fleet requests select the same library path. Applying
@@ -116,7 +117,11 @@ items.
   if a future card changes its averaging parameter again.
   The gf180 SAR ADC models 511 independent unit capacitors with a
   calibrated behavioral sigma because its PDK lacks a local capacitor
-  mismatch model. Sky130 supplies the `sw_mm_cmim` term measured here.
+  mismatch model. Its 2× literature derating gives `A_C = 2.0 %·µm`.
+  Step 0 uses SKY130’s unmodified `0.47 %·µm` to test the PDK implementation.
+  The gf180 coefficient is 4.3× that value and DR-019’s SKY130 sizing
+  coefficient is `2.8 %·µm`. Choosing a physical sizing margin for SKY130
+  requires independent process evidence.
   [gf180 Monte Carlo methodology, §2](https://github.com/2AMLogic/gf180-sar-adc/blob/17d1d5d/spec/monte-carlo-methodology-memo.md)
 - **Load the `libs.ref` `mf` card instead (netlist override)** -- not
   chosen: that card's nominal model differs (area + perimeter, `2.8 %`
@@ -142,12 +147,12 @@ declare -- inert at plain corners, wrong at `_mm` corners.
 
 ## Consequences
 
-- Every prior CDAC DNL/INL Monte Carlo number was simulated with
-  single-unit fractional mismatch on every bit and reads as evidence about
-  that deck, not about the plate: `20260828-005006-0c70212`,
-  `20261001-124049-5207381`, DR-007's reanalysis record, PR #1036's
-  attribution and N=16 pilot. They are append-only and stay; a fleet
-  record on the `mult=` deck can supersede them for the sampled-code comparison.
+- The legacy per-code `MF=` records describe separately sampled arrays:
+  #29 (`20260828-005006-0c70212`), #498 (`20261001-124049-5207381`),
+  their reanalyses, and PR #1036’s attribution and N=16 pilot. Step 0
+  measured the weighting law on `f6eeac7`. The historical deck topology
+  alone prevents a plate-yield inference. A fleet record on one array
+  per draw can supersede these results for the sampled-code comparison.
   The Step 0 records measure two different generated decks. Keep both
   records as independent evidence of the before- and after-fix scaling.
 - **DR-007's INL/DNL candidate (`<= +-2.0 LSB`) rests on the same deck.**
@@ -156,6 +161,12 @@ declare -- inert at plain corners, wrong at `_mm` corners.
   numbers inherit the same deck form (DR-007-revised-enob-inl-dnl-targets, Context). Whether DR-007's linearity half
   is withdrawn is an operator decision this record does not make; until
   then the row is DRAFT with its candidate value cited, unchanged.
+- Signoff item `6.analog` cites two historical yield envelopes. The
+  CDAC envelope grades the legacy per-code draw logs. The ENOB envelope
+  grades a composite estimate that uses the legacy INL term. Their
+  reported failures and sample sizes apply to those inputs.
+  [CDAC yield envelope](../../sim/cdac-array-transfer/yield-reports/20261115-014818-7adcfe77.json)
+  and [ENOB yield envelope](../../sim/enob-estimate/yield-reports/20261008-233032-8bc3d1f.json).
 - For catalog comparison, DR-007's 7.5-bit ENOB baseline sits 2.3 bits below
   the TI ADC101S101's 9.8-bit minimum at 100 kHz input and 2.7–5.25 V.
   That converter specifies 10-bit no-missing-code performance and ±0.7 LSB
@@ -163,7 +174,11 @@ declare -- inert at plain corners, wrong at `_mm` corners.
   for the MCP3008 at 5 V, 200 kS/s, −40 to 85 °C. These are complete converter
   specifications. The proposed ±2.0 LSB bound permits missing codes, and
   single-array sampled-code simulation alone cannot establish a comparable
-  guarantee. The operator retains the DR-007 performance decision.
+  guarantee. Converter-wide evidence requires all 1,024 codes and positive
+  code widths under the claimed conditions. A comparable ENOB claim
+  requires full-converter SINAD with input amplitude, frequency, supply
+  and sampling rate reported. The operator decision on the DR-007 performance
+  targets is tracked in [issue #1201](https://github.com/2AMLogic/sky130-sar-adc/issues/1201).
   [TI ADC101S101 electrical characteristics, p. 4](https://www.ti.com/lit/ds/symlink/adc101s101.pdf)
   and [Microchip MCP3004/3008 electrical characteristics, p. 3](https://ww1.microchip.com/downloads/en/DeviceDoc/21295d.pdf).
 - The as-built plate's linearity yield at the 0.99 target remains open.
@@ -187,7 +202,11 @@ declare -- inert at plain corners, wrong at `_mm` corners.
   `mult=` deck at `tt_mm`, -40/27/125 C, 1.8 V, n = 368 per point (1,104 temperature/draw observations) with the as-built `MF=` deck as `klt yield`'s negative control
   (n = 368). A third request repeats the fixed deck at 27 °C on two seeds
   with `mismatch_scale=0`. Verifying activity requires identical sampled
-  peaks on both disabled draws and spread on the enabled draws. All three
+  peaks on both disabled draws and spread on the enabled draws. Each disabled
+  peak must also be at most 0.25 ADC LSB, a quarter of the 1 LSB campaign
+  limit. For scale, the original #498 plain-corner log at seed 1 gives
+  0.2364 LSB DNL and 0.1534 LSB INL. The recorder reports each disabled
+  peak so a repeatable slot or reset error above the budget is visible. All three
   requests specify shared, sequential seeds. The control verdict uses the 368 nominal draws at the same
   `tt_mm`, 27 C, 1.8 V point. Each draw measures 22 of 512 sub-array
   codes on one P/N array. INL is the peak over those codes and DNL the
@@ -195,8 +214,10 @@ declare -- inert at plain corners, wrong at `_mm` corners.
   larger of those two absolute peaks per draw against ±1 LSB, at each
   temperature. The combined fraction is descriptive because each temperature
   reuses the same seeds. Separate DNL and INL yields
-  diagnose which limit failed. A full-code peak can exceed the sampled
-  peak, so the 0.99 criterion applies only to the sampled codes.
+  diagnose which sampled limit failed. The code set targets DNL at major
+  carries and includes both endpoints for the INL fit. It does not bound
+  INL between sampled codes. The campaign cannot grade the full-code INL
+  criterion or establish no missing codes.
   Jobs queued before the single-array change supply historical per-code
   evidence only.
   Submit all three requests with `run_mc_klt.py --run`. Keep its `inputs/`

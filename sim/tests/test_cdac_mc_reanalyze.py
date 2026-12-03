@@ -79,6 +79,32 @@ class TestReanalyzeFromLogs(unittest.TestCase):
 
 
 class TestHistoricalRecordWriters(unittest.TestCase):
+    def test_reanalysis_of_a_reanalysis_uses_the_simulating_host_and_deck(self):
+        derived = "20261115-014818-7adcfe77"
+        original = "20261001-124049-5207381"
+        result = reanalyze_from_logs(derived)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "records").mkdir()
+            (root / "netlist-snapshots").mkdir()
+            for source in (original, derived):
+                shutil.copy(CDAC_DIR / "records" / f"{source}.md", root / "records")
+                shutil.copytree(CDAC_DIR / "mc-draws" / source, root / "mc-draws" / source)
+            snapshot = CDAC_DIR / "netlist-snapshots" / f"{original}.spice"
+            shutil.copy(snapshot, root / "netlist-snapshots")
+            with patch.object(run_mc, "EXPERIMENT_DIR", root), patch.object(run_mc.evidence, "run_klt_yield", return_value=None):
+                for writer in (run_mc.write_evidence, run_mc.write_gain_error_evidence):
+                    with self.subTest(writer=writer.__name__):
+                        record, _ = writer(result)
+                        self.assertEqual((root / "netlist-snapshots" / f"{record.stem}.spice").read_bytes(),
+                                         snapshot.read_bytes())
+                        self.assertIn("- ngspice: ngspice-46", record.read_text())
+                        self.assertRegex(record.read_text(), r"- PDK: .*c6d73a3")
+                log = next((root / "mc-draws" / derived).glob("negctrl_*.log"))
+                log.write_bytes(log.read_bytes() + b"\n")
+                with self.assertRaisesRegex(ValueError, log.name):
+                    run_mc.write_evidence(result)
+
     def test_both_writers_preserve_the_executed_source_deck(self):
         source = "20261001-124049-5207381"
         result = reanalyze_from_logs(source)
