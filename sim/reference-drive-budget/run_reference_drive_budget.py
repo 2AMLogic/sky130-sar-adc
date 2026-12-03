@@ -437,15 +437,8 @@ def read_report(report: dict) -> tuple[dict[tuple, UnitResult], dict]:
 
     Raises on an error envelope or a report with no `corners[]`: a campaign
     stops on those rather than reporting a budget it did not measure."""
-    if not isinstance(report, dict):
-        raise ValueError("klt sim report is not a JSON object")
-    if "error" in report and "corners" not in report:
-        raise ValueError(f"klt sim error envelope: {json.dumps(report['error'])}")
-    corners = report.get("corners")
-    if not isinstance(corners, list):
-        raise ValueError("klt sim report has no corners[] list")
     out: dict[tuple, UnitResult] = {}
-    for c in corners:
+    for c in klt_sim.report_corners(report):
         params = c.get("params") or {}
         if VDD_PARAM not in params or R_REF_PARAM not in params:
             raise ValueError(
@@ -458,16 +451,8 @@ def read_report(report: dict) -> tuple[dict[tuple, UnitResult], dict]:
             supply_v=float(params[VDD_PARAM]),
             r_ohm=float(params[R_REF_PARAM]),
             status=str(c.get("status")),
-            values={
-                m["name"]: m.get("value")
-                for m in (c.get("measurements") or [])
-                if isinstance(m, dict) and "name" in m
-            },
-            errors=[
-                str(d.get("code"))
-                for d in (c.get("diagnostics") or [])
-                if isinstance(d, dict) and d.get("severity") == "error"
-            ],
+            values=klt_sim.corner_measurements(c),
+            errors=klt_sim.corner_error_codes(c),
         )
         key = (unit.process, unit.temp_c, unit.supply_v, unit.r_ohm)
         if key in out:
@@ -1364,13 +1349,7 @@ def write_record(analysis: dict, points: list, r_values: list[float], info: dict
         f"- request `corners/{prov.record_id}/request.json`, deck "
         f"`corners/{prov.record_id}/tb.spice`, report `corners/{prov.record_id}/report.json`",
         "",
-        "| batch job | state | exit | instance | elapsed (s) | runner klt |",
-        "|---|---|---|---|---|---|",
-        *[
-            f"| `{j['job_id']}` | `{j['state']}` | `{j['exit_code']}` | "
-            f"`{j['instance_type']}` | {j['elapsed_seconds']} | `{j['runner_klt_version']}` |"
-            for j in (info.get("jobs") or [])
-        ],
+        *klt_sim.shard_jobs_table(info),
         "",
         "**Uncontrolled difference.** " + env["note"],
         "",
