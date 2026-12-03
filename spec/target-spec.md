@@ -239,12 +239,12 @@ of die-return motion and the pin windows on the current design is **open**.
 | Pin / quantity | Limit | Kind of limit |
 |---|---|---|
 | `VDD` (analog supply) | 0 to `1.95 V` | PDK model-validity bound |
-| `VPWR` (digital supply) | 0 to `1.95 V`, bounding `nfet_01v8`/`pfet_01v8_hvt`; excludes `special_nfet_01v8` (see its own row below) | PDK model-validity bound |
+| `VPWR` (digital supply) | 0 to `1.95 V` above `VGND` | Necessary rail-span ceiling for rail-to-rail input drive, from the clock NFET and HVT PFET gate–source spans in `dfrtp_1` (DR-026). The 84 special NFETs remain open below. |
 | 3a. `VINP`, `VINN` (analog inputs) | 0 to `1.95 V` above `GND`, never above `VDD` | chosen external drive window within the body–source bounds (internal bootstrap nodes in DR-026, item 6) |
 | 3b. `VCM` (common-mode input) | 0 to `1.95 V` above `GND`, never above `VDD` | chosen external drive window within the body–source bounds. The fixed-gate NFET requires `VCM ≤ VGND` and the fixed-gate PFET requires `VCM ≥ VPWR`. At every `VCM` with `VPWR > VGND`, at least one switch is outside its published gate–source model span (DR-026). |
 | `VREFP`, `VREFN` (reference inputs) | 0 to `1.95 V`, never above `VDD`; `VREFP` also `0 ≤ VREFP − VGND ≤ 1.95 V` (DR-026); external drive constraint, terminal envelope through CDAC switching not derived | chosen external drive window inside the per-pin body-source inequalities (DR-026), over pin-connected terminal pairs only |
 | `CLK`, `RST_B` (digital inputs) | 0 to `1.95 V` w.r.t. `VGND`, never above `VPWR` | chosen window within the gate–source spans of the rail-sourced input FETs (DR-026) |
-| `DOUT9..DOUT0`, `BUSY` (digital outputs) | Keep any externally applied (back-drive) voltage between `VGND` and `VPWR`, at most `1.95 V` above `VGND` | chosen external drive window (DR-026) |
+| `DOUT9..DOUT0`, `BUSY` (digital outputs) | Keep any externally applied (back-drive) voltage between `VGND` and `VPWR`, at most `1.95 V` above `VGND` | Chosen window for the output PFET body–source check only. Even at midrail the drawn PFET and NFET drain–source voltages can fall outside their signed model spans (DR-026). |
 | CDAC unit-cap plate-to-plate | `≤ 5.0 V` | PDK model-validity bound (worst-case plate differential not derived; DR-026 Open item 9) |
 | Pin undershoot below the domain return | **open — no PDK-published rating** | — |
 | Operating temperature | **open — no PDK-published rating**. DR-003 specifies −40, 27 and 125 °C as verification points | — |

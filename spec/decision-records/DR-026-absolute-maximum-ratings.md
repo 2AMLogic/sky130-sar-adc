@@ -118,9 +118,9 @@ instantiates `dfrtp_1` 21 times, so **84 `special_nfet_01v8` devices** sit on
 `VPWR`. No plain `pfet_01v8` appears in the union. The cited Device Details page gives **no
 model-specific bound** for `special_nfet_01v8`: a case-insensitive search of
 both cited files (sha256 above) for that model name returns zero matches.
-This record therefore carries no bound for it, so the `VPWR` row bounds only the
-`nfet_01v8`/`pfet_01v8_hvt` devices and the `special_nfet_01v8` gap is named
-as Open item 8. A fourth primitive,
+The `VPWR` row states the rail-span ceiling needed for a rail-to-rail clock
+to satisfy the input NFET and HVT PFET gate–source checks below. Open item 8
+covers the missing model span for the 84 special NFETs. A fourth primitive,
 `sky130_fd_pr__res_generic_po`, exists in this repository but **not in the
 ADC**: its two instances are in `design/smoke_test.sch`, a harness smoke
 test. It is carried in this record's open items for completeness, not
@@ -165,7 +165,7 @@ pin windows on the current design is **open**.
 | Pin / quantity | Limit | Kind of limit | Sourced from |
 |---|---|---|---|
 | `VDD` (analog supply) | 0 to **1.95 V** | PDK model-validity bound | `nfet_01v8`/`pfet_01v8` `V_DS`/`V_GS` |
-| `VPWR` (digital supply) | 0 to **1.95 V** | PDK model-validity bound | `nfet_01v8` and `pfet_01v8_hvt` (the `sky130_fd_sc_hd` cells are built from them; the `hvt` bound is identical), **excluding** the 84 `special_nfet_01v8` devices in `dfrtp_1` (Open item 8); corroborated by the `1v95` Liberty top corner |
+| `VPWR` (digital supply) | 0 to **1.95 V** above `VGND` | Necessary rail-span ceiling for rail-to-rail input drive | At opposite clock levels, `dfrtp_1` X17 (NFET) and X18 (HVT PFET) each see the full rail span across gate and source. The 84 `special_nfet_01v8` devices have no sourced model span (Open item 8). |
 | 3a. `VINP`, `VINN` (analog inputs) | 0 to **1.95 V** above `GND`, never above `VDD` | chosen external drive window within the body–source bounds (internal bootstrap nodes in Open item 6) | `nfet_01v8`/`pfet_01v8` body–source spans |
 | 3b. `VCM` (common-mode input) | 0 to **1.95 V** above `GND`, never above `VDD` | chosen external drive window within the body–source bounds. At every `VCM` with `VPWR > VGND`, at least one fixed-gate switch is outside its published gate–source model span. | `XMoff_p_cmn` requires `VCM ≤ VGND` and `XMoff_p_cmp` requires `VCM ≥ VPWR` (derivation below) |
 | `VREFP`, `VREFN` (reference inputs) | 0 to **1.95 V**, and never above `VDD`; `VREFP` must also satisfy **0 ≤ `VREFP` − `VGND` ≤ 1.95 V** for the fixed gate of `XMoff_p_refp` (see below); an external drive constraint — the terminal envelope through CDAC switching is not derived (Open item 6) | chosen external drive window, inside the per-pin body-source inequalities (below), over pin-connected terminal pairs only | `nfet_01v8`/`pfet_01v8` terminal-pair bounds (`XCp_term`/`XCn_term` tie `VREFN` to internal `TOP_P`/`TOP_N`; plate differential is carried on the CDAC unit-cap row and Open item 9) |
@@ -236,12 +236,23 @@ The upper rail is a conservative choice for `RST_B`. X13 alone gives an
 upper bound of `VGND + 1.95 V`. The reset PFETs X15 and X26 have internal
 source nodes, so their full switching trajectories need separate evidence.
 
-**Output back-drive.** For `DOUT9..DOUT0` and `BUSY`, the output-stage `pfet_01v8_hvt`
-devices of `or3_1`/`dfrtp_1` (`design/sar_adc_top.spice:282`, `:287`-`:305`)
-have source on the output pin and body on `VPWR`; at nominal `VPWR = 1.80 V`
-an output at 1.95 V would give `V_BS = -0.15 V`, outside `[-0.1, +1.95 V]`,
-which motivates the external back-drive constraint. Characterizing the
-driven logic levels and transient extrema would require measurements at
+**Output back-drive.** The [ADC netlist](../../design/sar_adc_top.spice#L282-L305)
+connects `DOUT9..DOUT0` to `dfrtp_1` outputs and `BUSY` to an `or3_1` output.
+In the pinned cell netlist, the output HVT PFETs (X19 and X0 respectively)
+have their bodies at `VPWR` and their drawn sources at the output. For a rail
+span of 0 to 1.95 V, an externally applied voltage between the rails keeps
+`V_BS = VPWR − V(out)` within the published PFET body–source interval
+[−0.1, +1.95] V. For example, with `VPWR = 1.80 V`, an external drive
+of 1.95 V would give `V_BS = −0.15 V`, below that interval.
+
+The same PFETs have their drawn drains at `VPWR`. The paired NFETs
+(`dfrtp_1` X5 and `or3_1` X3) have their drawn drains at `VGND` and sources
+at the output. For example, **assume** an output at 0.90 V with `VPWR = 1.80 V`
+and `VGND = 0 V`. The PFET passes the body–source check at +0.90 V, while
+the drawn `V_DS` is +0.90 V for the PFET and −0.90 V for the NFET. Both
+signs fall outside the respective signed drain–source spans in the table.
+This example uses the terminal order in the pinned netlist. Characterizing
+the driven logic levels and transient extrema would require measurements at
 specified loads and corners relative to the instantaneous die rails.
 Qualification for external back-drive also requires the output state,
 permitted contention or injection current, and duration.
@@ -555,23 +566,11 @@ outside its published model span (Open item 6).
    | `VREFN` | 0 V | 4.51 mV below maximum analog `GND` (+4.50875 mV) |
    | `RST_B` | 1.800 V | 5.34 mV above minimum `VPWR` (1.79466 V) |
 
-   `CLK` switches during this interval. Evaluating the deck's pulse at
-   maximum `VGND` (3.95031 µs) and minimum `VPWR` (3.49204 µs) gives
-   about 1.46 V and 0.23 V respectively, inside the digital window at
-   both instants. Checking the whole window requires evaluating
-   `CLK − VGND` and `VPWR − CLK` at matching times and taking the minimum
-   of each difference. The archived log reports only the rail extrema.
-   Full-window `CLK` compliance on the current design remains **open**.
+   Full-window `CLK` compliance remains **open**. The clock switches during
+   3.2–4.2 µs, and the TT deck measures each die rail separately. Checking
+   the clock requires the minima of `CLK − VGND` and `VPWR − CLK`, each
+   evaluated at matching times throughout that window.
 
-   **Replay observations (ngspice-47; the archived logs are ngspice-46).**
-   Two reviewers replayed the November TT deck on ngspice-47 and each
-   observed `CLK` outside both instantaneous rails over part of 3.2–4.2 µs.
-   These are review observations from PR #842, not archived `sim/` evidence,
-   and their extrema differed, so no replay margin is recorded here. The
-   instant-by-instant evaluation above uses archived rail extrema only and
-   does not show the crossings. A qualification claim needs time-aligned
-   margins with compliant drives across the claimed corners; that
-   full-window qualification remains **open**.
    A reference drive that tracks die `VDD` and `GND` at the reference pins
    satisfies the analog-rail window of row 4. `VREFP` must also meet
    `0 ≤ VREFP − VGND ≤ 1.95 V` (`XMoff_p_refp`, above), so driving it at die
