@@ -1007,11 +1007,7 @@ CORNER_GRID_RE = re.compile(
 # in the PDK library, so it is the one anchor that is not the document's.
 SIM_PDK_JSON = "sim/pdk.json"
 
-# The three shapes in which a record under `sim/*/records/` declares the PVT
-# points it ran at. All three are real and in use; keying on only the first
-# would misreport five records that DO declare a single nominal point as
-# declaring nothing, in a check whose whole subject is overstatement.
-#
+# Declarations of simulated PVT points in records under `sim/*/records/`.
 # (a) the corner-campaign driver's own line, written by
 #     `sim/harness/corners.py:corner_matrix_summary_line()`. The batch noise
 #     record uses the same fields with a plain Markdown list label.
@@ -1037,6 +1033,17 @@ RECORD_CORNER_TRIPLE_RE = re.compile(
     r"`?(?P<process>tt|ss|ff|sf|fs)`?\s*/\s*(?P<temp>-?\d+(?:\.\d+)?)\s*C\s*/\s*"
     r"(?P<supply>\d+(?:\.\d+)?)\s*V",
     re.I,
+)
+
+# (d) Liberty corner IDs in the macro results tables of digital timing records.
+# Limit the scan to these columns so that controls and declared gaps are excluded.
+RECORD_LIBERTY_TABLE_RE = re.compile(
+    r"^\| Macro \| (?:Corner|(?:SDF )?Liberty corner) \|[^\n]*\n"
+    r"(?P<rows>(?:\|[^\n]*(?:\n|$))+)",
+    re.MULTILINE,
+)
+LIBERTY_CORNER_ID_RE = re.compile(
+    r"(?P<process>tt|ss|ff|sf|fs)_(?P<temp>n?\d+)C_(?P<supply>\d+v\d+)"
 )
 
 # What the census renders when every cited record declares the full grid --
@@ -1859,8 +1866,8 @@ def spec_table_rows(text: str) -> list[tuple[int, str]]:
 
 
 PEX_LAYOUT_SOURCE_RE = re.compile(
-    r"^- layout source:\s*`layout/(?P<block>[A-Za-z0-9._-]+)/reports/"
-    r"(?P<stamp>" + STAMP + r")/[^`]+`",
+    r"^- layout source:[ \t]*`(?P<path>layout/(?P<block>[A-Za-z0-9._-]+)/reports/"
+    r"(?P<stamp>" + STAMP + r")/[A-Za-z0-9._-]+\.gds)`",
     re.MULTILINE,
 )
 
@@ -1870,14 +1877,30 @@ def _pex_source_stamp(block: str, stamp: str) -> str | None:
     report_dir = REPO_ROOT / "layout" / block / "reports" / stamp
     if (report_dir / "drc.json").is_file():
         return None
-    if not any((report_dir / name).is_file() for name in ("pex.json", "pex_zero.json")):
-        return None
     record = report_dir / "record.md"
     if not record.is_file():
         return None
     match = PEX_LAYOUT_SOURCE_RE.search(record.read_text())
     if match is None or match.group("block") != block:
         return None
+    source = match.group("path")
+    if not (REPO_ROOT / source).is_file():
+        return None
+
+    # A comparator run measures zero input and a separate gain calibration.
+    responses = {
+        name
+        for name in ("pex.json", "pex_zero.json", "pex_cal.json")
+        if (report_dir / name).is_file()
+    }
+    if responses not in ({"pex.json"}, {"pex_zero.json", "pex_cal.json"}):
+        return None
+    for name in ("extract.json", *responses):
+        envelope = _load_json(report_dir / name)
+        field = "file" if name == "extract.json" else "layout"
+        gds = envelope.get(field) if envelope else None
+        if not isinstance(gds, dict) or gds.get("path") != source:
+            return None
     return match.group("stamp")
 
 
@@ -4965,10 +4988,8 @@ def stated_corner_grid(text: str) -> dict | None:
 def declared_pvt_points(record: str) -> dict | None:
     """The PVT point set a `sim/` record declares for itself, or None.
 
-    Three shapes, all in use in this tree (see `RECORD_*` above). A record
-    matching none of them declares no PVT point set of its own -- which is a
-    real answer, not a parse failure: the ENOB re-analyses run no ngspice at
-    all and inherit their binding corner from the records they combine.
+    Read the record's own corner matrix, statistical point or Liberty results.
+    A derived record may inherit its inputs' coverage and declare none itself.
     """
     matrix = RECORD_CORNER_MATRIX_RE.search(record)
     if matrix is not None:
@@ -4996,6 +5017,21 @@ def declared_pvt_points(record: str) -> dict | None:
                     float(stat.group("supply")),
                 )
             ]
+    if not triples:
+        for table in RECORD_LIBERTY_TABLE_RE.finditer(record):
+            for row in table.group("rows").splitlines():
+                cells = _row_cells(row)
+                if len(cells) < 2:
+                    continue
+                corner = LIBERTY_CORNER_ID_RE.fullmatch(cells[1].strip("`"))
+                if corner:
+                    triples.append(
+                        (
+                            corner["process"],
+                            float(corner["temp"].replace("n", "-")),
+                            float(corner["supply"].replace("v", ".")),
+                        )
+                    )
     if not triples:
         return None
     points = sorted(set(triples))

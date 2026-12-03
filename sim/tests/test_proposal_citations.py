@@ -826,62 +826,58 @@ class TestSpecTableFreshness(unittest.TestCase):
         )
         self.assertEqual(self.tree.check(body), [])
 
+    def _pex_row(self, block, current, source, responses):
+        gds_name = block.replace("-", "_")
+        self.tree.add_layout_record(block, current, latest=True, gds={gds_name: b"gds"})
+        if source != current:
+            self.tree.add_layout_record(block, source, gds={gds_name: b"old gds"})
+        reports = f"layout/{block}/reports"
+        gds = f"{reports}/{source}/{gds_name}.gds"
+        stamp = "20261121-103712-a71fe14a"
+        self.tree.add_layout_record(
+            block, stamp, provenance=f"- layout source: `{gds}`\n"
+        )
+        report = self.tree.root / reports / stamp
+        for name in ("extract.json", *responses):
+            field = "file" if name == "extract.json" else "layout"
+            (report / name).write_text(json.dumps({field: {"path": gds}}))
+        row = f"| Post-layout PVT | brief | — | UNMET | [PEX](../../{reports}/{stamp}/record.md) |"
+        return spec_table(row), report
+
     def test_pex_record_extracted_from_current_latest_passes(self):
-        self.tree.add_layout_record(
-            "cdac-array", "20261027-193302-4433671f", latest=True
-        )
-        self.tree.add_layout_record(
-            "cdac-array",
-            "20261121-104134-a71fe14a",
-            provenance=(
-                "- layout source: "
-                "`layout/cdac-array/reports/20261027-193302-4433671f/cdac_array.gds`\n"
-            ),
-        )
-        pex_dir = (
-            self.tree.root
-            / "layout"
-            / "cdac-array"
-            / "reports"
-            / "20261121-104134-a71fe14a"
-        )
-        (pex_dir / "pex.json").write_text("{}")
-        row = (
-            "| **Post-layout PVT simulation, full ADC** | brief sign-off bar | — | "
-            "**UNMET** | [`layout/cdac-array/reports/20261121-104134-a71fe14a/record.md`]"
-            "(../../layout/cdac-array/reports/20261121-104134-a71fe14a/record.md) |"
-        )
-        self.assertEqual(self.tree.check(spec_table(row)), [])
+        current = "20261027-193302-4433671f"
+        body, _ = self._pex_row("cdac-array", current, current, ["pex.json"])
+        self.assertEqual(self.tree.check(body), [])
 
     def test_pex_record_extracted_from_superseded_gds_is_reported(self):
-        self.tree.add_layout_record("comparator", "20260906-113406-2d66a6a")
-        self.tree.add_layout_record(
-            "comparator", "20261027-183338-b96026c2", latest=True
-        )
-        self.tree.add_layout_record(
+        current = "20261027-183338-b96026c2"
+        body, _ = self._pex_row(
             "comparator",
-            "20260906-152000-eace0b6",
-            provenance=(
-                "- layout source: "
-                "`layout/comparator/reports/20260906-113406-2d66a6a/comparator.gds`\n"
-            ),
+            current,
+            "20260906-113406-2d66a6a",
+            ["pex_zero.json", "pex_cal.json"],
         )
-        pex_dir = (
-            self.tree.root
-            / "layout"
-            / "comparator"
-            / "reports"
-            / "20260906-152000-eace0b6"
-        )
-        (pex_dir / "pex_zero.json").write_text("{}")
-        row = (
-            "| **Post-layout PVT simulation, full ADC** | brief sign-off bar | — | "
-            "**UNMET** | [`layout/comparator/reports/20260906-152000-eace0b6/record.md`]"
-            "(../../layout/comparator/reports/20260906-152000-eace0b6/record.md) |"
-        )
-        misses = self.tree.check(spec_table(row))
+        misses = self.tree.check(body)
         self.assertEqual(len(misses), 1, misses)
-        self.assertIn("20261027-183338-b96026c2", misses[0])
+        self.assertIn(current, misses[0])
+
+    def test_current_pex_claim_requires_matching_gds_in_every_envelope(self):
+        current = "20261027-183338-b96026c2"
+        old = "20260906-113406-2d66a6a"
+        self.tree.add_layout_record("comparator", old, gds={"comparator": b"old gds"})
+        body, report = self._pex_row(
+            "comparator", current, current, ["pex_zero.json", "pex_cal.json"]
+        )
+        self.assertEqual(self.tree.check(body), [])
+        for name in ("extract.json", "pex_zero.json", "pex_cal.json"):
+            with self.subTest(envelope=name):
+                envelope = report / name
+                original = envelope.read_text()
+                envelope.write_text(original.replace(current, old))
+                self.assertTrue(self.tree.check(body))
+                envelope.unlink()
+                self.assertTrue(self.tree.check(body))
+                envelope.write_text(original)
 
 
 class TestPointerClaims(unittest.TestCase):
@@ -5257,8 +5253,7 @@ class TestCornerGridCensus(unittest.TestCase):
     def _body(self, sentence: str = "", grid: str = "") -> str:
         return f"{self._table()}\n{grid or self.GRID}\n\n{sentence}"
 
-    def test_all_three_record_shapes_are_parsed(self):
-        """Keying on the campaign line alone would misreport two of the three."""
+    def test_campaign_budget_and_monte_carlo_declarations_are_parsed(self):
         full = checker.declared_pvt_points(
             corner_matrix_line(self.PROCESS, self.TEMPS, self.SUPPLIES)
         )
@@ -5289,6 +5284,31 @@ class TestCornerGridCensus(unittest.TestCase):
         }
         self.assertEqual(checker.declared_pvt_points(plain), expected)
         self.assertIsNone(checker.declared_pvt_points("Earlier record used " + plain))
+
+    def test_liberty_corners_come_from_result_rows_once_per_point(self):
+        for header in ("Corner", "SDF Liberty corner"):
+            with self.subTest(header=header):
+                record = (
+                    f"| Macro | {header} | Result |\n"
+                    "|---|---|---|\n"
+                    "| `sequencer` | tt_025C_1v80 | 8 |\n"
+                    "| `sequencer` | tt_100C_1v80 | 8 |\n"
+                    "| `sequencer` | ss_100C_1v60 | 8 |\n"
+                    "| `sequencer` | ff_n40C_1v95 | 8 |\n"
+                    "| `glue` | ff_n40C_1v95 | 6 |\n\n"
+                    "| Macro | Missing corner | Reason |\n"
+                    "|---|---|---|\n"
+                    "| `glue` | ff_125C_1v80 | no Liberty file |\n"
+                )
+                self.assertEqual(
+                    checker.declared_pvt_points(record),
+                    {
+                        "points": 4,
+                        "process": ("ff", "ss", "tt"),
+                        "temps": (-40.0, 25.0, 100.0),
+                        "supplies": (1.6, 1.8, 1.95),
+                    },
+                )
 
     def test_suffixed_sim_record_stamp_resolves_full_filename(self):
         self.tree.add_sim_record("digital-sta", "20261029-185629-5bb0e1e-sdf")
