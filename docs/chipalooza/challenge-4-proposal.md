@@ -2275,8 +2275,9 @@ domain, per §2.1 and
   `dfrtp_1` flops on `VPWR` (DR-026 Open item 8), whose bound that record does
   not carry.
 - **`VINP`, `VINN`, `VCM` (analog inputs)** and **`VREFP`, `VREFN`
-  (reference inputs)** — 0 to `1.95 V`, and never above `VDD`. These bound
-  the external pins. The isolated front-end measurement below shows the
+  (reference inputs)** — 0 to `1.95 V`, and never above `VDD`. `VREFP` must
+  also satisfy `0 ≤ VREFP − VGND ≤ 1.95 V` (fixed gate of `XMoff_p_refp`,
+  DR-026). These bound the external pins. The isolated front-end measurement below shows the
   bootstrap discharge NFET exceeding its drain–source model span.
 - **`CLK`, `RST_B` (digital inputs)** — 0 to `1.95 V`, and never above
   `VPWR`. For **`DOUT9..DOUT0` and `BUSY`**, keep any externally applied
@@ -2287,7 +2288,9 @@ domain, per §2.1 and
   model-validity bound on `|V_c0 − V_c1|` between `TOP_P`/`TOP_N` and each
   unit cap's bottom plate; worst-case plate differential across the input
   range and switching phases is not derived here — DR-026 Open item 9).
-- **Die-return offset.** DR-026 item 7 proposes a **±15 mV** budget for
+- **Die-return offset.** DR-026 item 7 carries **±15 mV** as the proposed
+  historical allocation; joint qualification with the pin windows on the
+  current design is **open**. It is a budget for
   `VGND − GND` with separate bonds and on-die decoupling during the 12 MHz
   midscale conversion (3.2–4.2 µs). The [nine-corner run](../../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md)
   used the earlier netlist and PDK. The [current-design repeat](../../sim/supply-impedance-sensitivity/records/20261106-200009-13a2d50.md)
@@ -2297,7 +2300,12 @@ domain, per §2.1 and
   the receiving domain's instantaneous return and supply. In the TT repeat,
   board-driven `VREFP`, `VREFN` and `RST_B` cross their chosen die-pin
   windows by 5.19, 4.51 and 5.34 mV respectively. The archived rail
-  extrema alone leave clock compliance over the conversion open (DR-026, item 7).
+  extrema alone leave clock compliance over the conversion open. Two ngspice-47
+  replays of that deck by reviewers (not archived evidence; the archive is
+  ngspice-46) report `CLK` outside both instantaneous rails, with differing
+  extrema: minimum `CLK − VGND` −3.781 mV and `VPWR − CLK` −4.752 mV in the
+  first, 3.73 mV below `VGND` and 5.61 mV above `VPWR` in the second
+  (DR-026, item 7).
 - **Open, with no number stated**: pin undershoot below the domain return
   (carried open — the PDK publishes no pin rating; the device-pair rule
   gives only a necessary bound of −0.3 V on `VINP`/`VINN`, not promoted to a

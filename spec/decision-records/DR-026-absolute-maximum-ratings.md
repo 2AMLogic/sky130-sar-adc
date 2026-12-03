@@ -115,8 +115,10 @@ number is unchanged; only the device inventory was incomplete. **Cell-device swe
 `sky130_fd_sc_hd.spice`, show `nfet_01v8`, `pfet_01v8_hvt` **and
 `special_nfet_01v8`** (4 in `dfrtp_1`). `design/sar_adc_top.spice`
 instantiates `dfrtp_1` 21 times, so **84 `special_nfet_01v8` devices** sit on
-`VPWR`. No plain `pfet_01v8` appears in the union. The cited page's bound for
-`special_nfet_01v8` is **not carried here**, so the `VPWR` row bounds only the
+`VPWR`. No plain `pfet_01v8` appears in the union. The cited Device Details page gives **no
+model-specific bound** for `special_nfet_01v8`: a case-insensitive search of
+both cited files (sha256 above) for that model name returns zero matches.
+This record therefore carries no bound for it, so the `VPWR` row bounds only the
 `nfet_01v8`/`pfet_01v8_hvt` devices and the `special_nfet_01v8` gap is named
 as Open item 8. A fourth primitive,
 `sky130_fd_pr__res_generic_po`, exists in this repository but **not in the
@@ -165,7 +167,7 @@ against the receiving domain's instantaneous return and rail.
 | `VDD` (analog supply) | 0 to **1.95 V** | PDK model-validity bound | `nfet_01v8`/`pfet_01v8` `V_DS`/`V_GS` |
 | `VPWR` (digital supply) | 0 to **1.95 V** | PDK model-validity bound | `nfet_01v8` and `pfet_01v8_hvt` (the `sky130_fd_sc_hd` cells are built from them; the `hvt` bound is identical), **excluding** the 84 `special_nfet_01v8` devices in `dfrtp_1` (Open item 8); corroborated by the `1v95` Liberty top corner |
 | `VINP`, `VINN`, `VCM` (analog inputs) | 0 to **1.95 V**, and never above `VDD` — a bound on the *pin*, **not** on the internal bootstrap nodes (Open item 6) | chosen external drive window, inside the per-pin body-source inequalities (below), over pin-connected terminal pairs only | `nfet_01v8`/`pfet_01v8` terminal-pair bounds |
-| `VREFP`, `VREFN` (reference inputs) | 0 to **1.95 V**, and never above `VDD`; an external drive constraint — the terminal envelope through CDAC switching is not derived (Open item 6) | chosen external drive window, inside the per-pin body-source inequalities (below), over pin-connected terminal pairs only | `nfet_01v8`/`pfet_01v8` terminal-pair bounds (`XCp_term`/`XCn_term` tie `VREFN` to internal `TOP_P`/`TOP_N`; plate differential is carried on the CDAC unit-cap row and Open item 9) |
+| `VREFP`, `VREFN` (reference inputs) | 0 to **1.95 V**, and never above `VDD`; `VREFP` must also satisfy **0 ≤ `VREFP` − `VGND` ≤ 1.95 V** for the fixed gate of `XMoff_p_refp` (see below); an external drive constraint — the terminal envelope through CDAC switching is not derived (Open item 6) | chosen external drive window, inside the per-pin body-source inequalities (below), over pin-connected terminal pairs only | `nfet_01v8`/`pfet_01v8` terminal-pair bounds (`XCp_term`/`XCn_term` tie `VREFN` to internal `TOP_P`/`TOP_N`; plate differential is carried on the CDAC unit-cap row and Open item 9) |
 | `CLK`, `RST_B` (digital inputs) | 0 to **1.95 V**, and never above `VPWR`, both with respect to `VGND` | chosen external drive window | `V_GS` of the rail-sourced input FETs in `dfrtp_1` (derivation below) |
 | `DOUT9..DOUT0`, `BUSY` (digital outputs) | Keep any externally applied (back-drive) voltage between `VGND` and `VPWR`, at most **1.95 V** above `VGND` | chosen external drive window (below) | `pfet_01v8_hvt` `V_BS` of the `sky130_fd_sc_hd` output-stage devices (source on the output pin, body on `VPWR`) |
 | CDAC unit-cap plate-to-plate | `\|V\|` ≤ **5.0 V** | PDK model-validity bound | MiM capacitor entry (`\|V_c0 − V_c1\|` between `TOP_P`/`TOP_N` and each unit cap's bottom plate; worst-case plate differential across the input range and switching phases is not derived here — see Open item 9 for the isolated-CDAC `TOP_P`/`TOP_N` figures) |
@@ -175,7 +177,7 @@ against the receiving domain's instantaneous return and rail.
 | ESD (HBM / CDM) and latch-up current | **OPEN — no PDK-published rating** | — | see Open items 3 |
 | `res_generic_po` terminal voltage (smoke test only, not in the ADC) | **OPEN — the PDK publishes no bound for it** | — | see Open items 4 |
 | Internal bootstrap nodes (`G_P`/`G_N` and the devices on them) | **OPEN** — the isolated front end gives 3.2878 V across drain and source of `XSd_p` at TT/27 °C/1.80 V | — | see Open items 6 |
-| `VGND` − `GND` at the die pins | **−15 to +15 mV** | proposed budget for return motion with separate bonds and on-die decoupling during the 12 MHz midscale conversion (3.2–4.2 µs) | [Earlier nine-corner run](../../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md) and [current-design TT repeat](../../sim/supply-impedance-sensitivity/records/20261106-200009-13a2d50.md). Nine-corner verification on the current design and tolerance to imposed offsets are open (item 7) |
+| `VGND` − `GND` at the die pins | **−15 to +15 mV** (historical allocation; joint qualification with the pin windows on the current design is **open**) | proposed budget for return motion with separate bonds and on-die decoupling during the 12 MHz midscale conversion (3.2–4.2 µs) | [Earlier nine-corner run](../../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md) and [current-design TT repeat](../../sim/supply-impedance-sensitivity/records/20261106-200009-13a2d50.md). Nine-corner verification on the current design and tolerance to imposed offsets are open (item 7) |
 | `sky130_fd_pr__special_nfet_01v8` (84 devices in `dfrtp_1` on `VPWR`) | **OPEN — bound not carried by this record** | — | see Open items 8 |
 | `TOP_P` / `TOP_N` (sampling-front-end / CDAC / comparator summing nodes) | **OPEN — no bound stated** | — | see Open items 9 |
 
@@ -195,6 +197,14 @@ the pin-connected body–source pairs give these intervals (in volts):
 - `VINP`, `VINN`, `VCM`: `[max(−0.30, VDD − 1.95), min(1.95, VDD + 0.10)]`,
   or `[−0.15, 1.90]` at nominal `VDD = 1.80 V`.
 - `VREFP`: `[VDD − 1.95, VDD + 0.10]` for the PFET with its body at `VDD`.
+  A second, cross-domain constraint comes from the fixed digital-rail gate of
+  `XMoff_p_refp` (gate `VGND`, source `VREFP`, body `VDD`,
+  `design/sar_adc_top.spice:87`). Its published PFET `V_GS` span of 0 to
+  −1.95 V requires `0 ≤ VREFP − VGND ≤ 1.95 V`. The `VREFP` pin must meet
+  this window and the analog-rail window above together. Example, with
+  `GND = 0`: `VDD = VREFP = 1.95 V` and `VGND = −15 mV` satisfy the listed
+  supply, reference and return limits yet give `V_GS = −1.965 V`. The
+  analog-rail window alone is therefore not sufficient for `VREFP`.
 - `VREFN`: `[−0.30, 1.95]` for the NFET with its body at `GND`.
 
 When the die supply is within its 0–1.95 V span, the chosen drive window
@@ -493,7 +503,10 @@ outside its published model span (Open item 6).
    yet have (e.g. a terminal-extrema measurement over the front end and
    CDAC across the ratified corner set).
 
-7. **Package-induced return offset (row 14).** The proposed ±15 mV allocation
+7. **Package-induced return offset (row 14).** The ±15 mV figure is the
+   proposed *historical allocation* from the earlier netlist and PDK, not a
+   qualified pin configuration. Joint qualification of the pin windows and
+   the return budget on the current design is **open**. The proposed ±15 mV allocation
    for the die-pin difference `Δ = VGND − GND` comes from the [September
    nine-corner run](../../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md).
    It used open_pdks `c6d73a35` and netlist SHA-256 `6a0be472…` with
@@ -542,15 +555,35 @@ outside its published model span (Open item 6).
    both instants. Checking the whole window requires evaluating
    `CLK − VGND` and `VPWR − CLK` at matching times and taking the minimum
    of each difference. The log reports only the rail extrema.
+
+   **Replay results (ngspice-47; the archived logs are ngspice-46).** Two
+   reviewers replayed the November TT deck on ngspice-47 and reported
+   `CLK` outside both instantaneous rails over 3.2–4.2 µs. These are replay
+   results from PR #842 review comments, not archived `sim/` evidence, and
+   their extrema differ:
+   [first replay](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7388359842)
+   gives a minimum `CLK − VGND` of −3.781 mV at 3.90978 µs and a minimum
+   `VPWR − CLK` of −4.752 mV at 3.61796 µs;
+   [second replay](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7388403354)
+   gives `CLK` 3.73 mV below `VGND` and 5.61 mV above `VPWR`. Both margins
+   are negative in both replays. The instant-by-instant evaluation above
+   uses archived rail extrema only and does not show this. A qualification
+   claim needs time-aligned margins with compliant drives across the claimed
+   corners.
    A reference drive that tracks die `VDD` and `GND` at the reference pins
-   would satisfy row 4. Digital drive must likewise stay within the
+   satisfies the analog-rail window of row 4. `VREFP` must also meet
+   `0 ≤ VREFP − VGND ≤ 1.95 V` (`XMoff_p_refp`, above), so driving it at die
+   `VDD` is compliant only while `VDD − VGND` is within 0 to 1.95 V; at
+   `VDD = 1.95 V` that needs `VGND ≥ GND`. Digital drive must likewise stay within the
    instantaneous digital rails. The ±15 mV budget alone cannot establish
    pin compliance for board-referenced sources.
 
 8. **`sky130_fd_pr__special_nfet_01v8` on `VPWR`.** Four of these sit in each
    `sky130_fd_sc_hd__dfrtp_1`, which the netlist instantiates 21 times
    (84 devices). This record carries no PDK-published bound for the model,
-   so the `VPWR` row does not claim it. Not resolved by inference from
+   so the `VPWR` row does not claim it. The cited Device Details page has
+   no entry under that model name (zero case-insensitive matches in both cited
+   files), so the exclusion in row 15 stands. Not resolved by inference from
    `nfet_01v8`: the models are distinct entries. Settled by: a later record
    that sources the model's own entry, or an oxide-class derivation from the
    pinned model files.
