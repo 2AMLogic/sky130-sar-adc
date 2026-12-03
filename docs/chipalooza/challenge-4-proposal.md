@@ -6789,11 +6789,12 @@ tracker already owns.
     now land under [`docs/plots/`](../plots/), rendered by
     [`sim/report/plots.py`](../../sim/report/plots.py) from evidence that is
     **already committed** (no simulation is run to draw them):
-    [`enob-distribution.svg`](../plots/enob-distribution.svg) (per-draw ENOB
-    against the DRAFT lower limit),
+    [`enob-distribution.svg`](../plots/enob-distribution.svg) (composite ENOB using the legacy
+    per-code `MF=` CDAC INL term, evaluated at DR-007's DRAFT 7.5-bit baseline),
     [`cdac-inl-distribution.svg`](../plots/cdac-inl-distribution.svg) (per-draw
     worst-case |INL| and |DNL| from the legacy `MF=` deck, one panel each,
-    against the former ±1 LSB criterion),
+    against the former ±1 LSB criterion. DR-007’s DRAFT ±2.0 LSB candidate
+    awaits single-array evidence),
     [`cdac-transfer-spot-check.svg`](../plots/cdac-transfer-spot-check.svg)
     (measured differential level at 5 codes across all 9 ratified corners, plus
     the per-corner monotonicity margin),

@@ -242,12 +242,28 @@ def lib_closure_defines(info: pdk.PdkInfo, corner: str) -> list[tuple[Path, int,
         if m:
             target = Path(m.group(1))
             follow(target if target.is_absolute() else lib_path.parent / target)
-    return [
-        (path, n, ln.strip())
-        for path in seen
-        for n, ln in enumerate(path.read_text(errors="replace").splitlines(), 1)
-        if ln.lower().startswith(".subckt") and gen_fragment.UNIT_CAP_CARD in ln
-    ]
+    definitions = []
+    for path in seen:
+        lines = path.read_text(errors="replace").splitlines()
+        for index, line in enumerate(lines):
+            if line.lower().split()[:2] != [".subckt", gen_fragment.UNIT_CAP_CARD]:
+                continue
+            signature = line.strip()
+            following = index + 1
+            while following < len(lines) and lines[following].lstrip().startswith("+"):
+                signature += " " + lines[following].lstrip()[1:].strip()
+                following += 1
+            definitions.append((path, index + 1, signature.strip()))
+    return definitions
+
+
+def audit_weight_parameter(definitions: list[tuple[Path, int, str]]) -> None:
+    if len(definitions) != 1:
+        raise ValueError(f"expected one definition of {gen_fragment.UNIT_CAP_CARD}, found {len(definitions)}")
+    path, line, signature = definitions[0]
+    parameters = set(re.findall(r"\b(\w+)\s*=", signature.lower()))
+    if "mult" not in parameters or "mf" in parameters:
+        raise ValueError(f"{path}:{line}: scaling experiment requires a card declaring mult and no mf: {signature}")
 
 
 def card_constants(info: pdk.PdkInfo) -> dict[str, float]:
@@ -631,8 +647,7 @@ def main() -> int:
     if not info.found:
         raise RuntimeError(f"PDK not resolvable: {info.error}")
     card_defs = lib_closure_defines(info, MISMATCH_CORNER)
-    if not card_defs:
-        raise RuntimeError("no definition of the card inside the .lib tt_mm closure -- cannot state which card is measured")
+    audit_weight_parameter(card_defs)
     card = card_constants(info)
 
     runs: list[Run] = []

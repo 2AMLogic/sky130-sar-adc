@@ -99,4 +99,4 @@ Xp_n8  bot_n8 sel_n8 vrefp vdd  sky130_fd_pr__pfet_01v8 L=0.15 W=2 nf=1
 Xterm_n vrefn top_n sky130_fd_pr__cap_mim_m3_1 W=1.9000 L=1.9000 mult=1 m=1
 Sreset_n top_n vcm nctrl_reset 0 SWMOD
 Rdc_n top_n vcm 1T
-
+.meas tran cdac_body_f9744e8db559e7cc2c80f2e6e2f9204a4390108f7962b2b21648a65abd96f411 FIND v(vdd) AT=500n

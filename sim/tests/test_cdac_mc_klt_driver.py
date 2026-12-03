@@ -20,8 +20,9 @@ import run_mc_klt  # noqa: E402
 
 
 def _write(d: Path, n: int, seed: int, control_seed: int | None = None):
-    for name, sd in ((run_mc_klt.FIXED_REQUEST, seed), (run_mc_klt.CONTROL_REQUEST, control_seed or seed)):
-        (d / name).write_text(json.dumps({"monte_carlo": {"n": n, "seed": sd}}))
+    for name, body, temps, _ in run_mc_klt.MEMBERS:
+        sd = (control_seed or seed) if name == run_mc_klt.CONTROL_REQUEST else seed
+        (d / name).write_text(json.dumps(run_mc_klt.member_request(name, body, temps, n, sd)))
 
 
 class TestValidateRequests(unittest.TestCase):
@@ -34,15 +35,15 @@ class TestValidateRequests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             _write(Path(t), 368, 1)
             problems = run_mc_klt.validate_requests(1, 42, Path(t))
-            self.assertEqual(len(problems), 2)
-            self.assertTrue(all("n=368 seed=1" in p and "--n 1 --seed 42" in p for p in problems))
+            self.assertEqual(len(problems), 3)
+            self.assertTrue(all("seed=1" in p and "--n 1 --seed 42" in p for p in problems))
 
     def test_control_seed_drift_is_caught_and_missing_files_reported(self):
         with tempfile.TemporaryDirectory() as t:
             _write(Path(t), 4, 42, control_seed=7)
             self.assertEqual(len(run_mc_klt.validate_requests(4, 42, Path(t))), 1)
         with tempfile.TemporaryDirectory() as t:
-            self.assertEqual(len(run_mc_klt.validate_requests(4, 42, Path(t))), 2)
+            self.assertEqual(len(run_mc_klt.validate_requests(4, 42, Path(t))), 3)
 
 
 class TestBodiesAreSingleArray(unittest.TestCase):
@@ -71,7 +72,8 @@ class TestCampaignRecord(unittest.TestCase):
         self.reports = {}
         for name, body, temps, _ in run_mc_klt.MEMBERS:
             shutil.copyfile(run_mc_klt.REQUEST_DIR / body, self.inputs / body)
-            req = run_mc_klt.request(body, temps, n=2, seed=41)
+            req = run_mc_klt.member_request(name, body, temps, n=2, seed=41)
+            mc = req["monte_carlo"]
             (self.inputs / name).write_text(json.dumps(req))
             stem = name.removesuffix(".request.json")
             corners = []
@@ -79,12 +81,15 @@ class TestCampaignRecord(unittest.TestCase):
                 for i in range(2):
                     # Both decks have the same error at 27 C, other temperatures are ideal.
                     volts = {c: c * run_mc_klt.run_mc.ARRAY_IDEAL_STEP_V for c in run_mc_klt.run_mc.CODES_MC}
-                    if temp == 27 and i == 1:
+                    if temp == 27 and i == 1 and mc["mismatch_scale"]:
                         volts[1] += 0.02
                     deck = self.root / stem / f"{temp}-{i}" / "corner.cir"
                     deck.parent.mkdir(parents=True)
                     deck.write_text("\n".join([
                         f".options seed={41 + i}", f".param mc_sample_index={i}",
+                        ".param mc_process_seed=713", f".param mc_mismatch_seed={101+i}",
+                        ".lib /pdk/sky130A/libs.tech/combined/sky130.lib.spice tt_mm",
+                        f".include {self.inputs / body}", f".param mc_mm_switch={mc['mismatch_scale']}", f".temp {temp}",
                         *(m["spice"] for m in req["measurements"]),
                         ".control", "alterparam vdd_val=1.8", "reset", "save all",
                         "tran " + req["analysis"]["args"], "quit", ".endc", ".end",
@@ -92,22 +97,26 @@ class TestCampaignRecord(unittest.TestCase):
                     corners.append({
                         "artifacts": {"deck": str(deck), "log": str(deck.with_suffix(".log"))},
                         "process": "tt_mm", "temperature_c": temp, "params": {"vdd_val": 1.8},
-                        "monte_carlo": {"sample_index": i, "seed": 41 + i}, "status": "pass",
+                        "monte_carlo": {"sample_index": i, "seed": 41 + i, "process_seed": 713, "mismatch_seed": 101+i,
+                                        "mismatch_scale": mc["mismatch_scale"], "seed_mode": "sequential", "seed_scope": "shared"}, "status": "pass",
                         "measurements": [{"name": f"vtop_{s}_{c}", "value": volts[c] if s == "p" else 0}
                                          for c in volts for s in "pn"],
                     })
             self.reports[stem] = {"corners": corners, "environment": {
-                "monte_carlo": req["monte_carlo"],
+                "monte_carlo": {**mc, "mismatch_param": "mc_mm_switch"},
                 "netlist_sha256": run_mc_klt.evidence.sha256_bytes_file(self.inputs / body),
             }}
 
         self.write_logs()
 
     def write_logs(self):
-        for report in self.reports.values():
+        for stem, report in self.reports.items():
+            body = run_mc_klt.CONTROL_BODY if stem == "mc_mf" else run_mc_klt.FIXED_BODY
+            marker = (self.inputs / body).read_text().splitlines()[-1].split()[2]
             for corner in report["corners"]:
                 log = Path(corner["artifacts"]["log"])
-                log.write_text("\n".join(f"{m['name']} = {m['value']}" for m in corner["measurements"]))
+                log.write_text("\n".join(f"{m['name']} = {m['value']}" for m in corner["measurements"])
+                               + f"\n{marker} = 1.8\n")
 
     def record(self, run=None, supersedes=""):
         paths = []
@@ -120,7 +129,7 @@ class TestCampaignRecord(unittest.TestCase):
     def assert_refused(self, pattern):
         with self.assertRaisesRegex(SystemExit, pattern):
             self.record()
-        for path in (self.run / "mc_fixed", self.run / "mc_mf", self.yields,
+        for path in (self.run / "mc_fixed", self.run / "mc_mf", self.run / "mc_zero", self.yields,
                      self.root / "records", self.root / "netlist-snapshots"):
             self.assertFalse(path.exists(), path)
 
@@ -155,6 +164,18 @@ class TestCampaignRecord(unittest.TestCase):
         with patch.dict(nominal, corners=nominal["corners"][1:]):
             self.assert_refused("mc_fixed.*PVT")
 
+    def test_enabled_members_reject_a_report_or_deck_with_disabled_mismatch(self):
+        for stem in ("mc_fixed", "mc_mf"):
+            report = self.reports[stem]
+            with self.subTest(stem=stem), patch.dict(report["environment"]["monte_carlo"],
+                                                     mismatch_scale=0.0, mismatch_param="mc_mm_switch"):
+                self.assert_refused(f"{stem}.*Monte Carlo")
+            deck = Path(report["corners"][0]["artifacts"]["deck"])
+            original = deck.read_text()
+            deck.write_text(original.replace(".control", ".param mc_mm_switch=0\n.control"))
+            self.assert_refused(f"{stem}.*executed")
+            deck.write_text(original)
+
     def test_checks_executed_schedule_of_every_draw_in_both_members(self):
         for stem, report in self.reports.items():
             deck = Path(report["corners"][-1]["artifacts"]["deck"])
@@ -172,6 +193,46 @@ class TestCampaignRecord(unittest.TestCase):
             with patch.dict(report["corners"][-1]["measurements"][0], value=5.0):
                 self.assert_refused(f"{stem}.*executed corner log")
 
+    def test_rejects_changed_model_temperature_body_or_draw_settings(self):
+        for stem, report in self.reports.items():
+            c = report["corners"][0]
+            deck = Path(c["artifacts"]["deck"])
+            original = deck.read_text()
+            for changed in (original.replace(" tt_mm", " tt"), original.replace("sky130.lib", "other.lib"),
+                            original.replace(".temp ", ".temp 0\n.temp "),
+                            original.replace(".include ", ".include unexpected\n.include ")):
+                with self.subTest(stem=stem):
+                    deck.write_text(changed)
+                    self.assert_refused(f"{stem}.*executed")
+            deck.write_text(original)
+            log = Path(c["artifacts"]["log"])
+            before = log.read_text()
+            log.write_text(before.replace("cdac_body_", "different_body_"))
+            self.assert_refused(f"{stem}.*CDAC body")
+            log.write_text(before)
+            with patch.dict(c["monte_carlo"], seed_scope="per_corner"):
+                self.assert_refused(f"{stem}.*Monte Carlo")
+
+    def test_detects_edited_staged_body_with_an_old_measurement_fingerprint(self):
+        staged = self.root / "netlist.cir"
+        saved = self.inputs / run_mc_klt.FIXED_BODY
+        staged.write_bytes(saved.read_bytes().replace(b"mult=256", b"mult=1"))
+        deck = Path(self.reports["mc_fixed"]["corners"][0]["artifacts"]["deck"])
+        deck.write_text(deck.read_text().replace(str(saved), str(staged)))
+        self.assert_refused("mc_fixed.*executed CDAC body")
+        staged.write_bytes(saved.read_bytes())
+        self.assertEqual(self.record(), 0)
+
+    def test_inactive_mismatch_is_reported_as_unconfirmed(self):
+        for c in self.reports["mc_fixed"]["corners"]:
+            if c["temperature_c"] == 27:
+                c["measurements"] = self.reports["mc_zero"]["corners"][0]["measurements"]
+        self.write_logs()
+        self.assertEqual(self.record(), 0)
+        md = (self.root / "records/test-run.md").read_text()
+        for metric in ("DNL", "INL"):
+            self.assertIn(f"{metric}: unconfirmed", md)
+
     def test_sampled_inl_can_miss_full_code_peak(self):
         mc = run_mc_klt.run_mc
         errors = [sum((0.3 if bit % 2 == 0 else -0.3) for bit in range(8) if code & (1 << bit))
@@ -185,7 +246,7 @@ class TestCampaignRecord(unittest.TestCase):
         self.write_logs()
         self.assertEqual(self.record(), 0)
         doc = json.loads((self.yields / "test-run.samples.json").read_text())
-        sampled = next(m for m in doc["measurements"] if m["name"] == "sampled_inl_max_lsb_pooled")
+        sampled = next(m for m in doc["measurements"] if m["name"] == "sampled_inl_max_lsb_27c")
         self.assertAlmostEqual(sampled["samples"][0], 0.30)
         self.assertAlmostEqual(abs(errors[170]), 1.20)
         md = (self.root / "records/test-run.md").read_text()
@@ -207,7 +268,7 @@ class TestCampaignRecord(unittest.TestCase):
         self.assertEqual(self.record(), 0)
         doc = json.loads((self.yields / "test-run.samples.json").read_text())
         by_name = {m["name"]: m["samples"] for m in doc["measurements"]}
-        for point in ("-40c", "27c", "125c", "pooled"):
+        for point in ("-40c", "27c", "125c"):
             for metric in ("dnl", "inl"):
                 vals = by_name[f"sampled_{metric}_max_lsb_{point}"]
                 self.assertEqual(sum(v <= 1 for v in vals), len(vals) // 2)
@@ -257,7 +318,8 @@ class TestCampaignRecord(unittest.TestCase):
         body.write_bytes(b"* prior single-array header\n" + body.read_bytes())
         original_sha = run_mc_klt.evidence.sha256_bytes_file(body)
         self.assert_refused("mc_fixed.*netlist_sha256")
-        self.reports["mc_fixed"]["environment"]["netlist_sha256"] = original_sha
+        for stem in ("mc_fixed", "mc_zero"):
+            self.reports[stem]["environment"]["netlist_sha256"] = original_sha
         self.assertEqual(self.record(), 0)
         self.assertEqual((self.root / "netlist-snapshots/test-run.spice").read_bytes(), body.read_bytes())
 
@@ -267,22 +329,24 @@ class TestCampaignRecord(unittest.TestCase):
         self.reports["mc_fixed"]["environment"]["remote"] = {"fleet": [
             {"job_id": job, "worker_environment": worker} for job in ("nom-a", "nom-b")]}
         self.reports["mc_mf"]["environment"]["remote"] = {"job_id": "ctrl", "worker_environment": worker}
+        self.reports["mc_zero"]["environment"]["remote"] = {"job_id": "off", "worker_environment": worker}
         self.assertEqual(self.record(), 0)
         doc = json.loads((self.yields / "test-run.samples.json").read_text())
         measurements = {m["name"]: m for m in doc["measurements"]}
         for metric in ("dnl", "inl", "joint"):
             matched = measurements[f"sampled_{metric}_max_lsb_27c"]
-            pooled = measurements[f"sampled_{metric}_max_lsb_pooled"]
+            self.assertNotIn(f"sampled_{metric}_max_lsb_pooled", measurements)
             self.assertEqual(matched["samples"], matched["negative_control"]["samples"])
             self.assertEqual(sum(v <= 1 for v in matched["samples"]), 1)
-            self.assertEqual(sum(v <= 1 for v in pooled["samples"]), 5)
-            self.assertNotIn("negative_control", pooled)
             self.assertEqual(matched["source_corners"], ["tt_mm/27.0C/vdd=1.8"])
             for temp in (-40, 125):
                 point = measurements[f"sampled_{metric}_max_lsb_{temp}c"]
                 self.assertNotIn("negative_control", point)
                 self.assertEqual(len(point["samples"]), 2)
         md = (self.root / "records" / "test-run.md").read_text()
+        for metric in ("DNL", "INL"):
+            self.assertIn(f"{metric}: detected (1 distinct disabled peaks, 2 enabled)", md)
+            self.assertIn(f"{metric}: 5/6 (83.33%)", md)
         for value in ("nom-a, nom-b", "ctrl", "- PDK: sky130A @ abc123", "- ngspice: ngspice-47",
                       "as run by the executing worker", self.reports["mc_mf"]["environment"]["netlist_sha256"]):
             self.assertIn(value, md)

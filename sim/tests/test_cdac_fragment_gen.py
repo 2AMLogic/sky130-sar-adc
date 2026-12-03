@@ -55,6 +55,21 @@ class TestGenFragmentStructural(unittest.TestCase):
             self.assertTrue(any(t.startswith("mult=") for t in toks), f"cap instance without mult= : {ln!r}")
             self.assertFalse(any(t.startswith("MF=") for t in toks), f"bare MF= on cap instance: {ln!r}")
 
+    def test_weight_parameter_matches_the_installed_mismatch_corner(self):
+        import probe_bit_weight_scaling as probe
+
+        info = probe.pdk.resolve()
+        if not info.found:
+            self.skipTest("sky130A model library unavailable")
+        probe.audit_weight_parameter(probe.lib_closure_defines(info, probe.MISMATCH_CORNER))
+
+    def test_rejects_a_changed_card_signature(self):
+        import probe_bit_weight_scaling as probe
+
+        for params in ("mf=1", "multiplicity=1", "mult=1 mf=1"):
+            with self.subTest(params=params), self.assertRaises(ValueError):
+                probe.audit_weight_parameter([(Path("model.spice"), 1, f".subckt cap a b {params}")])
+
     def test_every_code_emits_both_sides_and_all_nodes_referenced(self):
         from gen_fragment import gen_fragment as gf
 

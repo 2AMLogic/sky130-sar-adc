@@ -2,7 +2,8 @@
 
 - **Status**: proposed. This record decides a **testbench convention**
   and states a measured consequence for a proposed decision record. It
-  ratifies no resize, edits no row of `spec/target-spec.md`, and does not
+  updates the ENOB and INL/DNL evidence notes in `spec/target-spec.md`. It leaves
+  all target values and statuses in place. It does not
   touch PR #1036 (DR-027) -- the disposition of DR-027, #1031 and #1032 is
   the operator's, on that PR. Ratification of this record is the operator's
   approval of the PR that carries it.
@@ -126,7 +127,7 @@ items.
 
 ## Spec lines affected
 
-None. `spec/target-spec.md` is unchanged: the Sampling-cap row keeps the
+The ENOB and INL/DNL row notes identify the legacy CDAC inputs. The Sampling-cap row keeps the
 DR-019 1.9000 um plate and `C_u` 8.6640 fF. At that geometry the loaded
 card predicts 8.4050 fF, about 3.0 % below the spec's sizing basis.
 The INL/DNL row stays DRAFT at
@@ -147,16 +148,24 @@ declare -- inert at plain corners, wrong at `_mm` corners.
   `20261001-124049-5207381`, DR-007's reanalysis record, PR #1036's
   attribution and N=16 pilot. They are append-only and stay; a fleet
   record on the `mult=` deck can supersede them for the sampled-code comparison.
-  The two Step 0 records address different generated decks. The
-  `Supersedes` field on `20261130-222103-8c4420e3` applies to the
-  generator after the fix. `20261130-221608-fe40fcad` remains the
-  evidence for the scaling of the original generator.
+  The Step 0 records measure two different generated decks. Keep both
+  records as independent evidence of the before- and after-fix scaling.
 - **DR-007's INL/DNL candidate (`<= +-2.0 LSB`) rests on the same deck.**
   Its ENOB candidate depends on it too: DR-007's composite ENOB estimate
   (`sim/enob-estimate/`) uses this campaign's mismatch INL, so the ENOB
   numbers inherit the same deck form (DR-007-revised-enob-inl-dnl-targets, Context). Whether DR-007's linearity half
   is withdrawn is an operator decision this record does not make; until
   then the row is DRAFT with its candidate value cited, unchanged.
+- For catalog comparison, DR-007's 7.5-bit ENOB baseline sits 2.3 bits below
+  the TI ADC101S101's 9.8-bit minimum at 100 kHz input and 2.7–5.25 V.
+  That converter specifies 10-bit no-missing-code performance and ±0.7 LSB
+  maximum INL. Microchip specifies ±1 LSB maximum INL and no missing codes
+  for the MCP3008 at 5 V, 200 kS/s, −40 to 85 °C. These are complete converter
+  specifications. The proposed ±2.0 LSB bound permits missing codes, and
+  single-array sampled-code simulation alone cannot establish a comparable
+  guarantee. The operator retains the DR-007 performance decision.
+  [TI ADC101S101 electrical characteristics, p. 4](https://www.ti.com/lit/ds/symlink/adc101s101.pdf)
+  and [Microchip MCP3004/3008 electrical characteristics, p. 3](https://ww1.microchip.com/downloads/en/DeviceDoc/21295d.pdf).
 - The as-built plate's linearity yield at the 0.99 target remains open.
 - The transfer-characteristic records (plain corners) are numerically
   unaffected: `MF=` and `mult=` are inert when `MC_MM_SWITCH = 0`, and the
@@ -175,22 +184,26 @@ declare -- inert at plain corners, wrong at `_mm` corners.
 ## Open items
 
 - **Confirming campaign** (AC of #1118): `run_mc_klt.py` runs the
-  `mult=` deck at `tt_mm`, -40/27/125 C, 1.8 V, n = 368 per point (1104
-  pooled) with the as-built `MF=` deck as `klt yield`'s negative control
-  (n = 368). The control verdict uses the 368 nominal draws at the same
+  `mult=` deck at `tt_mm`, -40/27/125 C, 1.8 V, n = 368 per point (1,104 temperature/draw observations) with the as-built `MF=` deck as `klt yield`'s negative control
+  (n = 368). A third request repeats the fixed deck at 27 °C on two seeds
+  with `mismatch_scale=0`. Verifying activity requires identical sampled
+  peaks on both disabled draws and spread on the enabled draws. All three
+  requests specify shared, sequential seeds. The control verdict uses the 368 nominal draws at the same
   `tt_mm`, 27 C, 1.8 V point. Each draw measures 22 of 512 sub-array
   codes on one P/N array. INL is the peak over those codes and DNL the
   peak over adjacent pairs in that set. The joint yield grades the
   larger of those two absolute peaks per draw against ±1 LSB, at each
-  temperature and across all three pooled. Separate DNL and INL yields
+  temperature. The combined fraction is descriptive because each temperature
+  reuses the same seeds. Separate DNL and INL yields
   diagnose which limit failed. A full-code peak can exceed the sampled
   peak, so the 0.99 criterion applies only to the sampled codes.
   Jobs queued before the single-array change supply historical per-code
   evidence only.
-  Submit a fresh pair with `run_mc_klt.py --run`. Keep its `inputs/`
+  Submit all three requests with `run_mc_klt.py --run`. Keep its `inputs/`
   directory together with the reports. `--record` verifies each member's
   netlist hash against its submitted body. For passing draws it verifies
-  the executed transient, the measurement cards and the voltages in the
+  the executed circuit fingerprint, model section, temperature, mismatch
+  setting, transient, measurement cards and voltages in the
   ngspice log. The report, decks, logs, yield files, snapshot and record
   are preserved under one run ID.
   Corrections use a fresh ID and cite the earlier record in `Supersedes`.
@@ -204,4 +217,8 @@ declare -- inert at plain corners, wrong at `_mm` corners.
 - **DR-027, #1031, #1032**: operator disposition on PR #1036.
 - **DR-007 linearity and unit mismatch.** The operator or a later
   decision record must reconcile DR-019's 1.4737 % unit sigma with the
-  0.2293 % predicted by the Step 0 card at the same geometry.
+  0.2293 % predicted by the Step 0 card at the same geometry, and its
+  8.6640 fF sizing capacitance with the combined card's 8.4050 fF
+  (3.0 % lower). The smaller combined-card mismatch is optimistic
+  relative to DR-019. A sampled-code pass under that card cannot
+  establish yield under the larger coefficient or justify a plate resize.

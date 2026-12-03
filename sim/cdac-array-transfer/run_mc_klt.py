@@ -19,7 +19,7 @@ local-campaign form, gen_fragment(), instantiates a separate array per code
 and therefore samples separate devices per code). Every sample's
 sampled DNL and INL peaks come from `run_mc.dnl_inl_from_vdiff`.
 
-TWO REQUESTS, ONE NEGATIVE CONTROL. `mc_fixed.request.json` runs the
+CAMPAIGN AND CONTROLS. `mc_fixed.request.json` runs the
 generator's deck (since b92a8012 `mult={wt} m={wt}`) at the mismatch
 corners; `mc_mf.request.json` runs the AS-BUILT `MF={wt} m={wt}` deck -- the
 form every CDAC Monte Carlo record before issue #1118 simulated, which
@@ -27,10 +27,12 @@ Step 0 (records 20261130-221608-fe40fcad / -222103-8c4420e3) showed carries
 single-unit fractional mismatch on every bit -- as the known-bad variant.
 `klt yield` must report the control `detected` (its Clopper-Pearson yield
 interval disjoint from the nominal's) for the envelope to count as evidence.
+The third request, mc_zero, checks for repeatable peaks with mismatch disabled
+on the fixed deck and for spread among the enabled draws at the same PVT.
 
-PVT. Each request declares its PVT axes explicitly and the record pools the
-nominal samples over them (`source_corners`); the control runs at the
-nominal point only. Its verdict uses nominal draws at that same point.
+PVT. Shared seeds pair the two controls with the nominal member at 27 °C.
+Confidence intervals use the draws at each temperature. The pooled pass
+fraction is descriptive because each temperature repeats the same seeds.
 The per-draw metric is unchanged from run_mc.py, whose
 UNITS / scope note applies verbatim (array-only, 9-bit sub-array, ratified
 ADC LSB).
@@ -43,6 +45,7 @@ import fcntl
 import io
 import json
 import os
+import shlex
 import shutil
 import statistics
 import subprocess
@@ -69,13 +72,15 @@ FIXED_BODY = "mc_body.spice"
 CONTROL_BODY = "mc_body_mf.spice"
 FIXED_REQUEST = "mc_fixed.request.json"
 CONTROL_REQUEST = "mc_mf.request.json"
+ZERO_REQUEST = "mc_zero.request.json"
+ZERO_DRAWS = 2
 NOMINAL_PROCESS = ["tt_mm"]
 NOMINAL_TEMP_C = [-40.0, 27.0, 125.0]
 CONTROL_TEMP_C = [27.0]
 SUPPLY_V = run_mc.NOMINAL_SUPPLY_V
 DEFAULT_N = 368
 DEFAULT_SEED = 1
-TARGET_LIMIT_LSB = run_mc.DRAFT_INL_DNL_TARGET_LSB
+TARGET_LIMIT_LSB = run_mc.CAMPAIGN_LIMIT_LSB
 TARGET_YIELD = 0.99
 KLT_YIELD = shutil.which("klt") and Path(shutil.which("klt"))
 
@@ -89,10 +94,15 @@ def measurements() -> list[dict]:
 
 
 def _body(text: str, head: list[str]) -> str:
-    return "\n".join(head + [f"* gen_fragment.gen_sequential_fragment(run_mc.CODES_MC), {len(run_mc.CODES_MC)} codes in one array; klt sim supplies",
+    # A batch worker stages every body as netlist.cir. Emit the circuit's
+    # fingerprint from inside that body so the ngspice log identifies it.
+    marker = "cdac_body_" + evidence.sha256_text(text.rstrip())
+    header = "\n".join(head + [f"* gen_fragment.gen_sequential_fragment(run_mc.CODES_MC), {len(run_mc.CODES_MC)} codes in one array; klt sim supplies",
                                 "* the .lib section, .temp, .options seed, tran and .meas cards and alters the",
                                 "* top-level vdd_val below per corner.", "",
-                                f".param vdd_val = {SUPPLY_V}", ""]) + text
+                                f".param vdd_val = {SUPPLY_V}", ""])
+    stamp = f".meas tran {marker} FIND v(vdd) AT={gen_fragment.slot_measure_time_ns(0):g}n"
+    return f"{header}{text.rstrip()}\n{stamp}\n"
 
 
 def fixed_body_text() -> str:
@@ -127,7 +137,8 @@ def control_body_text() -> str:
     )
 
 
-def request(netlist: str, temps: list[float], n: int, seed: int, hosts: int = 1, timeout_s: int = 180) -> dict:
+def request(netlist: str, temps: list[float], n: int, seed: int, hosts: int = 1, timeout_s: int = 180,
+            mismatch_scale: int = 1) -> dict:
     # max_workers: the worker's default pool is cpu_count // 8 (2 on a 16-vCPU
     # c7i.4xlarge), which makes a 368-draw campaign a multi-hour job; each
     # ngspice worker is pinned to one thread, so one worker per vCPU is safe.
@@ -138,7 +149,8 @@ def request(netlist: str, temps: list[float], n: int, seed: int, hosts: int = 1,
         "models": {"pdk": "sky130A", "lib": "libs.tech/combined/sky130.lib.spice"},
         "analysis": {"kind": "tran", "args": f"{run_mc.TRAN_STEP} {STOP_T}"},
         "corners": {"process": NOMINAL_PROCESS, "temperature_c": temps, "params": {"vdd_val": [SUPPLY_V]}},
-        "monte_carlo": {"n": n, "seed": seed, "vary": "mismatch"},
+        "monte_carlo": {"n": n, "seed": seed, "vary": "mismatch", "seed_scope": "shared",
+                        "seed_mode": "sequential", "mismatch_scale": mismatch_scale},
         "measurements": measurements(),
         "options": {"keep_artifacts": True, "timeout_s": timeout_s, "max_workers": 16},
     }
@@ -147,13 +159,26 @@ def request(netlist: str, temps: list[float], n: int, seed: int, hosts: int = 1,
     return req
 
 
+MEMBERS = (
+    (FIXED_REQUEST, FIXED_BODY, NOMINAL_TEMP_C, fixed_body_text),
+    (CONTROL_REQUEST, CONTROL_BODY, CONTROL_TEMP_C, control_body_text),
+    (ZERO_REQUEST, FIXED_BODY, CONTROL_TEMP_C, fixed_body_text),
+)
+
+
+def member_request(name: str, body: str, temps: list[float], n: int, seed: int) -> dict:
+    return request(body, temps, ZERO_DRAWS if name == ZERO_REQUEST else n, seed,
+                   hosts=2 if name == FIXED_REQUEST else 1, mismatch_scale=int(name != ZERO_REQUEST))
+
+
 def cmd_build(n: int, seed: int) -> None:
     REQUEST_DIR.mkdir(parents=True, exist_ok=True)
     (REQUEST_DIR / FIXED_BODY).write_text(fixed_body_text())
     (REQUEST_DIR / CONTROL_BODY).write_text(control_body_text())
-    (REQUEST_DIR / FIXED_REQUEST).write_text(json.dumps(request(FIXED_BODY, NOMINAL_TEMP_C, n, seed, hosts=2), indent=2) + "\n")
-    (REQUEST_DIR / CONTROL_REQUEST).write_text(json.dumps(request(CONTROL_BODY, CONTROL_TEMP_C, n, seed), indent=2) + "\n")
-    print(f"wrote {REQUEST_DIR}/{FIXED_BODY}, {CONTROL_BODY}, {FIXED_REQUEST}, {CONTROL_REQUEST} (n={n}, seed={seed})")
+    for name, body, temps, _ in MEMBERS:
+        req = member_request(name, body, temps, n, seed)
+        (REQUEST_DIR / name).write_text(json.dumps(req, indent=2) + "\n")
+        print(f"wrote {name} ({req['monte_carlo']})")
 
 
 def request_mc(request_dir: Path, name: str) -> tuple[int, int]:
@@ -167,13 +192,14 @@ def validate_requests(n: int, seed: int, request_dir: Path = REQUEST_DIR) -> lis
     request files, so nothing is submitted that differs from what the caller
     asked for."""
     problems = []
-    for name in (FIXED_REQUEST, CONTROL_REQUEST):
+    for name, _, _, _ in MEMBERS:
         if not (request_dir / name).exists():
             problems.append(f"{name} is missing")
             continue
         got = request_mc(request_dir, name)
-        if got != (n, seed):
-            problems.append(f"{name} carries n={got[0]} seed={got[1]}, but n={n} seed={seed} was requested "
+        expected_n = ZERO_DRAWS if name == ZERO_REQUEST else n
+        if got != (expected_n, seed):
+            problems.append(f"{name} carries n={got[0]} seed={got[1]}, but n={expected_n} seed={seed} was requested "
                             f"(re-run --build --n {n} --seed {seed})")
     return problems
 
@@ -185,7 +211,7 @@ def cmd_dry_run(n: int, seed: int) -> int:
         print(f"FAIL: {pr}")
     if problems:
         return 1
-    for name in (FIXED_REQUEST, CONTROL_REQUEST):
+    for name, _, temps, _ in MEMBERS:
         proc = subprocess.run(klt_sim.dry_run_argv(REQUEST_DIR / name),
                               capture_output=True, text=True, timeout=300)
         try:
@@ -193,7 +219,7 @@ def cmd_dry_run(n: int, seed: int) -> int:
             units = out.get("unit_count")
         except json.JSONDecodeError:
             out, units = {}, None
-        expected = len(NOMINAL_TEMP_C if name == FIXED_REQUEST else CONTROL_TEMP_C) * n
+        expected = len(temps) * (ZERO_DRAWS if name == ZERO_REQUEST else n)
         ok = proc.returncode == 0 and units == expected
         print(f"{name}: exit {proc.returncode}, unit_count={units} (expected {expected}) -> {'OK' if ok else 'FAIL'}")
         if not ok:
@@ -210,7 +236,7 @@ def cmd_run(n: int, seed: int, wait_s: int, max_in_flight: int) -> int:
     out_dir = KLT_SIM_DIR / record_id
     inputs = out_dir / "inputs"
     inputs.mkdir(parents=True, exist_ok=False)
-    for name in (FIXED_BODY, CONTROL_BODY, FIXED_REQUEST, CONTROL_REQUEST):
+    for name in (FIXED_BODY, CONTROL_BODY, *(name for name, _, _, _ in MEMBERS)):
         shutil.copyfile(REQUEST_DIR / name, inputs / name)
     try:
         for name, body, temps, generate in MEMBERS:
@@ -223,7 +249,7 @@ def cmd_run(n: int, seed: int, wait_s: int, max_in_flight: int) -> int:
         "ngspice": toolchain._ngspice_version() or "unknown",
     }, indent=2) + "\n")
     cmd = klt_sim.batch_set_argv(
-        [inputs / FIXED_REQUEST, inputs / CONTROL_REQUEST], out_dir,
+        [inputs / name for name, _, _, _ in MEMBERS], out_dir,
         max_in_flight=max_in_flight, capacity_wait_s=wait_s)
     print(f"run id {record_id}\n$ {' '.join(cmd)}", flush=True)
     proc = subprocess.run(cmd, capture_output=True, text=True)
@@ -239,17 +265,11 @@ def cmd_run(n: int, seed: int, wait_s: int, max_in_flight: int) -> int:
     return proc.returncode
 
 
-MEMBERS = (
-    (FIXED_REQUEST, FIXED_BODY, NOMINAL_TEMP_C, fixed_body_text),
-    (CONTROL_REQUEST, CONTROL_BODY, CONTROL_TEMP_C, control_body_text),
-)
-
-
 def load_campaign_body(inputs: Path, name: str, body: str, temps: list[float],
-                       generate: Callable[[], str], n: int, seed: int) -> str:
+                       generate: Callable[[], str], n: int, seed: int) -> tuple[str, dict]:
     """Bind each role to the single-array experiment described by this recorder."""
     req = json.loads((inputs / name).read_text())
-    expected = request(body, temps, n, seed)
+    expected = member_request(name, body, temps, n, seed)
     for key in ("netlist", "models", "engine", "analysis", "corners", "monte_carlo", "measurements"):
         if req.get(key) != expected[key]:
             raise ValueError(f"{name}: saved {key} differs from the confirming campaign")
@@ -261,7 +281,7 @@ def load_campaign_body(inputs: Path, name: str, body: str, temps: list[float],
 
     if statements(deck) != statements(generate()):
         raise ValueError(f"{body}: saved deck differs from the single-array {name} deck")
-    return deck
+    return deck, req["monte_carlo"]
 
 
 def parse_report(report: dict) -> list[dict]:
@@ -287,12 +307,16 @@ def parse_report(report: dict) -> list[dict]:
     return out
 
 
-def checked_draws(report: dict, deck_sha: str, temps: list[float], n: int, seed: int) -> list[dict]:
+def checked_draws(report: dict, deck_sha: str, temps: list[float], settings: dict) -> list[dict]:
+    n = settings["n"]
     env = report.get("environment") or {}
     if env.get("netlist_sha256") != deck_sha:
         raise ValueError("report netlist_sha256 differs from the saved deck")
     mc = env.get("monte_carlo") or {}
-    if (mc.get("n"), mc.get("seed"), mc.get("vary")) != (n, seed, "mismatch"):
+    # family_mismatch describes PDK capabilities. All other MC fields in
+    # these requests affect sampling or identify the switch ngspice used.
+    reported_settings = {k: v for k, v in mc.items() if k != "family_mismatch"}
+    if reported_settings != {**settings, "mismatch_param": "mc_mm_switch"}:
         raise ValueError("report Monte Carlo settings differ from the saved request")
     draws = parse_report(report)
     if not any(s["ok"] for s in draws):
@@ -301,11 +325,49 @@ def checked_draws(report: dict, deck_sha: str, temps: list[float], n: int, seed:
     observed = {(s["process"], s["temp_c"], s["vdd"], s["index"]) for s in draws}
     if observed != expected or len(draws) != len(expected):
         raise ValueError("report draw indices or PVT points differ from the saved request")
+    for c in report["corners"]:
+        draw = c["monte_carlo"]
+        if (any(draw.get(k) != settings[k] for k in ("seed_scope", "seed_mode", "mismatch_scale"))
+                or draw.get("seed") != settings["seed"] + draw["sample_index"]):
+            raise ValueError("draw Monte Carlo settings differ from the saved request")
     return draws
 
 
-def execution_archive(report: dict, report_dir: Path) -> bytes:
+def verify_corner_deck(text: str, corner: dict, body: str, settings: dict,
+                       cards: list[str], control: list[str]) -> Path:
+    """Verify the complete wrapper around the single staged CDAC body."""
+    lines = [" ".join(line.split()) for line in text.splitlines() if line.strip() and not line.lstrip().startswith("*")]
+    mc = corner["monte_carlo"]
+    point = f'{corner["temperature_c"]:g}C/mc{mc["sample_index"]}'
+    if len(lines) != 8 + len(cards) + len(control):
+        raise ValueError(f"{point}: executed deck has missing or extra cards")
+
+    lib, inc, temp = (shlex.split(lines[i]) for i in (4, 5, 7))
+    model_path = Path("sky130A/libs.tech/combined/sky130.lib.spice")
+    if (len(lib) != 3 or lib[0] != ".lib"
+            or Path(lib[1]).parts[-len(model_path.parts):] != model_path.parts or lib[2] != corner["process"]):
+        raise ValueError(f"{point}: executed model library or section differs from the saved request")
+    # Batch workers stage the body as netlist.cir. Its fingerprint is
+    # emitted by the .meas in the included body and checked in the log.
+    if len(inc) != 2 or inc[0] != ".include" or Path(inc[1]).name not in (body, "netlist.cir"):
+        raise ValueError(f"{point}: executed CDAC include differs from the saved request")
+    if len(temp) != 2 or temp[0] != ".temp" or float(temp[1]) != corner["temperature_c"]:
+        raise ValueError(f"{point}: executed temperature differs from the saved request")
+
+    expected = [
+        f".options seed={mc['seed']}", f".param mc_sample_index={mc['sample_index']}",
+        f".param mc_process_seed={mc['process_seed']}", f".param mc_mismatch_seed={mc['mismatch_seed']}",
+        lines[4], lines[5], f".param mc_mm_switch={settings['mismatch_scale']:g}", lines[7],
+        *cards, *control,
+    ]
+    if [line.lower() for line in lines] != [line.lower() for line in expected]:
+        raise ValueError(f"{point}: executed deck differs from the saved request")
+    return Path(inc[1])
+
+
+def execution_archive(report: dict, report_dir: Path, body: str, deck: str, settings: dict) -> bytes:
     """Verify the worker's corner decks and keep them with the collected report."""
+    marker = next(line.split()[2] for line in deck.splitlines() if line.startswith(".meas tran cdac_body_"))
     specs = measurements()
     names = [m["name"] for m in specs]
     expected_cards = [m["spice"].lower() for m in specs]
@@ -324,21 +386,12 @@ def execution_archive(report: dict, report_dir: Path) -> bytes:
                 log = (report_dir / artifacts["log"]).read_bytes()
             except (KeyError, OSError, TypeError) as err:
                 raise ValueError(f"{point}: cannot read executed corner deck and log: {err}") from err
-            lines = [" ".join(line.lower().split()) for line in raw.decode().splitlines()
-                     if line.strip() and not line.lstrip().startswith("*")]
-            # klt emits the file-scope measurement cards followed by its control
-            # block. Check the whole block so a second analysis or measurement
-            # cannot replace one of the requested results.
-            cards = [line for line in lines if line.startswith((".meas", ".tran"))]
-            control = lines[lines.index(".control"):] if ".control" in lines else []
-            if cards != expected_cards or control != expected_control:
-                raise ValueError(f"{point}: executed analysis or measurement cards differ from the saved request")
-            if (f".param mc_sample_index={mc['sample_index']}" not in lines
-                    or f".options seed={mc.get('seed')}" not in lines):
-                raise ValueError(f"{point}: executed deck differs from the report's draw index or seed")
-            # Collection paths can be reused. A correct deck from a later run
-            # cannot authenticate older voltages that differ from its log.
-            logged = measure.parse(log.decode(errors="replace"), names)
+            included = verify_corner_deck(raw.decode(), corner, body, settings, expected_cards, expected_control)
+            if included.is_absolute() and included.is_file() and included.read_bytes() != deck.encode("utf-8"):
+                raise ValueError(f"{point}: executed CDAC body differs from the saved deck")
+            logged = measure.parse(log.decode(errors="replace"), [*names, marker])
+            if logged.get(marker) != SUPPLY_V:
+                raise ValueError(f"{point}: executed log lacks the saved CDAC body's measurement")
             reported = {m["name"]: m.get("value") for m in corner["measurements"]}
             if any(logged.get(name) != reported.get(name) for name in names):
                 raise ValueError(f"{point}: reported measurements differ from the executed corner log")
@@ -391,7 +444,8 @@ def provenance_for(record_id: str, netlist_text: str, submitter: dict) -> eviden
 
 
 def cmd_record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
-               nominal_report: Path | None = None, control_report: Path | None = None) -> int:
+               nominal_report: Path | None = None, control_report: Path | None = None,
+               zero_report: Path | None = None) -> int:
     """Publish one immutable set of artifacts per run ID, with the record written last."""
     run_dir = run_dir.resolve()
     record_id = run_dir.name
@@ -409,21 +463,19 @@ def cmd_record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
                 raise SystemExit(f"refusing to replace {path.name}; use a fresh run ID and --supersedes {record_id}")
         for path in outputs:
             rollback.callback(path.unlink, missing_ok=True)
-        rc = _record(run_dir, note, supersedes, klt_bin, nominal_report, control_report, rollback)
+        rc = _record(run_dir, note, supersedes, klt_bin, nominal_report, control_report, zero_report, rollback)
         rollback.pop_all()
         return rc
 
 
 def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
-            nominal_report: Path | None, control_report: Path | None, rollback: ExitStack) -> int:
-    """Mint the record. Report sources, in order: explicit --nominal-report /
-    --control-report (what `klt sim --attach` collects, one file per job), else
-    the `--batch-set` envelope the client wrote to client-stdout.json."""
+            nominal_report: Path | None, control_report: Path | None, zero_report: Path | None, rollback: ExitStack) -> int:
+    """Collect the three attached reports or the client's batch-set envelope."""
     inputs = run_dir / "inputs"
     if not inputs.is_dir():
         raise SystemExit("missing original inputs/ snapshot; legacy jobs cannot confirm the single-array campaign")
-    if nominal_report and control_report:
-        reports = {"mc_fixed": nominal_report, "mc_mf": control_report}
+    if any((nominal_report, control_report, zero_report)):
+        reports = {"mc_fixed": nominal_report, "mc_mf": control_report, "mc_zero": zero_report}
     else:
         env = json.loads((run_dir / "client-stdout.json").read_text())
         reports = {}
@@ -437,15 +489,15 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
         n_req, seed = request_mc(inputs, FIXED_REQUEST)
         for name, body, temps, generate in MEMBERS:
             stem = name.removesuffix(".request.json")
-            decks[stem] = load_campaign_body(inputs, name, body, temps, generate, n_req, seed)
+            decks[stem], settings = load_campaign_body(inputs, name, body, temps, generate, n_req, seed)
             path = reports.get(stem)
             if not path:
                 raise ValueError(f"missing {stem} report")
             raw = path.read_bytes()
             report = json.loads(raw)
             try:
-                samples[stem] = checked_draws(report, evidence.sha256_text(decks[stem]), temps, n_req, seed)
-                attachments[run_dir / stem / "execution.zip"] = execution_archive(report, path.parent)
+                samples[stem] = checked_draws(report, evidence.sha256_text(decks[stem]), temps, settings)
+                attachments[run_dir / stem / "execution.zip"] = execution_archive(report, path.parent, body, decks[stem], settings)
             except ValueError as err:
                 raise ValueError(f"{stem}: {err}") from err
             runs[stem] = klt_sim.run_info(report)
@@ -476,23 +528,16 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
 
     nominal_corners = sorted({f"{s['process']}/{s['temp_c']}C/vdd={SUPPLY_V}" for s in fixed})
     control_corners = sorted({f"{s['process']}/{s['temp_c']}C/vdd={SUPPLY_V}" for s in control})
-    per_point = {pt: sum(1 for s in fixed if f"{s['process']}/{s['temp_c']}C/vdd={SUPPLY_V}" == pt) for pt in nominal_corners}
     desc = (
         "the as-built MF={wt} m={wt} deck (every CDAC MC record before issue #1118; single-unit "
         "fractional mismatch on every bit per Step 0 record 20261130-221608-fe40fcad)"
     )
     doc = {"measurements": []}
     for metric in ("dnl", "inl", "joint"):
-        pooled = {
-            "name": f"sampled_{metric}_max_lsb_pooled", "unit": "LSB",
-            "samples": [s[metric] if s["ok"] else None for s in fixed],
-            "limits": {"min": -TARGET_LIMIT_LSB, "max": TARGET_LIMIT_LSB, "target_yield": TARGET_YIELD},
-            "source_corners": nominal_corners,
-        }
-        doc["measurements"].append(pooled)
         for temp in NOMINAL_TEMP_C:
             point = {
-                **pooled, "name": f"sampled_{metric}_max_lsb_{temp:g}c",
+                "name": f"sampled_{metric}_max_lsb_{temp:g}c", "unit": "LSB",
+                "limits": {"min": -TARGET_LIMIT_LSB, "max": TARGET_LIMIT_LSB, "target_yield": TARGET_YIELD},
                 "source_corners": [f"{NOMINAL_PROCESS[0]}/{temp}C/vdd={SUPPLY_V}"],
                 "samples": [s[metric] if s["ok"] else None for s in fixed if s["temp_c"] == temp],
             }
@@ -533,15 +578,15 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
         f"per-draw metric `run_mc.dnl_inl_from_vdiff` over codes {run_mc.CODES_MC}"
     )
     a(
-        f"- **Statistical convention**: `klt sim` monte_carlo n={sorted(set(per_point.values()))} per PVT point, "
-        f"seed {seed} (klt derives per-sample seeds, `monte_carlo` block in the request), vary=mismatch, "
+        f"- **Statistical convention**: `klt sim` monte_carlo n={n_req} per PVT point, "
+        f"base seed {seed}, seed_scope=shared, seed_mode=sequential (seed + draw index), vary=mismatch, "
         f"PVT points {nominal_corners} ({len(nominal_corners)} temperature x 1 supply x `{NOMINAL_PROCESS[0]}`); samples are "
-        "graded per point and pooled across the three temperatures (`source_corners`). Process axis limited to the typical corner: the "
+        "graded per point. Temperatures repeat the same mismatch seeds, so only per-temperature yields carry confidence intervals. Process axis limited to the typical corner: the "
         "ss/ff/sf/fs `_mm` sections are not in this campaign; the deterministic PVT axis for this DUT is covered by the 9-point "
         "transfer sweep (record 20261001-120402-d24f700)."
     )
     a(
-        f"- **N justification**: {len(fixed)} pooled draws per measurement ({sorted(set(per_point.values()))} per PVT point). "
+        f"- **N justification**: {len(fixed)} temperature/draw observations ({n_req} per PVT point). "
         "`klt yield`'s own sample-size verdict is reported below (required_n for the +-1 % interval and required_n_for_target "
         "for the 0.99 lower-bound claim at 95 % confidence); 368 per point is the count the as-built record's envelope named, "
         "and the verdict is read, not assumed."
@@ -551,6 +596,20 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
         "uses nominal draws at that same PVT point. The DNL and INL comparisons must both read `detected`. "
         "The joint row also reports its control verdict."
     )
+    zero = samples["mc_zero"]
+    a(f"- **Mismatch activity at 27 °C**: {ZERO_DRAWS} fixed-deck draws at mismatch_scale=0, "
+      "compared with the enabled fixed deck at the same PVT point. All disabled draws must be measurable "
+      "and identical, and the enabled draws must vary across seeds.")
+    for metric in ("dnl", "inl"):
+        disabled = {s[metric] for s in zero if s["ok"]}
+        enabled = {s[metric] for s in matched if s["ok"]}
+        detected = all(s["ok"] for s in zero) and len(disabled) == 1 and len(enabled) > 1
+        a(f"  - {metric.upper()}: {'detected' if detected else 'unconfirmed'} "
+          f"({len(disabled)} distinct disabled peaks, {len(enabled)} enabled).")
+    a("- **Pooled fractions** across repeated seeds and three temperatures (descriptive only):")
+    for metric in ("dnl", "inl", "joint"):
+        passed = sum(s["ok"] and s[metric] <= TARGET_LIMIT_LSB for s in fixed)
+        a(f"  - {metric.upper()}: {passed}/{len(fixed)} ({passed/len(fixed):.2%}) within the sampled limit.")
     if note:
         a(f"- **Note**: {note}")
     a("- **Bit-weight cross-check** (Step 0 record `20261130-222103-8c4420e3`, tt_mm/27 °C): "
@@ -597,7 +656,7 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
             f"Against issue #1118's campaign criterion (`<= +-{TARGET_LIMIT_LSB:g} LSB`, the former DRAFT INL/DNL value; the current "
             "DRAFT row is DR-007's `<= +-2.0 LSB` candidate and is not what is tested here), "
             f"target_yield={TARGET_YIELD:g}, 95% confidence. INFORMATIONAL toward a future ratification decision record, "
-            f"NOT a pass/fail against a ratified line. The composite ENOB estimate (DR-007) uses a mismatch INL from this deck form. Full JSON: `sim/cdac-array-transfer/yield-reports/{record_id}.json`, "
+            f"NOT a pass/fail against a ratified line. DR-007’s composite ENOB estimate used the earlier per-code MF deck. Full JSON: `sim/cdac-array-transfer/yield-reports/{record_id}.json`, "
             f"samples `{record_id}.samples.json`."
         )
         a("")
@@ -670,13 +729,13 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
     a(f"python3 sim/cdac-array-transfer/run_mc_klt.py --build --n {n_req} --seed {seed}")
     a(f"python3 sim/cdac-array-transfer/run_mc_klt.py --dry-run --n {n_req} --seed {seed}")
     a(f"python3 sim/cdac-array-transfer/run_mc_klt.py --run --n {n_req} --seed {seed} --wait-for-capacity 600")
-    a("# Use the run directory printed by --run. For manual collection, pass both matching --*-report paths.")
+    a("# Use the run directory printed by --run. For manual collection, pass all three matching --*-report paths.")
     a("python3 sim/cdac-array-transfer/run_mc_klt.py --record --run-dir sim/cdac-array-transfer/klt-sim/<run-id>")
     a("```")
     a("")
     a(
-        f"Raw evidence (append-only): `sim/cdac-array-transfer/klt-sim/{record_id}/` -- the two member reports "
-        "`mc_fixed/report.json` and `mc_mf/report.json` (per-sample measurements, worker environment, job id), plus the "
+        f"Raw evidence (append-only): `sim/cdac-array-transfer/klt-sim/{record_id}/` -- the three member reports "
+        "`mc_fixed/report.json`, `mc_mf/report.json` and `mc_zero/report.json` (per-sample measurements, worker environment, job id), plus the "
         "batch-set client envelope when submitted as a set. Each member's `execution.zip` preserves the verified "
         "corner decks and measurement logs by temperature and draw index. The submitted bodies and requests are under `inputs/`."
     )
@@ -703,14 +762,15 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
 def main() -> int:
     ap = argparse.ArgumentParser(description="CDAC DNL/INL Monte Carlo via klt sim on the batch fleet (issue #1118)")
     ap.add_argument("--build", action="store_true", help="write the request bodies and request JSON files")
-    ap.add_argument("--dry-run", action="store_true", help="klt sim --dry-run on both requests and check unit_count")
-    ap.add_argument("--run", action="store_true", help="submit both requests to the batch fleet and collect")
+    ap.add_argument("--dry-run", action="store_true", help="klt sim --dry-run on all three requests and check unit_count")
+    ap.add_argument("--run", action="store_true", help="submit all three requests to the batch fleet and collect")
     ap.add_argument("--record", action="store_true", help="mint the record from a collected run")
     ap.add_argument("--run-dir", type=Path, default=None)
     ap.add_argument("--nominal-report", type=Path, default=None,
-                    help="report.json collected by `klt sim --attach` for the nominal job (with --control-report)")
+                    help="report.json collected by `klt sim --attach` for the nominal job (with --control-report and --zero-report)")
     ap.add_argument("--control-report", type=Path, default=None,
-                    help="report.json collected by `klt sim --attach` for the control job (with --nominal-report)")
+                    help="report.json collected by `klt sim --attach` for the control job (with --nominal-report and --zero-report)")
+    ap.add_argument("--zero-report", type=Path, help="attached report for the disabled-mismatch diagnostic")
     ap.add_argument("--n", type=int, default=DEFAULT_N)
     ap.add_argument("--seed", type=int, default=DEFAULT_SEED)
     ap.add_argument("--wait-for-capacity", type=int, default=600)
@@ -729,10 +789,11 @@ def main() -> int:
     if args.record:
         if not args.run_dir:
             ap.error("--record needs --run-dir")
-        if (args.nominal_report is None) != (args.control_report is None):
-            ap.error("--nominal-report and --control-report go together")
+        paths = (args.nominal_report, args.control_report, args.zero_report)
+        if any(paths) and not all(paths):
+            ap.error("manual collection needs --nominal-report, --control-report and --zero-report")
         return cmd_record(args.run_dir, args.note, args.supersedes, args.klt_yield_bin,
-                          args.nominal_report, args.control_report)
+                          *paths)
     if not any((args.build, args.dry_run, args.run, args.record)):
         ap.print_help()
         return 2

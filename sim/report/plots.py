@@ -121,16 +121,16 @@ PLOTS: tuple[PlotSpec, ...] = (
     PlotSpec(
         key="enob-distribution",
         spec_row="enob",
-        title="ENOB — Monte Carlo distribution",
-        what="per-draw achieved ENOB against the DRAFT lower limit",
+        title="Composite ENOB with legacy MF= CDAC mismatch",
+        what="composite ENOB using the legacy per-code MF= CDAC INL term (DR-028)",
         source_record="sim/enob-estimate/records/20261008-233032-8bc3d1f.md",
         extra_inputs=(ENOB_SAMPLES, ENOB_YIELD),
     ),
     PlotSpec(
         key="cdac-inl-distribution",
         spec_row="inl-dnl",
-        title="CDAC max|INL| and max|DNL| — mismatch Monte Carlo distributions",
-        what="per-draw worst-case |INL| and |DNL| against the DRAFT ±1 LSB target",
+        title="Sampled CDAC linearity on the legacy per-code MF= deck",
+        what="sampled |INL| and |DNL| against the historical ±1 LSB criterion (DR-028)",
         source_record=f"sim/cdac-array-transfer/records/{CDAC_MC_RECORD_ID}.md",
         extra_inputs=(CDAC_MC_YIELD, CDAC_MC_PARSER, MEASURE_PARSER) + CDAC_MC_DRAW_LOGS,
     ),
@@ -829,7 +829,7 @@ def draw_enob_distribution(plt, spec: PlotSpec, data: dict):
             linestyle="--",
             linewidth=1.6,
             label=(
-                f"DRAFT lower limit = {data['limit_min']:g} {unit} "
+                f"DR-007 DRAFT baseline = {data['limit_min']:g} {unit} "
                 f"(target yield {data['target_yield']:.0%})"
             ),
         )
@@ -890,11 +890,11 @@ def draw_cdac_inl_distribution(plt, spec: PlotSpec, data: dict):
                 color="#c44e52",
                 linestyle="--",
                 linewidth=1.6,
-                label=f"DRAFT target = ±{entry['limit_max']:g} {unit} (not ratified)",
+                label=f"historical criterion = ±{entry['limit_max']:g} {unit}",
             )
         low, high = entry["yield_ci"]["low"], entry["yield_ci"]["high"]
         axis.set_title(
-            f"{entry['label']} — within the DRAFT target in {entry['yield']:.1%} of draws "
+            f"{entry['label']} — within the historical limit in {entry['yield']:.1%} of draws "
             f"({entry['yield_confidence']:.0%} CI {low:.1%}–{high:.1%})",
             fontsize=9,
         )

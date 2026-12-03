@@ -199,6 +199,11 @@ guessed:**
   named as future work, not foreclosed by taking the lower-cost revised-target
   path now.
 
+  **Evidence update (DR-028, proposed).** The #29 CDAC campaign used a
+  separate array per code and `MF=` weighting. Its reported linearity yields
+  describe that deck. The composite ENOB estimate inherits its INL term.
+  The sampled single-array campaign for the as-built plate is pending (#1118).
+
 Full derivation, reproducible arithmetic (`spec/dr-003-support/calc.py`),
 and the device-level evidence each number is read from:
 [DR-003](decision-records/DR-003-numeric-spec-derivation.md).
@@ -210,8 +215,8 @@ and the device-level evidence each number is read from:
 | Architecture | charge-redistribution SAR, differential, top-plate sampling | DRAFT | gf180-sar-adc |
 | Resolution `N` | 10 bit | **RATIFIED** (DR-003 via #27) | confirmed vs area/ENOB tradeoff on sky130 (DR-003 Item 2) |
 | Sample rate | provisional 100 kS/s–1 MS/s | DRAFT | not re-derived by DR-003; needs settling data (#24/#28) |
-| ENOB | > 7.5 bit (target), stretch > 8.0 | DRAFT (target value, DR-007 candidate) | statistical row — MC evidence campaign complete (#29, `sim/enob-estimate/`); revised candidate proposed (DR-007 via #129, was `> 9.0`/`> 9.5`); ratification still open |
-| INL / DNL | ≤ ±2.0 LSB (target) | DRAFT (target value, DR-007 candidate) | statistical — MC evidence campaign complete (#29, `sim/cdac-array-transfer/`), combined with #28's process corners; revised candidate proposed (DR-007 via #129, was `≤ ±1 LSB`); ratification still open |
+| ENOB | > 7.5 bit (target), stretch > 8.0 | DRAFT (target value, DR-007 candidate) | statistical row — #29 composite ENOB uses the legacy per-code CDAC INL term (DR-028); revised candidate proposed (DR-007 via #129, was `> 9.0`/`> 9.5`); ratification still open |
+| INL / DNL | ≤ ±2.0 LSB (target) | DRAFT (target value, DR-007 candidate) | statistical — #29 MC yields describe the legacy per-code `MF=` deck (DR-028); single-array yield pending (#1118); #28 covers deterministic process corners; revised candidate proposed (DR-007 via #129, was `≤ ±1 LSB`); ratification still open |
 | `V_REF` | `1.8 V` (= `V_DD`, at the rail) | **RATIFIED** (DR-003 via #27) | derived from the ratified 1.8 V core rail (DR-001) |
 | LSB (differential) | `2·V_REF/2^N = 3.5156 mV` | **RATIFIED** (DR-003 via #27) | derived |
 | Sampling cap (CDAC unit × array) | `C_u ≈ 8.66 fF` (`1.9000 µm` square plate, 5 nm-grid-legal), `2^9 = 512` positions/side | **RATIFIED** (DR-003 via #27; plate resized to a grid-legal side by DR-019 via #496) | matching-limited; kT/C floor is `≈ 415×` looser |

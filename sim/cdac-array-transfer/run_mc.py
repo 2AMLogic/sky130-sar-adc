@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Monte Carlo mismatch campaign for the CDAC array's DAC transfer
-characteristic -- statistical DNL/INL evidence for
-spec/target-spec.md's DNL/INL row (issue #29; T1 item 6 / issue #16's
-re-read: "any accuracy, offset, or matching spec row is statistical; a
-corner matrix ... cannot validate it").
+"""Historical per-code CDAC mismatch diagnostic (issue #29, DR-028).
 
 Extends #53/#28's deterministic 5-code (0,128,256,384,511) transfer-curve
 experiment with device-mismatch Monte Carlo draws over a larger,
@@ -42,13 +38,13 @@ top-level differential sign structure (design/sar_adc_top.spice), which
 this array-only experiment does not exercise (same scope limitation #53's
 own record already states: "informs, but does not substantiate" the
 DNL/INL row). DNL/INL below are computed in units of the ratified ADC LSB
-(matching spec/target-spec.md's own "<=1 LSB" row), NOT this array's own
-7.03 mV code step -- see `_parse_draw()`.
+rather than the array's 7.03 mV code step -- see `_parse_draw()`.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import re
 import shutil
 import statistics
@@ -75,12 +71,7 @@ SETTLE_T = "500n"
 TRAN_STEP = "0.5n"
 
 RATIFIED_LSB_V = 3.5156e-3  # spec/target-spec.md ratified LSB (2*V_REF/2^N), DR-003 via #27
-DRAFT_INL_DNL_TARGET_LSB = 1.0  # spec/target-spec.md DRAFT target row: "INL / DNL <= +-1 LSB
-# (target)" -- NOT ratified (target-spec.md's own "Not ratified by this
-# record" list names ENOB/INL-DNL target values as still open, gated on
-# THIS issue's own MC campaign). Used below ONLY as an informational `klt
-# yield` limit, explicitly labeled DRAFT throughout the record -- never
-# presented as a pass/fail against a ratified spec/target-spec.md line.
+CAMPAIGN_LIMIT_LSB = 1.0  # Historical #29 criterion, retained by #1118. DR-007 proposes ±2.0 LSB.
 
 # Reduced code set: major-carry PAIRS (worst-case DNL location for a
 # binary-weighted CDAC, per the McCreary & Wooley combinatorics
@@ -374,71 +365,22 @@ class TargetProvenance(NamedTuple):
 def target_provenance_prose(
     target_limit_lsb: float, target_yield: float
 ) -> TargetProvenance:
-    """Target-provenance prose for a record's **Claim** line and its `klt
-    yield` target description, keyed on the LIMIT actually used -- not on
-    whether the run is a reanalysis (issue #912). At
-    `DRAFT_INL_DNL_TARGET_LSB` the target is `spec/target-spec.md`'s DRAFT
-    INL/DNL row; at any other limit it is DR-007's CANDIDATE REVISED
-    proposal. DR-007 proposes 2.0 LSB, so describing a 1.0 LSB evaluation
-    as "DR-007's proposal" would write a false provenance claim about a
-    spec target into an append-only record. Returns a `TargetProvenance`
-    (see its docstring for the three fields). Both branches' Claim bodies
-    share the single DRAFT-vs-DR-007 predicate below, so the fresh branch
-    cannot drift from the reanalysis branch's attribution (issue #948:
-    the fresh branch's claim previously hardcoded the DRAFT row's limit)."""
-    limit = f"{target_limit_lsb:g} LSB"
-    if target_limit_lsb == DRAFT_INL_DNL_TARGET_LSB:
-        claim_body = (
-            "`spec/target-spec.md#target-table` -- INL/DNL row, re-scored "
-            f"against the DRAFT target ({limit}, target_yield="
-            f"{target_yield:g}) from `spec/target-spec.md`'s own INL/DNL row "
-            "(target value, NOT ratified: target-spec.md's own \"Not ratified "
-            "by this record\" list names ENOB/INL-DNL target values as still "
-            "open pending this Monte-Carlo campaign, issue #29). This record "
-            "supplies that re-scoring: the SAME underlying DNL/INL draws, "
-            "re-evaluated against that DRAFT row's own limit, inform (do not "
-            "by themselves ratify) the row's target value."
-        )
-        target_desc = (
-            f"spec/target-spec.md's DRAFT (not ratified) INL/DNL target row (`<= +-{limit}`)"
-        )
-        fresh_claim_body = (
-            f"`spec/target-spec.md#target-table` -- DNL/INL DRAFT target row "
-            f"(`<= +-{limit}`, target value, NOT ratified: target-spec.md's own \"Not "
-            "ratified by this record\" list names ENOB/INL-DNL target values as still "
-            "open pending this Monte-Carlo campaign, issue #29). This record supplies "
-            "that campaign's DNL/INL evidence: mismatch-driven Monte Carlo statistics "
-            "of design/cdac/cdac_array.sch's own DAC transfer characteristic, in "
-            "isolation from the sampling front end, comparator, and SAR logic -- "
-            "informs, but (per #53's own precedent) does not by itself substantiate a "
-            "full end-to-end ADC DNL/INL claim (see the UNITS/scope note below)."
-        )
+    """Label the criterion used to score the historical per-code diagnostic."""
+    limit = f"`<= +-{target_limit_lsb:g} LSB`"
+    if target_limit_lsb == CAMPAIGN_LIMIT_LSB:
+        target = f"the historical #29 campaign criterion {limit}, retained by #1118"
+    elif target_limit_lsb == 2.0:
+        target = f"DR-007's DRAFT INL/DNL candidate {limit}"
     else:
-        claim_body = (
-            "`spec/target-spec.md#target-table` -- INL/DNL row, re-scored "
-            f"against a CANDIDATE REVISED target ({limit}, target_yield="
-            f"{target_yield:g}) that issue #129's `spec/decision-records/DR-007-*.md` "
-            "proposes (evidence-derived, per #29's shortfall against the original DRAFT "
-            "`<= +-1 LSB` row -- see that record). This record supplies that re-scoring: "
-            "the SAME underlying DNL/INL draws, re-evaluated against the candidate revised "
-            "bound, informs (does not by itself ratify) DR-007's proposal."
-        )
-        target_desc = (
-            f"DR-007's CANDIDATE REVISED (proposed, not ratified) INL/DNL target "
-            f"(`<= +-{limit}`)"
-        )
-        fresh_claim_body = (
-            f"issue #129's `spec/decision-records/DR-007-*.md` CANDIDATE REVISED "
-            f"(proposed, not ratified) INL/DNL target (`<= +-{limit}`, "
-            "evidence-derived per issue #29's shortfall -- see that record). This "
-            "record supplies that campaign's DNL/INL evidence: mismatch-driven Monte "
-            "Carlo statistics of design/cdac/cdac_array.sch's own DAC transfer "
-            "characteristic, in isolation from the sampling front end, comparator, "
-            "and SAR logic -- informs, but (per #53's own precedent) does not by "
-            "itself substantiate a full end-to-end ADC DNL/INL claim (see the "
-            "UNITS/scope note below)."
-        )
-    return TargetProvenance(claim_body, target_desc, fresh_claim_body)
+        target = f"the caller-selected diagnostic criterion {limit}"
+    scope = ("Each code samples a separate mismatched array. DR-028 limits the "
+             "interpretation to this per-code diagnostic. The current DRAFT "
+             "INL/DNL candidate in DR-007 is ±2.0 LSB.")
+    return TargetProvenance(
+        f"Rescored the source draws against {target} at target yield {target_yield:g}. {scope}",
+        target,
+        f"Scored new draws against {target} at target yield {target_yield:g}. {scope}",
+    )
 
 
 def reanalysis_prose_line(source_record_id: str) -> str:
@@ -461,15 +403,34 @@ def reanalysis_prose_line(source_record_id: str) -> str:
     )
 
 
+def draw_provenance(result: McResult) -> evidence.ProvenanceInfo:
+    if result.source_record_id is None:
+        deck = build_netlist(pdk.resolve(), result.mismatch_corner, TEMP_C, NOMINAL_SUPPLY_V, result.seed)
+        return evidence.resolve_provenance(EXPERIMENT_DIR, deck)
+
+    source = result.source_record_id
+    snapshot = EXPERIMENT_DIR / "netlist-snapshots" / f"{source}.spice"
+    record = (EXPERIMENT_DIR / "records" / f"{source}.md").read_text()
+    env = dict(line[2:].split(": ", 1) for line in record.split("## Environment\n", 1)[1].splitlines()
+               if line.startswith("- ") and ": " in line)
+    deck = snapshot.read_bytes()
+    digest = hashlib.sha256(deck).hexdigest()
+    if env["DUT netlist sha256"].strip("`") != digest:
+        raise ValueError(f"{source}: source record and snapshot have different netlist hashes")
+    record_id = evidence.new_record_id()
+    (snapshot.parent / f"{record_id}.spice").write_bytes(deck)
+    return evidence.ProvenanceInfo(record_id, EXPERIMENT_DIR / "records" / f"{record_id}.md",
+                                   digest, env["PDK"], env["ngspice"])
+
+
 def write_evidence(
     result: McResult,
     note: str = "",
-    target_limit_lsb: float = DRAFT_INL_DNL_TARGET_LSB,
+    target_limit_lsb: float = CAMPAIGN_LIMIT_LSB,
     target_yield: float = 0.99,
     supersedes: str = "",
 ) -> tuple[Path, bool]:
-    sample_netlist = build_netlist(pdk.resolve(), result.mismatch_corner, TEMP_C, NOMINAL_SUPPLY_V, result.seed)
-    prov = evidence.resolve_provenance(EXPERIMENT_DIR, sample_netlist)
+    prov = draw_provenance(result)
     record_id = prov.record_id
     record_path = prov.record_path
     netlist_sha = prov.netlist_sha
@@ -598,7 +559,7 @@ def write_evidence(
         a(f"- **Note**: {note}")
     overall_ok = negctrl_ok and positive_ok
     a(f"- **Overall**: {'PASS' if overall_ok else 'FAIL'} (harness/negative-control validity; "
-      "DNL/INL magnitude itself is reported informationally below against the DRAFT target, "
+      "DNL/INL magnitude is reported against the selected diagnostic criterion, "
       "not gated as pass/fail -- the target row is not yet ratified)")
     a("")
     a("## DNL/INL distributions (mismatch-enabled draws, worst-case per draw across the sampled code set)")
@@ -659,13 +620,6 @@ def write_evidence(
             "known, already-filed environment gap, not a new one filed by this record."
         )
         a("")
-    a(
-        "No spec row is relaxed to make this result pass or fail -- the target above is "
-        "quoted verbatim from its source (spec/target-spec.md's DRAFT row, or DR-007's "
-        "candidate revised proposal) and explicitly labeled DRAFT/candidate throughout, per "
-        "CLAUDE.md's 'do not invent settled numbers to replace the drafts' rule."
-    )
-    a("")
     extra_env = {"MC seed": str(result.seed), "MC N": str(n)}
     if result.source_record_id:
         extra_env["Reanalysis of"] = f"`sim/cdac-array-transfer/records/{result.source_record_id}.md` (no new ngspice run)"
@@ -690,8 +644,7 @@ ANALYTIC_GAIN_3SIGMA_LSB = 1.4191  # DR-003 Item 3 as updated by DR-019: 3*32*si
 def write_gain_error_evidence(result: McResult, supersedes: str = "", note: str = "") -> tuple[Path, bool]:
     """Mint a gain-error (mismatch half) record from a McResult, normally a
     `reanalyze_from_logs()` one. Informational: no spec row is touched."""
-    sample_netlist = build_netlist(pdk.resolve(), result.mismatch_corner, TEMP_C, NOMINAL_SUPPLY_V, result.seed)
-    prov = evidence.resolve_provenance(EXPERIMENT_DIR, sample_netlist)
+    prov = draw_provenance(result)
     g = gain_error_summary(result)
     n = result.n
     neg_spans = g["plain_span_v"]
@@ -713,7 +666,7 @@ def write_gain_error_evidence(result: McResult, supersedes: str = "", note: str 
     a("")
     a(f"- **Record ID**: {prov.record_id}")
     a(
-        "- **Claim**: mismatch half of the CDAC gain error -- Monte Carlo check of DR-003 Item 3's "
+        "- **Claim**: per-code diagnostic of the span between independently sampled endpoint arrays. Compare with DR-003 Item 3's "
         f"analytic `sigma = 32*sigma_u` (`{ANALYTIC_GAIN_3SIGMA_LSB} LSB` at 3-sigma, DR-019 `C_u`). "
         "Evidence for DR-022 Open item 3 (issue #756). Adds NO spec row and changes no value in "
         "`spec/target-spec.md` (DRAFT until issue #1)."
@@ -799,10 +752,6 @@ def write_gain_error_evidence(result: McResult, supersedes: str = "", note: str 
     extra_env = {"MC seed": str(result.seed), "MC N": str(n)}
     if result.source_record_id:
         extra_env["Reanalysis of"] = f"`sim/cdac-array-transfer/records/{result.source_record_id}.md` (no new ngspice run)"
-        extra_env["Tool-version caveat"] = (
-            "the PDK/ngspice lines above describe the host that re-parsed the logs; the draws themselves were "
-            "simulated under the SOURCE record's environment (see its Environment block). Not controlled for here."
-        )
     L.extend(evidence.environment_block(
         pdk_line=prov.pdk_line, ngspice_line=prov.ng_version, netlist_sha256=prov.netlist_sha, extra=extra_env,
     ))
@@ -837,12 +786,12 @@ def main() -> int:
         help="with --reanalyze --record: mint the mismatch gain-error record (issue #756) instead of the DNL/INL one",
     )
     ap.add_argument(
-        "--target-limit-lsb", type=float, default=DRAFT_INL_DNL_TARGET_LSB,
-        help="candidate INL/DNL |limit| in ratified LSB for the klt yield evaluation (default: the DRAFT spec row's 1.0)",
+        "--target-limit-lsb", type=float, default=CAMPAIGN_LIMIT_LSB,
+        help="candidate INL/DNL |limit| in ratified LSB for the klt yield evaluation (default: historical campaign criterion of 1.0 LSB)",
     )
     ap.add_argument(
         "--target-yield", type=float, default=0.99,
-        help="target_yield passed to klt yield (default: 0.99, matching the DRAFT spec row's convention)",
+        help="target_yield passed to klt yield (default: 0.99)",
     )
     args = ap.parse_args()
 

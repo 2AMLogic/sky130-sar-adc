@@ -28,7 +28,10 @@
   "monte_carlo": {
     "n": 368,
     "seed": 1,
-    "vary": "mismatch"
+    "vary": "mismatch",
+    "seed_scope": "shared",
+    "seed_mode": "sequential",
+    "mismatch_scale": 1
   },
   "measurements": [
     {
