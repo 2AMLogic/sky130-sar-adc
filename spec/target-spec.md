@@ -236,7 +236,9 @@ maximum, and was never ratified as one.
 table below. It is **proposed**, not operator-ratified, and it changes no row
 of the Target table. Voltages are with respect to the pin's own domain
 return (`GND` for the analog domain, `VGND` for the digital domain, per
-DR-010).
+DR-010). Apply the pin windows together with the ±15 mV return-offset limit.
+For a signal crossing domains, also check its voltage against the receiving
+domain's instantaneous return and rail.
 
 | Pin / quantity | Limit | Kind of limit |
 |---|---|---|
@@ -253,7 +255,7 @@ DR-010).
 | ESD (HBM / CDM) and latch-up current | **open — no PDK-published rating** | — |
 | `res_generic_po` terminal voltage | **open — the PDK publishes no bound** | — |
 | Internal bootstrap nodes (`G_P`/`G_N` and the devices on them) | **open — above `1.95 V` at the nominal supply in committed evidence** | — |
-| `VGND` − `GND` offset | **open — no bound stated** | — |
+| `VGND` − `GND` at the die pins | **−15 to +15 mV** | proposed integration limit from the bonded, decoupled [nine-corner package simulation](../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md) (DR-026, item 7) |
 | `sky130_fd_pr__special_nfet_01v8` (84 devices in `dfrtp_1` on `VPWR`) | **open — bound not carried by DR-026** | — |
 | `TOP_P` / `TOP_N` (internal summing nodes) | **open — no bound stated** | — |
 

@@ -157,10 +157,12 @@ is read across that mapping, which is stated here rather than left implicit.
 
 ## Decision
 
-**This block's absolute limits are stated as the table below, for the pin
-classes the PDK's published device bounds reach, and as named open gaps for
-the rest.** All voltages are with respect to the pin's own domain return
-(`GND` for the analog domain, `VGND` for the digital domain, per DR-010).
+The table gives the PDK-sourced device limits, the pin windows derived
+from them and the simulated basis for the proposed die-return offset limit.
+Supply and signal-pin windows use their own domain return
+(`GND` for analog, `VGND` for digital, per DR-010). Apply them together with
+row 14's 15 mV return-offset limit. At a domain crossing, check the signal
+against the receiving domain's instantaneous return and rail as well.
 
 | Pin / quantity | Limit | Kind of limit | Sourced from |
 |---|---|---|---|
@@ -168,8 +170,8 @@ the rest.** All voltages are with respect to the pin's own domain return
 | `VPWR` (digital supply) | 0 to **1.95 V** | PDK model-validity bound | `nfet_01v8` and `pfet_01v8_hvt` (the `sky130_fd_sc_hd` cells are built from them; the `hvt` bound is identical), **excluding** the 84 `special_nfet_01v8` devices in `dfrtp_1` (Open item 8); corroborated by the `1v95` Liberty top corner |
 | `VINP`, `VINN`, `VCM` (analog inputs) | 0 to **1.95 V**, and never above `VDD` — a bound on the *pin*, **not** on the internal bootstrap nodes (Open item 6) | chosen external drive window, inside the per-pin body-source inequalities (below), over pin-connected terminal pairs only | `nfet_01v8`/`pfet_01v8` terminal-pair bounds |
 | `VREFP`, `VREFN` (reference inputs) | 0 to **1.95 V**, and never above `VDD`; an external drive constraint — the terminal envelope through CDAC switching is not derived (Open item 6) | chosen external drive window, inside the per-pin body-source inequalities (below), over pin-connected terminal pairs only | `nfet_01v8`/`pfet_01v8` terminal-pair bounds (`XCp_term`/`XCn_term` tie `VREFN` to internal `TOP_P`/`TOP_N`; plate differential is carried on the CDAC unit-cap row and Open item 9) |
-| `CLK`, `RST_B` (digital inputs) | 0 to **1.95 V**, and never above `VPWR`, both with respect to `VGND` (Open item 7) | chosen external drive window (below) | same |
-| `DOUT9..DOUT0`, `BUSY` (digital outputs) | 0 to **1.95 V** with respect to `VGND`, and never above `VPWR` (Open item 7); bounds both an externally imposed (back-driven) pin voltage and the driven logic swing, each within `[0, VPWR]` | chosen external drive window (below) | `pfet_01v8_hvt` `V_BS` of the `sky130_fd_sc_hd` output-stage devices (source on the output pin, body on `VPWR`) |
+| `CLK`, `RST_B` (digital inputs) | 0 to **1.95 V**, and never above `VPWR`, both with respect to `VGND` | chosen external drive window (below) | same |
+| `DOUT9..DOUT0`, `BUSY` (digital outputs) | 0 to **1.95 V** with respect to `VGND`, and never above `VPWR`; bounds both an externally imposed (back-driven) pin voltage and the driven logic swing, each within `[0, VPWR]` | chosen external drive window (below) | `pfet_01v8_hvt` `V_BS` of the `sky130_fd_sc_hd` output-stage devices (source on the output pin, body on `VPWR`) |
 | CDAC unit-cap plate-to-plate | `\|V\|` ≤ **5.0 V** | PDK model-validity bound | MiM capacitor entry (`\|V_c0 − V_c1\|` between `TOP_P`/`TOP_N` and each unit cap's bottom plate; worst-case plate differential across the input range and switching phases is not derived here — see Open item 9 for the isolated-CDAC `TOP_P`/`TOP_N` figures) |
 | Pin undershoot below the domain return | **OPEN — no PDK-published rating** | — | see Open items 1 |
 | Operating temperature | **OPEN — no PDK-published rating.** Evidence is swept at −40/27/125 °C (ratified Corners row, DR-003): an evidenced range, **not** a rating | — | see Open items 2 |
@@ -177,7 +179,7 @@ the rest.** All voltages are with respect to the pin's own domain return
 | ESD (HBM / CDM) and latch-up current | **OPEN — no PDK-published rating** | — | see Open items 3 |
 | `res_generic_po` terminal voltage (smoke test only, not in the ADC) | **OPEN — the PDK publishes no bound for it** | — | see Open items 4 |
 | Internal bootstrap nodes (`G_P`/`G_N` and the devices on them) | **OPEN — exceed 1.95 V at the nominal 1.80 V supply in committed evidence** | — | see Open items 6 |
-| `VGND` − `GND` offset between the two domain returns | **OPEN — no bound stated** | — | see Open items 7 |
+| `VGND` − `GND` at the die pins | **−15 to +15 mV** | proposed integration limit for the bonded, decoupled block | [Nine-corner supply-impedance record](../../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md), `package` arm (derivation in item 7 below) |
 | `sky130_fd_pr__special_nfet_01v8` (84 devices in `dfrtp_1` on `VPWR`) | **OPEN — bound not carried by this record** | — | see Open items 8 |
 | `TOP_P` / `TOP_N` (sampling-front-end / CDAC / comparator summing nodes) | **OPEN — no bound stated** | — | see Open items 9 |
 
@@ -493,16 +495,25 @@ operating point (Open item 6).
    yet have (e.g. a terminal-extrema measurement over the front end and
    CDAC across the ratified corner set).
 
-7. **Offset between the two domain returns.** Every digital-pin bound above
-   is stated with respect to `VGND`, and every analog-pin bound with respect
-   to `GND`. DR-010 ratifies `VGND` as a **separate pin** over a shared
-   p-substrate, and the pins that cross between domains (e.g. `CLK` into the
-   standard-cell bank, comparator and DAC controls out of it) therefore see
-   the terminal pair `pin − (own return)` only if `VGND` and `GND` are close.
-   No bound on `|VGND − GND|` is stated anywhere in this repository, and the
-   PDK publishes none, so none is stated here. Settled by: the operator or
-   the padframe owner, together with the supply-impedance evidence for
-   DR-010's partition (`sim/supply-impedance-sensitivity/`).
+7. **Return offset (addressed by row 14).** Keep the die-pin difference
+   `Δ = VGND − GND` within ±15 mV. The [supply-impedance record](../../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md)
+   models separate bonds to the off-die star, with DR-015's 102.2 mΩ and
+   1.914 nH per terminal, a 30 Ω substrate link, and DR-017 decoupling.
+   Each of its nine `package` logs gives separate extrema for the digital
+   return (`vgnd_die`) and the analog return (`gnd_die`) over the same
+   3.2–4.2 µs conversion. At each corner, subtract the analog maximum from
+   the digital minimum for a lower bound on Δ, and the analog minimum from
+   the digital maximum for an upper bound. The widest bounds occur at
+   [ff/27 °C/1.80 V](../../sim/supply-impedance-sensitivity/corners/20260926-050045-8e62675/package__ff_27c_1.80v.log).
+   In mV they are `−9.03893 − 5.46911 = −14.50804` and
+   `6.12273 − (−8.49541) = 14.61814`. Rounding outward gives the proposed
+   ±15 mV budget. The return extrema can occur at different times. Silicon
+   tolerance, startup and other package networks require separate verification.
+
+   For example, a digital input driven relative to analog ground sees
+   `V(pin) − VGND = (V(pin) − GND) − Δ`. Check that voltage against
+   `[0, VPWR − VGND]` while meeting row 14. For an analog input driven
+   relative to digital ground, add Δ and check against `[0, VDD − GND]`.
 
 8. **`sky130_fd_pr__special_nfet_01v8` on `VPWR`.** Four of these sit in each
    `sky130_fd_sc_hd__dfrtp_1`, which the netlist instantiates 21 times

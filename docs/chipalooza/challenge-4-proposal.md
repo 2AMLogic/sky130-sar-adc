@@ -225,7 +225,7 @@ and no row of §4 is relaxed or moved by this pass.
 | Proposal states "the type of IP block", and the block "should be … useful within the context of a system-on-chip" | §1 — a 10-bit differential charge-redistribution SAR ADC, a block class an SoC routinely needs; the device inventory behind that description is re-derived from [`design/sar_adc_top.spice`](../../design/sar_adc_top.spice) by check 20 of the [citation gate](check_proposal_citations.py) rather than asserted. The page points participants at the earlier Efabless challenge's designs as a starting point; per `CLAUDE.md`'s clean-room rule this design takes nothing from any of them, which costs nothing here — the page permits reuse, it does not require it | **MET** |
 | "List of I/O, including test ports" | §2.2 pad table (every port categorised against a slot) and §2.3's verbatim `.subckt sar_adc_top` port list; both are machine-checked against `design/sar_adc_top.spice` by check 10 of the [citation gate](check_proposal_citations.py), so a port cannot be added, dropped or re-categorised here without failing CI | **MET** for the port list. For the additional clause in `get-involved.html`, see the per-pad declarations in §2.2.3 and the source comparison in §2.2.4. |
 | "Functional description of the IP block" | §3 | **MET** |
-| "A target specification with all relevant characteristics, including average, minimum, and maximum values (as appropriate), **and absolute limits**" | §4 carries a `Target (min/typ/max)` column and a per-row verdict for every row, traced to [`spec/target-spec.md`](../../spec/target-spec.md) or a dated `sim/` record. **Absolute limits are now stated too** (2026-11-13, #834): §4's "Absolute limits" subsection and `spec/target-spec.md`'s section of the same name carry [DR-026](../../spec/decision-records/DR-026-absolute-maximum-ratings.md)'s bounds for the supplies (`VPWR` only for the `nfet_01v8`/`pfet_01v8_hvt` devices, excluding the 84 `special_nfet_01v8` devices in `dfrtp_1`), the analog and reference inputs, the digital inputs and outputs, and the CDAC unit-cap plates. They are **model-validity bounds read from the PDK's own device documentation, not foundry absolute maxima** — the open PDK publishes no damage threshold — and the remaining rows (pin undershoot, operating and storage temperature, ESD/latch-up, the internal bootstrap nodes, the `VGND`−`GND` offset, the 84 `special_nfet_01v8` devices in `dfrtp_1`, the `TOP_P`/`TOP_N` summing nodes) stay open with no number, because the PDK publishes no rating for them. The ±10 % supply span (1.62 / 1.80 / 1.98 V) in §4 remains a *verification grid* (DR-003), not an absolute maximum rating; the page separately requires conformance to the Sky130 process's own "voltage limits", and DR-026 records that the grid's 1.98 V top point sits above the PDK's published 1.95 V bound — an operator decision, not resolved here | **PARTIAL — min/typ/max MET; absolute limits STATED for the bounded pin classes, remaining rows still open, DR-026 unratified** (§7 item 12) |
+| "A target specification with all relevant characteristics, including average, minimum, and maximum values (as appropriate), **and absolute limits**" | §4 carries a `Target (min/typ/max)` column and a per-row verdict for every row, traced to [`spec/target-spec.md`](../../spec/target-spec.md) or a dated `sim/` record. **Absolute limits are now stated too** (2026-11-13, #834): §4's "Absolute limits" subsection and `spec/target-spec.md`'s section of the same name carry [DR-026](../../spec/decision-records/DR-026-absolute-maximum-ratings.md)'s bounds for the supplies (`VPWR` only for the `nfet_01v8`/`pfet_01v8_hvt` devices, excluding the 84 `special_nfet_01v8` devices in `dfrtp_1`), the analog and reference inputs, the digital inputs and outputs, and the CDAC unit-cap plates. They are **model-validity bounds read from the PDK's own device documentation, not foundry absolute maxima** — the open PDK publishes no damage threshold — and the remaining rows (pin undershoot, operating and storage temperature, ESD/latch-up, the internal bootstrap nodes, the 84 `special_nfet_01v8` devices in `dfrtp_1`, the `TOP_P`/`TOP_N` summing nodes) stay open with no number, because the PDK publishes no rating for them. Row 14 separately proposes a ±15 mV die-return offset budget from the bonded-package simulation (§4). The ±10 % supply span (1.62 / 1.80 / 1.98 V) in §4 remains a *verification grid* (DR-003), not an absolute maximum rating; the page separately requires conformance to the Sky130 process's own "voltage limits", and DR-026 records that the grid's 1.98 V top point sits above the PDK's published 1.95 V bound — an operator decision, not resolved here | **PARTIAL — min/typ/max MET; absolute limits STATED for the bounded pin classes, remaining rows still open, DR-026 unratified** (§7 item 12) |
 | "An outline of a test plan for validating the IP block through measurement" | §5, written against the current port list and gated for port parity by the citation gate's test-plan check | **MET** |
 | "List of any equipment available for use in testing" and "CVs of the designers", both "sent separately from the proposal document" | Outside this document by the page's own instruction, and outside what this repository holds: both are operator-held material | **N/A here — operator action** |
 | "personal and institutional details are to be left out of the main proposal document" | This document names no individual. The single institutional string in it is §8's Apache-2.0 attribution line ("Copyright 2026 2AM Logic"), which is a licence fact rather than designer identification — removing it would misstate the licence this repository ships under | **Flagged, not changed** — whether the organisers read a licence copyright line as an institutional detail is theirs to say, not this pass's to assume |
@@ -2264,9 +2264,8 @@ was never ratified as one.
 (**proposed**, 2026-11-13, issue #834) states the limits below. They are
 carried in
 [`spec/target-spec.md`](../../spec/target-spec.md)'s own "Absolute limits"
-section, which is deliberately outside its `## Target table`: an absolute
-limit is a bound on use, not a measurable claim, so it has no testbench and
-no entry in `sim/spec-coverage.json`. Voltages are with respect to the pin's
+section, outside its `## Target table`. These limits specify conditions of
+use and have no entry in `sim/spec-coverage.json`. Pin voltages use the pin's
 own domain return (`GND` for the analog domain, `VGND` for the digital
 domain, per §2.1 and
 [DR-010](../../spec/decision-records/DR-010-digital-supply-domain-partition.md)):
@@ -2289,6 +2288,12 @@ domain, per §2.1 and
   model-validity bound on `|V_c0 − V_c1|` between `TOP_P`/`TOP_N` and each
   unit cap's bottom plate; worst-case plate differential across the input
   range and switching phases is not derived here — DR-026 Open item 9).
+- **Die-return offset** — keep `VGND − GND` between **−15 and +15 mV**.
+  DR-026 item 7 derives this integration limit from the [nine-corner
+  supply-impedance record](../../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md)
+  for separate bonds and on-die decoupling. Apply it together with the
+  pin windows above. At a crossing, check the pin against the receiving
+  domain's instantaneous return and supply.
 - **Open, with no number stated**: pin undershoot below the domain return
   (carried open — the PDK publishes no pin rating; the device-pair rule
   gives only a necessary bound of −0.3 V on `VINP`/`VINN`, not promoted to a
@@ -2298,14 +2303,13 @@ domain, per §2.1 and
   (`G_P = TOP_P + Vgs(Msw_p) = 1.6000 + 1.6878 = 3.2878 V` at `VINP = 1.6 V`,
   `tt/27C/1.8V`, `sim/sampling-frontend/records/20261106-193500-8d6bce2.md`,
   against the 1.95 V span — a model-validity excursion at nominal supply,
-  not resolved, DR-026 Open item 6); and the `VGND`−`GND` offset (Open item
-  7); the 84 `sky130_fd_pr__special_nfet_01v8` devices in `dfrtp_1` on
+  not resolved, DR-026 Open item 6); the 84 `sky130_fd_pr__special_nfet_01v8` devices in `dfrtp_1` on
   `VPWR`, whose bound the `VPWR` row above does not carry (Open item 8); and
   the `TOP_P` / `TOP_N` summing nodes, for which no bound is stated and which
   stay unbounded here (Open item 9). The PDK publishes no rating for the first
   four, so each is named as a gap rather than filled — per this repository's
-  own rule that a value which cannot be sourced is left open. (DR-026 carries a fifth open
-  row, the terminal voltage of `sky130_fd_pr__res_generic_po`, which bounds
+  own rule that a value which cannot be sourced is left open. (DR-026 also leaves open
+  the terminal voltage of `sky130_fd_pr__res_generic_po`, which bounds
   nothing here: that device appears only in `design/smoke_test.sch`, never
   in `design/sar_adc_top.spice`.)
 
@@ -6854,7 +6858,7 @@ tracker already owns.
     (a) #834 — **addressed in part, 2026-11-13; see below**, (b) #835 — closed by this pass, item 13 — (c) no
     separate issue — it is a standing note on this document's own two DRAFT
     rows rather than a unit of work. (a) **Absolute limits: stated this pass
-    for most pin classes, eight rows still open, and one conflict with the
+    for most pin classes, seven proposal rows still open, and one conflict with the
     ratified corner grid surfaced (#834).** When this item was first written
     the page's proposal-content list asked for "absolute limits" alongside
     average/minimum/maximum values, §4 gave only min/typ/max per row, and
@@ -6865,7 +6869,8 @@ tracker already owns.
     (**proposed**) now bounds the two supplies (the digital supply `VPWR` only
     for the `nfet_01v8` and `pfet_01v8_hvt` devices, not the 84
     `special_nfet_01v8` devices in `dfrtp_1`), the analog and reference
-    inputs, the digital inputs and outputs, and the CDAC unit-cap plates; §4's
+    inputs, the digital inputs and outputs, and the CDAC unit-cap plates. It
+    also proposes a ±15 mV integration limit on the die-return offset. §4's
     "Absolute limits" subsection reports them, and `spec/target-spec.md`
     carries them in a section of its own outside its `## Target table`. **What
     has not changed**: the ±10 % supply span §4 reports at is still a
@@ -6873,14 +6878,13 @@ tracker already owns.
     it one. **Rows remain open with no number stated** — pin undershoot below the
     domain return, operating temperature, storage temperature, and ESD
     (HBM/CDM) plus latch-up current (the PDK publishes no rating for these),
-    and four more this revision adds: the internal bootstrap nodes, which sit
+    and three further rows remain open: the internal bootstrap nodes, which sit
     above `1.95 V` at the nominal supply (`G_P` = 3.2878 V at `VINP` = 1.6 V,
-    `tt/27C/1.8V`; DR-026 Open item 6), the `VGND`−`GND` offset (Open
-    item 7), the 84 `special_nfet_01v8` devices in `dfrtp_1` on `VPWR` (Open
+    `tt/27C/1.8V`; DR-026 Open item 6), the 84 `special_nfet_01v8` devices in `dfrtp_1` on `VPWR` (Open
     item 8), and the `TOP_P` / `TOP_N` summing nodes, which stay unbounded
     (Open item 9); the ESD row is additionally a padframe property, not a
     property of this block, which has no pads of its own (§2.2), so it meets
-    item 11(b) there rather than here. **The numbers are model-validity
+    item 11(b) there rather than here. **The PDK voltage limits are model-validity
     bounds, not foundry absolute maxima** — the open PDK publishes no damage
     threshold for any device — and every statement of them in this document
     says so. **And a conflict with the ratified corner grid is now on the
