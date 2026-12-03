@@ -572,9 +572,11 @@ outside its published model span (Open item 6).
    Against a `0 V` bottom plate (`VREFN = 0 V` in that bench, e.g. across
    `XCp_term`/`XCn_term`, named `Xterm_*` in `tb_cdac_array_transfer.spice`),
    `2.96629 V` is inside the 5.0 V MiM plate-to-plate span (`5.0 / 2.96629 ≈
-   1.69×` at that operating condition), while `2.69716 V` is already above the
-   1.95 V core-FET span at nominal supply.
-   The row is nevertheless carried **OPEN**, with no bound stated on
+   1.69×` at that operating condition). `2.69716 V` is a top-plate node
+   excursion relative to ground, not a transistor terminal-pair voltage: the
+   1.95 V core-FET limit applies across named transistor terminals, and
+   integrated transistor stress at `TOP_P`/`TOP_N` is left open here.
+   The row is carried **OPEN**, with no bound stated on
    `TOP_P`/`TOP_N` or on worst-case CDAC plate differential: that bench drives
    `cdac_array` **in isolation** from the sampling front end, comparator and
    SAR logic, initialized to `Vcm = VDD/2` via an ideal testbench switch over
