@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # layout/bin/test_flow_common.sh -- self-test for layout/bin/_flow_common.sh's
-# shared flow helpers (issue #915).
+# shared flow helpers (issues #915 and #1161).
 #
 #   layout/bin/test_flow_common.sh
 #
@@ -25,6 +25,22 @@
 #      finds violations, a normal documented outcome each fanout invocation
 #      must survive (`|| true`), and only a violation-bearing run reaches
 #      that path (#940).
+#
+# The #1161 stage helpers (draw_and_compose_route, run_drc_fixture,
+# run_lvs_case) hoist blocks that were copy-pasted across the five composed
+# block flows precisely so that their guards could be reached here, once for
+# every caller:
+#
+#   4. the missing-GDS guard of `draw_and_compose_route` -- a `klt
+#      gen-compose` that ran but wrote no composed GDS must exit 1 naming the
+#      caller, dump compose.json to stderr, and still move reports/LATEST. No
+#      passing flow ever reaches it.
+#   5. the `|| true` of `run_drc_fixture` and `run_lvs_case` -- a DRC fixture
+#      exists to violate (exit 3) and a `broken` reference exists to mismatch
+#      (exit 3), and the caller must run on past both.
+#   6. the request JSON `run_lvs_case` emits -- one schema for every caller,
+#      for the empty and the suffixed variants and for both
+#      `combine_devices` settings, so no caller can drift a field.
 #
 # Each assertion that has a meaningful opposite is run against both arms (a
 # failing AND a passing render-record.py; an absent AND a present `klt`; a
@@ -65,6 +81,34 @@ expect_contains() {
   fi
 }
 
+# json_get <file> <dotted-key> -- echo the value at <dotted-key> in the JSON
+# document <file>, re-serialized by python's json module (so a boolean prints
+# as true/false and a string keeps its quotes), or `null` when absent.
+json_get() {
+  python3 -c '
+import json, sys
+node = json.load(open(sys.argv[1]))
+for part in sys.argv[2].split("."):
+    node = node.get(part) if isinstance(node, dict) else None
+print(json.dumps(node))
+' "$1" "$2"
+}
+
+# expect_json_eq <what> <want-json> <file> <dotted-key> -- like expect_eq, but
+# the value at <dotted-key> is compared to <want-json> as a PARSED object:
+# key order and whitespace in the heredoc under test are not the contract, the
+# fields (and the absence of extra ones) are.
+expect_json_eq() {
+  local what="$1" want="$2" got
+  got="$(json_get "$3" "$4" 2>/dev/null)"
+  if python3 -c 'import json, sys; sys.exit(0 if json.loads(sys.argv[1]) == json.loads(sys.argv[2]) else 1)' \
+    "$want" "$got" 2>/dev/null; then
+    ok "$what"
+  else
+    fail "$what" "$want" "$got"
+  fi
+}
+
 # --- A throwaway block tree ---------------------------------------------------
 # Mirrors the real layout/<block>/ shape closely enough for the helpers:
 #   $T/layout/bin/_flow_common.sh   the file under test (copied, not sourced
@@ -72,11 +116,15 @@ expect_contains() {
 #                                   exercised against the fake tree)
 #   $T/layout/.venv/bin/klt         stub: records its argv, answers `pdk find`
 #   $T/layout/testblock/bin/        stub render-record.py + the test callers
+#   $T/layout/stageblock/           a second block whose run-flow.sh drives the
+#                                   #1161 stage helpers, with its own stub
+#                                   render-record.py, DRC fixture and references
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
 
 mkdir -p "$T/layout/bin" "$T/layout/.venv/bin" \
-         "$T/layout/testblock/bin" "$T/layout/testblock/reports"
+         "$T/layout/testblock/bin" "$T/layout/testblock/reports" \
+         "$T/layout/stageblock/bin" "$T/layout/stageblock/drc"
 cp "$LAYOUT_DIR/bin/_flow_common.sh" "$T/layout/bin/_flow_common.sh"
 # `new_record_id` shells out to `git -C <repo-root> rev-parse --short HEAD`,
 # so the fake tree needs to be a repo with one commit.
@@ -89,15 +137,40 @@ cat > "$T/layout/.venv/bin/klt" <<'EOF'
 #!/usr/bin/env bash
 # Stub klt. `pdk find` succeeds; `report` writes nothing of consequence. Every
 # call is appended to $KLT_CALLS. `drc` emits a recognisable envelope first,
-# then exits 3 when the block id contains `dirty`: violations are a normal
+# then exits 3 when the block id contains `dirty` or names a DRC negative-
+# control `fixture` (which exists to violate): violations are a normal
 # documented `klt drc` outcome, and the real `klt drc --format json` writes
 # its envelope to stdout even on that exit (#940).
+#
+# The stage verbs the #1161 helpers drive are modelled just far enough for
+# their file side effects: `draw` creates its `-o` target, `gen-compose`
+# writes ${COMPOSE_TOP:-gen_compose_0}.gds unless COMPOSE_OMIT_GDS is set
+# (the "ran, but produced no composed GDS" arm), and `lvs` exits 3 on a
+# request whose name contains `broken` -- a mismatch against a negative-
+# control reference, the outcome every flow's `|| true` exists to survive.
 [[ -n "${KLT_CALLS:-}" ]] && printf '%s\n' "$*" >> "$KLT_CALLS"
 case "$1" in
   "pdk") exit 0 ;;
   "drc")
     echo "{\"stub_drc\": \"$2\"}"
-    case "$(basename "$2" .gds)" in *dirty*) exit 3 ;; esac
+    case "$(basename "$2" .gds)" in *dirty*|*fixture*) exit 3 ;; esac
+    ;;
+  "draw")
+    out=""
+    while [[ $# -gt 0 ]]; do
+      if [[ "$1" == "-o" ]]; then shift; out="$1"; fi
+      shift
+    done
+    [[ -n "$out" ]] && : > "$out"
+    echo "{\"stub_draw\": \"$out\"}"
+    ;;
+  "gen-compose")
+    [[ -z "${COMPOSE_OMIT_GDS:-}" ]] && : > "${COMPOSE_TOP:-gen_compose_0}.gds"
+    echo "{\"stub_compose\": \"${COMPOSE_TOP:-gen_compose_0}\"}"
+    ;;
+  "lvs")
+    echo "{\"stub_lvs\": \"$2\"}"
+    case "$2" in *broken*) exit 3 ;; esac
     ;;
   *) : ;;
 esac
@@ -156,6 +229,61 @@ require_klt "${KLT_PATH:-$LAYOUT_DIR/.venv/bin/klt}"
 echo "require_klt accepted"
 EOF
 chmod +x "$BLOCK/bin/run-direct.sh"
+
+# The #1161 stage helpers, in the order a composed block flow runs them: the
+# shared draw + gen-compose + composed-GDS guard, the DRC negative-control
+# fixture, and one LVS case. Named run-flow.sh for the same reason as above:
+# the missing-GDS guard's stderr line must name the calling script. Arms are
+# environment-selected: COMPOSE_OMIT_GDS drives the missing-GDS guard,
+# ROUTE_CELL_OVERRIDE the custom-cell-name arm (unset = the default ROUTE),
+# and LVS_SUFFIX/LVS_COMBINE pick the LVS variant -- an empty suffix is the
+# known-good reference, `.broken-device` makes the stub `klt lvs` exit 3.
+SBLOCK="$T/layout/stageblock"
+cp "$BLOCK/bin/render-record.py" "$SBLOCK/bin/render-record.py"
+echo '{"stub_fixture": "nwell_rules_fixture"}' > "$SBLOCK/drc/nwell_rules_fixture.json"
+echo "stub good reference" > "$SBLOCK/reference.spice"
+echo "stub corrupted reference" > "$SBLOCK/reference.broken-device.spice"
+cat > "$SBLOCK/bin/run-flow.sh" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+BLOCK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+LAYOUT_DIR="$(cd "$BLOCK_DIR/.." && pwd)"
+source "$LAYOUT_DIR/bin/_flow_common.sh"
+flow_init "$BLOCK_DIR"
+flow_begin_record "$BLOCK_DIR"
+echo "RECORD_ID=$RECORD_ID"
+echo "OUT_DIR=$OUT_DIR"
+TOP=gen_compose_0
+# build_layout.py's job in a real flow: the two requests the helpers consume.
+: > "$OUT_DIR/draw.request.json"
+: > "$OUT_DIR/compose.request.json"
+# NO_ERREXIT turns `set -e` off around the draw/compose helper: under the real
+# callers' errexit a bare `return 1` from the helper would end the script just
+# as an `exit 1` does, so only with errexit off does the script ending prove
+# the guard itself is terminal.
+stage_draw_compose() {
+  if [[ -n "${NO_ERREXIT:-}" ]]; then set +e; fi
+  # Unquoted on purpose: unset, this expands to no fourth argument at all, so
+  # the helper's default cell name applies.
+  draw_and_compose_route "$BLOCK_DIR" "$TOP" composed.gds ${ROUTE_CELL_OVERRIDE:-}
+  set -e
+}
+stage_draw_compose
+echo "AFTER_COMPOSE"
+run_drc_fixture "$BLOCK_DIR/drc/nwell_rules_fixture.json" NWELL_RULES_FIXTURE drc.fixture.json
+echo "AFTER_FIXTURE"
+# Reference preparation stays in the caller, as in every real flow.
+cp "$BLOCK_DIR/reference${LVS_SUFFIX:-}.spice" "$OUT_DIR/reference${LVS_SUFFIX:-}.spice"
+run_lvs_case "${LVS_SUFFIX:-}" composed.gds "$TOP" composed "$LVS_COMBINE"
+echo "AFTER_LVS"
+# A placeholder for the composed layout's own DRC envelope, which no stage
+# helper here produces but finish_record's `klt report` names. lvs.json gets
+# no such placeholder: for the empty suffix it IS the envelope under test.
+: > "$OUT_DIR/drc.json"
+finish_record "$BLOCK_DIR" "$OUT_DIR" "$RECORD_ID"
+echo "UNREACHABLE: finish_record returned instead of exiting"
+EOF
+chmod +x "$SBLOCK/bin/run-flow.sh"
 
 echo "$PROG: block tree at $T"
 
@@ -351,6 +479,204 @@ if [[ "$fail_out" == *"UNREACHABLE"* ]]; then
 else
   ok "finish_record is terminal (exits, does not return)"
 fi
+
+# --- 6. The stage helpers' negative controls: the stub's own arms -----------
+# "the caller survived exit 3" is only evidence if something really exited 3.
+# Each arm the next two sections depend on is checked on the stub directly
+# first: a gate nobody has watched fail is a gate nobody knows works.
+mkdir "$T/stub-probe"
+set +e
+( cd "$T/stub-probe" && "$T/layout/.venv/bin/klt" drc nwell_rules_fixture.gds \
+    --deck sky130 --format json ) >/dev/null 2>&1
+stub_fixture_rc=$?
+( cd "$T/stub-probe" && "$T/layout/.venv/bin/klt" drc clean.gds \
+    --deck sky130 --format json ) >/dev/null 2>&1
+stub_clean_rc=$?
+( cd "$T/stub-probe" && "$T/layout/.venv/bin/klt" lvs lvs.broken-device.request.json \
+    --format json ) >/dev/null 2>&1
+stub_broken_rc=$?
+( cd "$T/stub-probe" && "$T/layout/.venv/bin/klt" lvs lvs.request.json \
+    --format json ) >/dev/null 2>&1
+stub_good_rc=$?
+( cd "$T/stub-probe" && COMPOSE_OMIT_GDS=1 "$T/layout/.venv/bin/klt" \
+    gen-compose compose.request.json --format json ) >/dev/null 2>&1
+stub_omit_rc=$?
+set -e
+expect_eq "the stub's klt drc exits 3 on a DRC fixture" "3" "$stub_fixture_rc"
+expect_eq "the stub's klt drc exits 0 on a clean layout" "0" "$stub_clean_rc"
+expect_eq "the stub's klt lvs exits 3 on a broken reference" "3" "$stub_broken_rc"
+expect_eq "the stub's klt lvs exits 0 on the good reference" "0" "$stub_good_rc"
+expect_eq "the stub's klt gen-compose exits 0 even when it omits the GDS" "0" "$stub_omit_rc"
+if [[ -e "$T/stub-probe/gen_compose_0.gds" ]]; then
+  fail "the stub's COMPOSE_OMIT_GDS arm writes no composed GDS" "absent" "present"
+else
+  ok "the stub's COMPOSE_OMIT_GDS arm writes no composed GDS"
+fi
+# Positive control for the same stub verb: without the variable, it writes one.
+( cd "$T/stub-probe" && "$T/layout/.venv/bin/klt" \
+    gen-compose compose.request.json --format json ) >/dev/null
+if [[ -f "$T/stub-probe/gen_compose_0.gds" ]]; then
+  ok "the stub's klt gen-compose writes the composed GDS by default"
+else
+  fail "the stub's klt gen-compose writes the composed GDS by default" "present" "absent"
+fi
+
+# --- 7. draw_and_compose_route and run_drc_fixture ---------------------------
+# A fresh reports/ tree per run: record ids have one-second resolution, so two
+# runs in the same second share an OUT_DIR, and a deliverable left behind by a
+# passing run would make the failing arm's absence check below lie.
+stage_run() {
+  rm -rf "$SBLOCK/reports"
+  : > "$T/stage-calls.txt"
+  set +e
+  STAGE_OUT="$(cd / && env "$@" KLT_CALLS="$T/stage-calls.txt" \
+    "$SBLOCK/bin/run-flow.sh" 2>"$T/stage-err.txt")"
+  STAGE_RC=$?
+  set -e
+}
+stage_field() { printf '%s\n' "$STAGE_OUT" | sed -n "s/^$1=//p"; }
+
+# PASS arm, default cell name. The whole call log is pinned: every `klt` verb
+# the stage flow issues, in order, with its full argv -- which is the whole of
+# what the three helpers do that a record can show.
+stage_run LVS_SUFFIX="" LVS_COMBINE=true
+a_dir="$(stage_field OUT_DIR)"
+expect_eq "draw_and_compose_route lets the caller run to completion" "0" "$STAGE_RC"
+expect_contains "the caller runs on past the helper" "AFTER_COMPOSE" "$STAGE_OUT"
+expect_eq "every klt call the stage flow makes, in order, with its full argv" \
+  "pdk find --pdk sky130A
+draw --params draw.request.json --cell-name ROUTE -o route.gds --format json
+gen-compose compose.request.json --format json
+draw --params nwell_rules_fixture.json --cell-name NWELL_RULES_FIXTURE -o nwell_rules_fixture.gds --format json
+drc nwell_rules_fixture.gds --deck sky130 --format json
+lvs lvs.request.json --format json
+report $a_dir/drc.json $a_dir/lvs.json --format github-summary" "$(cat "$T/stage-calls.txt")"
+expect_eq "draw_and_compose_route captures the draw envelope in draw.json" \
+  '{"stub_draw": "route.gds"}' "$(cat "$a_dir/draw.json")"
+expect_eq "draw_and_compose_route captures the compose envelope in compose.json" \
+  '{"stub_compose": "gen_compose_0"}' "$(cat "$a_dir/compose.json")"
+if [[ -f "$a_dir/route.gds" ]]; then
+  ok "draw_and_compose_route's draw writes its GDS into the record"
+else
+  fail "draw_and_compose_route's draw writes its GDS into the record" "present" "absent"
+fi
+if [[ -f "$a_dir/composed.gds" ]]; then
+  ok "draw_and_compose_route renames the composed GDS to the deliverable"
+else
+  fail "draw_and_compose_route renames the composed GDS to the deliverable" \
+    "a file at $a_dir/composed.gds" "absent"
+fi
+if [[ -e "$a_dir/gen_compose_0.gds" ]]; then
+  fail "draw_and_compose_route MOVES the composed GDS (no gen_compose_0.gds is left)" \
+    "absent" "present"
+else
+  ok "draw_and_compose_route MOVES the composed GDS (no gen_compose_0.gds is left)"
+fi
+
+if cmp -s "$SBLOCK/drc/nwell_rules_fixture.json" "$a_dir/nwell_rules_fixture.json"; then
+  ok "run_drc_fixture copies the fixture into the record under its own stem, byte for byte"
+else
+  fail "run_drc_fixture copies the fixture into the record under its own stem, byte for byte" \
+    "a copy of $SBLOCK/drc/nwell_rules_fixture.json" "absent or differs"
+fi
+expect_eq "run_drc_fixture captures the fixture's draw envelope in draw.fixture.json" \
+  '{"stub_draw": "nwell_rules_fixture.gds"}' "$(cat "$a_dir/draw.fixture.json")"
+expect_eq "run_drc_fixture writes the fixture's DRC envelope to the requested output name" \
+  '{"stub_drc": "nwell_rules_fixture.gds"}' "$(cat "$a_dir/drc.fixture.json")"
+expect_contains "the caller runs on past a fixture whose klt drc exited 3" \
+  "AFTER_FIXTURE" "$STAGE_OUT"
+
+# PASS arm, explicit cell name (sar-adc-top's SAR_ADC_TOP_ROUTE).
+stage_run ROUTE_CELL_OVERRIDE=SAR_ADC_TOP_ROUTE LVS_SUFFIX="" LVS_COMBINE=true
+expect_eq "draw_and_compose_route with an explicit cell name lets the caller complete" \
+  "0" "$STAGE_RC"
+expect_contains "draw_and_compose_route draws the routing cell under the explicit name" \
+  "draw --params draw.request.json --cell-name SAR_ADC_TOP_ROUTE -o route.gds --format json" \
+  "$(cat "$T/stage-calls.txt")"
+
+# FAIL arm: gen-compose ran (exit 0, envelope written) but produced no composed
+# GDS. reports/LATEST is seeded with a stale pointer first: record ids have
+# one-second resolution, so without the seed "LATEST was updated" could be
+# satisfied by an earlier run's identical id.
+#
+# Run in two contexts. Under errexit-on (what every real caller has) a bare
+# `return 1` from the helper would end the script exactly as an `exit 1`
+# does, so that run cannot tell the two apart; the errexit-off run
+# (NO_ERREXIT, see the caller) is the one that establishes the guard is
+# terminal by itself.
+for context in errexit-on errexit-off; do
+  rm -rf "$SBLOCK/reports"
+  mkdir -p "$SBLOCK/reports"
+  echo "stale-record" > "$SBLOCK/reports/LATEST"
+  : > "$T/stage-calls.txt"
+  omit_env=(COMPOSE_OMIT_GDS=1 LVS_SUFFIX="" LVS_COMBINE=true)
+  if [[ "$context" == "errexit-off" ]]; then omit_env+=(NO_ERREXIT=1); fi
+  set +e
+  omit_out="$(cd / && env "${omit_env[@]}" KLT_CALLS="$T/stage-calls.txt" \
+    "$SBLOCK/bin/run-flow.sh" 2>"$T/omit-err.txt")"
+  omit_rc=$?
+  set -e
+  omit_dir="$(printf '%s\n' "$omit_out" | sed -n 's/^OUT_DIR=//p')"
+  omit_record="$(printf '%s\n' "$omit_out" | sed -n 's/^RECORD_ID=//p')"
+  tag="[$context]"
+  expect_eq "a gen-compose that wrote no composed GDS exits 1 $tag" "1" "$omit_rc"
+  expect_contains "the missing-GDS diagnostic names the calling script $tag" \
+    "run-flow.sh: gen-compose did not write gen_compose_0.gds -- see compose.json" \
+    "$(cat "$T/omit-err.txt")"
+  expect_contains "the missing-GDS diagnostic dumps compose.json to stderr $tag" \
+    '{"stub_compose": "gen_compose_0"}' "$(cat "$T/omit-err.txt")"
+  if [[ "$(cat "$T/omit-err.txt")" == *"_flow_common.sh:"* ]]; then
+    fail "the missing-GDS diagnostic must not name _flow_common.sh $tag" \
+      "no '_flow_common.sh:' prefix" "$(cat "$T/omit-err.txt")"
+  else
+    ok "the missing-GDS diagnostic does not name _flow_common.sh $tag"
+  fi
+  expect_eq "the missing-GDS guard still moves reports/LATEST to the failed run's record $tag" \
+    "$omit_record" "$(cat "$SBLOCK/reports/LATEST")"
+  if [[ "$omit_out" == *"AFTER_COMPOSE"* ]]; then
+    fail "the missing-GDS guard is terminal (exits, does not return) $tag" \
+      "no statement after the helper runs" "$omit_out"
+  else
+    ok "the missing-GDS guard is terminal (exits, does not return) $tag"
+  fi
+  if [[ -e "$omit_dir/composed.gds" ]]; then
+    fail "no deliverable is renamed when the composed GDS is missing $tag" "absent" "present"
+  else
+    ok "no deliverable is renamed when the composed GDS is missing $tag"
+  fi
+done
+
+# --- 8. run_lvs_case: both suffix variants x both combine_devices -----------
+# Reference preparation (the cp) stays in the caller -- deliberately not part
+# of the helper's contract (#1161) -- so what is pinned here is the request it
+# writes and the invocation it makes, for the empty and the suffixed variant
+# and for each block's deliberate combine_devices choice.
+for combine in true false; do
+  for suffix in "" ".broken-device"; do
+    stage_run LVS_SUFFIX="$suffix" LVS_COMBINE="$combine"
+    l_dir="$(stage_field OUT_DIR)"
+    l_req="$l_dir/lvs$suffix.request.json"
+    tag="[suffix='${suffix}' combine_devices=$combine]"
+    expect_eq "run_lvs_case lets the caller run to completion $tag" "0" "$STAGE_RC"
+    expect_contains "the caller runs on past run_lvs_case $tag" "AFTER_LVS" "$STAGE_OUT"
+    expect_json_eq "run_lvs_case writes the layout side of the request $tag" \
+      '{"file": "composed.gds", "deck": "sky130", "top": "gen_compose_0"}' \
+      "$l_req" layout
+    expect_json_eq "run_lvs_case writes the reference side of the request $tag" \
+      "{\"netlist\": \"reference$suffix.spice\", \"top\": \"composed\"}" \
+      "$l_req" reference
+    expect_json_eq "run_lvs_case carries combine_devices as a JSON boolean, and nothing else $tag" \
+      "{\"combine_devices\": $combine}" "$l_req" options
+    expect_eq "run_lvs_case writes the klt.lvs.request/1 schema $tag" \
+      '"klt.lvs.request/1"' "$(json_get "$l_req" schema)"
+    expect_eq "run_lvs_case names the klayout engine $tag" \
+      '"klayout"' "$(json_get "$l_req" engine)"
+    expect_eq "run_lvs_case captures the LVS envelope in lvs<suffix>.json $tag" \
+      "{\"stub_lvs\": \"lvs$suffix.request.json\"}" "$(cat "$l_dir/lvs$suffix.json")"
+    expect_contains "run_lvs_case invokes klt lvs on the request it just wrote $tag" \
+      "lvs lvs$suffix.request.json --format json" "$(cat "$T/stage-calls.txt")"
+  done
+done
 
 # --- Verdict ------------------------------------------------------------------
 echo
