@@ -11,6 +11,10 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 
 ### 2026-12-03
 
+- **PR #1166**: refactor: hoist four duplicated record sections into _record_common_strict
+- **PR #1163**: refactor: hoist draw/compose, DRC-fixture, LVS blocks to _flow_common
+- **Issue #1159** (closed): Share remaining duplicated record tables in _record_common_strict
+- **Issue #1161** (closed): Share draw-compose, DRC fixture, and LVS invocation helpers in layout/bin/_flow_common.sh
 - **PR #1160**: docs: report sub-block post-layout PVT and SDF evidence in the proposal
 - **PR #1149**: refactor: render both comparator kickback records with shared tables
 - **PR #1158**: refactor(sim): share arm network checks and corners record metadata
