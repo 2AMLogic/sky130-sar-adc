@@ -11,6 +11,13 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 
 ### 2026-12-03
 
+- **PR #1186**: fix: report mid-scale probe codes as observations, not sensitivity verdicts
+- **PR #1190**: docs: reconcile ERC tie and staleness status in Challenge 4 proposal
+- **PR #1185**: docs(chipalooza): attribute the Power bullet's four-network, single-point scope to its September 25 record
+- **PR #1188**: docs: condense the shared geometry module's docstring and fix its via1 pad note
+- **Issue #1184** (closed): Remove fixed sensitivity conclusions from mid-scale probe findings
+- **Issue #1183** (closed): Clarify which supply-impedance record the §4 Power preamble describes
+- **Issue #1175** (closed): Trim the shared geometry helper’s migration history and correct its via1 pad explanation
 - **PR #1187**: fix: build hold-kick record summaries from the experiments actually run
 - **PR #1182**: docs: correct supply-pad PVT coverage in the Challenge 4 proposal
 - **PR #1181**: fix: validate corner lists across klt sim report readers
