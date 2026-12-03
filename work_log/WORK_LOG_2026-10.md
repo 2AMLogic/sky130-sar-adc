@@ -2,6 +2,37 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-03
+
+- **Issue #267** (closed): Architecture-level fix for large-differential-input (±0.78·V_REF) common-mode saturation (confirmed, issue #265)
+- **Issue #342** (closed): loom-fleet-dispatch: blocked<->issue re-check flip-flops on #103 despite unchanged live blocker state
+- **Issue #448** (closed): sim: mint the supply-impedance record for DR-016's shipped decoupling value -- the MF=2 package arm outruns this host's per-process budget
+- **Issue #518** (closed): Remove unused imports: L_MET3, L_MET4 in layout/halflsb-offset/bin/build_layout.py
+- **Issue #524** (closed): Comparator offset: bisect the decision boundary per Monte Carlo draw, for a precise random-offset sigma
+- **Issue #525** (closed): Comparator offset/dead band: replicate the offset-bisect measurement post-layout, once comparator PEX exists
+- **Issue #528** (closed): docs(chipalooza): §4 pointerless-flow prose states stale record counts for comparator-decision and cdac-array-transfer
+- **PR #526**: spec: DR-021 recommends common-mode-neutral CDAC switching for near-full-scale droop (#267)
+- **PR #527**: docs(chipalooza): re-file check 37, the sim/ campaign-citation census (issue #121)
+- **PR #529**: layout: sar-adc-top abstract-cells LVS match on klt with #2396/#2398 fixes (Part of #103)
+- **PR #531**: docs(chipalooza): record #103's unparking and PR #529's unreleased-klt abstract-cells match
+- **PR #532**: docs(chipalooza): re-derive pointerless-flow prose counts and per-record claims (issue #121)
+- **PR #533**: feat(sim): post-layout extracted DUT for offset-bisect (#525, part 1)
+- **PR #534**: layout: re-measure sar-adc-top on post-#2396/#2398 klt; halflsb grid snap (#103)
+- **PR #535**: docs(chipalooza): extracted-DUT offset-bisect harness is capability, not evidence (check 38)
+- **PR #536**: Comparator offset: per-draw boundary bisection (offset-bisect-mc) + N=3 smoke record (#524)
+- **PR #537**: docs(chipalooza): de-stale §7 Item 8 -- #267/#269 no longer operator-decision; cite the current full-conversion record
+- **PR #538**: docs(chipalooza): re-check rules-4.html 2026-10-03, record index republish and challenge-4.html stub (issue #121)
+- **PR #539**: Comparator offset-bisect post-layout replication on PEX netlist (#525)
+- **PR #540**: spec(DR-021): name the #267-closing PR as DR-021's ratification vehicle
+- **PR #541**: docs(layout): re-point sar-adc-top LVS blocker at klayout-tools#2722 (issue #103)
+- **PR #542**: docs(chipalooza): note DR-021 ratification-vehicle amendment (Part of #121)
+- **PR #544**: docs(chipalooza): re-point flat-compare tracker note at klayout-tools#2722 (Part of #121)
+- **PR #545**: docs(chipalooza): de-stale comparator-decision record census and offset axis (Part of #121)
+- **PR #547**: docs(chipalooza): restate #267 as closed via PR #540, DR-021 still proposed (Part of #121)
+- **PR #548**: docs(DR-017): erratum retiring stale #448 pending pointers
+- **PR #549**: docs(chipalooza): note DR-017 #448 erratum in pointerless-carrier clause (Part of #121)
+- **PR #550**: docs(chipalooza): record #103's return to loom:blocked on klayout-tools#2722 (Part of #121)
+
 ### 2026-10-02
 
 - **Issue #509** (closed): signoff envelope and manifest Row.status mis-attribute the statistical rows' grading target to DR-007's candidates
