@@ -1503,11 +1503,23 @@ under, and what each costs:
   ratified line exists to grade either against — and **neither states its
   corner coverage in its own cell**, which is precisely what the blanket
   sentence was covering for. Stated here rather than added to four cells.
-- **Power** (1 pair) — `sim/supply-impedance-sensitivity/` is single-point by
-  construction: it measures a *difference* between four supply-return
-  networks driving one stimulus at one corner, and this row cites it
-  non-gating, for completeness. The row's own µW figures come from the
-  9-point full-conversion campaign beside it.
+- **Power** (1 pair) — the pair is the September 25 record
+  [`20260925-073912-0e385e5`](../../sim/supply-impedance-sensitivity/records/20260925-073912-0e385e5.md),
+  which the Power row cited when this list was written (`6693881cd`,
+  2026-09-25). That run is single-point: it measures a *difference* between
+  four supply-return networks (`ideal`, `package-r-only`, `package`,
+  `substrate`) driving one stimulus at one corner (`tt`, 27 °C, 1.80 V), and
+  this row cites it non-gating, for completeness. The count is that run's,
+  not the campaign's (scope attributed to its records 2026-12-03, issue
+  #1183): the [September 26 grid](../../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md)
+  compared five networks at the nine ratified PVT points, and the
+  [November 6 run](../../sim/supply-impedance-sensitivity/records/20261106-205217-9c9a7c9.md)
+  `205217-9c9a7c9` compared three networks at that same nominal point. §2.2.3
+  cites both; the Power row cites the November run but not the September 26
+  grid. Each record is informational — it grades nothing against a ratified
+  line — and none supplies the row's µW figures: those come from the separate
+  nine-point `sim/full-conversion-transient/` campaign beside them in the
+  Source cell.
 
 None of this moves a verdict — the four rows carrying those ten pairs are
 graded UNMEASURED or Informational only already, for reasons that have
