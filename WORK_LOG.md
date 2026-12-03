@@ -11,6 +11,14 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 
 ### 2026-12-03
 
+- **PR #1174**: docs: name ciel, not volare, as the proposal's PDK installer
+- **PR #1176**: refactor: extract _record_point for the four supply-impedance record-writer tests
+- **PR #1170**: fix: run the step 7b decap probe on the layout venv python
+- **PR #1168**: test: re-run five layout flows on the pinned PDK as new records
+- **PR #1165**: docs(chipalooza): state the two composed blocks' sign-off readouts and derive the list from the composition
+- **Issue #1172** (closed): Share the synthetic point used by four supply-impedance record tests
+- **Issue #1167** (closed): sar-adc-top run-flow.sh exits 1 at step 7b unless layout/.venv is active (probe-decap-sites.py cannot import klayout.db from the system python3)
+- **Issue #1162** (closed): Re-run the five composed layout flows against a real sky130A PDK and diff their records after the _flow_common.sh stage refactor
 - **PR #1166**: refactor: hoist four duplicated record sections into _record_common_strict
 - **PR #1163**: refactor: hoist draw/compose, DRC-fixture, LVS blocks to _flow_common
 - **Issue #1159** (closed): Share remaining duplicated record tables in _record_common_strict
