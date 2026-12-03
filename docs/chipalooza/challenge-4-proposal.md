@@ -4065,14 +4065,14 @@ tracker already owns.
    and [operator ruling on #103](https://github.com/2AMLogic/sky130-sar-adc/issues/103).
 
    **Update (2026-12-03): #103 is held for an operator decision again, and
-   the verdicts do not move.** Re-read live this pass. Four events since the
-   October 17 ruling, none of which changes a §4 readout:
+   the verdicts do not move.**
 
-   - Two Builder passes on 2026-10-20 (11:38Z and 13:40Z) re-parked #103 as
-     `loom:blocked` under that ruling, finding no operator comment after
-     2026-10-17, no new commit under `layout/sar-adc-top`, and the latest
-     top-level LVS record still `20261003-041400-571f036` (`mismatch`). The
-     ruling's own comment records why a release alone would not clear it:
+   - Issue #103 records eight Builder checks on 2026-10-20 that re-parked
+     the issue as `loom:blocked` under the October 17 ruling. At 11:38Z
+     and 13:40Z, for example, the latest top-level LVS record was still
+     `20261003-041400-571f036` and its result was `mismatch`.
+     [Builder’s correction on #103](https://github.com/2AMLogic/sky130-sar-adc/issues/103#issuecomment-6280817420).
+     The ruling explains why a release alone would leave the hold in place.
      klayout-tools#1878 was a documentation fix, #1085 a flattening option,
      and the delivered #2722 hierarchy mechanism did not clear the measured
      residual.
