@@ -157,12 +157,11 @@ is read across that mapping, which is stated here rather than left implicit.
 
 ## Decision
 
-The table gives the PDK-sourced device limits, the pin windows derived
-from them and the simulated basis for the proposed die-return offset limit.
-Supply and signal-pin windows use their own domain return
-(`GND` for analog, `VGND` for digital, per DR-010). Apply them together with
-row 14's 15 mV return-offset limit. At a domain crossing, check the signal
-against the receiving domain's instantaneous return and rail as well.
+The table gives the PDK device bounds, the external pin windows chosen
+within those bounds, and a proposed budget for package-induced return motion.
+Use each pin's own domain return (`GND` for analog, `VGND` for digital,
+per DR-010). Check both the package budget in row 14 and the signal voltage
+against the receiving domain's instantaneous return and rail.
 
 | Pin / quantity | Limit | Kind of limit | Sourced from |
 |---|---|---|---|
@@ -171,15 +170,15 @@ against the receiving domain's instantaneous return and rail as well.
 | `VINP`, `VINN`, `VCM` (analog inputs) | 0 to **1.95 V**, and never above `VDD` — a bound on the *pin*, **not** on the internal bootstrap nodes (Open item 6) | chosen external drive window, inside the per-pin body-source inequalities (below), over pin-connected terminal pairs only | `nfet_01v8`/`pfet_01v8` terminal-pair bounds |
 | `VREFP`, `VREFN` (reference inputs) | 0 to **1.95 V**, and never above `VDD`; an external drive constraint — the terminal envelope through CDAC switching is not derived (Open item 6) | chosen external drive window, inside the per-pin body-source inequalities (below), over pin-connected terminal pairs only | `nfet_01v8`/`pfet_01v8` terminal-pair bounds (`XCp_term`/`XCn_term` tie `VREFN` to internal `TOP_P`/`TOP_N`; plate differential is carried on the CDAC unit-cap row and Open item 9) |
 | `CLK`, `RST_B` (digital inputs) | 0 to **1.95 V**, and never above `VPWR`, both with respect to `VGND` | chosen external drive window (below) | same |
-| `DOUT9..DOUT0`, `BUSY` (digital outputs) | 0 to **1.95 V** with respect to `VGND`, and never above `VPWR`; bounds both an externally imposed (back-driven) pin voltage and the driven logic swing, each within `[0, VPWR]` | chosen external drive window (below) | `pfet_01v8_hvt` `V_BS` of the `sky130_fd_sc_hd` output-stage devices (source on the output pin, body on `VPWR`) |
+| `DOUT9..DOUT0`, `BUSY` (digital outputs) | Keep any externally applied (back-drive) voltage between `VGND` and `VPWR`, at most **1.95 V** above `VGND` | chosen external drive window (below) | `pfet_01v8_hvt` `V_BS` of the `sky130_fd_sc_hd` output-stage devices (source on the output pin, body on `VPWR`) |
 | CDAC unit-cap plate-to-plate | `\|V\|` ≤ **5.0 V** | PDK model-validity bound | MiM capacitor entry (`\|V_c0 − V_c1\|` between `TOP_P`/`TOP_N` and each unit cap's bottom plate; worst-case plate differential across the input range and switching phases is not derived here — see Open item 9 for the isolated-CDAC `TOP_P`/`TOP_N` figures) |
 | Pin undershoot below the domain return | **OPEN — no PDK-published rating** | — | see Open items 1 |
-| Operating temperature | **OPEN — no PDK-published rating.** Evidence is swept at −40/27/125 °C (ratified Corners row, DR-003): an evidenced range, **not** a rating | — | see Open items 2 |
+| Operating temperature | **OPEN — no PDK-published rating.** DR-003 specifies −40, 27 and 125 °C as verification points | — | see Open items 2 |
 | Storage temperature | **OPEN — no PDK-published rating** | — | see Open items 2 |
 | ESD (HBM / CDM) and latch-up current | **OPEN — no PDK-published rating** | — | see Open items 3 |
 | `res_generic_po` terminal voltage (smoke test only, not in the ADC) | **OPEN — the PDK publishes no bound for it** | — | see Open items 4 |
 | Internal bootstrap nodes (`G_P`/`G_N` and the devices on them) | **OPEN — exceed 1.95 V at the nominal 1.80 V supply in committed evidence** | — | see Open items 6 |
-| `VGND` − `GND` at the die pins | **−15 to +15 mV** | proposed integration limit for the bonded, decoupled block | [Nine-corner supply-impedance record](../../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md), `package` arm (derivation in item 7 below) |
+| `VGND` − `GND` at the die pins | **−15 to +15 mV** | proposed budget for return motion with separate bonds and on-die decoupling during the 12 MHz midscale conversion (3.2–4.2 µs) | [Earlier nine-corner run](../../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md) and [current-design TT repeat](../../sim/supply-impedance-sensitivity/records/20261106-200009-13a2d50.md). Nine-corner verification on the current design and tolerance to imposed offsets are open (item 7) |
 | `sky130_fd_pr__special_nfet_01v8` (84 devices in `dfrtp_1` on `VPWR`) | **OPEN — bound not carried by this record** | — | see Open items 8 |
 | `TOP_P` / `TOP_N` (sampling-front-end / CDAC / comparator summing nodes) | **OPEN — no bound stated** | — | see Open items 9 |
 
@@ -220,7 +219,9 @@ a different thing: it is a genuine necessary condition from `nfet_01v8`
 devices of `or3_1`/`dfrtp_1` (`design/sar_adc_top.spice:282`, `:287`-`:305`)
 have source on the output pin and body on `VPWR`; at nominal `VPWR = 1.80 V`
 an output at 1.95 V would give `V_BS = -0.15 V`, outside `[-0.1, +1.95 V]`,
-which is why that row also carries "never above `VPWR`".
+which motivates the external back-drive constraint. Characterizing the
+driven logic levels and transient extrema would require measurements at
+specified loads and corners relative to the instantaneous die rails.
 
 The window is **not** a sufficient condition for every device in the block,
 and nothing here claims it is. Example: `XMoff_p_cmn` (G on `VGND`, S on
@@ -245,9 +246,8 @@ operating point (Open item 6).
 
 - **Use the ratified ±10 % grid's top point, 1.98 V, as the absolute
   maximum.** Rejected, and the rejection is the substantive content of this
-  record. 1.98 V is where the corner runner *sweeps*, which is the opposite
-  of a limit: a verification grid asserts the design works everywhere
-  inside it, a limit asserts the part is not to be taken outside it.
+  record. DR-003 specifies 1.98 V as a required verification point.
+  Each bench reports coverage at the points it evaluates.
   Promoting one to the other would also have inverted the sign of the
   finding in Open item 5 below — the grid point is *above* the only bound
   the PDK publishes, so reading the grid as the limit would have concealed
@@ -495,20 +495,33 @@ operating point (Open item 6).
    yet have (e.g. a terminal-extrema measurement over the front end and
    CDAC across the ratified corner set).
 
-7. **Return offset (addressed by row 14).** Keep the die-pin difference
-   `Δ = VGND − GND` within ±15 mV. The [supply-impedance record](../../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md)
-   models separate bonds to the off-die star, with DR-015's 102.2 mΩ and
-   1.914 nH per terminal, a 30 Ω substrate link, and DR-017 decoupling.
-   Each of its nine `package` logs gives separate extrema for the digital
-   return (`vgnd_die`) and the analog return (`gnd_die`) over the same
-   3.2–4.2 µs conversion. At each corner, subtract the analog maximum from
-   the digital minimum for a lower bound on Δ, and the analog minimum from
-   the digital maximum for an upper bound. The widest bounds occur at
+7. **Package-induced return offset (row 14).** The proposed ±15 mV allocation
+   for the die-pin difference `Δ = VGND − GND` comes from the [September
+   nine-corner run](../../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md).
+   It used open_pdks `c6d73a35` and netlist SHA-256 `6a0be472…` with
+   1.8988 µm CDAC unit sides. The `package` arm models separate bonds to
+   the off-die star (102.2 mΩ and 1.914 nH per terminal, DR-015), a 30 Ω
+   substrate link and DR-017 on-die decoupling. Each of its nine logs gives
+   separate extrema for the digital return (`vgnd_die`) and the analog
+   return (`gnd_die`) over 3.2–4.2 µs, the conversion that samples zero
+   differential input in the [12 MHz stimulus](../../sim/full-conversion-transient/testbench/full_conversion_tb_fragment.spice).
+   At each corner, subtract the analog maximum from the digital minimum for
+   a lower bound on Δ, and the analog minimum from the digital maximum for
+   an upper bound. The widest bounds occur at
    [ff/27 °C/1.80 V](../../sim/supply-impedance-sensitivity/corners/20260926-050045-8e62675/package__ff_27c_1.80v.log).
    In mV they are `−9.03893 − 5.46911 = −14.50804` and
    `6.12273 − (−8.49541) = 14.61814`. Rounding outward gives the proposed
-   ±15 mV budget. The return extrema can occur at different times. Silicon
-   tolerance, startup and other package networks require separate verification.
+   ±15 mV budget. The two returns can reach their extrema at different times.
+
+   The [November repeat](../../sim/supply-impedance-sensitivity/records/20261106-200009-13a2d50.md)
+   used the current open_pdks pin `f6eeac7d` and netlist SHA-256
+   `3a519b41…` with 1.9000 µm CDAC unit sides. It covers TT/27 °C/1.80 V
+   only. The same subtraction on its [package log](../../sim/supply-impedance-sensitivity/corners/20261106-200009-13a2d50/package__tt_27c_1.80v.log)
+   gives −10.77910 to +10.45318 mV. Nine-corner verification on this design
+   remains open. Both simulations measure return motion generated by the
+   conversion. Tolerance to an externally imposed offset requires a separate
+   test of receiving-domain behavior at both polarities. Startup, other
+   package networks and silicon tolerance also remain uncharacterized here.
 
    For example, a digital input driven relative to analog ground sees
    `V(pin) − VGND = (V(pin) − GND) − Δ`. Check that voltage against

@@ -223,22 +223,17 @@ and the device-level evidence each number is read from:
 
 ## Absolute limits — PROPOSED 2026-11-13 (DR-026 via #834)
 
-**Not the PVT verification grid, and not part of the `## Target table`
-above.** The Corners row of that table (`−40/27/125 °C, ±10 % supply,
-sky130 process corners`, RATIFIED, DR-003 via #27) states the points this
-repo's corner runner *sweeps* — an assertion that the design works
-everywhere inside them. The limits below state where the part is *not to be
-taken*. The two are different claims and neither is derived from the other;
-in particular the grid's top supply point, `1.98 V`, is **not** an absolute
-maximum, and was never ratified as one.
+The ratified Corners row in the Target table specifies the required PVT
+verification points (DR-003 via #27). Coverage depends on the bench. For
+example, the [digital STA record](../sim/digital-sta/records/20261017-194050-9522693.md)
+lists TT/125 °C as a gap. The 1.98 V upper supply point exceeds the
+published 1.95 V device model ceiling.
 
 [DR-026](decision-records/DR-026-absolute-maximum-ratings.md) proposes the
-table below. It is **proposed**, not operator-ratified, and it changes no row
-of the Target table. Voltages are with respect to the pin's own domain
-return (`GND` for the analog domain, `VGND` for the digital domain, per
-DR-010). Apply the pin windows together with the ±15 mV return-offset limit.
-For a signal crossing domains, also check its voltage against the receiving
-domain's instantaneous return and rail.
+limits below. Voltages use the pin's own domain return (`GND` for analog,
+`VGND` for digital, per DR-010). Apply the package budget in row 14
+together with each external pin window. At a crossing, check the pin
+against the receiving domain's instantaneous return and rail.
 
 | Pin / quantity | Limit | Kind of limit |
 |---|---|---|
@@ -247,15 +242,15 @@ domain's instantaneous return and rail.
 | `VINP`, `VINN`, `VCM` (analog inputs) | 0 to `1.95 V`, never above `VDD` — a pin bound, **not** a bound on the internal bootstrap nodes (last open row) | chosen external drive window inside the per-pin body-source inequalities (DR-026), over pin-connected terminal pairs only |
 | `VREFP`, `VREFN` (reference inputs) | 0 to `1.95 V`, never above `VDD`; external drive constraint, terminal envelope through CDAC switching not derived | chosen external drive window inside the per-pin body-source inequalities (DR-026), over pin-connected terminal pairs only |
 | `CLK`, `RST_B` (digital inputs) | 0 to `1.95 V` w.r.t. `VGND`, never above `VPWR` | chosen external drive window (DR-026) |
-| `DOUT9..DOUT0`, `BUSY` (digital outputs) | 0 to `1.95 V` w.r.t. `VGND`, never above `VPWR`; bounds an externally imposed (back-driven) pin voltage and the driven logic swing alike | chosen external drive window (DR-026) |
+| `DOUT9..DOUT0`, `BUSY` (digital outputs) | Keep any externally applied (back-drive) voltage between `VGND` and `VPWR`, at most `1.95 V` above `VGND` | chosen external drive window (DR-026) |
 | CDAC unit-cap plate-to-plate | `≤ 5.0 V` | PDK model-validity bound (worst-case plate differential not derived; DR-026 Open item 9) |
 | Pin undershoot below the domain return | **open — no PDK-published rating** | — |
-| Operating temperature | **open — no PDK-published rating**; evidence is swept at −40/27/125 °C (ratified Corners row), an evidenced range, not a rating | — |
+| Operating temperature | **open — no PDK-published rating**. DR-003 specifies −40, 27 and 125 °C as verification points | — |
 | Storage temperature | **open — no PDK-published rating** | — |
 | ESD (HBM / CDM) and latch-up current | **open — no PDK-published rating** | — |
 | `res_generic_po` terminal voltage | **open — the PDK publishes no bound** | — |
 | Internal bootstrap nodes (`G_P`/`G_N` and the devices on them) | **open — above `1.95 V` at the nominal supply in committed evidence** | — |
-| `VGND` − `GND` at the die pins | **−15 to +15 mV** | proposed integration limit from the bonded, decoupled [nine-corner package simulation](../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md) (DR-026, item 7) |
+| `VGND` − `GND` at the die pins | **−15 to +15 mV** | Proposed budget from the [earlier nine-corner run](../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md) with separate bonds and on-die decoupling during the 12 MHz midscale conversion (3.2–4.2 µs). The [current-design repeat](../sim/supply-impedance-sensitivity/records/20261106-200009-13a2d50.md) covers TT/27 °C/1.80 V only. Nine-corner coverage and tolerance to imposed offsets remain open (DR-026, item 7). |
 | `sky130_fd_pr__special_nfet_01v8` (84 devices in `dfrtp_1` on `VPWR`) | **open — bound not carried by DR-026** | — |
 | `TOP_P` / `TOP_N` (internal summing nodes) | **open — no bound stated** | — |
 
