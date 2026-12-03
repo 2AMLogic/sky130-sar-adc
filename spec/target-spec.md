@@ -239,9 +239,9 @@ against the receiving domain's instantaneous return and rail.
 |---|---|---|
 | `VDD` (analog supply) | 0 to `1.95 V` | PDK model-validity bound |
 | `VPWR` (digital supply) | 0 to `1.95 V`, bounding `nfet_01v8`/`pfet_01v8_hvt`; excludes `special_nfet_01v8` (see its own row below) | PDK model-validity bound |
-| `VINP`, `VINN`, `VCM` (analog inputs) | 0 to `1.95 V`, never above `VDD` — a pin bound, **not** a bound on the internal bootstrap nodes (last open row) | chosen external drive window inside the per-pin body-source inequalities (DR-026), over pin-connected terminal pairs only |
+| `VINP`, `VINN`, `VCM` (analog inputs) | 0 to `1.95 V`, never above `VDD` — a pin bound, **not** a bound on the internal bootstrap nodes (DR-026, item 6) | chosen external drive window inside the per-pin body-source inequalities (DR-026), over pin-connected terminal pairs only |
 | `VREFP`, `VREFN` (reference inputs) | 0 to `1.95 V`, never above `VDD`; external drive constraint, terminal envelope through CDAC switching not derived | chosen external drive window inside the per-pin body-source inequalities (DR-026), over pin-connected terminal pairs only |
-| `CLK`, `RST_B` (digital inputs) | 0 to `1.95 V` w.r.t. `VGND`, never above `VPWR` | chosen external drive window (DR-026) |
+| `CLK`, `RST_B` (digital inputs) | 0 to `1.95 V` w.r.t. `VGND`, never above `VPWR` | chosen window within the gate–source spans of the rail-sourced input FETs (DR-026) |
 | `DOUT9..DOUT0`, `BUSY` (digital outputs) | Keep any externally applied (back-drive) voltage between `VGND` and `VPWR`, at most `1.95 V` above `VGND` | chosen external drive window (DR-026) |
 | CDAC unit-cap plate-to-plate | `≤ 5.0 V` | PDK model-validity bound (worst-case plate differential not derived; DR-026 Open item 9) |
 | Pin undershoot below the domain return | **open — no PDK-published rating** | — |
@@ -249,7 +249,7 @@ against the receiving domain's instantaneous return and rail.
 | Storage temperature | **open — no PDK-published rating** | — |
 | ESD (HBM / CDM) and latch-up current | **open — no PDK-published rating** | — |
 | `res_generic_po` terminal voltage | **open — the PDK publishes no bound** | — |
-| Internal bootstrap nodes (`G_P`/`G_N` and the devices on them) | **open — above `1.95 V` at the nominal supply in committed evidence** | — |
+| Internal bootstrap nodes (`G_P`/`G_N` and the devices on them) | **open** — the isolated front end gives 3.2878 V across drain and source of `XSd_p` at TT/27 °C/1.80 V | — |
 | `VGND` − `GND` at the die pins | **−15 to +15 mV** | Proposed budget from the [earlier nine-corner run](../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md) with separate bonds and on-die decoupling during the 12 MHz midscale conversion (3.2–4.2 µs). The [current-design repeat](../sim/supply-impedance-sensitivity/records/20261106-200009-13a2d50.md) covers TT/27 °C/1.80 V only. Nine-corner coverage and tolerance to imposed offsets remain open (DR-026, item 7). |
 | `sky130_fd_pr__special_nfet_01v8` (84 devices in `dfrtp_1` on `VPWR`) | **open — bound not carried by DR-026** | — |
 | `TOP_P` / `TOP_N` (internal summing nodes) | **open — no bound stated** | — |
@@ -263,15 +263,12 @@ publishes no absolute-maximum table at all (DR-026 Context records the two
 sweeps that establish this). The open rows above are open for that reason
 and are named rather than filled.
 
-**Not only a pin bound.** The pin rows bound the *pins*. The bootstrapped
-sampling front end drives its internal gate node above `1.95 V` by design:
-`sim/sampling-frontend/records/20261106-193500-8d6bce2.md` (`tt/27C/1.8V`)
-gives `G_P = TOP_P + Vgs(Msw_p) = 1.6000 + 1.6878 = 3.2878 V` at
-`VINP = 1.6 V`, and `2.6030 V` at the 0.9 V common-mode point — both with the
-inputs inside the pin range above. That is a model-validity excursion at the
-*nominal* supply, larger than the grid conflict below, and is recorded as an
-open row, not resolved (DR-026 Open item 6). The `1.95 V` is not claimed to
-hold for every device in the block.
+**Bootstrap stress.** In the isolated sampling front end at TT/27 °C/1.80 V,
+`XSd_p` has drain at `G_P` and source at `GND`. Its sampled `V_DS` at
+409 ns is **3.2878 V** for `VINP/VINN = 1.6/0.2 V` and **2.6030 V** with
+both inputs at 0.9 V. Both samples exceed the 1.95 V NFET model ceiling.
+The integrated converter's worst-case stress remains open (DR-026, item 6).
+[Isolated front-end record](../sim/sampling-frontend/records/20261106-193500-8d6bce2.md)
 
 **One conflict this surfaces, recorded and not resolved** (DR-026 Open item
 5): `1.95 V` is `1.5 %` *below* the ratified grid's top supply point of

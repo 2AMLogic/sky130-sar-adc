@@ -2276,8 +2276,8 @@ domain, per §2.1 and
   not carry.
 - **`VINP`, `VINN`, `VCM` (analog inputs)** and **`VREFP`, `VREFN`
   (reference inputs)** — 0 to `1.95 V`, and never above `VDD`. These bound
-  the *pins* only: the bootstrapped sampling gate node is above `1.95 V` at
-  the nominal supply (see the next paragraph's open rows).
+  the external pins. The isolated front-end measurement below shows the
+  bootstrap discharge NFET exceeding its drain–source model span.
 - **`CLK`, `RST_B` (digital inputs)** — 0 to `1.95 V`, and never above
   `VPWR`. For **`DOUT9..DOUT0` and `BUSY`**, keep any externally applied
   (back-drive) voltage between `VGND` and `VPWR`, at most `1.95 V` above
@@ -2294,17 +2294,21 @@ domain, per §2.1 and
   covers TT/27 °C/1.80 V only. Nine-corner verification and qualification
   for externally imposed offsets remain open. Apply the package budget
   together with the pin windows above. At a crossing, check the pin against
-  the receiving domain's instantaneous return and supply.
+  the receiving domain's instantaneous return and supply. In the TT repeat,
+  board-driven `VREFP`, `VREFN` and `RST_B` cross their chosen die-pin
+  windows by 5.19, 4.51 and 5.34 mV respectively. The archived rail
+  extrema alone leave clock compliance over the conversion open (DR-026, item 7).
 - **Open, with no number stated**: pin undershoot below the domain return
   (carried open — the PDK publishes no pin rating; the device-pair rule
   gives only a necessary bound of −0.3 V on `VINP`/`VINN`, not promoted to a
   rating, and a packaged-part undershoot rating belongs to whoever builds the
   padframe, DR-026 Open item 1); operating temperature; storage temperature;
   ESD (HBM/CDM) plus latch-up current; the internal bootstrap nodes
-  (`G_P = TOP_P + Vgs(Msw_p) = 1.6000 + 1.6878 = 3.2878 V` at `VINP = 1.6 V`,
-  `tt/27C/1.8V`, `sim/sampling-frontend/records/20261106-193500-8d6bce2.md`,
-  against the 1.95 V span — a model-validity excursion at nominal supply,
-  not resolved, DR-026 Open item 6); the 84 `sky130_fd_pr__special_nfet_01v8` devices in `dfrtp_1` on
+  (in the isolated front end at TT/27 °C/1.80 V, `XSd_p` has drain at
+  `G_P` and source at `GND`. Its 409 ns sample gives `V_DS = 3.2878 V` at
+  `VINP/VINN = 1.6/0.2 V`, above the 1.95 V model ceiling.
+  [Front-end record](../../sim/sampling-frontend/records/20261106-193500-8d6bce2.md),
+  DR-026 item 6); the 84 `sky130_fd_pr__special_nfet_01v8` devices in `dfrtp_1` on
   `VPWR`, whose bound the `VPWR` row above does not carry (Open item 8); and
   the `TOP_P` / `TOP_N` summing nodes, for which no bound is stated and which
   stay unbounded here (Open item 9). The PDK publishes no rating for the first
@@ -2320,27 +2324,27 @@ under the heading *"Operating Voltages where SPICE models are valid"* for
 `sky130_fd_pr__nfet_01v8` and `sky130_fd_pr__pfet_01v8` (SkyWater SKY130 PDK
 documentation, *Device Details*, fetched 2026-11-13, sha256
 `506021827f52b26673daf8b580f8d79d408724af3138a65695bde86e5c1c6e49` on the
-page's reST source). That is a **model-validity range, not a foundry
-absolute-maximum rating**: the page publishes no breakdown voltage, no
-stress rating and no reliability lifetime for any device, and the pinned PDK
-install (open_pdks `f6eeac7d`) carries no absolute-maximum
-statement at all — DR-026's Context records the two keyword sweeps that
-establish that, re-runnable against any install at the same pin. The pin
-rows above are **not** published as pin ratings by anyone. The published
-bounds are *terminal-pair* bounds (`V_DS`, `V_GS`, `V_BS`). The `VDD` and
-`VPWR` rows state that published model-validity bound applied to the supply
-(a necessary condition: with a device's source on the rail and its gate or
-drain at the return, `|V_GS| = |V_DS|` equals the rail voltage), and the
-CDAC plate row states the published MiM capacitor bound. The **signal**-pin
-rows (`VINP`/`VINN`/`VCM`, `VREFP`/`VREFN`, `CLK`/`RST_B`,
-`DOUT9..DOUT0`/`BUSY`) are different: through this block's topology the
-published bounds give per-pin body-source inequalities, and those rows state
-a conservative **external drive window chosen inside those inequalities**,
-not a necessary bound derived from them.
-DR-026 states that window and its relation to the inequalities so a reviewer
-can reject it rather than inherit it. A reader expecting a datasheet-grade
-absolute-maximum table will find a narrower claim here, and that is the
-honest state of the open PDK rather than a satisfied requirement.
+page's reST source). The **1.95 V core-FET terminal-pair ceiling** and the
+**5.0 V MiM plate-to-plate span** describe model validity. SkyWater also
+publishes diode breakdown parameters. These entries establish no
+absolute-maximum stress rating for the ADC pins. DR-026 records the search
+of the pinned install (open_pdks `f6eeac7d`) for such ratings.
+
+For a PFET with source at the supply, a gate at return makes `|V_GS|`
+equal the supply-to-return voltage. A drain at return makes `|V_DS|`
+equal that voltage. If both gate and drain are at return, both
+magnitudes equal the supply span.
+
+The external drive windows use the receiving devices' connections. For
+the analog and reference inputs, the chosen `GND`–`VDD` window satisfies
+the pin-connected body–source bounds. For digital inputs on `dfrtp_1`,
+`CLK − VGND` (X17) and `RST_B − VGND` (X13) must lie in [0, 1.95] V,
+and `CLK − VPWR` (X18) in [−1.95, 0] V. Driving the inputs between
+instantaneous `VGND` and `VPWR` satisfies these gate–source checks when
+the digital supply span is at most 1.95 V. For external back-drive of
+`DOUT9..DOUT0` and `BUSY`, the output PFET has its source on the pin
+and body at `VPWR`, so the applicable pair is body–source. Output state,
+current and duration for back-drive still need qualification.
 
 **One conflict this surfaces, stated and not resolved.** `1.95 V` is `1.5 %`
 *below* the ratified grid's top supply point of `1.98 V`
@@ -6883,16 +6887,15 @@ tracker already owns.
     it one. **Rows remain open with no number stated** — pin undershoot below the
     domain return, operating temperature, storage temperature, and ESD
     (HBM/CDM) plus latch-up current (the PDK publishes no rating for these),
-    and three further rows remain open: the internal bootstrap nodes, which sit
-    above `1.95 V` at the nominal supply (`G_P` = 3.2878 V at `VINP` = 1.6 V,
-    `tt/27C/1.8V`; DR-026 Open item 6), the 84 `special_nfet_01v8` devices in `dfrtp_1` on `VPWR` (Open
+    and three further rows remain open: the internal bootstrap nodes (in the isolated
+    front end at TT/27 °C/1.80 V, `XSd_p` has a sampled drain–source voltage
+    of 3.2878 V at `VINP/VINN = 1.6/0.2 V`, DR-026 item 6), the 84 `special_nfet_01v8` devices in `dfrtp_1` on `VPWR` (Open
     item 8), and the `TOP_P` / `TOP_N` summing nodes, which stay unbounded
     (Open item 9); the ESD row is additionally a padframe property, not a
     property of this block, which has no pads of its own (§2.2), so it meets
-    item 11(b) there rather than here. **The PDK voltage limits are model-validity
-    bounds, not foundry absolute maxima** — the open PDK publishes no damage
-    threshold for any device — and every statement of them in this document
-    says so. **And a conflict with the ratified corner grid is now on the
+    item 11(b) there rather than here. **The 1.95 V core-FET and 5.0 V MiM limits describe model
+    validity.** The PDK's separate diode breakdown data give no absolute-maximum
+    rating for these ADC pins. **And a conflict with the ratified corner grid is now on the
     record and is not resolved here**: the published `1.95 V` ceiling for both
     1.8 V core FETs is `1.5 %` below the grid's top supply point of `1.98 V`,
     so committed evidence at `tt_27c_1.98v` lies outside the span SkyWater
