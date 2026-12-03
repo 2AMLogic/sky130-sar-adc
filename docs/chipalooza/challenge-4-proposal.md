@@ -4192,6 +4192,49 @@ tracker already owns.
    open. [Four-way LVS comparison](../../layout/sar-adc-top/probe-reports/20261014-212619-4e58071/summary.txt)
    and [operator ruling on #103](https://github.com/2AMLogic/sky130-sar-adc/issues/103).
 
+   **Update (2026-12-03): #103 is held for an operator decision again, and
+   the verdicts do not move.**
+
+   - Issue #103 records eight Builder checks on 2026-10-20 that re-parked
+     the issue as `loom:blocked` under the October 17 ruling. At 11:38Z
+     and 13:40Z, for example, the latest top-level LVS record was still
+     `20261003-041400-571f036` and its result was `mismatch`.
+     [Builder’s correction on #103](https://github.com/2AMLogic/sky130-sar-adc/issues/103#issuecomment-6280817420).
+     The ruling explains why a release alone would leave the hold in place.
+     klayout-tools#1878 was a documentation fix, #1085 a flattening option,
+     and the delivered #2722 hierarchy mechanism did not clear the measured
+     residual.
+   - 2026-11-04T19:25:58Z, a bulk hold-clear (one ruling covering 57 Builder
+     parks) removed `loom:blocked` and restored `loom:curated`, because every
+     blocker the Builder park cited had since closed or merged.
+   - 2026-11-04T19:28:15Z, Champion escalated rather than promoting: the
+     clear cites only closed issue references, the October 17 hold was
+     reason-only and already said closed issues do not satisfy it, and no
+     newer top-level record existed (`20261027-193335-4433671f` was newest).
+     The escalation left #103 `loom:operator` with three ranked options:
+     (a) re-park it naming the real prerequisite, a supported `GND`/`VGND`
+     real-reference LVS method, keeping the strict criterion (recommended);
+     (b) promote it and explicitly authorize a Builder rerun or
+     investigation with the criterion unchanged; (c) ratify a decision
+     record that grades top-level LVS modulo the declared DR-012 merge.
+     This document does not make that call.
+   - As of this pass #103 is OPEN with `loom:curated`, `loom:operator` and
+     `loom:important`, and no comment since the escalation (last updated
+     2026-11-04T19:28:46Z).
+
+   One top-level record postdates the escalation:
+   [`layout/sar-adc-top/reports/20261203-015327-2ebfc40f/record.md`](../../layout/sar-adc-top/reports/20261203-015327-2ebfc40f/record.md),
+   issue #1162's re-run on the pinned `klt 0.6.0`, which `reports/LATEST`
+   names as of this pass. Its GDS is byte-identical to the October 27 record
+   the escalation named (the same `sha256:7f768bb1…`), and its flat `klt lvs`
+   is `mismatch` at 67 mismatches and 66 errors with the same 1095/1095/1046
+   devices, 554/555/519 nets, 21/22/22 pins and 49/9/8/1 categories; the two
+   records' `lvs.json` mismatch lists are equal. So it adds no supported
+   real-reference match, and the escalation's premise stands. "DRC/LVS-clean
+   GDS, full ADC" stays **PARTIAL (LVS device match UNMET)**, "Post-layout
+   PVT simulation, full ADC" stays **UNMET**, and acceptance criterion 3 of
+   issue #121 is still not met. No spec row is relaxed.
+
 2. **Sample rate is not re-derived (narrowed this pass, not closed).**
    `spec/target-spec.md`'s 100 kS/s–1 MS/s row remains DRAFT. A first-pass,
    single-corner (`tt`/27 °C/1.8 V) settling-time budget for ONE mechanism —
