@@ -2307,10 +2307,9 @@ domain, per §2.1 and
   windows by 5.19, 4.51 and 5.34 mV respectively. The archived rail
   extrema alone leave clock compliance over the conversion open. Two ngspice-47
   replays of that deck by reviewers (not archived evidence; the archive is
-  ngspice-46) report `CLK` outside both instantaneous rails, with differing
-  extrema: minimum `CLK − VGND` −3.781 mV and `VPWR − CLK` −4.752 mV in the
-  first, 3.73 mV below `VGND` and 5.61 mV above `VPWR` in the second
-  (DR-026, item 7).
+  ngspice-46) each observed `CLK` outside both instantaneous rails; their
+  extrema differed, so no replay margin is recorded, and full-window `CLK`
+  qualification remains open (DR-026, item 7).
 - **Open, with no number stated**: pin undershoot below the domain return
   (carried open — the PDK publishes no pin rating; the device-pair rule
   gives only a necessary bound of −0.3 V on `VINP`/`VINN`, not promoted to a
@@ -6906,7 +6905,9 @@ tracker already owns.
     of 3.2878 V at `VINP/VINN = 1.6/0.2 V`, DR-026 item 6), the 84 `special_nfet_01v8` devices in `dfrtp_1` on `VPWR` (Open
     item 8), and the `TOP_P` / `TOP_N` summing nodes, which stay unbounded
     (Open item 9); the ESD row is additionally a padframe property, not a
-    property of this block, which has no pads of its own (§2.2), so it meets
+    property of this block, which draws four supply pads but has no pad ring,
+    no I/O protection network and no packaged-part characterization (DR-012,
+    DR-026 item 3), so it meets
     item 11(b) there rather than here. **The 1.95 V core-FET and 5.0 V MiM limits describe model
     validity.** The PDK's separate diode breakdown data give no absolute-maximum
     rating for these ADC pins. **And a conflict with the ratified corner grid is now on the

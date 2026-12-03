@@ -398,9 +398,10 @@ outside its published model span (Open item 6).
    one terminal pair, not a published pin rating, and is not promoted to
    one here. The datasheet-style undershoot figures a buyer would compare
    against are ratings of a packaged part with its own protection structures;
-   this block has no pads and no protection network (item 3), so a
-   like-for-like undershoot number belongs to whoever builds the padframe,
-   not to this macro. A public comparison will therefore score this row as
+   this block draws four supply pads (`VDD`, `GND`, `VPWR`, `VGND`;
+   DR-012) but has no pad ring and no I/O protection network (item 3), and
+   no packaged-part characterization exists, so a like-for-like undershoot
+   number belongs to whoever builds the padframe, not to this macro. A public comparison will therefore score this row as
    missing a value; that is a real shortfall against the market, accepted
    here rather than hidden by a promoted figure. Settled by: a later record,
    if SkyWater publishes one or the operator elects to promote the derived
@@ -443,9 +444,11 @@ outside its published model span (Open item 6).
    is **geometric only** — minimum n+/p+-to-nwell
    spacing `0.23 µm` (`NPNWLU`), minimum nwell enclosure of tap `0.04 µm`
    (`XNWESD`) — and publishes no stress voltage, energy or current. This
-   block also has no pads of its own (§2.2 of the proposal: its signals are
-   mapped to harness slots), so an ESD rating would in any case be a
-   property of the padframe, not of this block. Settled by: #836, or the
+   block draws four supply pads (`VDD`, `GND`, `VPWR`, `VGND`; DR-012) but
+   no pad ring (DR-012) and no ESD or I/O protection structures, and no
+   packaged-part characterization exists, so an ESD rating would in any
+   case be a property of the padframe and packaged part, not of this
+   block. Settled by: #836, or the
    padframe owner.
 
 4. **`sky130_fd_pr__res_generic_po` terminal voltage.** The documentation's
@@ -560,20 +563,15 @@ outside its published model span (Open item 6).
    of each difference. The archived log reports only the rail extrema.
    Full-window `CLK` compliance on the current design remains **open**.
 
-   **Replay results (ngspice-47; the archived logs are ngspice-46).** Two
-   reviewers replayed the November TT deck on ngspice-47 and reported
-   `CLK` outside both instantaneous rails over 3.2–4.2 µs. These are replay
-   results from PR #842 review comments, not archived `sim/` evidence, and
-   their extrema differ:
-   [first replay](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7388359842)
-   gives a minimum `CLK − VGND` of −3.781 mV at 3.90978 µs and a minimum
-   `VPWR − CLK` of −4.752 mV at 3.61796 µs;
-   [second replay](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7388403354)
-   gives `CLK` 3.73 mV below `VGND` and 5.61 mV above `VPWR`. Both margins
-   are negative in both replays. The instant-by-instant evaluation above
-   uses archived rail extrema only and does not show this. A qualification
-   claim needs time-aligned margins with compliant drives across the claimed
-   corners.
+   **Replay observations (ngspice-47; the archived logs are ngspice-46).**
+   Two reviewers replayed the November TT deck on ngspice-47 and each
+   observed `CLK` outside both instantaneous rails over part of 3.2–4.2 µs.
+   These are review observations from PR #842, not archived `sim/` evidence,
+   and their extrema differed, so no replay margin is recorded here. The
+   instant-by-instant evaluation above uses archived rail extrema only and
+   does not show the crossings. A qualification claim needs time-aligned
+   margins with compliant drives across the claimed corners; that
+   full-window qualification remains **open**.
    A reference drive that tracks die `VDD` and `GND` at the reference pins
    satisfies the analog-rail window of row 4. `VREFP` must also meet
    `0 ≤ VREFP − VGND ≤ 1.95 V` (`XMoff_p_refp`, above), so driving it at die
