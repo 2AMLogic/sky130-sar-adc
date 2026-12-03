@@ -81,6 +81,7 @@ from _record_common_strict import (  # noqa: E402
     render_drc_coverage,
     render_lvs_counts_row,
     render_lvs_findings,
+    render_lvs_negative_control_rows,
     render_net_correspondence,
     render_provenance_header,
     render_verdict_checklist,
@@ -560,16 +561,14 @@ def main() -> int:
     )
     for line in render_lvs_counts_row(lvs, "schematic-derived reference"):
         a(line)
-    for label, envelope in (
-        ("device-parameter", lvs_bad_dev),
-        ("capacitor top-plate", lvs_bad_top),
-        ("swapped-enable, EXPECTED to match", lvs_swapped),
-    ):
-        a(
-            f"| LVS ({label} negative control) | {envelope.get('status')} | "
-            f"mismatch_count={envelope.get('mismatch_count')}, "
-            f"categories={envelope.get('category_counts')} |"
+    for line in render_lvs_negative_control_rows(
+        (
+            ("device-parameter", lvs_bad_dev),
+            ("capacitor top-plate", lvs_bad_top),
+            ("swapped-enable, EXPECTED to match", lvs_swapped),
         )
+    ):
+        a(line)
     a("")
 
     a("## Off-grid census (5 nm manufacturing grid)")
