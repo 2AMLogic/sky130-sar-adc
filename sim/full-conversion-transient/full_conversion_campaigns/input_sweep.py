@@ -334,15 +334,8 @@ def read_report(report: dict) -> tuple[dict[float, SweepUnit], dict]:
     Raises on an error envelope, a report with no `corners[]`, a corner
     that echoes no `vin_frac` param (an older worker image dropping the
     field must not be read as a result), or two corners at one level."""
-    if not isinstance(report, dict):
-        raise ValueError("klt sim report is not a JSON object")
-    if "error" in report and "corners" not in report:
-        raise ValueError(f"klt sim error envelope: {json.dumps(report['error'])}")
-    corners = report.get("corners")
-    if not isinstance(corners, list):
-        raise ValueError("klt sim report has no corners[] list")
     out: dict[float, SweepUnit] = {}
-    for c in corners:
+    for c in klt_sim.report_corners(report):
         params = c.get("params") or {}
         if INPUT_SWEEP_PARAM not in params:
             raise ValueError(
@@ -356,16 +349,8 @@ def read_report(report: dict) -> tuple[dict[float, SweepUnit], dict]:
         out[frac] = SweepUnit(
             fraction=frac,
             status=str(c.get("status")),
-            values={
-                m["name"]: m.get("value")
-                for m in (c.get("measurements") or [])
-                if isinstance(m, dict) and "name" in m
-            },
-            errors=[
-                str(d.get("code"))
-                for d in (c.get("diagnostics") or [])
-                if isinstance(d, dict) and d.get("severity") == "error"
-            ],
+            values=klt_sim.corner_measurements(c),
+            errors=klt_sim.corner_error_codes(c),
         )
     # Both batch report shapes (single-job and sharded `remote.fleet[]`) are
     # read by `harness.klt_sim.run_info()` -- the shared reader every batch
@@ -655,14 +640,7 @@ def write_record(rows: dict[float, dict], info: dict, req: dict, tag_dir: Path,
         f"`corners/{prov.record_id}/tb.spice`, report "
         f"`corners/{prov.record_id}/report.json`",
         "",
-        "| batch job | state | exit | instance | elapsed (s) | runner klt |",
-        "|---|---|---|---|---|---|",
-        *[
-            f"| `{j['job_id']}` | `{j['state']}` | `{j['exit_code']}` | "
-            f"`{j['instance_type']}` | {j['elapsed_seconds']} | "
-            f"`{j['runner_klt_version']}` |"
-            for j in (info.get("jobs") or [])
-        ],
+        *klt_sim.shard_jobs_table(info),
         "",
         "**Uncontrolled difference.** " + env["note"],
         "",

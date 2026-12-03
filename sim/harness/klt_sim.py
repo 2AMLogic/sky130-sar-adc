@@ -401,6 +401,20 @@ def run_info(report: dict) -> dict:
     }
 
 
+def shard_jobs_table(info: dict) -> list[str]:
+    """Render the batch jobs from run_info() in report order."""
+    lines = [
+        "| batch job | state | exit | instance | elapsed (s) | runner klt |",
+        "|---|---|---|---|---|---|",
+    ]
+    for job in info.get("jobs") or []:
+        lines.append(
+            f"| `{job['job_id']}` | `{job['state']}` | `{job['exit_code']}` | "
+            f"`{job['instance_type']}` | {job['elapsed_seconds']} | `{job['runner_klt_version']}` |"
+        )
+    return lines
+
+
 def pdk_commit_token(text) -> str:
     """The commit token of a PDK line: the last whitespace-separated token
     after the last `@`.
@@ -516,6 +530,36 @@ def finite(x) -> bool:
     return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
 
 
+def report_corners(report: dict) -> list[dict]:
+    """Read the corner list, including an empty list, from a klt sim report."""
+    if not isinstance(report, dict):
+        raise ValueError("klt sim report is not a JSON object")
+    if "error" in report and "corners" not in report:
+        raise ValueError(f"klt sim error envelope: {json.dumps(report['error'])}")
+    corners = report.get("corners")
+    if not isinstance(corners, list):
+        raise ValueError("klt sim report has no corners[] list")
+    return corners
+
+
+def corner_measurements(corner: dict) -> dict[str, float | None]:
+    """Return raw values by measurement name, preserving missing values as None."""
+    return {
+        measurement["name"]: measurement.get("value")
+        for measurement in (corner.get("measurements") or [])
+        if isinstance(measurement, dict) and "name" in measurement
+    }
+
+
+def corner_error_codes(corner: dict) -> list[str]:
+    """Return codes for error-severity diagnostics in report order."""
+    return [
+        str(diagnostic.get("code"))
+        for diagnostic in (corner.get("diagnostics") or [])
+        if isinstance(diagnostic, dict) and diagnostic.get("severity") == "error"
+    ]
+
+
 def measurements_by_corner(
     report: dict, supply_key: str, *, null_error_corners: bool = True
 ) -> tuple[dict[str, dict[str, float | None]], dict]:
@@ -544,19 +588,11 @@ def measurements_by_corner(
     lost their whole measured grid to one legitimately-missing bit-0
     crossing.)
     """
-    if not isinstance(report, dict):
-        raise ValueError("klt sim report is not a JSON object")
-    if "error" in report and "corners" not in report:
-        raise ValueError(f"klt sim error envelope: {report['error']}")
     out: dict[str, dict[str, float | None]] = {}
-    for c in report.get("corners") or []:
+    for c in report_corners(report):
         sv = (c.get("supply_v") or {}).get(supply_key)
         cid = corner_id(c["process"], float(c["temperature_c"]), float(sv))
-        vals = {
-            m["name"]: m.get("value")
-            for m in (c.get("measurements") or [])
-            if isinstance(m, dict) and "name" in m
-        }
+        vals = corner_measurements(c)
         if null_error_corners and c.get("status") in ("error", "inconclusive"):
             vals = {k: None for k in vals}
         out[cid] = vals
