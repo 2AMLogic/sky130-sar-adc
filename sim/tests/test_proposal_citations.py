@@ -826,13 +826,20 @@ class TestSpecTableFreshness(unittest.TestCase):
         )
         self.assertEqual(self.tree.check(body), [])
 
-    def _pex_row(self, block, current, source, responses):
+    def _pex_row(self, block, current, source, responses, *, extracted_cell=None):
         gds_name = block.replace("-", "_")
-        self.tree.add_layout_record(block, current, latest=True, gds={gds_name: b"gds"})
-        if source != current:
-            self.tree.add_layout_record(block, source, gds={gds_name: b"old gds"})
+        for layout_stamp in {current, source}:
+            self.tree.add_layout_record(
+                block,
+                layout_stamp,
+                latest=layout_stamp == current,
+                drc={"file": f"{gds_name}.gds"},
+                gds={gds_name: b"block gds"},
+            )
         reports = f"layout/{block}/reports"
-        gds = f"{reports}/{source}/{gds_name}.gds"
+        gds = f"{reports}/{source}/{extracted_cell or gds_name}.gds"
+        if extracted_cell:
+            (self.tree.root / gds).write_bytes(b"component gds")
         stamp = "20261121-103712-a71fe14a"
         self.tree.add_layout_record(
             block, stamp, provenance=f"- layout source: `{gds}`\n"
@@ -848,6 +855,38 @@ class TestSpecTableFreshness(unittest.TestCase):
         current = "20261027-193302-4433671f"
         body, _ = self._pex_row("cdac-array", current, current, ["pex.json"])
         self.assertEqual(self.tree.check(body), [])
+
+    def test_pex_from_component_of_current_block_is_reported(self):
+        current = "20261027-193302-4433671f"
+        for block, component, responses in (
+            ("cdac-array", "cdac_unit_cell", ["pex.json"]),
+            ("comparator", "inpair", ["pex_zero.json", "pex_cal.json"]),
+            ("sampling-frontend", "csamp", ["pex.json"]),
+        ):
+            with self.subTest(block=block):
+                body, _ = self._pex_row(
+                    block, current, current, responses, extracted_cell=component
+                )
+                misses = self.tree.check(body)
+                self.assertEqual(len(misses), 1, misses)
+                self.assertIn('spec row "Post-layout PVT"', misses[0])
+
+    def test_pex_checks_the_archived_drc_input_path(self):
+        current = "20261027-193302-4433671f"
+        body, report = self._pex_row("cdac-array", current, current, ["pex.json"])
+        drc = report.parent / current / "drc.json"
+        source = f"layout/cdac-array/reports/{current}/cdac_array.gds"
+        for field, accepted in (
+            (f"/build/checkout/{source}", True),
+            (source, True),
+            ({"scope": "repo", "path": source}, True),
+            ("/build/other-report/cdac_array.gds", False),
+            (None, False),
+        ):
+            with self.subTest(field=field):
+                drc.write_text(json.dumps({"file": field}))
+                misses = self.tree.check(body)
+                self.assertEqual(not misses, accepted, misses)
 
     def test_pex_record_extracted_from_superseded_gds_is_reported(self):
         current = "20261027-183338-b96026c2"

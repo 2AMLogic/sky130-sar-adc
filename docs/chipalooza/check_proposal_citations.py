@@ -1872,6 +1872,21 @@ PEX_LAYOUT_SOURCE_RE = re.compile(
 )
 
 
+def _drc_names_gds(source: str) -> bool:
+    """Does the DRC report beside this GDS identify it as the checked layout?"""
+    gds = REPO_ROOT / source
+    drc = _load_json(gds.with_name("drc.json"))
+    recorded = drc.get("file") if drc else None
+    if isinstance(recorded, dict):
+        return recorded.get("scope") == "repo" and recorded.get("path") == source
+    if not isinstance(recorded, str):
+        return False
+    if Path(recorded).is_absolute():
+        # The CDAC report includes the build machine's checkout prefix.
+        return recorded.endswith("/" + source)
+    return recorded in (gds.name, source)
+
+
 def _pex_source_stamp(block: str, stamp: str) -> str | None:
     """Return the source GDS stamp for a layout PEX report, or None."""
     report_dir = REPO_ROOT / "layout" / block / "reports" / stamp
@@ -1884,7 +1899,7 @@ def _pex_source_stamp(block: str, stamp: str) -> str | None:
     if match is None or match.group("block") != block:
         return None
     source = match.group("path")
-    if not (REPO_ROOT / source).is_file():
+    if not (REPO_ROOT / source).is_file() or not _drc_names_gds(source):
         return None
 
     # A comparator run measures zero input and a separate gain calibration.
