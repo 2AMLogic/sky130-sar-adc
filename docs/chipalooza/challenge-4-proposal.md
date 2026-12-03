@@ -6576,43 +6576,14 @@ and is not claimed to be met.
   [ciel](https://github.com/fossi-foundation/ciel)
   (`docs/environment-setup.md`, `sim/pdk.json`).
 
-  **Corrected 2026-12-03 (issue #121): the PDK clause of this bullet named
-  [volare](https://github.com/efabless/volare) from its first version (PR
-  #140, 2026-09-05) until this pass.** It was true when written: `sim/pdk.json`
-  then read `install_command: volare enable --pdk sky130 c6d73a3…` and
-  `default_pdk_root: ~/.volare`, and `docs/environment-setup.md` opened "PDK
-  (fetched/managed via volare)". Commit `7e426b55` (issue #669, phase 1 of
-  #668, 2026-10-15) re-pinned `open_pdks` to `f6eeac7…` and moved the installer
-  with it — its own summary lists the CI PDK install, the docs and the search
-  root — across 26 files, and this document was not one of them. From that
-  date the clause cited two files as its reference while both described the
-  tool it said to use:
-
-  - `sim/pdk.json` now reads `install_command: ciel enable --pdk-family sky130
-    -l sky130_fd_pr f6eeac7…` and `default_pdk_root: ~/.ciel`. `~/.volare`
-    is configured only as a fallback root (`fallback_pdk_roots`), and
-    `c6d73a3…` only as a superseded commit
-    (`superseded_open_pdks_commits`), the "volare-era pin".
-  - `docs/environment-setup.md` opens "PDK (fetched/managed via ciel)", pins
-    `ciel 2.6.1` in its toolchain table — the version
-    `.github/actions/setup-ngspice-pdk/action.yml` installs for CI — and
-    records the fleet decision of 2026-10-15 (#668) that moved every 2AM Logic
-    sky130 canary from volare to ciel.
-  - `layout/README.md`: "The PDK itself comes from `ciel`".
-
-  **What the stale clause misstated is the installer, not the pin.**
-  `sim/harness/pdk.py` reads the `open_pdks` revision from the resolved tree's
-  own `SOURCES` file, whichever tool fetched the tree, so the commit a record
-  stamps is a property of the installed tree, not of the tool that installed
-  it. The harness searches `$PDK_ROOT`, then `default_pdk_root`, then each
-  fallback root, and still revision-checks a tree found at a fallback root:
-  `docs/environment-setup.md` states that a leftover `~/.volare` at the old pin
-  is reported as a pin mismatch, not used. The records are untouched by this
-  correction. Those minted at `c6d73a3…` are re-qualified under #670, which is
-  open, and no Section 4 verdict moves. The clause is now graded:
-  `sim/tests/test_proposal_pdk_installer.py` fails unless the installer it
-  names is the first word of `sim/pdk.json`'s `install_command`, and fails if
-  the clause is removed.
+  **Installer correction (2026-12-03, issue #121).** When this proposal was
+  written (PR #140, 2026-09-05), `sim/pdk.json` used `volare enable` to
+  install the `c6d73a3…` revision of `open_pdks`. On 2026-10-15, commit
+  `7e426b55` switched the command to `ciel enable` for revision `f6eeac7…`
+  and updated `docs/environment-setup.md` to describe installation with ciel.
+  Both references then named ciel while this bullet still directed readers
+  to volare. `sim/tests/test_proposal_pdk_installer.py` now checks this
+  instruction against the installer in `sim/pdk.json`.
 - **How far that pin actually reaches, counted rather than claimed**: a
   brief's deliverable is evidence a third party can re-run, so this section
   used to assert that "every simulation record cites its exact pinned

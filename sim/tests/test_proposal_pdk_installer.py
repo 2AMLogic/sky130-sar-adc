@@ -2,35 +2,13 @@
 
 ``docs/chipalooza/challenge-4-proposal.md`` Section 8 opens with a hand-kept
 "Flow" bullet that tells a reader which tool fetches and pins the sky130A PDK.
-It named **volare** from its first version (PR #140, 2026-09-05) until
-2026-12-03. That was true when written: ``sim/pdk.json`` read
-``install_command: volare enable --pdk sky130 c6d73a3...``. Commit ``7e426b55``
-(issue #669, phase 1 of #668, 2026-10-15) re-pinned ``open_pdks`` to
-``f6eeac7...`` and moved the installer with it -- the CI PDK install, the docs
-and the harness search root all moved to ciel -- across 26 files, and the
-proposal was not one of them. From that date the bullet pointed at
-``docs/environment-setup.md`` and ``sim/pdk.json`` as its reference while both
-described the tool it said to use.
+Commit ``7e426b55`` (2026-10-15) switched ``sim/pdk.json`` and
+``docs/environment-setup.md`` to ciel while the proposal still named volare.
 
-Nothing noticed because nothing graded the sentence. The citation gate
-resolves the two paths the clause cites and no word of the tool it names, and
-that checker is frozen (operator ruling of 2026-11-10 on issue #820), so the
-gate is this module, in the shape this repo established for hand-kept prose
-(``sim/tests/test_readme_t1_count.py``, issue #911).
-
-``sim/pdk.json`` is the source of truth and is read directly: the first token
-of its ``install_command`` is the installer, never a name remembered here. The
-unit of analysis is the document's machine-shaped claim -- the anchor phrase
-``fetched and pinned via`` followed by a Markdown link whose label is the
-installer, with free whitespace at every seam because the proposal hard-wraps
-inside the phrase -- and every occurrence is graded, not only the first. A
-deleted or reworded claim fails rather than disabling the gate, and a pin file
-without an ``install_command`` fails loudly rather than leaving the statement
-unguarded.
-
-Per this repo's test convention the gate is proven to **bite on synthetic
-fixtures**, not merely to agree with the live tree. It is PDK-free and
-network-free (pure file reads).
+The citation gate checks the paths in the proposal. This test checks the
+installer in the opening paragraph of the Section 8 Flow bullet against the
+first word of the pin's ``install_command``. It also checks repeated installer
+claims elsewhere in the prose. Fixtures and the live-tree check run offline.
 """
 
 from __future__ import annotations
@@ -44,6 +22,23 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 PROPOSAL_PATH = REPO_ROOT / "docs" / "chipalooza" / "challenge-4-proposal.md"
 PDK_JSON_PATH = REPO_ROOT / "sim" / "pdk.json"
 
+# The proposal uses a numbered ATX heading and a top-level, bold Flow label.
+# Read the instruction up to the next paragraph, list item or block quote.
+SECTION_8 = re.compile(
+    r"^##[ \t]+8\.[ \t]+[^\n]*\n(.*?)(?=^#{1,2}[ \t]|\Z)", re.M | re.S
+)
+FLOW_PARAGRAPH = re.compile(
+    r"^[-*+] \*\*Flow\*\*:[^\n]*(?:\n  (?![-*+] |\d+[.)] |>)\S[^\n]*)*", re.M
+)
+
+# Ignore HTML comments, fenced examples and inline code when locating claims.
+NON_PROSE = re.compile(
+    r"<!--.*?(?:-->|\Z)"
+    r"|^ *(?P<ticks>`{3,})[^\n]*\n.*?(?:^ *(?P=ticks)`*[ \t]*$|\Z)"
+    r"|^ *(?P<tildes>~{3,})[^\n]*\n.*?(?:^ *(?P=tildes)~*[ \t]*$|\Z)"
+    r"|(?<!`)(?P<span>`+)(?!`).*?(?<!`)(?P=span)(?!`)",
+    re.M | re.S,
+)
 INSTALLER_CLAIM = re.compile(
     r"fetched\s+and\s+pinned\s+via\s+\[(?P<label>[^\]]+)\]\(([^)]*)\)"
 )
@@ -72,13 +67,15 @@ def stated_installers(proposal_text: str) -> list[str]:
 def assert_statement_matches_pin(proposal_text: str, pdk: dict) -> None:
     """Assert the proposal names the pinned installer, and names no other."""
     expected = pinned_installer(pdk)
-    stated = stated_installers(proposal_text)
-    if not stated:
+    prose = NON_PROSE.sub(" ", proposal_text)
+    section = SECTION_8.search(prose)
+    flow = FLOW_PARAGRAPH.search(section.group(1)) if section else None
+    if not flow or not stated_installers(flow.group()):
         raise AssertionError(
-            "the proposal states no 'fetched and pinned via [<name>](...)' "
-            "claim; its PDK-installer statement is unguarded"
+            "the Section 8 Flow bullet states no visible "
+            "'fetched and pinned via [<name>](...)' claim"
         )
-    stale = sorted(set(stated) - {expected})
+    stale = sorted(set(stated_installers(prose)) - {expected})
     if stale:
         named = ", ".join(repr(name) for name in stale)
         raise AssertionError(
@@ -140,14 +137,46 @@ class TestInstallerStatement(unittest.TestCase):
         self.assertIn("states no", str(caught.exception))
 
     def test_a_claim_whose_link_is_gone_is_not_a_way_to_pass(self):
-        """Keeping the anchor phrase but dropping the link is still no claim."""
-        with self.assertRaises(AssertionError):
-            assert_statement_matches_pin(
-                "the sky130A PDK fetched and pinned via `ciel`\n", self.PIN
-            )
+        text = self.bullet("ciel").replace(
+            "[ciel](https://example.invalid/ciel)", "`ciel`"
+        )
+        with self.assertRaisesRegex(AssertionError, "states no"):
+            assert_statement_matches_pin(text, self.PIN)
+
+    def test_the_flow_clause_must_be_visible(self):
+        text = self.bullet("ciel")
+        for opening, closing in [("<!--", "-->"), ("`", "`")]:
+            with self.subTest(opening=opening):
+                hidden = text.replace("fetched and", opening + "fetched and").replace(
+                    "invalid/ciel)", "invalid/ciel)" + closing
+                )
+                with self.assertRaisesRegex(AssertionError, "states no"):
+                    assert_statement_matches_pin(hidden, self.PIN)
+
+    def test_only_the_section_8_flow_instruction_can_supply_the_claim(self):
+        text = self.bullet("ciel")
+        heading, _, flow = text.partition("\n\n")
+        empty_flow = "- **Flow**: fully open-source."
+        instruction = flow.removeprefix("- **Flow**: ")
+        for misplaced in [
+            text.replace("## 8.", "## 7."),
+            text.replace("- **Flow**:", "- **License**:"),
+            f"{heading}\n\n{empty_flow}\n\n## 9. Appendix\n\n{flow}",
+            f"{heading}\n\n{empty_flow}\n\n  Historical wording: {instruction}",
+            f"{heading}\n\n```markdown\n{flow}```\n",
+        ]:
+            with self.subTest(misplaced=misplaced):
+                with self.assertRaisesRegex(AssertionError, "states no"):
+                    assert_statement_matches_pin(misplaced, self.PIN)
 
     def test_every_claim_is_graded_not_only_the_first(self):
-        text = self.bullet("ciel") + self.bullet("volare")
+        text = (
+            self.bullet("ciel")
+            + "\n## 9. Appendix\n\n"
+            + (
+                "The sky130A PDK is fetched and pinned via [volare](https://example.invalid)."
+            )
+        )
         with self.assertRaises(AssertionError) as caught:
             assert_statement_matches_pin(text, self.PIN)
         self.assertIn("'volare'", str(caught.exception))
