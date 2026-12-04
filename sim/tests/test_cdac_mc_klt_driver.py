@@ -530,6 +530,15 @@ class TestCampaignRecord(unittest.TestCase):
                         self.assertEqual(row["negative_control"]["verdict"], "inconclusive")
                 self.assertTrue((run / member / "execution.zip").is_file())
 
+    def test_consensus_on_an_unprobed_model_cannot_confirm_the_campaign(self):
+        for report in self.reports.values():
+            worker = report["environment"]["remote"]["worker_environment"]
+            worker["pdk"]["stamp_text"] = "open_pdks " + "a" * 40
+        self.assertEqual(self.record(), 0)
+        report = self.grade()
+        self.assert_inconclusive(report)
+        self.assertIn("f6eeac7", " ".join(report["mismatch_controls"]["reasons"]))
+
     def test_missing_listed_worker_invalidates_the_grade(self):
         env = self.reports["mc_fixed"]["environment"]
         env["remote"] = {"job_ids": ["first", "second"], "fleet": [{"job_id": "first", **env["remote"]}]}

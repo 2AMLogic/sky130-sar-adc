@@ -67,6 +67,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from harness import evidence, pdk, toolchain  # noqa: E402
 import gen_fragment  # noqa: E402
+from record_ids import reserve_record  # noqa: E402
 
 EXPERIMENT_DIR = Path(__file__).resolve().parent
 WEIGHTS: list[int] = list(gen_fragment.WEIGHTS)
@@ -407,7 +408,9 @@ def write_record(
     card: dict, info: pdk.PdkInfo, replicas: int, seeds: list[int], note: str, supersedes: str,
 ) -> Path:
     base = next(r for r in runs if r.label == f"mm_seed{seeds[0]}")
-    prov = evidence.resolve_provenance(EXPERIMENT_DIR, base.deck)
+    record_id = evidence.new_record_id()
+    with reserve_record(EXPERIMENT_DIR, record_id):
+        prov = evidence.resolve_provenance(EXPERIMENT_DIR, base.deck, record_id=record_id)
     out_dir = EXPERIMENT_DIR / "diagnostics" / prov.record_id
     out_dir.mkdir(parents=True, exist_ok=True)
     for r in runs:

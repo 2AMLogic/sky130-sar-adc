@@ -96,7 +96,7 @@ items.
    `sw_mm_cmim = 0.47 %·um` (unit sigma 0.2293 % predicted, 0.2366 %
    measured). The fleet requests select the same library path. Applying
    the Step 0 coefficient to a fleet result requires verifying the
-   executing model revision for both the nominal and control members.
+   Step 0 revision on every executing worker for all three members.
    DR-019 sized the plate using a unit sigma of 1.4737 %.
    The loaded card is provisional as a model of the physical plate.
    A sizing decision still requires reconciling these model assumptions.
@@ -138,7 +138,13 @@ items.
 
 The ENOB and INL/DNL row notes identify the legacy CDAC inputs. The Sampling-cap row keeps the
 DR-019 1.9000 um plate and `C_u` 8.6640 fF. At that geometry the loaded
-card predicts 8.4050 fF, about 3.0 % below the spec's sizing basis.
+combined card predicts 8.4050 fF at the nominal capacitor corner,
+3.0 % below DR-019's drawn-geometry sizing basis. The nominal
+`libs.ref` card applies `m3_dw = −0.025 µm` to each drawn side. With
+zero tolerance offset, its 1.875 µm effective side gives
+`2 × 1.875² + 4 × 0.19 × 1.875 = 8.45625 fF` and
+`2.8 / 1.875 = 1.4933 %` unit mismatch. The combined card's nominal
+capacitance is 0.61 % below this edge-corrected value.
 The INL/DNL row stays DRAFT at
 DR-007's `<= +-2.0 LSB` candidate (the former value was `<= +-1 LSB`),
 pending the operator. The campaign this record's open item describes keeps
@@ -170,7 +176,7 @@ declare -- inert at plain corners, wrong at `_mm` corners.
   numbers inherit the same deck form (DR-007-revised-enob-inl-dnl-targets, Context). Whether DR-007's linearity half
   is withdrawn is an operator decision this record does not make; until
   then the row is DRAFT with its candidate value cited, unchanged.
-- Signoff item `6.analog` cites two historical yield envelopes. The
+- DR-028 withdraws two historical yield envelopes from signoff item `6.analog`. The
   CDAC envelope grades the legacy per-code draw logs. The ENOB envelope
   grades a composite estimate that uses the legacy INL term. Their
   reported failures and sample sizes apply to those inputs.
@@ -227,7 +233,7 @@ in two stated ways:
 2. **Yield statistic.** The sibling extrapolates a fitted tail at
    `N = 5000`. This campaign counts empirical passes at `N = 368` and lets
    `klt yield` grade a lower bound. That statistic carries a 0.99 claim only
-   at a near-perfect pass count (see the sizing precondition in Open items).
+   with 368 passes out of 368 at a given temperature (see Open items).
    Adopting the sibling's fit-and-extrapolate form is also an open item.
 
 ## Open items
@@ -263,45 +269,59 @@ in two stated ways:
   are preserved under one run ID. A mismatch yield grade requires both
   activity checks, a measurable result for every requested legacy control draw,
   detection of both marginal legacy-deck controls, and a
-  common identified open_pdks revision across all executing workers for the
-  three requests. A failed 27 °C control or a worker model mismatch makes
+  match to the Step 0 open_pdks revision (`f6eeac7`) on every executing
+  worker for the three requests. A failed 27 °C control or a worker model mismatch makes
   all grades `insufficient_evidence`. A flat series at −40 or 125 °C makes
   the affected metric, its joint yield at that temperature and the campaign inconclusive. The statistical yields and
   measured peaks remain available for diagnosis.
   Corrections use a fresh ID and cite the earlier record in `Supersedes`.
   Ratifying a row across the process and supply range requires additional
   evidence.
-- **Sizing precondition for n = 368.** The `klt yield` lower-bound claim at
-  0.99 needs about `z^2 * p(1-p) / 0.01^2` draws at the observed pass
-  fraction `p` (z = 1.96). At `n = 368` that is satisfied for 0 to 3
-  failures (required n of 0, 104, 208 and 311) and not for 4 or more (413).
-  If the true yield were exactly 0.99, the expected failure count is 3.68 and
-  `P(4 or more failures)` is 0.50, so a plate sitting at the target would
-  grade `undersized_sample` about half the time. One to three failures give
-  a point yield of 0.9973 to 0.9918; four or more cannot support the 0.99
-  claim at this n. A larger n or the sibling's fit-and-extrapolate statistic
-  is needed to claim 0.99 with more failures.
-- **Deterministic residual versus mismatch budget.** The per-draw DNL
-  references each step to the fixed ideal step `2*V_DD/512`, not the per-draw
-  slope, so the deterministic residual enters the +-1 LSB mismatch grade.
-  INL's endpoint fit removes its analogue. The `mismatch_scale=0` controls
-  measure that residual and cap it at 0.25 LSB, which leaves at least
-  0.75 LSB of the 1 LSB limit for mismatch on DNL. The recorder reports the
-  disabled peak so the budget split is visible with each record; the metric
-  is not re-baselined here.
-- **Unit sigma in LSB.** On the sibling's closed form
-  `sigma(DNL@256) = sqrt(511)*sigma_u` LSB. The Step 0 card's measured
-  `sigma_u = 0.2366 %` gives 0.053 LSB, so +-1 LSB is 18.7 sigma. DR-019's
-  `1.4737 %` gives 0.333 LSB, so +-1 LSB is 3.0 sigma. The campaign
-  therefore grades the loaded card, not the plate. A pass under the Step 0
-  card does not establish yield under DR-019's coefficient, and the
-  reconciliation item below remains the operator's decision.
-- **Full-code statistic (port parity)**: replace or supplement the 22-code
-  peak with the sibling's full 512-code ramp per single-array draw before any
-  INL/DNL row is ratified (see the divergence section above).
-- **Process-axis breadth**: ss/ff/sf/fs `_mm` sections are not in the
-  campaign; the deterministic PVT axis is covered by the 9-point transfer
-  sweep. A wider mismatch sweep is a later campaign.
+- **Sizing precondition for n = 368.** At each temperature, only 368/368
+  passes put the two-sided 95 % Clopper–Pearson lower bound above 0.99.
+  With the campaign limits and 368 independent draws, the pinned
+  `klayout-tools[yield]==0.8.0` gives the following sample-size results.
+
+  | Passes | 95 % lower bound | `required_n` for ±0.01 precision | `required_n_for_target` | Sample-size verdict |
+  |---:|---:|---:|---:|---|
+  | 368 | 0.990026 | 183 | 368 | sufficient |
+  | 367 | 0.984953 | 105 | 720 | insufficient |
+  | 366 | 0.980507 | 208 | 1835 | insufficient |
+  | 365 | 0.976362 | 311 | 11273 | insufficient |
+
+  At a true pass probability of 0.99, the probability of at least one
+  failure is `1 − 0.99^368 = 97.52 %`. That is the probability of
+  missing the lower-bound target at one PVT point. The recorder separately checks
+  measurement validity and the campaign controls.
+- **Deterministic residual versus mismatch budget.** DNL references the
+  fixed ideal step `2*V_DD/512`, so deterministic step error consumes part
+  of the ±1 ADC LSB limit. A passing mismatch-disabled control at 27 °C
+  bounds its sampled DNL residual at 0.25 ADC LSB, leaving at least
+  0.75 ADC LSB for mismatch there. At −40 and 125 °C the requests contain
+  only enabled draws. Their across-seed spread checks activity and leaves
+  the deterministic residual unmeasured.
+- **Unit sigma in ADC LSB.** On the ideal complementary arrays, the
+  255→256 carry switches 511 unit capacitors per side. Each unit contributes
+  approximately one `V_REF/512` (3.5156 mV) times its fractional error to
+  the differential step. With independent unit errors on both sides the
+  variances add, giving `σ(DNL@256) ≈ √(2 × 511) × σ_u` ADC LSB.
+  The measured Step 0 unit sigma of 0.2366 % gives 0.076 ADC LSB and an
+  ideal ±1 ADC LSB margin of 13.2σ. The DR-019 design assumption of
+  1.4737 % gives 0.471 ADC LSB and 2.1σ. These are first-order single-carry
+  estimates before deterministic residuals. Establishing plate yield
+  requires reconciling the physical mismatch model.
+- **Full-code statistic (port parity).** Before ratification, measure the
+  full 512-code sub-array ramp per draw. Compare the signed code-256 DNL
+  distribution with the sibling's Gaussian fit and validate that fit before
+  extrapolating a tail. Report the empirical distribution of the per-draw
+  full-ramp peak separately. Converter linearity and positive code widths
+  require coverage of all 1,024 converter codes.
+- **Capacitor process corners.** At `f6eeac7`, the `tt_mm`, `ss_mm`,
+  `ff_mm`, `sf_mm` and `fs_mm` sections load the same nominal capacitor
+  parameters. Extend a capacitor-corner campaign to `ll_mm` and `hh_mm`,
+  which load the low and high cards. The effective side moves from 2.050 µm
+  to 1.955 or 2.145 µm. With the same 0.47 %·µm coefficient the predicted
+  unit sigma becomes 0.2404 % or 0.2191 %, respectively.
 - **Repo-wide `MF=` convention** (design symbol, DR-005 text, the decks
   named above): tracked as a follow-up issue; not changed here.
 - **DR-027, #1031, #1032**: operator disposition on PR #1036.
@@ -309,7 +329,8 @@ in two stated ways:
   decision record must reconcile DR-019's 1.4737 % unit sigma with the
   0.2293 % predicted by the Step 0 card at the same geometry, and its
   8.6640 fF sizing capacitance with the combined card's 8.4050 fF
-  (3.0 % lower at the nominal capacitor corner; the card's low/high
+  (3.0 % below DR-019 and 0.61 % below the edge-corrected `libs.ref`
+  value at the nominal capacitor corner; the combined card's low/high
   capacitor corners give 6.80 / 10.26 fF, −19 % / +22 %). The smaller combined-card mismatch is optimistic
   relative to DR-019. A sampled-code pass under that card cannot
   establish yield under the larger coefficient or justify a plate resize.

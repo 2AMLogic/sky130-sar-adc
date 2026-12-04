@@ -21,6 +21,8 @@ import tempfile
 import statistics
 import sys
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from pathlib import Path
 from unittest.mock import patch
 
@@ -97,6 +99,7 @@ class TestReanalyzeFromLogs(unittest.TestCase):
     def test_gain_error_record_issues_no_verdict_on_the_analytic_figure(self):
         source = "20261001-124049-5207381"
         result = reanalyze_from_logs(source)
+        result.corner, result.mismatch_corner = "ss", "ss_mm"
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             for folder, ext in (("netlist-snapshots", "spice"), ("records", "md")):
@@ -105,6 +108,10 @@ class TestReanalyzeFromLogs(unittest.TestCase):
             with patch.object(run_mc, "EXPERIMENT_DIR", root), patch.object(run_mc.evidence, "run_klt_yield", return_value=None):
                 record, _ = run_mc.write_gain_error_evidence(result)
             text = record.read_text()
+        definition = next(line for line in text.splitlines() if "**Gain-error definition**" in line)
+        self.assertIn("`ss_mm`", definition)
+        self.assertIn("plain-`ss`", definition)
+        self.assertNotIn("`tt", definition)
         self.assertNotIn("SUPPORTED", text)
         self.assertNotIn("analytic 3-sigma (LSB)", text)
         self.assertIn("NO verdict", text)
@@ -115,6 +122,47 @@ class TestReanalyzeFromLogs(unittest.TestCase):
 
 
 class TestHistoricalRecordWriters(unittest.TestCase):
+    def test_concurrent_reanalyses_cannot_replace_each_others_artifacts(self):
+        from probe_bit_weight_scaling import Run, write_record
+        import probe_bit_weight_scaling as probe
+
+        sources = (SOURCE_RECORD_ID, "20261001-124049-5207381")
+        results = [reanalyze_from_logs(source) for source in sources]
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for folder, ext in (("netlist-snapshots", "spice"), ("records", "md")):
+            (root / folder).mkdir()
+            for source in sources:
+                shutil.copy(CDAC_DIR / folder / f"{source}.{ext}", root / folder)
+        self.enterContext(patch.object(run_mc, "EXPERIMENT_DIR", root))
+        self.enterContext(patch.object(probe, "EXPERIMENT_DIR", root))
+        self.enterContext(patch.object(run_mc.evidence, "new_record_id", return_value="collision"))
+        self.enterContext(patch.object(run_mc.evidence, "run_klt_yield", return_value=None))
+        start = Barrier(2)
+
+        def publish(i):
+            start.wait(timeout=5)
+            writer = (run_mc.write_evidence, run_mc.write_gain_error_evidence)[i]
+            try:
+                writer(results[i], note=sources[i])
+                return i
+            except FileExistsError:
+                return None
+
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            winners = [i for i in workers.map(publish, range(2)) if i is not None]
+        self.assertEqual(len(winners), 1)
+        winner = winners[0]
+        self.assertIn(f"**Note**: {sources[winner]}", (root / "records/collision.md").read_text())
+        self.assertEqual((root / "netlist-snapshots/collision.spice").read_bytes(),
+                         (root / f"netlist-snapshots/{sources[winner]}.spice").read_bytes())
+        self.assertEqual((root / "mc-draws/collision").exists(), winner == 0)
+
+        saved = {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+        run = Run("tt_mm", 1, "mm_seed1", "different probe deck", "", {})
+        with self.assertRaises(FileExistsError):
+            write_record([run], "", "", None, [], {}, None, 1, [1], "", "")
+        self.assertEqual({p: p.read_bytes() for p in root.rglob("*") if p.is_file()}, saved)
+
     def test_reanalysis_of_a_reanalysis_uses_the_simulating_host_and_deck(self):
         derived = "20261115-014818-7adcfe77"
         original = "20261001-124049-5207381"
@@ -130,7 +178,9 @@ class TestHistoricalRecordWriters(unittest.TestCase):
             shutil.copy(snapshot, root / "netlist-snapshots")
             with patch.object(run_mc, "EXPERIMENT_DIR", root), patch.object(run_mc.evidence, "run_klt_yield", return_value=None):
                 for writer in (run_mc.write_evidence, run_mc.write_gain_error_evidence):
-                    with self.subTest(writer=writer.__name__):
+                    with self.subTest(writer=writer.__name__), patch.object(
+                        run_mc.evidence, "new_record_id", return_value=writer.__name__
+                    ):
                         record, _ = writer(result)
                         self.assertEqual((root / "netlist-snapshots" / f"{record.stem}.spice").read_bytes(),
                                          snapshot.read_bytes())

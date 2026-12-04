@@ -34,9 +34,11 @@ from pathlib import Path
 SIM_DIR = Path(__file__).resolve().parent.parent
 REPO_ROOT = SIM_DIR.parent
 sys.path.insert(0, str(SIM_DIR))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from harness import corners as corners_mod  # noqa: E402
 from harness import evidence, measure, pdk, toolchain  # noqa: E402
+from record_ids import reserve_record  # noqa: E402
 
 EXPERIMENT_DIR = Path(__file__).resolve().parent
 FRAGMENT = EXPERIMENT_DIR / "testbench" / "tb_cdac_array_transfer.spice"
@@ -152,12 +154,17 @@ def run(process_corners=None, temps_c=None, quiet: bool = False):
     return record_id, corners_out_dir, points, info
 
 
-def write_evidence(record_id, corners_out_dir, points, info, note: str = "", supersedes: str = ""):
-    corners_out_dir.mkdir(parents=True, exist_ok=True)
+def save_transfer_inputs(record_id, corners_out_dir, points):
+    with reserve_record(EXPERIMENT_DIR, record_id):
+        record_path = evidence.write_netlist_snapshot(EXPERIMENT_DIR, record_id, FRAGMENT)
+    corners_out_dir.mkdir(parents=True, exist_ok=False)
     for p in points:
         (corners_out_dir / f"{p['corner_id']}.log").write_text(p["log_text"])
+    return record_path
 
-    record_path = evidence.write_netlist_snapshot(EXPERIMENT_DIR, record_id, FRAGMENT)
+
+def write_evidence(record_id, corners_out_dir, points, info, note: str = "", supersedes: str = ""):
+    record_path = save_transfer_inputs(record_id, corners_out_dir, points)
     netlist_sha = evidence.sha256_file(FRAGMENT)
 
     baseline = next(p for p in points if p["process_corner"] == "tt" and p["temp_c"] == 27
@@ -375,7 +382,7 @@ def write_ratified_evidence(
     )
     overall_ok = struct_ok and functional_ok
 
-    record_path = evidence.write_netlist_snapshot(EXPERIMENT_DIR, record_id, FRAGMENT)
+    record_path = save_transfer_inputs(record_id, corners_out_dir, points)
     netlist_sha = evidence.sha256_file(FRAGMENT)
 
     process_corners_run = sorted({p["process_corner"] for p in points})
@@ -520,9 +527,6 @@ def main():
         # the SAME simulated points (no need to re-run ngspice).
         ratified_record_id = evidence.new_record_id()
         ratified_corners_out_dir = EXPERIMENT_DIR / "corners" / ratified_record_id
-        ratified_corners_out_dir.mkdir(parents=True, exist_ok=True)
-        for p in points:
-            (ratified_corners_out_dir / f"{p['corner_id']}.log").write_text(p["log_text"])
         record_path, ok = write_ratified_evidence(
             ratified_record_id, ratified_corners_out_dir, points, info,
             note=args.note, supersedes=args.supersedes,

@@ -43,10 +43,8 @@ ADC LSB).
 from __future__ import annotations
 
 import argparse
-import fcntl
 import io
 import json
-import os
 import shlex
 import shutil
 import statistics
@@ -64,6 +62,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from harness import evidence, klt_sim, measure, pdk, toolchain  # noqa: E402
 import gen_fragment  # noqa: E402
 import run_mc  # noqa: E402
+from record_ids import reserve_record  # noqa: E402
 
 EXPERIMENT_DIR = Path(__file__).resolve().parent
 REQUEST_DIR = EXPERIMENT_DIR / "testbench" / "klt"
@@ -75,6 +74,7 @@ CONTROL_BODY = "mc_body_mf.spice"
 FIXED_REQUEST = "mc_fixed.request.json"
 CONTROL_REQUEST = "mc_mf.request.json"
 ZERO_REQUEST = "mc_zero.request.json"
+STEP_ZERO_PDK = "sky130A @ f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"
 ZERO_DRAWS = 2
 NOMINAL_PROCESS = ["tt_mm"]
 NOMINAL_TEMP_C = [-40.0, 27.0, 125.0]
@@ -238,7 +238,8 @@ def cmd_run(n: int, seed: int, wait_s: int, max_in_flight: int) -> int:
     record_id = evidence.new_record_id()
     out_dir = KLT_SIM_DIR / record_id
     inputs = out_dir / "inputs"
-    inputs.mkdir(parents=True, exist_ok=False)
+    with reserve_record(EXPERIMENT_DIR, record_id):
+        inputs.mkdir(parents=True, exist_ok=False)
     for name in (FIXED_BODY, CONTROL_BODY, *(name for name, _, _, _ in MEMBERS)):
         shutil.copyfile(REQUEST_DIR / name, inputs / name)
     try:
@@ -443,11 +444,9 @@ def qualify_mismatch_grade(report: dict, samples: dict, runs: dict) -> None:
     """Apply the campaign controls before publishing any statistical grade."""
     reasons = []
     models = {name: info["executed_pdk"] for name, info in runs.items()}
-    fixed_model = models["mc_fixed"]
-    comparable = (fixed_model is not None and fixed_model.startswith("sky130A @ ")
-                  and len(set(models.values())) == 1)
+    comparable = set(models.values()) == {STEP_ZERO_PDK}
     if not comparable:
-        reasons.append("The workers did not establish a common executing sky130A open_pdks revision.")
+        reasons.append(f"All workers must use the Step 0 model ({STEP_ZERO_PDK}) to confirm this campaign.")
 
     control = samples["mc_mf"]  # checked_draws verified the full requested grid
     measurable = sum(s["ok"] for s in control)
@@ -511,23 +510,15 @@ def cmd_record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
     """Publish one immutable set of artifacts per run ID, with the record written last."""
     run_dir = run_dir.resolve()
     record_id = run_dir.name
-    outputs = [EXPERIMENT_DIR / "records" / f"{record_id}.md",
-               EXPERIMENT_DIR / "netlist-snapshots" / f"{record_id}.spice",
-               YIELD_DIR / f"{record_id}.samples.json", YIELD_DIR / f"{record_id}.json"]
-    # The output ID is shared even by different run directories with the same
-    # basename. Lock the experiment directory without creating a stale lockfile.
-    with ExitStack() as lock, ExitStack() as rollback:
-        fd = os.open(EXPERIMENT_DIR, os.O_RDONLY)
-        lock.callback(os.close, fd)
-        fcntl.flock(fd, fcntl.LOCK_EX)
-        for path in outputs:
-            if path.exists():
-                raise SystemExit(f"refusing to replace {path.name}; use a fresh run ID and --supersedes {record_id}")
-        for path in outputs:
-            rollback.callback(path.unlink, missing_ok=True)
-        rc = _record(run_dir, note, supersedes, klt_bin, nominal_report, control_report, zero_report, rollback)
-        rollback.pop_all()
-        return rc
+    try:
+        with reserve_record(EXPERIMENT_DIR, record_id, run_dir=run_dir) as outputs, ExitStack() as rollback:
+            for path in outputs:
+                rollback.callback(path.unlink, missing_ok=True)
+            rc = _record(run_dir, note, supersedes, klt_bin, nominal_report, control_report, zero_report, rollback)
+            rollback.pop_all()
+            return rc
+    except FileExistsError as err:
+        raise SystemExit(str(err)) from err
 
 
 def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,

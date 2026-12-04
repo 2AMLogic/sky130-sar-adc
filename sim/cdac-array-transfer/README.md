@@ -118,15 +118,15 @@ with its `Claim`/`klt yield` sections framed against the candidate target
 instead of `spec/target-spec.md`'s row — see
 `sim/tests/test_cdac_mc_reanalyze.py` for the byte-for-byte reproduction
 check. `--target-limit-lsb`/`--target-yield` also apply to a **fresh** `--n`
-run (default `1.0`/`0.99`, matching the DRAFT spec row), for evaluating a
-brand-new campaign against a non-default candidate directly.
+run. The defaults (±1 LSB and 0.99 yield) are the historical #29 criterion
+retained by #1118. The current DR-007 DRAFT row proposes ±2.0 LSB.
 
 ### Mismatch gain error (issue #756)
 
 `run_mc.py --reanalyze <record-id> --gain-error --record` mints a record of the
-mismatch half of the CDAC gain error from an existing campaign's committed
+endpoint-span diagnostic from an existing per-code campaign's committed
 logs (no new ngspice run; the code-0 and code-511 levels are already in every
-log). Per draw, gain error = (`tt_mm` code-0→511 span − plain-`tt` span of the
+log). Per draw, the diagnostic is (mismatch-corner code-0→511 span − plain-corner span of the
 same seed) / 3.5156 mV, so the systematic `C_par` term cancels and is reported
 separately. The record reports mean/stdev/3σ (with N and the stdev's standard
 error) as a diagnostic only: the two endpoints come from separately sampled
@@ -266,8 +266,8 @@ If grading fails, correct the inputs or tool and retry the same run ID.
 The campaign JSON retains the statistical result in `klt_status`. Its
 `status` and all nine measurement statuses read `insufficient_evidence`
 if the 27 °C activity check fails, the legacy control has missing draws,
-either marginal comparison is undetected, or any member or shard lacks a matching executed
-sky130A open_pdks revision. An image stamp for a staged model cannot
+either marginal comparison is undetected, or any member or shard lacks a verified match to the executed Step 0 sky130A
+revision (`f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`). An image stamp for a staged model cannot
 identify that revision. The `mismatch_controls` field records the reasons,
 worker revisions, control draw counts and disabled peaks alongside the measured yields.
 A flat DNL or INL series at −40 or 125 °C makes that metric, its joint yield

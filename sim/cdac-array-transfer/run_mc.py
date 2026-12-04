@@ -62,6 +62,7 @@ sys.path.insert(0, str(SIM_DIR))
 from harness import corners as corners_mod, evidence, measure, pdk, toolchain  # noqa: E402
 from harness.mc_runner import _draw_n  # noqa: E402
 from gen_fragment import gen_fragment  # noqa: E402
+from record_ids import reserve_record  # noqa: E402
 
 EXPERIMENT_DIR = Path(__file__).resolve().parent
 
@@ -454,9 +455,11 @@ def simulation_environment(source: str) -> tuple[str, dict[str, str]]:
 
 
 def draw_provenance(result: McResult) -> evidence.ProvenanceInfo:
+    record_id = evidence.new_record_id()
     if result.source_record_id is None:
         deck = build_netlist(pdk.resolve(), result.mismatch_corner, TEMP_C, NOMINAL_SUPPLY_V, result.seed)
-        return evidence.resolve_provenance(EXPERIMENT_DIR, deck)
+        with reserve_record(EXPERIMENT_DIR, record_id):
+            return evidence.resolve_provenance(EXPERIMENT_DIR, deck, record_id=record_id)
 
     source, env = simulation_environment(result.source_record_id)
     snapshot = EXPERIMENT_DIR / "netlist-snapshots" / f"{source}.spice"
@@ -464,8 +467,8 @@ def draw_provenance(result: McResult) -> evidence.ProvenanceInfo:
     digest = hashlib.sha256(deck).hexdigest()
     if env["DUT netlist sha256"].strip("`") != digest:
         raise ValueError(f"{source}: source record and snapshot have different netlist hashes")
-    record_id = evidence.new_record_id()
-    (snapshot.parent / f"{record_id}.spice").write_bytes(deck)
+    with reserve_record(EXPERIMENT_DIR, record_id):
+        (snapshot.parent / f"{record_id}.spice").write_bytes(deck)
     return evidence.ProvenanceInfo(record_id, EXPERIMENT_DIR / "records" / f"{record_id}.md",
                                    digest, env["PDK"], env["ngspice"])
 
@@ -692,7 +695,7 @@ ANALYTIC_GAIN_3SIGMA_LSB = 1.4191  # DR-003 Item 3 as updated by DR-019: 3*32*si
 
 
 def write_gain_error_evidence(result: McResult, supersedes: str = "", note: str = "") -> tuple[Path, bool]:
-    """Mint a gain-error (mismatch half) record from a McResult, normally a
+    """Mint a two-array endpoint-span diagnostic from a McResult, normally a
     `reanalyze_from_logs()` one. Informational: no spec row is touched."""
     prov = draw_provenance(result)
     g = gain_error_summary(result)
@@ -731,8 +734,8 @@ def write_gain_error_evidence(result: McResult, supersedes: str = "", note: str 
     )
     a(
         "- **Gain-error definition**: per draw, `(span_mm - span_plain) / 3.5156 mV`, where `span` = "
-        "differential output at code 511 minus at code 0, `span_mm` is the `tt_mm` draw and `span_plain` "
-        "is the plain-`tt` (mismatch disabled) draw of the SAME seed. Referencing to the plain-corner span "
+        f"differential output at code 511 minus at code 0, `span_mm` is the `{result.mismatch_corner}` draw and "
+        f"`span_plain` is the plain-`{result.corner}` (mismatch disabled) draw of the SAME seed. Referencing to the plain-corner span "
         "cancels the systematic `C_par` divider term, so only the mismatch term remains; the systematic "
         f"term is reported separately below. Units: ratified ADC LSB (3.5156 mV). Scope: the array-only "
         "experiment exercises the 9-bit sub-array, whose code step is 2x the ADC LSB (see "
@@ -741,17 +744,17 @@ def write_gain_error_evidence(result: McResult, supersedes: str = "", note: str 
     )
     a(
         f"- **Negative control**: N={n} plain-`{result.corner}` draws, same seed sequence -- "
-        f"{'PASS (all plain spans identical, gain-error stdev == 0)' if negctrl_ok else 'FAIL: plain spans differ across draws'}"
+        f"{'PASS (all plain spans identical, span-deviation stdev == 0)' if negctrl_ok else 'FAIL: plain spans differ across draws'}"
     )
     a(
-        f"- **Positive control**: `{result.mismatch_corner}` gain-error stdev = {g['stdev_lsb']:.6g} LSB "
+        f"- **Positive control**: `{result.mismatch_corner}` endpoint-span stdev = {g['stdev_lsb']:.6g} LSB "
         f"({'> 0, genuine spread -- PASS' if positive_ok else 'FAIL: no spread'})"
     )
     if note:
         a(f"- **Note**: {note}")
-    a(f"- **Overall**: {'PASS' if negctrl_ok and positive_ok else 'FAIL'} (harness/negative-control validity only; the comparison to the analytic figure is informational)")
+    a(f"- **Overall**: {'PASS' if negctrl_ok and positive_ok else 'FAIL'} (checks repeatability and measurable endpoint-span spread)")
     a("")
-    a("## Gain-error statistics (mismatch-enabled draws)")
+    a("## Endpoint-span statistics (mismatch-enabled draws)")
     a("")
     a("| N used / N | mean (LSB) | stdev (LSB, n-1) | 3-sigma (LSB) | SE on stdev |")
     a("|---|---|---|---|---|")
@@ -786,9 +789,9 @@ def write_gain_error_evidence(result: McResult, supersedes: str = "", note: str 
         "at 10 uV = 0.0028 LSB and the last digits of the stdev are resolution-limited."
     )
     a("")
-    a("## Per-draw gain error (mismatch-enabled)")
+    a("## Per-draw endpoint-span deviation (mismatch-enabled)")
     a("")
-    a("| draw | seed | span_mm (V) | span_plain (V) | gain error (LSB) |")
+    a("| draw | seed | span_mm (V) | span_plain (V) | span deviation (ADC LSB) |")
     a("|---|---|---|---|---|")
     for i, (d, p) in enumerate(zip(result.draws, result.negctrl)):
         a(f"| {i} | {d.seed} | {span_v(d):.7f} | {span_v(p):.7f} | {gain_error_lsb(d, p):+.5f} |")
@@ -831,7 +834,7 @@ def main() -> int:
     )
     ap.add_argument(
         "--gain-error", action="store_true",
-        help="with --reanalyze --record: mint the mismatch gain-error record (issue #756) instead of the DNL/INL one",
+        help="with --reanalyze --record: report the spread of the two independently sampled endpoints (issue #756)",
     )
     ap.add_argument(
         "--target-limit-lsb", type=float, default=CAMPAIGN_LIMIT_LSB,
