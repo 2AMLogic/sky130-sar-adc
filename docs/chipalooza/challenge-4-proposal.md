@@ -7621,7 +7621,7 @@ tracker already owns.
       at that day's head `8a40d2e4`, because it "adds or changes a spec or
       decision record that declares it is ratified by merging", and wrote
       that "nothing but you can release it": a comment opening with
-      "clear the hold — <why you approve ratifying this>", then the merge
+      "`clear the hold — <why you approve ratifying this>`", then the merge
       command that notice names. The Judge later approved `51de0d87`, on
       2026-11-26T05:25:52Z
       ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1036#issuecomment-7183478746)),
