@@ -30,9 +30,10 @@ so every §2.2.1 to §2.2.4 figure stands, and no spec row moves. Update
 2026-12-04: §2.2.6 follows the landing page's own pointer to the Challenge
 #2 chip and reads, at the slot interface only, the two harness repositories
 Challenge #4's harness is developed from. The six pages are byte-unchanged
-and no §4 verdict moves. Three facts reach the open items: the block needs a
-three-pin slot, a slot's pin count is not a configuration entry in either
-harness, and each slot receives one switched supply per rail.**
+and no §4 verdict moves. In both predecessors the padframe fixes the slot's pin
+count and the wrapper exposes one switched supply per rail. `VINP`, `VINN` and
+`VCM` use three dedicated pins. If both references also need dedicated pins,
+the ADC needs five, above the published ceiling of three.**
 
 **Source repository**: `2AMLogic/sky130-sar-adc` (`visibility: public`,
 flipped 2026-08-25 per Epic #542 Phase 4A — confirmed via `gh repo view`
@@ -642,9 +643,9 @@ port, two pads where Challenge #2's slot 5 has three; and the absence of the
 secondary ESD-protected pins. Everything else is the same in both, slot to
 slot:
 
-- two supplies, each a "gated power (NaN when gated off)" input with a return
-  of its own: `vdd_3v3` with `vss_3v3`, and `vdd_1v2` with `vss_1v2`, in
-  Challenge #2;
+- two gated supply inputs and two named return ports. The Challenge #2
+  wrapper declares `vdd_3v3`, `vss_3v3`, `vdd_1v2` and `vss_1v2`. Physical
+  routing of the returns cannot be inferred from the port list alone.
 - `enable`, "project enable"; `clk`, "shared external clock"; and `reset`,
   "digital reset";
 - `dig_in`, a "24 digital bit shared bus" in, and `dig_out`, a "12 digital bit
@@ -661,21 +662,26 @@ and no row of §4 is moved by this table.
 
 | What the two harnesses show | Where this design stands | Status for this block |
 |---|---|---|
-| **A slot has one, two or three dedicated pins, and the count is the padframe's to fix.** The wrapper header, in both repositories: "The number of dedicated analog pins is fixed per slot by the padframe and is taken from config.txt (the sN_an[] entries)". Challenge #2's committed configuration lists 36 dedicated pins over its 18 slots, four slots with three, ten with two and four with one; the GF180MCU configuration also lists 36, with two slots at three, fourteen at two and two at one | §2.2 puts `VINP`, `VINN` and `VCM` on all three dedicated pads, and `rules-4.html` says slots "may have from one to three dedicated pins". Under §2.2's mapping the block needs all three, so it fits a three-pin slot and no other | **Exposure noted.** Slot assignment has to land on a three-pin slot; the pad ceiling in §7 item 11(a) is not the only constraint. `rules-4.html` makes slot assignments "directly after the layout design review at the latest" |
+| **A slot has one, two or three dedicated pins, and the count is the padframe's to fix.** The wrapper header, in both repositories: "The number of dedicated analog pins is fixed per slot by the padframe and is taken from config.txt (the sN_an[] entries)". Challenge #2's committed configuration lists 36 dedicated pins over its 18 slots, four slots with three, ten with two and four with one; the GF180MCU configuration also lists 36, with two slots at three, fourteen at two and two at one | §2.2 puts `VINP`, `VINN` and `VCM` on all three dedicated pads, and `rules-4.html` says slots "may have from one to three dedicated pins". A three-pin slot meets this pad budget only if neither reference uses a dedicated pad. If both `VREFP` and `VREFN` need dedicated pads, the total is five | **Slot assignment and reference routing are open (§7 item 11(a), #836).** Even with both references supplied another way, the three signals need a three-pin slot. `rules-4.html` makes slot assignments "directly after the layout design review at the latest" |
 | **A pad's type is a configuration entry. A slot's pin count is not.** `README`: dedicated pads "can be any pad (from the same foundry I/O set)", and "only the user project dedicated pads can be reassigned", while "the power pads, SPI pins, and the shared analog and digital pins are fixed". The per-slot pin index it documents runs from 0 to 2. `config.txt` warns that pad-type "changes modify a number of cell views, including the project wrapper and its pinout, the padframe and its pinout, and the harness chip core and its pinout" | §7 item 11(a): the block needs a fourth and fifth dedicated pad for `VREFP`/`VREFN` unless the harness supplies a differential reference, and route (i) there calls an approved exception free of technical cost | **Route (i) is annotated, not replaced.** In neither harness is an extra pin per slot something the configuration expresses, and `rules-4.html` names the same mechanism for Challenge #4 ("The pad type will be noted in the harness chip's configuration file and used to build the padframe"). What an exception would cost the organisers is now on record for #836 |
-| **Each slot receives one switched supply per rail, each with its own return.** `challenge-2.html`: "each project with its own power-switched slot". `README`: the frame contains "the project slot power switches". The wrappers take each rail as "gated power (NaN when gated off)" | This block's two domains run at one voltage (§2.1), on four terminals whose star point DR-010 and DR-012 place off-die and whose feeds §5 step 1 keeps separate. `rules-4.html` lists that voltage once, as the 1.8 V digital rail | **Open question, added to §7 item 9.** Whether the Challenge #4 slot gives a project two switched 1.8 V supplies and returns, or one, is unpublished. If one, the two domains join at the harness's power gate. No arm of the campaign item 9 cites puts impedance upstream of its star point |
+| **The predecessor wrappers expose one gated supply and one named return port per rail.** `challenge-2.html`: "each project with its own power-switched slot". `README`: the frame contains "the project slot power switches". The wrappers take each rail as "gated power (NaN when gated off)" | This block's two domains run at one voltage (§2.1), on four terminals whose star point DR-010 and DR-012 place off-die and whose feeds §5 step 1 keeps separate. `rules-4.html` lists that voltage once, as the 1.8 V digital rail | **Open question, added to §7 item 9.** Sky130 supply and return routing is unpublished. If one 1.8 V feed serves both domains, current flows from the board through the package bond and on-die frame switch before it splits to `VDD` and `VPWR`. Both domains see the switch drop from their combined current. The existing campaign omits that shared switch impedance |
 | **Each slot receives one clock, one reset, one enable and two shared digital buses.** Wrapper ports: `clk`, "shared external clock"; `reset`, "digital reset"; `enable`, "project enable"; `dig_in`, "24 digital bit shared bus"; `dig_out`, "12 digital bit shared bus" | §2.2 counts `CLK` and `RST_B` as 2 of ≤24 control inputs and `DOUT9..DOUT0` with `BUSY` as 11 of ≤12 outputs | **Count unchanged.** The shared clock's frequency, the reset's polarity (this block's `RST_B` is active-low and asynchronous) and how the buses reach one project are not published for Challenge #4 |
 | **A slot has no SPI port.** The SPI is in the frame: `README` places the "housekeeping" SPI, its registers and sequencer there, and `challenge-2.html` describes "digital control and readback through an SPI interface" as the harness's own | §2.2: "There is **no on-chip SPI interface** in this design", with an interface-adapter sub-block only if the SPI has to reach this block's own ports | **Informational.** Neither harness brings a slot an SPI, so the case §2.2's conditional guards against did not arise in either. For Challenge #4 itself §2.2.1's row stands: unconfirmed either way |
 | **One voltage bias, two current biases and four analog bus lines reach a slot, all shared.** Wrapper ports: `vbias`, "shared voltage bias"; `ibias0` and `ibias1`, "shared current bias"; `analog_bus0` to `analog_bus3` | §2.2.1 read `rules-4.html`'s resource list the same way, as one bias voltage, up to two current sources and four shared lines, and §2.2 leaves the shared lines unspent | **Consistent.** A slot has one voltage-bias line in both harnesses, so a two-line reference is not a slot resource in either; §2.2's reference open item stands |
-| **A dedicated pad reaches the project with nothing in between.** Wrapper: "a dedicated pad runs straight to the bond pad with nothing in between" | §7 item 11(b): `rules-4.html` requires a design that is 1.8 V on-chip and faces the padframe to "ensure overvoltage protection on its inputs and outputs"; this design draws no such network | **Unchanged UNMET (#836).** On a dedicated pad's path the harness adds nothing, so what the page requires would be this block's to draw. The pad cells are process-specific and the Sky130 wrapper is unpublished, so this is not assessed here |
+| **The IHP wrapper exposes a direct dedicated-pad connection and separate ESD ports.** Slot 5 declares the direct `s5_an` bus alongside the secondary ESD-protected `s5_an_0_esd` and `s5_an_1_esd` ports. [IHP slot 5 wrapper, lines 62–77](https://github.com/RTimothyEdwards/sg13cmos5l_ocd_chipalooza/blob/2ef5a86964b4f93a5b1e2c9bb8a46edc425cc227/verilog/rtl/slot5_wrapper.v#L62-L77) | The rules require 1.8 V designs interfacing to the padframe to "ensure overvoltage protection on their inputs and outputs". [Challenge #4 rules](https://opencircuitdesign.com/chipalooza/rules-4.html) | **UNMET (§7 item 11(b)).** Verification must show how each selected Sky130 pad connects through the wrapper and that every pad-facing 1.8 V input and output stays within its device voltage limits under the specified test conditions. Protection ownership between the ADC block and wrapper remains an operator decision. [#836](https://github.com/2AMLogic/sky130-sar-adc/issues/836) |
 | **The slot layout is one GDS per project, placed before the chip's fill.** `README`: "The GDS views of the slot wrappers are what each user will use to contain the user project"; the assembly step looks for the `slot_<N>.gds` file in each project repository, and fill is generated after the projects are placed. The wrapper is one file per slot, "so that a slot can be changed independently" | §2.2.5: the slot-integration form is NOT STARTED, waiting on the template and on #103 | **Informational.** NOT STARTED stands. Because the wrapper is per slot and the pin count differs by slot, this work also waits on the slot assignment |
 | **LVS is the project designer's own.** `README`, in both, lists a "Final LVS" step for the chip and says the process "is highly dependent on what exists in the user project area". Challenge #2's `README` then records: "Note that LVS is never run on the populated chip." "LVS is run independently by the user project designers" | §4: "DRC/LVS-clean GDS, full ADC" is PARTIAL; the device-level match is §7 item 1, under #103 | **Unchanged UNMET.** In the chip that taped out, no integration-time LVS stood in for the block's own |
 | **The padframe has more pads than the package has pins.** `challenge-2.html`: "80 pads, packaged in a 64-pin QFN". `README`: "Every specified pad *must* have a wirebond pad, or else the wirebond diagram becomes invalid." | §5 is written against the block's 22 ports and says nothing about the package | **Exposure noted for §5.** A padframe pad is not by itself a package pin. Challenge #4's package and pinout are unpublished |
 
 **What this pass does not establish.** No §4 verdict moves and no spec row is
-relaxed. The two harnesses above are on other processes. They show how a slot
-is organised, not what the Sky130 version will offer, and its repository is
-still unpublished. The rules page and the built chip need not agree:
+relaxed. The two predecessors document their own slot interfaces. The organiser
+created the public Sky130A harness repository on 2026-11-17. On 2026-12-04
+its complete recursive tree at `4089290` contained only `LICENSE`. The
+Sky130 slot wrapper, pad map and supply wiring are still unavailable there.
+[Sky130A harness repository](https://github.com/RTimothyEdwards/sky130_ocd_chipalooza) ·
+[Tree at the checked commit](https://github.com/RTimothyEdwards/sky130_ocd_chipalooza/tree/408929052ca2a69addefa0e795eee78bad2e0dad)
+
+The rules page and the built chip need not agree:
 `rules-2.html` offered "0 to 4 dedicated analog pads, depending on the
 project slot" and said projects "will necessarily share analog pins through
 analog multiplexers", while the chip that challenge taped out gives each slot
@@ -6875,24 +6881,23 @@ tracker already owns.
    section has no structural path from any top-level supply to its own cells
    was a gap this section should have been carrying and was not.
 
-    **Open question added 2026-12-04 (§2.2.6): the slot's supplies are
-    switched.** §2.2.5's FAQ row left the slot power switch ungraded as
-    belonging to the IHP run. The Challenge #4 landing page then says its
-    harness is "a Sky130 version of the Chipalooza harness chip developed for
-    Challenges #2 and #3", and both of those give a slot one gated supply per
-    rail, each with its own return. This block's analog and digital domains
-    both run at 1.8 V (§2.1), on four terminals whose star point DR-010 and
-    DR-012 place off-die and whose feeds §5 step 1 keeps separate, while
-    `rules-4.html` lists the 1.8 V rail once. Whether the Challenge #4 slot
-    offers a project two switched 1.8 V supplies and returns, or one, is
-    unpublished. If one, the two domains would join at the harness's power
-    gate, which sits in its frame on the die, and not at an off-die star
-    point. The campaign this item cites drives four terminals from a board
-    star point through a bond path each; none of its arms puts impedance
-    upstream of that point, which is where a slot's switch would sit. No arm
-    is added here. The switch's resistance for Challenge #4 is unknown, and
-    the question is left to whoever closes this item once the wrapper
-    publishes.
+    **Open question added 2026-12-04 (§2.2.6). How will the Sky130 slot
+    feed the two 1.8 V domains?** Both predecessor wrappers expose one gated
+    supply and one named return port per rail. Their port lists leave the
+    physical return routing open. The Challenge #4 rules list 1.8 V once.
+    The ADC uses that voltage for both domains, with separate analog
+    (`VDD`, `GND`) and digital (`VPWR`, `VGND`) feeds to the off-die star
+    (§2.1, DR-010 and DR-012).
+
+    In the campaign's `package` arm, each of the four terminals has its own
+    bond impedance between the board and die. If Sky130 supplies both domains
+    through one switch, the path would run from the board supply through the
+    package bond and the on-die frame switch, then split to `VDD` and
+    `VPWR`. The switch would carry the sum of the analog and digital currents.
+    A change in either current would therefore change the voltage seen by both
+    domains. No campaign arm models that shared switch impedance. The Sky130
+    feed count, return routing and switch resistance remain open pending the
+    harness wiring. [Committed package deck](../../sim/supply-impedance-sensitivity/corners/20261106-224934-31f2f3f/package__tt_27c_1.80v.cir#L344-L353)
 
 10. **The repository's own T1 evidence-tier scorecard is machine-graded, and
     it reads 3 of 22 — stated here because this document had been quoting one
@@ -7125,16 +7130,15 @@ tracker already owns.
     **Harness notes for #836 (2026-12-04, §2.2.6).** The landing page sends
     the reader to the Challenge #2 chip for the harness organisation, and
     §2.2.6 reads the slot interface in both harnesses Challenge #4's is
-    developed from. Three facts bear on this decision. The block needs a
-    **three-pin slot**: both harnesses fix a slot's dedicated-pin count by
-    the padframe, at one, two or three, and `VINP`, `VINN` and `VCM` use all
-    three. Route (i) is not free on the organisers' side: in neither harness
-    is a fourth dedicated pin a configuration entry, and `rules-4.html` names
-    the same mechanism for Challenge #4. And a slot's supplies arrive already
-    switched, one per rail with its own return, while this block's two
-    domains both run at the 1.8 V rail the page lists once, which is the
-    question §7 item 9 now carries. None of the five routes is adopted here
-    and no §4 verdict moves.
+    developed from. In both predecessors the padframe fixes each slot at one,
+    two or three dedicated pins. `VINP`, `VINN` and `VCM` fill a **three-pin
+    slot** if both references are supplied another way. Dedicated `VREFP` and
+    `VREFN` bring the total to five, exceeding every published slot. Route
+    (i) would therefore need more than a pad-type configuration change in the
+    predecessors. The Challenge #4 rules also describe configuring pad types.
+    Both predecessor wrappers expose a gated supply and a named return port
+    per rail. How Sky130 will feed the ADC's two 1.8 V domains remains open
+    under §7 item 9. The five routes await the operator's decision in #836.
 
 12. **Three brief requirements that no spec row covers (added 2026-11-13,
     issue #121 criterion 4, second pass; detail in §2.2.2).** Each is tracked:
