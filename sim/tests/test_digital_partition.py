@@ -15,6 +15,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SIM_DIR = Path(__file__).resolve().parent.parent
 REPO = SIM_DIR.parent
@@ -409,6 +410,11 @@ def klt_report(units, remote=None):
     return {"status": "pass", "corners": corners, "environment": {"remote": remote or {"job_id": "j1"}}}
 
 
+def report_job(path: Path) -> str:
+    """The job id a report on disk came from."""
+    return json.loads(path.read_text())["environment"]["remote"]["job_id"]
+
+
 def fleet_shard(job, runner="0.9.0", client="0.9.0", compat="match"):
     """One `environment.remote.fleet[]` entry, keyed as the fleet writes it.
 
@@ -577,6 +583,87 @@ class TestSubmitter(unittest.TestCase):
                                      lambda argv: (1, json.dumps({"error": {"message": "capacity"}}), ""))
             with self.assertRaises(rdp.SubmitError):
                 env(12.0, ["tt_27c_1.80v"])
+
+    def _job_runner(self, calls):
+        """A runner answering each call with a passing report that carries its
+        own job id, so a test can tell which submission a report came from."""
+        def runner(argv):
+            calls.append(argv)
+            rep = klt_report({"tt_27c_1.80v": ("pass", perfect_values(), [])},
+                             remote={"job_id": f"job-{len(calls)}"})
+            return 0, json.dumps(rep), ""
+
+        return runner
+
+    def test_an_identical_probe_costs_one_fleet_job(self):
+        """The resume promise the fingerprint must leave intact: a probe
+        whose deck and request are byte-identical to a completed one is
+        served from the cache (#1212)."""
+        dut = dc.extract_dut((REPO / "design/sar_adc_top.spice").read_text())
+        calls = []
+        with tempfile.TemporaryDirectory() as td:
+            for _ in range(2):
+                _, info = rdp.make_submitter(Path(td), dut, "batch", self._job_runner(calls))(12.0, ["tt_27c_1.80v"])
+                self.assertEqual(info["job_id"], "job-1")
+        self.assertEqual(len(calls), 1)
+
+    def test_a_changed_request_resubmits_and_keeps_the_earlier_report(self):
+        """A probe directory is keyed by (frequency, corner set) only, so a
+        request edit lands beside a completed job's report. That report
+        belongs to the earlier request: it is set aside, and the new request
+        gets its own fleet job (#1212)."""
+        dut = dc.extract_dut((REPO / "design/sar_adc_top.spice").read_text())
+        calls = []
+        runner = self._job_runner(calls)
+        skew = {"capacity_wait_s": 3600.0, "runner_version_check": "warn"}
+        default = {"capacity_wait_s": 3600.0}  # `--allow-runner-skew` absent
+        with tempfile.TemporaryDirectory() as td:
+            _, info = rdp.make_submitter(Path(td), dut, "batch", runner, batch=skew)(12.0, ["tt_27c_1.80v"])
+            self.assertEqual((len(calls), info["job_id"]), (1, "job-1"))
+            for _ in range(2):
+                _, info = rdp.make_submitter(Path(td), dut, "batch", runner, batch=default)(12.0, ["tt_27c_1.80v"])
+                self.assertEqual((len(calls), info["job_id"]), (2, "job-2"))
+            probe, = Path(td).glob("f*")
+            self.assertEqual(report_job(probe / "report.json"), "job-2")
+            stale, = probe.glob("report.stale-*.json")
+            self.assertEqual(report_job(stale), "job-1")
+            self.assertNotIn("runner_version_check", json.loads((probe / "request.json").read_text())["batch"])
+
+    def test_a_changed_deck_resubmits_and_keeps_the_earlier_report(self):
+        """The same directory and request with different deck text (a
+        partition netlist or deck-generator edit between runs) must not be
+        answered with the earlier deck's report (#1212)."""
+        dut = dc.extract_dut((REPO / "design/sar_adc_top.spice").read_text())
+        calls = []
+        runner = self._job_runner(calls)
+        deck = dc.build_netlist
+        with tempfile.TemporaryDirectory() as td:
+            rdp.make_submitter(Path(td), dut, "batch", runner)(12.0, ["tt_27c_1.80v"])
+            with mock.patch.object(dc, "build_netlist", side_effect=lambda f, d: deck(f, d) + "* deck edit\n"):
+                _, info = rdp.make_submitter(Path(td), dut, "batch", runner)(12.0, ["tt_27c_1.80v"])
+            self.assertEqual((len(calls), info["job_id"]), (2, "job-2"))
+            probe, = Path(td).glob("f*")
+            self.assertEqual(report_job(probe / "report.json"), "job-2")
+            stale, = probe.glob("report.stale-*.json")
+            self.assertEqual(report_job(stale), "job-1")
+            self.assertTrue((probe / "tb.spice").read_text().endswith("* deck edit\n"))
+
+    def test_a_report_left_unstamped_is_not_trusted(self):
+        """A directory written before inputs were fingerprinted holds a
+        report nothing can vouch for: it is set aside and the probe is
+        submitted once more, then cached normally (#1212)."""
+        dut = dc.extract_dut((REPO / "design/sar_adc_top.spice").read_text())
+        calls = []
+        with tempfile.TemporaryDirectory() as td:
+            rdp.make_submitter(Path(td), dut, "batch", self._job_runner(calls))(12.0, ["tt_27c_1.80v"])
+            probe, = Path(td).glob("f*")
+            (probe / "inputs.sha256").unlink()
+            _, info = rdp.make_submitter(Path(td), dut, "batch", self._job_runner(calls))(12.0, ["tt_27c_1.80v"])
+            self.assertEqual((len(calls), info["job_id"]), (2, "job-2"))
+            stale, = probe.glob("report.stale-*.json")
+            self.assertEqual(report_job(stale), "job-1")
+            _, info = rdp.make_submitter(Path(td), dut, "batch", self._job_runner(calls))(12.0, ["tt_27c_1.80v"])
+            self.assertEqual((len(calls), info["job_id"]), (2, "job-2"))
 
 
 DEF_FIXTURE = """VERSION 5.8 ;
