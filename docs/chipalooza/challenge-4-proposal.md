@@ -7548,6 +7548,132 @@ tracker already owns.
     request merges, the citation gate fails on them until this item is
     rewritten to what the tree then holds.
 
+17. **The "DR-027 candidate" of §4's Sample rate row is a proposed record on
+    a pull request now with the operator (added 2026-12-04, issue #121).**
+    Until this update §4's *Sample rate* row held the only three places this
+    document named `DR-027`. It calls the 3.3000 µm side "the DR-027
+    candidate unit plate" and "the resize the #1016 linearity study
+    proposes", and it ends: "any row change goes through a decision record
+    (DR-027's ratification path), never an edit of this DRAFT row". The row
+    does not say where that record is. It is not here: this tree's
+    `spec/decision-records/` holds no `DR-027` file, so item 4's
+    decision-record status readout is complete as it stands. Until this
+    update no passage of this document named the record's file, its pull
+    request, or the state of its review.
+
+    - **The issue and its pull request, read live on 2026-12-04.**
+      [#1016](https://github.com/2AMLogic/sky130-sar-adc/issues/1016), "CDAC
+      linearity: design iteration toward INL/DNL <= +-1 LSB at 0.99 yield (the
+      redesign path DR-007 left as future work)", was filed
+      2026-11-20T19:00:12Z. It is open, `loom:building` and `loom:curated`.
+      Its pull request is
+      [#1036](https://github.com/2AMLogic/sky130-sar-adc/pull/1036),
+      "sim(cdac): attribute DNL/INL spread and propose the 3.3000 um
+      unit-cap closure (DR-027)", on branch `feature/issue-1016`. It was
+      opened 2026-11-21T08:17:42Z. It is open, its only label is
+      `loom:operator`, and its head is `51de0d87`, committed
+      2026-11-26T05:14:43Z.
+    - **What that branch holds and this tree does not.** The record
+      `spec/decision-records/DR-027-cdac-unit-cap-resize-inl-dnl-closure.md`
+      (not in this tree), whose Status field reads `proposed`. The study its
+      Related line calls "the attribution + closure study every number below
+      comes from",
+      `sim/cdac-array-transfer/analysis/20261126-051351-2daeef14.md`
+      (not in this tree), in a directory this tree does not have. The two
+      pilot records that line names,
+      `sim/cdac-array-transfer/records/20261121-075027-75b91e85.md`
+      (not in this tree) and
+      `sim/cdac-array-transfer/records/20261126-051316-7e91374a.md`
+      (not in this tree). And edits to this document: a `DR-027` line in
+      item 4's decision-record status readout and three figures elsewhere
+      in it.
+    - **What the record claims.** These are its statements, recorded with
+      their source and not adopted as findings of this document. Its Status
+      line reads "proposed — this record does not self-ratify and implements
+      nothing". Its Decision is to "Adopt closure option A: resize the CDAC
+      unit capacitor's MiM plate from `W = L = 1.9000 µm` (DR-019) to
+      `W = L = 3.3000 µm`". The one spec row it proposes to change is
+      *Sampling cap (CDAC unit × array)*, under the heading "Spec lines
+      affected (proposed, NOT edited by this record)", where its table gives
+      the plate side `1.9000 µm` → `3.3000 µm` and `C_u` from `8.6640 fF`
+      to `≈ 24.29 fF`. At 3.300 µm it gives fitted bounds of `0.976534 LSB`
+      DNL and `0.763397 LSB` INL against the original `±1 LSB` limit,
+      "leaving 2.35% headroom on DNL". Its simulated confirmation is a fresh
+      Monte Carlo of the candidate array at `N=16, seed 101`: measured
+      max|DNL| `0.493±0.182` / max|INL| `0.399±0.112 LSB`, and "all 16 draws
+      clear ±1 LSB on both at `tt_mm`, 27 °C, 1.8 V". The same passage
+      bounds it: "It requires 368 draws to claim 0.99 yield at this pass
+      rate", and "At N=16 the estimated standard deviation has 18.3%
+      relative standard error, above the 10% precision target." Its
+      Consequence 1 is "Nothing is implemented by this record." Its
+      Consequence 3 puts the plate side that would make all 40
+      source-campaign draws pass at `4.510 µm`. Two of its statements
+      restate evidence this document already carries on this tree, in §4's
+      *Sample rate* row: that #1033 "found the CDAC bit trial settled within
+      37.4541 ns across nine corners", and that "The assembled front end met
+      the half-LSB acquisition criterion at 100 kS/s and missed it at all
+      nine corners at 1 MS/s".
+    - **Why no verdict in this document moves.** The record is `proposed`,
+      its pull request is unmerged, and at its head the EE key requests
+      changes. The Champion held the pull request for ratification on
+      2026-11-23T21:33:50Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1036#issuecomment-7114625998)),
+      at that day's head `8a40d2e4`, because it "adds or changes a spec or
+      decision record that declares it is ratified by merging", and wrote
+      that "nothing but you can release it": a comment opening with
+      "clear the hold — <why you approve ratifying this>", then the merge
+      command that notice names. The Judge later approved `51de0d87`, on
+      2026-11-26T05:25:52Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1036#issuecomment-7183478746)),
+      and wrote: "DR-027 remains proposed for operator ratification." The
+      hold reached that head too: the pull request's label timeline shows
+      `loom:blocked` applied at 2026-11-26T05:28:21Z. At `51de0d87`, all on
+      2026-11-26, the EE
+      key's verdict is `request-changes` twice, at 07:09:49Z and 07:20:18Z,
+      the second because "the measured INL/DNL shortfall this resize is
+      sized to close is reproducibly an artifact of the campaign deck
+      passing `MF=` to a MiM card whose averaging parameter is `mult`". The
+      market key's verdict is `escalate` twice, at 06:52:19Z and 07:09:51Z,
+      the first because "the proposed CDAC resize meets the acquisition
+      criterion at 100 kS/s but misses it at 1 MS/s in all nine simulated
+      corners", and `adequate-for-catalog` twice, at 07:10:52Z and
+      07:20:19Z. On 2026-11-30T20:05:44Z the operator sent the pull request
+      back to the Doctor, "applying the operator's standing ruling that when
+      the electrical (EE) review key requests changes at the current head,
+      the PR goes to Doctor before it comes to the operator", and wrote:
+      "This is not a release of the ratification hold and not a
+      ratification"
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1036#issuecomment-7290399133)).
+      The pull request lost `loom:pr` and `loom:blocked` in that minute. The
+      Doctor's reply, 2026-11-30T20:14:44Z, is headed "Doctor: routing to
+      the operator. I pushed no code." It pushed no code, applied
+      `loom:operator`, and wrote: "The operator can decide whether to recast
+      or withdraw DR-027, or to keep the cross-copy single-unit model."
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1036#issuecomment-7290621025)).
+      So §4's *Sampling cap (CDAC unit × array)* row stays as `main` holds
+      it, **RATIFIED** and **MET** at the `1.9000 µm` plate, the *Sample
+      rate* row keeps the two candidate records as evidence at a
+      non-production size, and no spec row moves.
+    - **Where the decision sits.** On the pull request. The Champion’s hold
+      digest (#94), read at 2026-12-04T21:28:38Z, lists #842, #1121 and
+      #1219 under merge-risk holds and not #1036, which carries no
+      `loom:blocked`. As of 2026-12-04, none of the eleven open issues with
+      `loom:operator` names DR-027, #1036, #1016 or 3.3000 in its title,
+      body or comments. #1031 and #1032, the implementation and the sized
+      campaign that DR-027 names as follow-ups, are both open and
+      `loom:blocked`; #1033 and #1034 are closed. The record
+      `spec/decision-records/DR-028-cdac-mc-deck-mult-weighting.md`
+      (not in this tree), which item 4's trail places on #1121's branch,
+      says of this one: "DR-027's premise is withdrawn; its disposition is
+      the operator's." and "This record does not merge, edit or close PR
+      #1036." Those are that record's statements at `7fdeaaf2`, recorded
+      with their source; this document adopts neither them nor DR-027. It
+      files nothing and decides nothing. It records where the question sits.
+
+    The five "(not in this tree)" markers are deliberate. On the day either
+    pull request merges, the citation gate fails on the markers naming its
+    files until this item is rewritten to what the tree then holds.
+
 
 None of the above is treated as blocking the *existence* of this document —
 per this issue's acceptance criteria, the document itself, honestly stating
