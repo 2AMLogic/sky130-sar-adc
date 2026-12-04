@@ -2,6 +2,10 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-04
+
+- **PR #551**: docs(chipalooza): record epic #25 and #31 as closed in proposal roll-up pointers
+
 ### 2026-10-03
 
 - **Issue #267** (closed): Architecture-level fix for large-differential-input (±0.78·V_REF) common-mode saturation (confirmed, issue #265)

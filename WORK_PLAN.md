@@ -1,12 +1,12 @@
 # Work Plan
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-03T19:25:47Z (snapshot; compare against live labels)_
+_Generated: 2026-12-04T10:21:54Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
-- **#1049**: Record CDAC stimulus and transfer checks and declare three spec coverage gaps *(held: EE ratification review request-changes on head 2d4061d; DR-026 (proposed, spec gate) needs operator ruling; earlier disclosure flag unresolved)*
+- **#1121**: fix(cdac): correct Monte Carlo bit weighting and verify the single-array campaign inputs (DR-028) *(held: champion ratification hold)*
 
 ## Very Important
 
@@ -28,6 +28,7 @@ Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human 
 - **#785**: layout: re-run sar-adc-top on fully regenerated children and triage DRC met1.space.1 + LVS mismatch *(held)*
 - **#811**: Re-run multi-corner/MC sim records via klt sim under open_pdks f6eeac7 as superseding records (#709 split)
 - **#1014**: T1 item 5 (analog): cite spec_row-tagged klt sim envelopes for the ratified analog rows as a 5.analog manifest entry *(held)*
+- **#1021**: T1 item 5 (analog): grade V_REF, LSB and sampling cap as full ratified claims, not just top-plate voltages
 
 ## Ready
 
@@ -41,7 +42,7 @@ _None._
 
 - **#784**: layout: move sar-sequencer and seln-inverters PnR io.layer_v off li1 (rejected by klt place-and-route) — open PR #788 (held)
 - **#790**: Re-mint sim/digital-partition campaign after sar-sequencer re-route (PR #788 check:report) — open PR #798 (approved)
-- **#1021**: T1 item 5 (analog): grade V_REF, LSB and sampling cap as full ratified claims, not just top-plate voltages — open PR #1049 (held)
+- **#1021**: T1 item 5 (analog): grade V_REF, LSB and sampling cap as full ratified claims, not just top-plate voltages — open PR #1049 (approved)
 
 ## In Progress
 
@@ -54,21 +55,24 @@ Issues currently being built (`loom:building`).
 - **#834**: spec: no absolute maximum ratings exist — Challenge #4's proposal-content list requires "absolute limits"
 - **#1016**: CDAC linearity: design iteration toward INL/DNL <= +-1 LSB at 0.99 yield (the redesign path DR-007 left as future work)
 - **#1118**: CDAC MC deck: bit weights omit the card's mult parameter; re-derive DR-027 sizing (from PR #1036 EE review)
+- **#1211**: Read each digital-partition probe report once when minting engine provenance
+- **#1213**: Verify the differential input reference in the embedded comparator AC noise bench
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
 - **#842**: docs(spec): state PDK-sourced absolute limits in DR-026 and report them in the proposal
-- **#1121**: fix(cdac): correct Monte Carlo bit weighting and verify the single-array campaign inputs (DR-028)
-- **#1198**: chore(loom): resync installed Loom to v0.20.82
+- **#1219**: feat(sim): verify balanced AC noise referral and propose DR-029
 
 ## Approved (Awaiting Merge)
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
 - **#798**: sim: re-mint digital-partition campaign for met2 re-routed sar_sequencer
-- **#1049**: Record CDAC stimulus and transfer checks and declare three spec coverage gaps *(held: EE ratification review request-changes on head 2d4061d; DR-026 (proposed, spec gate) needs operator ruling; earlier disclosure flag unresolved)*
+- **#1049**: Record CDAC stimulus and transfer checks and declare three spec coverage gaps
+- **#1121**: fix(cdac): correct Monte Carlo bit weighting and verify the single-array campaign inputs (DR-028) *(held: champion ratification hold)*
+- **#1217**: refactor(sim): read each probe report once when minting a record — closes #1211
 
 ## Proposed
 
@@ -89,6 +93,7 @@ Issues carrying `loom:curated`.
 - **#1016**: CDAC linearity: design iteration toward INL/DNL <= +-1 LSB at 0.99 yield (the redesign path DR-007 left as future work) *(curated)*
 - **#1021**: T1 item 5 (analog): grade V_REF, LSB and sampling cap as full ratified claims, not just top-plate voltages *(curated)*
 - **#1118**: CDAC MC deck: bit weights omit the card's mult parameter; re-derive DR-027 sizing (from PR #1036 EE review) *(curated)*
+- **#1213**: Verify the differential input reference in the embedded comparator AC noise bench *(curated)*
 
 ## Proposed (Architect / Hermit)
 
@@ -110,13 +115,13 @@ Issues carrying `loom:curated`.
 |------|-------|
 | Operator merge-risk holds | 1 |
 | Very important | 1 |
-| Important | 10 |
+| Important | 11 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 7 |
-| Held, no other bucket | 17 |
-| PRs awaiting review | 3 |
-| Approved PRs awaiting merge | 2 |
-| Curated | 15 |
+| In Progress (`loom:building`) | 9 |
+| Held, no other bucket | 18 |
+| PRs awaiting review | 2 |
+| Approved PRs awaiting merge | 4 |
+| Curated | 16 |
 | Architect / Hermit proposals | 7 |
 | Active epics | 1 |
 <!-- guide:plan-body:end -->
