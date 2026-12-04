@@ -128,8 +128,12 @@ mismatch half of the CDAC gain error from an existing campaign's committed
 logs (no new ngspice run; the code-0 and code-511 levels are already in every
 log). Per draw, gain error = (`tt_mm` code-0→511 span − plain-`tt` span of the
 same seed) / 3.5156 mV, so the systematic `C_par` term cancels and is reported
-separately. The record compares mean/stdev/3σ (with N and the stdev's standard
-error) to DR-003 Item 3's analytic figure and adds no spec row. Spans are
+separately. The record reports mean/stdev/3σ (with N and the stdev's standard
+error) as a diagnostic only: the two endpoints come from separately sampled
+arrays, so it issues no verdict on DR-003 Item 3's analytic figure and adds no
+spec row. A single-array measurement is needed to grade gain error. The
+process corner comes from the source record's preserved deck; a conflicting
+`--corner` is rejected. Spans are
 quantized at the 6-significant-digit `.meas` print resolution (~0.0028 LSB).
 
 ## `klt sim` pilot (issue #564)

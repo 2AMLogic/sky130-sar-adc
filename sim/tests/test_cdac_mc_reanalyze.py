@@ -87,6 +87,28 @@ class TestReanalyzeFromLogs(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "incomplete CDAC linearity draw at seed 1"):
                     run_mc.write_evidence(result)
 
+    def test_corner_comes_from_the_source_snapshot_and_conflicts_are_rejected(self):
+        result = reanalyze_from_logs(SOURCE_RECORD_ID)
+        self.assertEqual((result.corner, result.mismatch_corner), ("tt", "tt_mm"))
+        self.assertEqual(reanalyze_from_logs(SOURCE_RECORD_ID, corner="tt").corner, "tt")
+        with self.assertRaisesRegex(ValueError, "conflicts with source record"):
+            reanalyze_from_logs(SOURCE_RECORD_ID, corner="ss")
+
+    def test_gain_error_record_issues_no_verdict_on_the_analytic_figure(self):
+        source = "20261001-124049-5207381"
+        result = reanalyze_from_logs(source)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for folder, ext in (("netlist-snapshots", "spice"), ("records", "md")):
+                (root / folder).mkdir()
+                shutil.copyfile(CDAC_DIR / folder / f"{source}.{ext}", root / folder / f"{source}.{ext}")
+            with patch.object(run_mc, "EXPERIMENT_DIR", root), patch.object(run_mc.evidence, "run_klt_yield", return_value=None):
+                record, _ = run_mc.write_gain_error_evidence(result)
+            text = record.read_text()
+        self.assertNotIn("SUPPORTED", text)
+        self.assertNotIn("analytic 3-sigma (LSB)", text)
+        self.assertIn("NO verdict", text)
+
     def test_missing_source_record_raises(self):
         with self.assertRaises(FileNotFoundError):
             reanalyze_from_logs("no-such-record-id")

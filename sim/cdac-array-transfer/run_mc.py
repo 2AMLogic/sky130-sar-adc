@@ -260,7 +260,23 @@ def run_mc(seed: int = 1, n: int = 50, corner: str = BASE_CORNER, quiet: bool = 
 _LOG_NAME_RE = re.compile(r"^(?P<kind>draw|negctrl)_(?P<idx>\d+)_seed(?P<seed>-?\d+)\.log$")
 
 
-def reanalyze_from_logs(source_record_id: str, corner: str = BASE_CORNER) -> McResult:
+def snapshot_process_corner(source_record_id: str) -> str:
+    """Process corner (`tt`, `ss`, ...) the SIMULATED deck loaded, read from the
+    `.lib` line of the root source's preserved netlist snapshot. A reanalysis
+    re-scores saved voltages, so it cannot relabel them under another corner."""
+    root, _ = simulation_environment(source_record_id)
+    snapshot = EXPERIMENT_DIR / "netlist-snapshots" / f"{root}.spice"
+    for line in snapshot.read_text().splitlines():
+        parts = line.split()
+        if len(parts) >= 3 and parts[0].lower() == ".lib":
+            section = parts[-1]
+            if not section.endswith("_mm"):
+                raise ValueError(f"{root}: snapshot loads `{section}`, not a mismatch (_mm) section")
+            return section[: -len("_mm")]
+    raise ValueError(f"{root}: no .lib section line in snapshot {snapshot}")
+
+
+def reanalyze_from_logs(source_record_id: str, corner: str | None = None) -> McResult:
     """Re-derive an McResult from a PRIOR record's already-committed
     `mc-draws/<source_record_id>/*.log` files -- NO new ngspice invocation.
     Used to re-score already-collected evidence against a DIFFERENT
@@ -274,6 +290,13 @@ def reanalyze_from_logs(source_record_id: str, corner: str = BASE_CORNER) -> McR
     if not draws_dir.is_dir():
         raise FileNotFoundError(f"no mc-draws/ directory for source record {source_record_id}: {draws_dir}")
 
+    simulated = snapshot_process_corner(source_record_id)
+    if corner is not None and corner != simulated:
+        raise ValueError(
+            f"--corner {corner} conflicts with source record {source_record_id}, whose preserved "
+            f"deck loaded `{simulated}_mm`; a reanalysis cannot relabel saved draws"
+        )
+    corner = simulated
     mismatch_corner = corners_mod.mismatch_corner_for(corner)
     by_idx: dict[str, dict[int, tuple[int, Path]]] = {"draw": {}, "negctrl": {}}
     for log_path in draws_dir.glob("*.log"):
@@ -682,10 +705,6 @@ def write_gain_error_evidence(result: McResult, supersedes: str = "", note: str 
     positive_ok = g["stdev_lsb"] == g["stdev_lsb"] and g["stdev_lsb"] > 0
     ideal_span_v = 2 * NOMINAL_SUPPLY_V * (ENDPOINT_HI - ENDPOINT_LO) / 512
     sys_offset_lsb = (neg_spans[0] - ideal_span_v) / RATIFIED_LSB_V if neg_spans else float("nan")
-    ratio = g["three_sigma_lsb"] / ANALYTIC_GAIN_3SIGMA_LSB
-    lo = g["stdev_lsb"] * (1 - g["rel_se_pct"] / 100)
-    hi = g["stdev_lsb"] * (1 + g["rel_se_pct"] / 100)
-    agree = 3 * lo <= ANALYTIC_GAIN_3SIGMA_LSB <= 3 * hi
 
     L: list[str] = []
     a = L.append
@@ -693,8 +712,8 @@ def write_gain_error_evidence(result: McResult, supersedes: str = "", note: str 
     a("")
     a(f"- **Record ID**: {prov.record_id}")
     a(
-        "- **Claim**: per-code diagnostic of the span between independently sampled endpoint arrays. Compare with DR-003 Item 3's "
-        f"analytic `sigma = 32*sigma_u` (`{ANALYTIC_GAIN_3SIGMA_LSB} LSB` at 3-sigma, DR-019 `C_u`). "
+        "- **Claim**: per-code diagnostic of the span between independently sampled endpoint arrays. It is not a "
+        "single-array gain error and is not graded against DR-003 Item 3's analytic `sigma = 32*sigma_u`. "
         "Evidence for DR-022 Open item 3 (issue #756). Adds NO spec row and changes no value in "
         "`spec/target-spec.md` (DRAFT until issue #1)."
     )
@@ -734,11 +753,11 @@ def write_gain_error_evidence(result: McResult, supersedes: str = "", note: str 
     a("")
     a("## Gain-error statistics (mismatch-enabled draws)")
     a("")
-    a("| N used / N | mean (LSB) | stdev (LSB, n-1) | 3-sigma (LSB) | SE on stdev | analytic 3-sigma (LSB) | measured 3-sigma / analytic |")
-    a("|---|---|---|---|---|---|---|")
+    a("| N used / N | mean (LSB) | stdev (LSB, n-1) | 3-sigma (LSB) | SE on stdev |")
+    a("|---|---|---|---|---|")
     a(
         f"| {g['n_used']} / {n} | {g['mean_lsb']:+.5f} | {g['stdev_lsb']:.5f} | {g['three_sigma_lsb']:.4f} | "
-        f"~{g['rel_se_pct']:.1f}% (1/sqrt(2(N-1))) | {ANALYTIC_GAIN_3SIGMA_LSB} | {ratio:.3f} |"
+        f"~{g['rel_se_pct']:.1f}% (1/sqrt(2(N-1))) |"
     )
     a("")
     a(f"- Draws excluded for a missing endpoint: {g['missing_seeds'] if g['missing_seeds'] else 'none'}.")
@@ -756,17 +775,15 @@ def write_gain_error_evidence(result: McResult, supersedes: str = "", note: str 
     a("## Interpretation (checked against the raw draws below)")
     a("")
     a(
-        f"At `{result.corner}`/{TEMP_C}C/{NOMINAL_SUPPLY_V}V, N={g['n_used']}, seed={result.seed}, the measured "
-        f"mismatch gain-error stdev is {g['stdev_lsb']:.4f} LSB (3-sigma {g['three_sigma_lsb']:.4f} LSB; with the "
-        f"~{g['rel_se_pct']:.0f}% standard error on the stdev, 3-sigma spans about {3 * lo:.4f}-{3 * hi:.4f} LSB), "
-        f"against the analytic {ANALYTIC_GAIN_3SIGMA_LSB} LSB. The analytic figure is "
-        f"{'SUPPORTED' if agree else 'NOT supported'} by this measurement at the sampled corner: the measured "
-        f"3-sigma is {ratio:.3f}x the analytic value ({1 / ratio:.0f}x smaller). "
+        f"At `{result.corner}`/{TEMP_C}C/{NOMINAL_SUPPLY_V}V, N={g['n_used']}, seed={result.seed}, the span "
+        f"between the code-0 and code-511 levels, each taken from a separately sampled capacitor array, "
+        f"has stdev {g['stdev_lsb']:.4f} LSB (3-sigma {g['three_sigma_lsb']:.4f} LSB). "
+        "This is a diagnostic of two independent arrays, not of one physical array's gain error: the "
+        "endpoint covariance of a single array is not measured, so this record issues NO verdict on DR-003 "
+        f"Item 3's analytic figure ({ANALYTIC_GAIN_3SIGMA_LSB} LSB at 3-sigma) and states no ratio to it. "
+        "Grading gain error needs both endpoints measured on one array per draw. "
         "Resolution caveat: ngspice prints each `.meas` level to 6 significant digits, so the spans are quantized "
-        "at 10 uV = 0.0028 LSB; the measured stdev is only ~3 quantization steps, so its last digits are "
-        "resolution-limited, which does not affect the ~50x gap to the analytic figure. "
-        "This record does not establish why the two differ and does not claim the analytic figure is wrong for "
-        "any other definition of gain error; it only reports what this span-referred metric measured."
+        "at 10 uV = 0.0028 LSB and the last digits of the stdev are resolution-limited."
     )
     a("")
     a("## Per-draw gain error (mismatch-enabled)")
@@ -794,7 +811,11 @@ def main() -> int:
     ap.add_argument("--record", action="store_true")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--n", type=int, default=50)
-    ap.add_argument("--corner", default=BASE_CORNER)
+    ap.add_argument(
+        "--corner", default=None,
+        help=f"process corner for a fresh run (default: {BASE_CORNER}); with --reanalyze it is derived "
+             "from the source snapshot and a conflicting value is rejected",
+    )
     ap.add_argument("--note", default="")
     evidence.add_supersedes_argument(ap)
     ap.add_argument("--quiet", action="store_true")
@@ -833,7 +854,7 @@ def main() -> int:
             for i, d in enumerate(result.draws):
                 print(f"  draw {i} (seed={d.seed}, {result.mismatch_corner}): DNLmax={d.dnl_max_lsb:.4f} LSB INLmax={d.inl_max_lsb:.4f} LSB")
     else:
-        result = run_mc(seed=args.seed, n=args.n, corner=args.corner, quiet=args.quiet)
+        result = run_mc(seed=args.seed, n=args.n, corner=args.corner or BASE_CORNER, quiet=args.quiet)
     exit_code = 0
     if args.record and args.gain_error:
         record_path, ok = write_gain_error_evidence(result, supersedes=args.supersedes, note=args.note)

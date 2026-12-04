@@ -21,7 +21,11 @@
   Carlo deck), [DR-007](DR-007-revised-enob-inl-dnl-targets.md),
   [DR-019](DR-019-cdac-unit-cap-grid-legal-plate-resize.md). Evidence:
   `sim/cdac-array-transfer/records/20261130-221608-fe40fcad.md` (Step 0,
-  as-built deck), `.../20261130-222103-8c4420e3.md` (Step 0, fixed deck),
+  as-built deck) and `.../20261130-222103-8c4420e3.md` (Step 0, fixed deck),
+  both superseded by the append-only corrections
+  `.../20261203-213020-9b29f439.md` (as-built) and
+  `.../20261203-213021-9b29f439.md` (fixed), whose two-point exponents
+  (1.0083, 0.5083) are the current figures,
   `sim/cdac-array-transfer/probe_bit_weight_scaling.py`,
   `sim/cdac-array-transfer/run_mc_klt.py`.
 
@@ -201,6 +205,19 @@ declare -- inert at plain corners, wrong at `_mm` corners.
   combined-library card (`sw_mm_cmim = 0.47 %·um`). The two unit sigmas
   differ by 6.2x. Reconciling them is a separate decision (Open items).
 
+## Divergence from the gf180 sibling (port parity)
+
+`2AMLogic/gf180-sar-adc` ratified INL/DNL at `< 1 LSB` on a full 512-code
+ramp per trial, with 511 independent unit capacitors drawn once per
+transfer, and its Monte Carlo memo (§2.4) rejects a per-trial maximum over a
+code subset. This record's confirming campaign grades the per-draw maximum
+over 22 of 512 codes instead. The reason is cost: a 512-code transient per
+draw multiplies the fleet campaign several-fold. Consequence: the campaign's
+yields are **sampled-code** yields, labelled as such everywhere, and are not
+comparable to the sibling's full-ramp figure; the sibling's statistic remains
+the target for any ratifying run. Adopting it (all 512 codes per single-array
+draw) is an open item below, not a settled departure.
+
 ## Open items
 
 - **Confirming campaign** (AC of #1118): `run_mc_klt.py` runs the
@@ -242,6 +259,9 @@ declare -- inert at plain corners, wrong at `_mm` corners.
   Corrections use a fresh ID and cite the earlier record in `Supersedes`.
   Ratifying a row across the process and supply range requires additional
   evidence.
+- **Full-code statistic (port parity)**: replace or supplement the 22-code
+  peak with the sibling's full 512-code ramp per single-array draw before any
+  INL/DNL row is ratified (see the divergence section above).
 - **Process-axis breadth**: ss/ff/sf/fs `_mm` sections are not in the
   campaign; the deterministic PVT axis is covered by the 9-point transfer
   sweep. A wider mismatch sweep is a later campaign.
@@ -252,6 +272,7 @@ declare -- inert at plain corners, wrong at `_mm` corners.
   decision record must reconcile DR-019's 1.4737 % unit sigma with the
   0.2293 % predicted by the Step 0 card at the same geometry, and its
   8.6640 fF sizing capacitance with the combined card's 8.4050 fF
-  (3.0 % lower). The smaller combined-card mismatch is optimistic
+  (3.0 % lower at the nominal capacitor corner; the card's low/high
+  capacitor corners give 6.80 / 10.26 fF, −19 % / +22 %). The smaller combined-card mismatch is optimistic
   relative to DR-019. A sampled-code pass under that card cannot
   establish yield under the larger coefficient or justify a plate resize.
