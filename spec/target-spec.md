@@ -269,8 +269,12 @@ and are named rather than filled.
 `XSd_p` has drain at `G_P` and source at `GND`. Its sampled `V_DS` at
 409 ns is **3.2878 V** for `VINP/VINN = 1.6/0.2 V` and **2.6030 V** with
 both inputs at 0.9 V. Both samples exceed the 1.95 V NFET model ceiling.
-At the same instants the `XSa_p` PFET has its gate at `G_P` and source
-at 1.80 V, giving `V_GS` of +1.4878 V and +0.8030 V, above its 0 V ceiling.
+At the same instants the `G_P − VDD` difference on the drawn source
+terminal of `XSa_p` is +1.4878 V and +0.8030 V. These are drawn-terminal
+differences only: the other diffusion and the well of `XSa_p` are both on
+`BOOST_P`, and the higher-potential diffusion acts as the PFET source
+under this bias. The electrical gate–source stress of `XSa_p` therefore
+remains open on the archived evidence, which omits `BOOST_P`.
 For the `XSe_p` PFET, gate–source stress depends on `SAMPLEB − BOOST_P`.
 The archived measurements omit both node voltages. The integrated
 converter's worst-case stress remains open (DR-026, item 6).
