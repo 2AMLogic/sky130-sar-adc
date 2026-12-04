@@ -104,6 +104,34 @@ from harness import corners as corners_mod, evidence, measure, pdk
 # deferral of the noise-verification methodology to "the future comparator-
 # topology DR."
 
+# --- AC drive variants (issue #1213) ---------------------------------------
+#
+# Both drives apply a 1 V DIFFERENTIAL input v(VINP) - v(VINN) at the same DC
+# common mode `vcm = supply_v / 2`, output `v(dip,din)`, and band:
+# - `single-ended` (historical default): `Vinp` at +1 V AC with `Vinn` at AC
+#   ground (1 V differential + 0.5 V common-mode), referred through `Vinp`.
+# - `balanced`: `Vdiff` (`AC 1`) coupled to `VINP` (+0.5) and `VINN` (-0.5)
+#   around `Vcm` through ideal noiseless VCVS `Evinp`/`Evinn` (1 V
+#   differential, 0 V common-mode), referred through `Vdiff`.
+#
+# Coupling both sides onto one `Vdiff` is mandatory for `.noise`: ngspice's
+# `noise v(dip,din) <insrc>` ignores every independent source's `AC` magnitude
+# and excites 1 V ONLY on `<insrc>` while holding all other independent
+# voltage sources at AC ground, so two independent `Vinp`/`Vinn` sources would
+# leave `VINN` unexcited during `.noise`.
+
+DRIVE_SINGLE_ENDED = "single-ended"
+DRIVE_BALANCED = "balanced"
+NOISE_DRIVES = (DRIVE_SINGLE_ENDED, DRIVE_BALANCED)
+#: Per-side AC gain from `Vdiff` on the balanced drive (`+0.5` / `-0.5`).
+BALANCED_HALF_DRIVE_V = 0.5
+#: Named `.noise` input source per drive.
+NOISE_REFERRAL_SOURCES = {
+    DRIVE_SINGLE_ENDED: "Vinp",
+    DRIVE_BALANCED: "Vdiff",
+}
+
+
 VBIAS_NOTE = (
     "reduced sub-model of the INTEGRATION phase (DR-004 Amendment A, issue "
     "#175): tail + input pair, with the DI-node precharge PMOS pair "
@@ -114,19 +142,51 @@ VBIAS_NOTE = (
 )
 
 
-def _noise_deck(info: pdk.PdkInfo, corner: str, temp_c: float, supply_v: float = VDD) -> str:
+def _noise_deck(
+    info: pdk.PdkInfo, corner: str, temp_c: float, supply_v: float = VDD,
+    *, drive: str = DRIVE_SINGLE_ENDED,
+) -> str:
+    """The noise deck for one PVT point, with either AC drive (issue #1213).
+
+    With the default `drive` the text is byte-identical to the deck every
+    committed noise record was minted from (pinned by
+    sim/tests/test_noise_drive_compare.py); `DRIVE_BALANCED` couples +/-0.5 V
+    AC onto `VINP`/`VINN` from `Vdiff` via ideal noiseless VCVS and refers
+    `noise v(dip,din)` through `Vdiff`."""
+    if drive not in NOISE_DRIVES:
+        raise ValueError(f"unknown noise drive {drive!r}; expected one of {NOISE_DRIVES}")
     vcm = supply_v / 2.0
-    lines = [
+    referral_source = NOISE_REFERRAL_SOURCES[drive]
+    header = (
         f"* comparator-decision input-referred noise ({VBIAS_NOTE}) "
-        f"corner={corner} temp={temp_c}C supply={supply_v}V (issue #54/#28)",
+        f"corner={corner} temp={temp_c}C supply={supply_v}V (issue #54/#28)"
+    )
+    if drive == DRIVE_SINGLE_ENDED:
+        stimulus_lines = [
+            f"Vinp VINP 0 dc {vcm} AC 1",
+            f"Vinn VINN 0 dc {vcm}",
+        ]
+    else:
+        header += (
+            f" [drive={drive}: VINP/VINN coupled at "
+            f"+/-{BALANCED_HALF_DRIVE_V:g} V AC via {referral_source}, "
+            f"referred through {referral_source} (issue #1213)]"
+        )
+        stimulus_lines = [
+            f"Vcm VCM 0 dc {vcm}",
+            "Vdiff VDIFF 0 dc 0 AC 1",
+            f"Evinp VINP VCM VDIFF 0 {BALANCED_HALF_DRIVE_V:g}",
+            f"Evinn VINN VCM VDIFF 0 {-BALANCED_HALF_DRIVE_V:g}",
+        ]
+    lines = [
+        header,
         f".lib {info.ngspice_lib} {corner}",
         f".temp {temp_c}",
         f".param vdd_val = {supply_v}",
         "",
         "Vdd VDD 0 dc {vdd_val}",
         "Vclkfix CLK 0 dc {vdd_val}",
-        f"Vinp VINP 0 dc {vcm} AC 1",
-        f"Vinn VINN 0 dc {vcm}",
+        *stimulus_lines,
         "",
         "XM_TAIL TAIL CLK GND GND sky130_fd_pr__nfet_01v8 L=0.5 W=8 nf=1",
         "XM_INN DIP VINN TAIL GND sky130_fd_pr__nfet_01v8 L=0.5 W=4 nf=1",
@@ -146,7 +206,7 @@ def _noise_deck(info: pdk.PdkInfo, corner: str, temp_c: float, supply_v: float =
         "option sparse",
         "op",
         "print v(TAIL) v(DIP) v(DIN)",
-        f"noise v(dip,din) Vinp dec 20 {NOISE_FSTART_HZ:g} {NOISE_FSTOP_HZ:g} 20",
+        f"noise v(dip,din) {referral_source} dec 20 {NOISE_FSTART_HZ:g} {NOISE_FSTOP_HZ:g} 20",
         "print inoise_total onoise_total",
         ".endc",
         ".end",
@@ -173,12 +233,18 @@ class NoiseResult:
 
 def run_noise(
     corner: str = "tt", temp_c: float = 27.0, supply_v: float = VDD, quiet: bool = False,
+    *, drive: str = DRIVE_SINGLE_ENDED,
 ) -> NoiseResult:
+    """`noise v(dip,din) Vinp` at one PVT point under either AC drive.
+
+    The field names keep their committed meaning so every committed record
+    stays reproducible: `single_ended_rms_v` is the raw `inoise_total` and
+    `differential_rms_v` is `sqrt(2)` times it."""
     info = pdk.resolve_or_raise()
     with tempfile.TemporaryDirectory(prefix="comparator-decision-noise-") as scratch:
         scratch_dir = Path(scratch)
         log_name = "noise"
-        deck = _noise_deck(info, corner, temp_c, supply_v)
+        deck = _noise_deck(info, corner, temp_c, supply_v, drive=drive)
         log_text = _run(deck, scratch_dir, log_name)
 
     parsed = measure.parse(log_text, ["inoise_total", "onoise_total", "v(tail)", "v(dip)", "v(din)"])
