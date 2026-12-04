@@ -1709,7 +1709,11 @@ class TestCornerSliceRecordDoesNotMoveThePointer(unittest.TestCase):
             corner = next(
                 p for p in si_common.full_ratified_grid() if si_common.corners_mod.corner_id(*p) == cid
             )
-            return _record_point(arm, gnd_pp, corner=corner)
+            result = _record_point(arm, gnd_pp, corner=corner)
+            if cid == "tt_27c_1.80v":
+                low, high = (0.0, 0.0) if arm == "ideal" else (-0.003, -0.0045)
+                result["extras"].update(clk_low_min=low, clk_high_min=high)
+            return result
 
         points = [
             point(arm, cid, 0.0 if arm == si_common.CONTROL_ARM else 0.037)
@@ -1734,7 +1738,7 @@ class TestCornerSliceRecordDoesNotMoveThePointer(unittest.TestCase):
     def test_complete_record_bytes(self) -> None:
         self.assertEqual(
             _fixture_record_digest(lambda: self._write(["tt_27c_1.80v", "ss_27c_1.80v"])),
-            "ea6b6a6863ad9bc12bbbecdbcdfe3dd44ffe3f1dedde3a14f10c3926542e0344",
+            "2d3b31888f45d037afa85d425a0ce7f791e1c7174a147b17b83308c6ca4b61e0",
         )
 
     def test_a_baseline_corner_record_still_moves_the_pointer(self) -> None:
@@ -1743,6 +1747,12 @@ class TestCornerSliceRecordDoesNotMoveThePointer(unittest.TestCase):
         both moved the pointer, and that behaviour is unchanged."""
         _path, tmp_dir = self._write(["tt_27c_1.80v"])
         self.assertEqual((tmp_dir / "records" / "LATEST").read_text().strip(), "REC.md")
+
+    def test_single_nonbaseline_corner_is_named_correctly(self) -> None:
+        path, _tmp = self._write(["ss_27c_1.80v"])
+        text = path.read_text()
+        self.assertIn("1 point(s) of the ratified corner set (`ss_27c_1.80v`)", text)
+        self.assertNotIn("at the baseline corner", text)
 
     def test_the_slice_record_states_its_subset_justification(self) -> None:
         path, _tmp = self._write(["tt_27c_1.80v", "ss_27c_1.80v"])

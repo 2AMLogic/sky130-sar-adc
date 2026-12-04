@@ -249,14 +249,12 @@ def write_record(
             )
     a("")
     a(
-        "Both columns are the minimum of one expression, `v(CLK)-v(VGND)` and "
-        "`v(VPWR)-v(CLK)`, evaluated at every transient point of the same "
-        "steady-state conversion window, so the clock and the die rail share "
-        "each instant. `CLK` is an ideal board-referenced source; a negative "
-        "value is a simulated excursion of the clock outside the die-pin window "
-        "`[VGND, VPWR]`. One TT/27 C/1.80 V run per arm is not a PVT "
-        "qualification and says nothing about tolerance to an externally "
-        "imposed offset."
+        "Each row covers one steady-state conversion for the listed corner and arm. "
+        "Each margin is the minimum of the indicated voltage difference, evaluated "
+        "at each transient point. A negative margin means the board-referenced "
+        "clock fell below `VGND` or rose above `VPWR`, respectively. "
+        "`n/a` indicates a missing measurement. PVT qualification and tolerance "
+        "to externally imposed offsets require separate evidence."
     )
     a("")
 
@@ -355,11 +353,7 @@ def write_record(
                 "the arm comparison",
                 f"{len(arms_run)} arms",
                 len(arms_run),
-                (
-                    "a mechanism comparison over the corner points it names"
-                    if len(corner_ids) > 1
-                    else "a mechanism comparison at the baseline corner"
-                ),
+                "a mechanism comparison under the listed corner conditions",
             )
         )
 
