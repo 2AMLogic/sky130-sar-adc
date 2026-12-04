@@ -7489,7 +7489,11 @@ tracker already owns.
       their source and not adopted as findings of this document. Its bounds
       are SkyWater's own, read from the PDK's *Device Details* page under the
       heading "Operating Voltages where SPICE models are valid": 1.95 V
-      between the terminals of the 1.8 V core FETs and 5.0 V plate to plate on
+      in magnitude at the allowed-polarity endpoints of the drain–source and
+      gate–source bias of the ordinary 1.8 V NFET, PFET and high-threshold
+      PFET (body–source bias carries its own signed range, for example +0.3
+      to −1.95 V on the NFET, and the page publishes no range for the 84
+      special NFETs on `VPWR`), and 5.0 V plate to plate on
       the MiM capacitors. It calls both a model-validity span, not an
       absolute-maximum rating, and records that the pinned install publishes
       no rating: two searches over `sky130A` each return no file. It bounds
