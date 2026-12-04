@@ -107,6 +107,24 @@ class GradedRecordTest(unittest.TestCase):
                     ok, problems = graded.run_transfer.check_structural_sizing()
                     self.assertEqual(ok, expected, problems)
 
+    def test_census_requires_the_wired_plates_of_each_bit_and_termination(self):
+        deck = graded.FRAGMENT.read_text()
+        fragment = self.scratch / "fragment.spice"
+        with patch.object(graded.run_transfer, "FRAGMENT", fragment):
+            for name, old_node, new_node in (
+                ("Xterm_0p", "top_0p", "top_0n"),
+                ("Xc_0p8", "top_0p", "top_0n"),
+                ("Xc_384n0", "top_384n", "top_128n"),
+                ("Xterm_511n", "vrefn", "top_511p"),
+                ("Xc_128p4", "bot_128p4", "bot_128p3"),
+            ):
+                with self.subTest(name=name, node=new_node):
+                    card = next(line for line in deck.splitlines() if line.startswith(name + " "))
+                    fragment.write_text(deck.replace(card, card.replace(old_node, new_node)))
+                    ok, problems = graded.run_transfer.check_structural_sizing()
+                    self.assertFalse(ok)
+                    self.assertIn(name.lower(), " ".join(problems))
+
     def test_record_requires_each_untagged_envelope_step(self):
         for lo, hi in zip(graded.CODES, graded.CODES[1:]):
             name = f"mono_step_{lo}_{hi}"
@@ -141,6 +159,35 @@ class GradedRecordTest(unittest.TestCase):
         with patch.object(graded, "REQUEST", request):
             self.record().assert_not_called()
         self.assert_refused()
+
+    def test_request_requires_the_recorded_transient_before_submission(self):
+        request = self.scratch / "request-graded.json"
+        data = json.loads(graded.REQUEST.read_text())
+        for kind, args in (("tran", "0.5n 500n"), ("tran", "0.05n 600n"), ("dc", "0.05n 500n")):
+            with self.subTest(kind=kind, args=args), patch.object(graded, "REQUEST", request):
+                data["analysis"] = {"kind": kind, "args": args}
+                request.write_text(json.dumps(data))
+                self.record().assert_not_called()
+                self.assert_refused()
+
+    def test_request_requires_each_sample_time_and_the_full_charge_window(self):
+        request = self.scratch / "request-graded.json"
+        original = json.loads(graded.REQUEST.read_text())
+        for index, measurement in enumerate(original["measurements"]):
+            if measurement["name"] == "q_vrefp":
+                changes = (("FROM=0", "FROM=100n"), ("TO=500n", "TO=450n"))
+            else:
+                changes = (("AT=500n", "AT=450n"),)
+            for before, after in changes:
+                with self.subTest(name=measurement["name"], changed=after):
+                    data = copy.deepcopy(original)
+                    card = measurement["spice"]
+                    self.assertIn(before, card)
+                    data["measurements"][index]["spice"] = card.replace(before, after)
+                    request.write_text(json.dumps(data))
+                    with patch.object(graded, "REQUEST", request):
+                        self.record().assert_not_called()
+                    self.assert_refused()
 
     def test_failed_envelope_step_prevents_an_overall_pass(self):
         step = next(m for m in self.report["corners"][-1]["measurements"]

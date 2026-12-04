@@ -279,9 +279,11 @@ def check_structural_sizing() -> tuple[bool, list[str]]:
     expected = {}
     for code in CODES:
         for side in ("p", "n"):
+            top = f"top_{code}{side}"
             for bit, weight in enumerate(RATIFIED_BINARY_WEIGHTS):
-                expected[f"xc_{code}{side}{bit}"] = weight
-            expected[f"xterm_{code}{side}"] = RATIFIED_TERMINATION_WEIGHT
+                suffix = f"{code}{side}{bit}"
+                expected[f"xc_{suffix}"] = (f"bot_{suffix}", top, weight)
+            expected[f"xterm_{code}{side}"] = ("vrefn", top, RATIFIED_TERMINATION_WEIGHT)
 
     model = "sky130_fd_pr__cap_mim_m3_1"
     problems = []
@@ -303,9 +305,12 @@ def check_structural_sizing() -> tuple[bool, list[str]]:
         if len(fields) < 4 or fields[3] != model:
             problems.append(f"{name} must instantiate {model} on two nodes")
             continue
+        bottom, top, weight = expected[name]
+        if fields[1:3] != [bottom, top]:
+            problems.append(f"{name} requires nodes {bottom} {top}, found {fields[1]} {fields[2]}")
         params = [token.partition("=") for token in fields[4:]]
         required = {"w": RATIFIED_UNIT_CAP_WL_UM, "l": RATIFIED_UNIT_CAP_WL_UM,
-                    "mf": expected[name], "m": expected[name]}
+                    "mf": weight, "m": weight}
         for key, target in required.items():
             values = [v for k, eq, v in params if k == key and eq]
             try:

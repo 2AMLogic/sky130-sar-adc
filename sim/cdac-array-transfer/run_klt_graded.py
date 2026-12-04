@@ -116,17 +116,23 @@ def _baseline_cid(corner: dict) -> str:
     )
 
 
-def _measurements(container: dict, source: str, bounds=CHECK_BOUNDS):
+def _named_measurements(container: dict, source: str, names):
     if not isinstance(container, dict) or not isinstance(container.get("measurements"), list):
         raise ValueError(f"{source} requires a measurements list")
     measurements = container["measurements"]
-    for name, (unit, limits) in bounds.items():
+    for name in names:
         matches = [m for m in measurements if isinstance(m, dict) and m.get("name") == name]
         if len(matches) != 1:
             raise ValueError(f"{source} must contain exactly one {name} measurement")
-        if matches[0].get("unit") != unit:
+        yield name, matches[0]
+
+
+def _measurements(container: dict, source: str, bounds=CHECK_BOUNDS):
+    for name, measurement in _named_measurements(container, source, bounds):
+        unit, limits = bounds[name]
+        if measurement.get("unit") != unit:
             raise ValueError(f"{source} {name} must use unit {unit}")
-        yield name, limits, matches[0]
+        yield name, limits, measurement
 
 
 def _check_definitions(container: dict, source: str) -> None:
@@ -143,11 +149,26 @@ def _graded_request_sha256() -> str:
     text = REQUEST.read_text()
     request = json.loads(text)
     _check_definitions(request, "request")
-    for name, _, measurement in _measurements(request, "request", STEP_BOUNDS):
-        card = f".meas tran {name} FIND par('{STEP_EXPRESSIONS[name]}') AT=500n"
+    analysis = request.get("analysis")
+    if (not isinstance(analysis, dict) or analysis.get("kind") != "tran"
+            or str(analysis.get("args")).lower().split() != ["0.05n", "500n"]
+            or "analysis_steps" in request):
+        raise ValueError("graded request requires a single tran analysis with args 0.05n 500n")
+
+    samples = {
+        **{f"vtop_{side}_{code}": f"v(top_{code}{side})" for code in CODES for side in ("p", "n")},
+        **{f"v_{node}": f"v({node})" for node in ("vdd", "vrefp", "vrefn")},
+        "vref_diff": "par('v(vrefp,vrefn)')",
+        "vref_ratio": "par('v(vrefp,vrefn)/v(vdd)')",
+        **{name: f"par('{expr}')" for name, expr in STEP_EXPRESSIONS.items()},
+    }
+    operations = {name: f"FIND {expr} AT=500n" for name, expr in samples.items()}
+    operations["q_vrefp"] = "INTEG i(Vrefp) FROM=0 TO=500n"
+    for name, measurement in _named_measurements(request, "request", operations):
+        card = f".meas tran {name} {operations[name]}"
         spice = measurement.get("spice")
         if not isinstance(spice, str) or spice.lower().split() != card.lower().split():
-            raise ValueError(f"request {name} must measure its differential step at 500 ns")
+            raise ValueError(f"graded request requires {card}")
     return evidence.sha256_text(text)
 
 
