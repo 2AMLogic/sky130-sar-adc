@@ -238,11 +238,11 @@ of die-return motion and the pin windows on the current design is **open**.
 
 | Pin / quantity | Limit | Kind of limit |
 |---|---|---|
-| `VDD` (analog supply) | 0 to `1.95 V` above `GND`, an external rail-span constraint; separate terminal check: `XM_RST_P` needs `VDD − VGND ≤ 1.95 V` with `CLKN` low at `VGND` (DR-026) | chosen external rail-span window; the published terminal-pair span applies per device, not to the supply pin by itself |
-| `VPWR` (digital supply) | 0 to `1.95 V` above `VGND` | Necessary rail-span ceiling for rail-to-rail input drive, from the clock NFET and HVT PFET gate–source spans in `dfrtp_1` (DR-026). The 84 special NFETs remain open below. |
-| 3a. `VINP`, `VINN` (analog inputs) | 0 to `1.95 V` above `GND`, never above `VDD` | chosen external drive window within the body–source bounds (internal bootstrap nodes in DR-026, item 6) |
+| `VDD` (analog supply) | 0 to `1.95 V` above `GND`. The comparator requires `max(GND, VDD − 1.95 V) ≤ CLKN ≤ min(VDD, GND + 1.95 V)` at both clock levels. | External rail-span window and drawn gate–source checks for the four reset PFETs and tail NFET (DR-026). |
+| `VPWR` (digital supply) | 0 to `1.95 V` above `VGND`. Apply the `VDD` row's comparator interval at low `CLKN = VGND` and high `CLKN = VPWR`. | Necessary rail-span ceiling for rail-to-rail input drive, from the clock NFET and HVT PFET gate–source spans in `dfrtp_1` (DR-026). The 84 special NFETs remain open below. |
+| 3a. `VINP`, `VINN` (analog inputs) | 0 to `1.95 V` above `GND`, never above `VDD` | Body–source drive window. In hold, each pin would have to lie at or below low `SAMPLE` for its `XScn` NFET and at or above high `SAMPLEB` for its `XScp` PFET. At 0.90 V on 0/1.80 V rails, their drawn gate–source voltages are −0.90 V and +0.90 V, each outside its model span (DR-026). |
 | 3b. `VCM` (common-mode input) | 0 to `1.95 V` above `GND`, never above `VDD` | chosen external drive window within the body–source bounds. The fixed-gate NFET requires `VCM ≤ VGND` and the fixed-gate PFET requires `VCM ≥ VPWR`. At every `VCM` with `VPWR > VGND`, at least one switch is outside its published gate–source model span (DR-026). |
-| `VREFP`, `VREFN` (reference inputs) | 0 to `1.95 V`, never above `VDD`; `VREFP` also `0 ≤ VREFP − VGND ≤ 1.95 V` (DR-026); external drive constraint, terminal envelope through CDAC switching not derived | chosen external drive window inside the per-pin body-source inequalities (DR-026), over pin-connected terminal pairs only |
+| `VREFP`, `VREFN` (reference inputs) | 0 to `1.95 V` above `GND`, never above `VDD`. Require `0 ≤ VREFP − VGND ≤ 1.95 V` at the fixed gate. At low and high select, check `0 ≤ SEL − VREFN ≤ 1.95 V` and `−1.95 V ≤ SEL − VREFP ≤ 0`. Apply the PFET check to `HALF_LSB_EN` at `XMoff_n_refp` as well. | Body–source drive window and necessary gate–source checks. Switching extrema remain open (DR-026). |
 | `CLK`, `RST_B` (digital inputs) | 0 to `1.95 V` w.r.t. `VGND`, never above `VPWR` | chosen window within the gate–source spans of the rail-sourced input FETs (DR-026) |
 | `DOUT9..DOUT0`, `BUSY` (digital outputs) | Keep any externally applied (back-drive) voltage between `VGND` and `VPWR`, at most `1.95 V` above `VGND` | Chosen window for the output PFET body–source check only. Even at midrail the drawn PFET and NFET drain–source voltages can fall outside their signed model spans (DR-026). |
 | CDAC unit-cap plate-to-plate | `≤ 5.0 V` | PDK model-validity bound (worst-case plate differential not derived; DR-026 Open item 9) |
@@ -269,6 +269,8 @@ and are named rather than filled.
 `XSd_p` has drain at `G_P` and source at `GND`. Its sampled `V_DS` at
 409 ns is **3.2878 V** for `VINP/VINN = 1.6/0.2 V` and **2.6030 V** with
 both inputs at 0.9 V. Both samples exceed the 1.95 V NFET model ceiling.
+At the same instants the `XSa_p` PFET has its gate at `G_P` and source
+at 1.80 V, giving `V_GS` of +1.4878 V and +0.8030 V, above its 0 V ceiling.
 The integrated converter's worst-case stress remains open (DR-026, item 6).
 [Isolated front-end record](../sim/sampling-frontend/records/20261106-193500-8d6bce2.md)
 

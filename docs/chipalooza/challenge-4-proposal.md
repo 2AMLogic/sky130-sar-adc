@@ -2560,19 +2560,23 @@ own domain return (`GND` for the analog domain, `VGND` for the digital
 domain, per §2.1 and
 [DR-010](../../spec/decision-records/DR-010-digital-supply-domain-partition.md)):
 
-- **`VDD` (analog supply)** — 0 to `1.95 V` above `GND`, an external
-  rail-span constraint rather than a model-validity bound on the supply pin.
-  The separate terminal check is `XM_RST_P`: its `VGS = CLKN − VDD` must stay
-  within −1.95 V to 0, and with `CLKN` low at `VGND` that needs
-  `VDD − VGND ≤ 1.95 V` (DR-026).
+- **`VDD` (analog supply)** — 0 to `1.95 V` above `GND`. The comparator
+  reset PFETs require `−1.95 V ≤ CLKN − VDD ≤ 0` and the tail NFET
+  requires `0 ≤ CLKN − GND ≤ 1.95 V`. Together these give
+  `max(GND, VDD − 1.95 V) ≤ CLKN ≤ min(VDD, GND + 1.95 V)` (DR-026).
 - **`VPWR` (digital supply)** — 0 to `1.95 V` above `VGND`. This ceiling
   is necessary for rail-to-rail clock drive. At opposite clock levels, the
   `dfrtp_1` input NFET X17 and HVT PFET X18 each see the full rail span
-  across gate and source. Model coverage for the 84 `special_nfet_01v8`
+  across gate and source. Both rail-valued comparator clock levels
+  (`CLKN = VGND` low, `CLKN = VPWR` high) must also meet the interval
+  in the `VDD` row. Model coverage for the 84 `special_nfet_01v8`
   devices remains open (DR-026, item 8).
 - **`VINP`, `VINN` (analog inputs)** — 0 to `1.95 V` above `GND`, never above
-  `VDD`. The isolated front-end measurement below shows the internal bootstrap
-  discharge NFET exceeding its drain–source model span.
+  `VDD`. This window covers body–source voltage. In hold, either pin at
+  0.90 V with `SAMPLE = 0 V` and `SAMPLEB = 1.80 V` gives its `XScn` NFET
+  and `XScp` PFET drawn gate–source voltages of −0.90 V and +0.90 V.
+  Each lies outside its signed model span. No input voltage meets both
+  gate–source checks while `SAMPLEB > SAMPLE` (DR-026).
 - **`VCM` (common-mode input)** — the chosen external window of 0 to `1.95 V`
   above `GND`, never above `VDD`, satisfies the body–source bounds. The
   fixed-gate NFET requires `VCM ≤ VGND` and the fixed-gate PFET requires
@@ -2580,7 +2584,10 @@ domain, per §2.1 and
   published gate–source model span for every choice of `VCM` (DR-026).
 - **`VREFP`, `VREFN` (reference inputs)** — 0 to `1.95 V` above `GND`, never
   above `VDD`. `VREFP` must also satisfy `0 ≤ VREFP − VGND ≤ 1.95 V`
-  for the fixed gate of `XMoff_p_refp` (DR-026).
+  for the fixed gate of `XMoff_p_refp`. For each CDAC pair at low and high
+  select, require `0 ≤ SEL − VREFN ≤ 1.95 V` and `−1.95 V ≤ SEL − VREFP ≤ 0`.
+  The PFET check also applies to `XMoff_n_refp` with its own gate,
+  `HALF_LSB_EN`. Switching extrema remain open (DR-026).
 - **`CLK`, `RST_B` (digital inputs)** — 0 to `1.95 V`, and never above
   `VPWR`. For **`DOUT9..DOUT0` and `BUSY`**, keep any externally applied
   (back-drive) voltage between `VGND` and `VPWR`, at most `1.95 V` above
@@ -2600,11 +2607,11 @@ domain, per §2.1 and
   for externally imposed offsets remain open. At a crossing, evaluate each
   pin window against the receiving domain's rails at the same instant. In the TT repeat,
   board-driven `VREFP`, `VREFN` and `RST_B` cross their chosen die-pin
-  windows by 5.19, 4.51 and 5.34 mV respectively. The switching `CLK` also
-  crosses both bounds of its window: a single-run replay of the TT deck over
-  3.2–4.2 µs gave `min(CLK − VGND)` = −3.781 mV and
-  `min(VPWR − CLK)` = −4.752 mV (DR-026, item 7). Broader PVT qualification
-  of `CLK` remains open.
+  windows by 5.19, 4.51 and 5.34 mV respectively. Two TT replays reported
+  that `CLK` went below `VGND` and above `VPWR` during the same window.
+  The archived log gives separate rail extrema. The clock excursion magnitudes
+  lack an archived differential measurement, and broader PVT qualification
+  remains open (DR-026, item 7).
 - **Open, with no number stated**: pin undershoot below the domain return
   (carried open — the PDK publishes no pin rating; the device-pair rule
   gives only a necessary bound of −0.3 V on `VINP`/`VINN`, not promoted to a
@@ -2613,7 +2620,8 @@ domain, per §2.1 and
   ESD (HBM/CDM) plus latch-up current; the internal bootstrap nodes
   (in the isolated front end at TT/27 °C/1.80 V, `XSd_p` has drain at
   `G_P` and source at `GND`. Its 409 ns sample gives `V_DS = 3.2878 V` at
-  `VINP/VINN = 1.6/0.2 V`, above the 1.95 V model ceiling.
+  `VINP/VINN = 1.6/0.2 V`, above the 1.95 V model ceiling. The same sample
+  gives `XSa_p` a drawn `V_GS = +1.4878 V`, above its 0 V model ceiling.
   [Front-end record](../../sim/sampling-frontend/records/20261106-193500-8d6bce2.md),
   DR-026 item 6); the 84 `sky130_fd_pr__special_nfet_01v8` devices in `dfrtp_1` on
   `VPWR`, whose bound the `VPWR` row above does not carry (Open item 8); and
@@ -7294,14 +7302,22 @@ tracker already owns.
     [DR-026](../../spec/decision-records/DR-026-absolute-maximum-ratings.md)
     (**proposed**) applies device model bounds to the supplies and CDAC
     unit-cap plates. The `VPWR − VGND` ceiling follows from the gate–source
-    spans of the rail-sourced clock input pair. The model span for the 84
+    spans of the rail-sourced clock input pair. At both comparator clock
+    levels (`CLKN = VGND` and `CLKN = VPWR`), the reset PFETs and tail NFET
+    require `max(GND, VDD − 1.95 V) ≤ CLKN ≤ min(VDD, GND + 1.95 V)`.
+    The model span for the 84
     `special_nfet_01v8` devices in `dfrtp_1` remains open. DR-026
     chooses rail-tracking windows for external drive of the analog, reference
-    and digital inputs and for output back-drive. The informational historical
+    and digital inputs and for output back-drive. In hold, the signal-input
+    switches have incompatible gate–source requirements. Reference-drive
+    checks include both digital select levels and the offset-switch gates.
+    The informational historical
     allocation of ±15 mV for die-return motion comes from the earlier nine-corner
     run with separate bonds and on-die decoupling during the 12 MHz midscale
     conversion (3.2–4.2 µs). The current-design repeat covers TT/27 °C/1.80 V
-    only. Joint qualification with the pin windows remains open. §4's
+    only. Its archived rail extrema show the fixed reference and reset
+    drives crossing their windows. Two TT replays also reported crossings
+    on both sides of the clock window. Joint PVT qualification remains open. §4's
     "Absolute limits" subsection reports them, and `spec/target-spec.md`
     carries them in a section of its own outside its `## Target table`. **What
     has not changed**: the ±10 % supply span §4 reports at is still a
