@@ -242,7 +242,7 @@ codes and DNL their measured adjacent pairs. The joint yield counts draws
 meeting both sampled ±1 LSB limits. The record also reports the individual
 metric yields at each temperature. Temperatures share the same seeds, so the
 pooled result is a descriptive pass fraction. A third request runs two
-seeds at 27 °C with mismatch disabled on the corrected deck. The recorder
+seeds at each of the three temperatures with mismatch disabled on the corrected deck. The recorder
 reports both disabled DNL and INL peaks. Each must repeat across seeds and
 stay within 0.25 ADC LSB, a quarter of the campaign limit. The enabled
 DNL and INL peaks must each vary across seeds at every graded temperature.
@@ -270,10 +270,47 @@ either marginal comparison is undetected, or any member or shard lacks a verifie
 revision (`f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`). An image stamp for a staged model cannot
 identify that revision. The `mismatch_controls` field records the reasons,
 worker revisions, control draw counts and disabled peaks alongside the measured yields.
-A flat DNL or INL series at −40 or 125 °C makes that metric, its joint yield
+A failed disabled baseline or flat enabled series at −40 or 125 °C makes the affected metric, its joint yield
 at that temperature, and the overall campaign grade inconclusive.
 
 A completed record ID is immutable. To correct a record using the same
 simulation, copy the original `inputs/` into a fresh run directory, pass
 the collected reports and `--supersedes <old-id>` to `--record`, and keep
 the original run intact. New simulations get a fresh ID from `--run`.
+
+### Disabled-control baseline
+
+On ngspice 47 with the `f6eeac7` sky130A combined library, the
+`mc_zero.request.json` local run used `tt_mm`, 1.8 V and
+`MC_MM_SWITCH=0`. Both seeds (1 and 2) gave the same sampled peaks at each
+temperature. Reset opens by 1.1 ns and selection starts at 3.9 ns in
+each slot. The top plates are sampled at 500 ns.
+
+| Temperature | Peak DNL (ADC LSB) | Peak INL (ADC LSB) |
+|---:|---:|---:|
+| −40 °C | 0.0089 | 0.0081 |
+| 27 °C | 0.0366 | 0.0618 |
+| 125 °C | 0.2272 | 0.4395 |
+
+At 125 °C the disabled INL exceeds the 0.25-LSB budget. A repeat of this
+result on fleet workers disqualifies the hot INL and joint mismatch yields.
+The sampled voltages for both sides of every code are in the
+[disabled-control CSV](diagnostics/20261204-115447-f0dfb80e/disabled-control.csv).
+
+Reproduce from the repository root with the pinned PDK and ngspice installed.
+The wrapper used for this run was `klt 0.9.2.dev111+g978f7464fae1`.
+
+```sh
+source sim/env.sh
+out=$(mktemp -d)
+klt sim sim/cdac-array-transfer/testbench/klt/mc_zero.request.json \
+  --backend local --pdk-root "$PDK_ROOT" -o "$out" --report-out "$out/report.json"
+PYTHONPATH=sim/cdac-array-transfer python3 - "$out/report.json" <<'PYTHON'
+import json, sys
+from run_mc_klt import parse_report
+
+with open(sys.argv[1]) as f:
+    for row in parse_report(json.load(f)):
+        print(row["temp_c"], row["index"], row["dnl"], row["inl"])
+PYTHON
+```

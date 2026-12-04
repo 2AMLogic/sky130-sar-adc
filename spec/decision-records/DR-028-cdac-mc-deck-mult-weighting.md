@@ -143,7 +143,12 @@ combined card predicts 8.4050 fF at the nominal capacitor corner,
 `libs.ref` card applies `m3_dw = −0.025 µm` to each drawn side. With
 zero tolerance offset, its 1.875 µm effective side gives
 `2 × 1.875² + 4 × 0.19 × 1.875 = 8.45625 fF` and
-`2.8 / 1.875 = 1.4933 %` unit mismatch. The combined card's nominal
+`2.8 / 1.875 = 1.4933 %` unit mismatch, above DR-019's 1.4746 % ceiling.
+The effective side must be at least `2.8 / 1.4746 ≈ 1.8988 µm`.
+Adding the 0.025 µm edge loss and rounding up to the 5 nm grid gives a
+minimum drawn side of **1.925 µm** under this model (1.4737 % at 1.900 µm
+effective). Physical sizing awaits reconciliation with the combined card
+and the differential DNL budget. The combined card's nominal
 capacitance is 0.61 % below this edge-corrected value.
 The INL/DNL row stays DRAFT at
 DR-007's `<= +-2.0 LSB` candidate (the former value was `<= +-1 LSB`),
@@ -192,7 +197,10 @@ declare -- inert at plain corners, wrong at `_mm` corners.
   guarantee. Converter-wide evidence requires all 1,024 codes and positive
   code widths under the claimed conditions. A comparable ENOB claim
   requires full-converter SINAD with input amplitude, frequency, supply
-  and sampling rate reported. The operator decision on the DR-007 performance
+  and sampling rate reported. The [whole-converter coherent-sine record](../../sim/full-conversion-transient/records/20261106-193045-7bdf8c4.md)
+  gives 52.00 dB SNDR and 8.345 bits for 32 noise-free samples at 0.25 V_REF
+  peak differential, 218.75 kHz input, 1 MS/s, tt/27 °C/1.8 V. Yield and
+  full-range performance remain open. The operator decision on the DR-007 performance
   targets is tracked in [issue #1201](https://github.com/2AMLogic/sky130-sar-adc/issues/1201).
   [TI ADC101S101 electrical characteristics, p. 4](https://www.ti.com/lit/ds/symlink/adc101s101.pdf)
   and [Microchip MCP3004/3008 electrical characteristics, p. 3](https://ww1.microchip.com/downloads/en/DeviceDoc/21295d.pdf).
@@ -213,9 +221,10 @@ declare -- inert at plain corners, wrong at `_mm` corners.
 
 ## Divergence from the gf180 sibling (port parity)
 
-`2AMLogic/gf180-sar-adc` ratified INL/DNL at `< 1 LSB` on a full 512-code
-ramp per trial, with 511 independent unit capacitors drawn once per
-transfer. Its Monte Carlo memo (§2.4, §2.6) grades the analytically worst
+`2AMLogic/gf180-sar-adc` ratified INL/DNL at `< 1 LSB` in [DR-0006](https://github.com/2AMLogic/gf180-sar-adc/blob/17d1d5d/spec/decision-records/DR-0006-spec-ratification.md)
+on July 31. Its subsequent Monte Carlo memo verifies the criterion with a
+full 512-code ramp per trial and 511 independent unit capacitors drawn
+once per transfer. The memo (§2.4, §2.6) grades the analytically worst
 code (code 256, the sub-array MSB carry, `sqrt(511)*sigma_u`) by fitting a
 Gaussian and extrapolating the 3-sigma tail analytically (`N = 5000`, with a
 Shapiro-Wilk gate). It rejects a per-trial maximum over *all* codes as the
@@ -240,7 +249,7 @@ in two stated ways:
 
 - **Confirming campaign** (AC of #1118): `run_mc_klt.py` runs the
   `mult=` deck at `tt_mm`, -40/27/125 C, 1.8 V, n = 368 per point (1,104 temperature/draw observations) with the as-built `MF=` deck as `klt yield`'s negative control
-  (n = 368). A third request repeats the fixed deck at 27 °C on two seeds
+  (n = 368). A third request repeats the fixed deck on two seeds at each temperature
   with `mismatch_scale=0`. Verifying activity requires identical sampled
   peaks on both disabled draws and spread in each enabled metric at each graded temperature. Each disabled
   peak must also be at most 0.25 ADC LSB, a quarter of the 1 LSB campaign
@@ -271,7 +280,7 @@ in two stated ways:
   detection of both marginal legacy-deck controls, and a
   match to the Step 0 open_pdks revision (`f6eeac7`) on every executing
   worker for the three requests. A failed 27 °C control or a worker model mismatch makes
-  all grades `insufficient_evidence`. A flat series at −40 or 125 °C makes
+  all grades `insufficient_evidence`. A flat enabled series or a failed disabled baseline at −40 or 125 °C makes
   the affected metric, its joint yield at that temperature and the campaign inconclusive. The statistical yields and
   measured peaks remain available for diagnosis.
   Corrections use a fresh ID and cite the earlier record in `Supersedes`.
@@ -295,11 +304,14 @@ in two stated ways:
   measurement validity and the campaign controls.
 - **Deterministic residual versus mismatch budget.** DNL references the
   fixed ideal step `2*V_DD/512`, so deterministic step error consumes part
-  of the ±1 ADC LSB limit. A passing mismatch-disabled control at 27 °C
-  bounds its sampled DNL residual at 0.25 ADC LSB, leaving at least
-  0.75 ADC LSB for mismatch there. At −40 and 125 °C the requests contain
-  only enabled draws. Their across-seed spread checks activity and leaves
-  the deterministic residual unmeasured.
+  of the ±1 ADC LSB limit. Reset release ends at 1.1 ns in each slot.
+  Selection starts at 3.9 ns, and the sample stays at 500 ns. At `tt_mm`, 1.8 V, ngspice 47 and
+  open_pdks `f6eeac7`, the overlapping edges gave 0.2052 / 0.1751 ADC LSB
+  peak DNL / INL at 27 °C. The separated edges gave 0.0366 / 0.0618.
+  Both disabled seeds exceeded the 0.25-LSB INL control at 125 °C
+  (0.4395 ADC LSB). A matching fleet result makes hot INL, hot joint
+  yield and the overall mismatch grade inconclusive. See the
+  [disabled-control measurements and reproduction command](../../sim/cdac-array-transfer/README.md#disabled-control-baseline).
 - **Unit sigma in ADC LSB.** On the ideal complementary arrays, the
   255→256 carry switches 511 unit capacitors per side. Each unit contributes
   approximately one `V_REF/512` (3.5156 mV) times its fractional error to
@@ -307,9 +319,10 @@ in two stated ways:
   variances add, giving `σ(DNL@256) ≈ √(2 × 511) × σ_u` ADC LSB.
   The measured Step 0 unit sigma of 0.2366 % gives 0.076 ADC LSB and an
   ideal ±1 ADC LSB margin of 13.2σ. The DR-019 design assumption of
-  1.4737 % gives 0.471 ADC LSB and 2.1σ. These are first-order single-carry
-  estimates before deterministic residuals. Establishing plate yield
-  requires reconciling the physical mismatch model.
+  1.4737 % gives 0.471 ADC LSB and 2.1σ. Its 3σ value of 1.41 ADC LSB
+  exceeds the original ±1 ADC LSB sizing criterion before deterministic
+  residuals. Establishing plate yield requires reconciling the model
+  coefficients and including both arrays' variances.
 - **Full-code statistic (port parity).** Before ratification, measure the
   full 512-code sub-array ramp per draw. Compare the signed code-256 DNL
   distribution with the sibling's Gaussian fit and validate that fit before
