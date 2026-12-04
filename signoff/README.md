@@ -408,7 +408,7 @@ Disclosures the grader cannot make:
   corners, independently of the CDAC load. The original batch report tagged
   those measurements as `v_ref`, so item 5 excludes that report. The current
   request keeps both limits as stimulus checks.
-  [Corrected record](../sim/cdac-array-transfer/records/20261204-041150-e1ecaa6b.md)
+  [Corrected record](../sim/cdac-array-transfer/records/20261204-045217-87d8e418.md)
 - **LSB and sampling cap are declared gaps.** The record gives level errors
   at five isolated CDAC codes. Each ideal subarray increment is two ADC LSBs.
   The bench measures no adjacent converter thresholds. DR-026 considers a

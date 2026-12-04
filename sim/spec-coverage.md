@@ -32,9 +32,9 @@ followed by the per-bench command in the table below. Each of those commands is 
 | Sample rate | DRAFT | benched (DRAFT row, evidence informational) | `sim/cdac-bit-trial-settling`<br>`sim/sequencer-logic-delay`<br>`sim/sampling-acquisition-settling`<br>`sim/vcm-drive-budget`<br>`sim/input-drive-budget`<br>`sim/reference-drive-budget`<br>`sim/full-conversion-transient`<br>`sim/full-conversion-transient`<br>`sim/full-conversion-transient`<br>`sim/full-conversion-transient` | `20261001-140017-7487784.md`<br>`20260906-230516-0904419.md`<br>`20260908-051436-6ccd72d.md`<br>`20260908-100413-f3e2914.md`<br>`20261113-110421-e03343e.md`<br>`20261113-113808-6b72b9f3.md`<br>`20261011-112119-188e94c.md`<br>`20261001-105439-c324f80.md`<br>`20261011-064547-a6dcdd7.md`<br>`20261115-084232-ad7393c6.md` |
 | ENOB | DRAFT | benched (DRAFT row, evidence informational) | `sim/enob-estimate`<br>`sim/full-conversion-transient`<br>`sim/full-conversion-transient`<br>`sim/full-conversion-transient`<br>`sim/full-conversion-transient`<br>`sim/full-conversion-transient` | `20260828-005033-0c70212.md`<br>`20261011-110009-320dbc6.md`<br>`20261010-070734-f968286.md`<br>`20261010-204225-57a55c1.md`<br>`20261011-021527-8d0c19a.md`<br>`20261011-022915-877794b.md`<br>`20261011-023419-877794b.md`<br>`20261011-064924-ad4bfff.md`<br>`20261011-064408-ad4bfff.md` |
 | INL / DNL | DRAFT | benched (DRAFT row, evidence informational) | `sim/cdac-array-transfer` | `20261001-124049-5207381.md` |
-| `V_REF` | RATIFIED | ratified-gap | `sim/cdac-array-transfer`<br>`sim/cdac-array-transfer` | `20261001-120402-d24f700.md`<br>`20261204-041150-e1ecaa6b.md` |
-| LSB (differential) | RATIFIED | ratified-gap | `sim/cdac-array-transfer`<br>`sim/cdac-array-transfer` | `20261001-120402-d24f700.md`<br>`20261204-041150-e1ecaa6b.md` |
-| Sampling cap (CDAC unit × array) | RATIFIED | ratified-gap | `sim/cdac-array-transfer`<br>`sim/cdac-array-transfer` | `20261001-120402-d24f700.md`<br>`20261204-041150-e1ecaa6b.md` |
+| `V_REF` | RATIFIED | ratified-gap | `sim/cdac-array-transfer`<br>`sim/cdac-array-transfer` | `20261001-120402-d24f700.md`<br>`20261204-045217-87d8e418.md` |
+| LSB (differential) | RATIFIED | ratified-gap | `sim/cdac-array-transfer`<br>`sim/cdac-array-transfer` | `20261001-120402-d24f700.md`<br>`20261204-045217-87d8e418.md` |
+| Sampling cap (CDAC unit × array) | RATIFIED | ratified-gap | `sim/cdac-array-transfer`<br>`sim/cdac-array-transfer` | `20261001-120402-d24f700.md`<br>`20261204-045217-87d8e418.md` |
 | Comparator input-referred noise | RATIFIED | benched (ratified, graded pass/fail) | `sim/comparator-decision` | `20260827-212404-e13bc1e.md` |
 | Kickback | DRAFT | benched (DRAFT row, evidence informational) | `sim/comparator-decision` | `20261106-190623-7bdf8c4.md` |
 | Gain error, systematic | DRAFT | NOT benched -- deliberately, see reason | — | — |
@@ -283,13 +283,13 @@ followed by the per-bench command in the table below. Each of those commands is 
 - Documented in: `sim/cdac-array-transfer/README.md`
 - Evidence: `sim/cdac-array-transfer/records/20261001-120402-d24f700.md`
 
-**`sim/cdac-array-transfer`** — The batch run checks the applied reference, five-code transfer and structural unit-cap census at nine corners. The ideal-source readbacks check stimulus setup. Level and interval errors and charge-derived unit capacitance are informational (#1021).
+**`sim/cdac-array-transfer`** — The replay checks the applied reference and five-code transfer at nine corners and runs one structural census of the unit capacitors. The ideal-source readbacks check stimulus setup. Level and interval errors and charge-derived unit capacitance are informational (#1021).
 
 - Testbench: `sim/cdac-array-transfer/testbench/klt/tb_body.spice`, `sim/cdac-array-transfer/testbench/tb_cdac_array_transfer.spice`, `sim/cdac-array-transfer/testbench/klt/request-graded.json`
 - Runner: `sim/cdac-array-transfer/run_klt_graded.py`
-- Cold start: `python3 sim/cdac-array-transfer/run_klt_graded.py --record`
+- Cold start: `python3 sim/cdac-array-transfer/run_klt_graded.py --reanalyze 20261122-103440-000e61e7`
 - Documented in: `sim/cdac-array-transfer/README.md`
-- Evidence: `sim/cdac-array-transfer/records/20261204-041150-e1ecaa6b.md`
+- Evidence: `sim/cdac-array-transfer/records/20261204-045217-87d8e418.md`
 
 ### LSB (differential)
 
@@ -305,13 +305,13 @@ followed by the per-bench command in the table below. Each of those commands is 
 - Documented in: `sim/cdac-array-transfer/README.md`
 - Evidence: `sim/cdac-array-transfer/records/20261001-120402-d24f700.md`
 
-**`sim/cdac-array-transfer`** — The batch run checks the applied reference, five-code transfer and structural unit-cap census at nine corners. The ideal-source readbacks check stimulus setup. Level and interval errors and charge-derived unit capacitance are informational (#1021).
+**`sim/cdac-array-transfer`** — The replay checks the applied reference and five-code transfer at nine corners and runs one structural census of the unit capacitors. The ideal-source readbacks check stimulus setup. Level and interval errors and charge-derived unit capacitance are informational (#1021).
 
 - Testbench: `sim/cdac-array-transfer/testbench/klt/tb_body.spice`, `sim/cdac-array-transfer/testbench/tb_cdac_array_transfer.spice`, `sim/cdac-array-transfer/testbench/klt/request-graded.json`
 - Runner: `sim/cdac-array-transfer/run_klt_graded.py`
-- Cold start: `python3 sim/cdac-array-transfer/run_klt_graded.py --record`
+- Cold start: `python3 sim/cdac-array-transfer/run_klt_graded.py --reanalyze 20261122-103440-000e61e7`
 - Documented in: `sim/cdac-array-transfer/README.md`
-- Evidence: `sim/cdac-array-transfer/records/20261204-041150-e1ecaa6b.md`
+- Evidence: `sim/cdac-array-transfer/records/20261204-045217-87d8e418.md`
 
 ### Sampling cap (CDAC unit × array)
 
@@ -327,13 +327,13 @@ followed by the per-bench command in the table below. Each of those commands is 
 - Documented in: `sim/cdac-array-transfer/README.md`
 - Evidence: `sim/cdac-array-transfer/records/20261001-120402-d24f700.md`
 
-**`sim/cdac-array-transfer`** — The batch run checks the applied reference, five-code transfer and structural unit-cap census at nine corners. The ideal-source readbacks check stimulus setup. Level and interval errors and charge-derived unit capacitance are informational (#1021).
+**`sim/cdac-array-transfer`** — The replay checks the applied reference and five-code transfer at nine corners and runs one structural census of the unit capacitors. The ideal-source readbacks check stimulus setup. Level and interval errors and charge-derived unit capacitance are informational (#1021).
 
 - Testbench: `sim/cdac-array-transfer/testbench/klt/tb_body.spice`, `sim/cdac-array-transfer/testbench/tb_cdac_array_transfer.spice`, `sim/cdac-array-transfer/testbench/klt/request-graded.json`
 - Runner: `sim/cdac-array-transfer/run_klt_graded.py`
-- Cold start: `python3 sim/cdac-array-transfer/run_klt_graded.py --record`
+- Cold start: `python3 sim/cdac-array-transfer/run_klt_graded.py --reanalyze 20261122-103440-000e61e7`
 - Documented in: `sim/cdac-array-transfer/README.md`
-- Evidence: `sim/cdac-array-transfer/records/20261204-041150-e1ecaa6b.md`
+- Evidence: `sim/cdac-array-transfer/records/20261204-045217-87d8e418.md`
 
 ### Comparator input-referred noise
 

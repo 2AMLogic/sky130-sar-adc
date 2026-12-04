@@ -334,7 +334,7 @@
         "declared_gaps": [
           {
             "id": "v_ref",
-            "gap": "#1021: ideal sources set VREFP, VREFN and VDD. Their voltage readbacks cannot measure the reference delivered under CDAC load."
+            "gap": "#1021: ideal sources set VREFP, VREFN and VDD. The reference-drive-budget sweep (20261113-113808-6b72b9f3) measures captured-code movement with source resistance. A voltage criterion for the delivered reference under CDAC load remains open."
           },
           {
             "id": "lsb",
@@ -592,7 +592,7 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:73fed8bcc565322c410ea357b158dce80331b5280ce293d9b35edf3c14c468ee",
+        "content_hash": "sha256:8d8f8c46b29b19c2862699e52f6cb724ee91b605fb6f55b2743bf4201d7790fc",
         "input_verified": null,
         "exit_status": 0
       }

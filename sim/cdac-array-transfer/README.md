@@ -199,7 +199,7 @@ from `sim/pdk.json` / `sim/toolchain.json`. A full-grid record requires the
 committed graded request and one result for each ratified process, temperature
 and supply combination in the OAT grid. Run a subset request directly with
 `klt sim` for debugging. The corrected record is
-`records/20261204-041150-e1ecaa6b.md`. It reinterprets the archived batch under
+`records/20261204-045217-87d8e418.md`. It reinterprets the archived batch under
 `klt-sim/20261122-103440-000e61e7/`. The correction preserves the withdrawal of
 V_REF coverage and distinguishes the five array levels from ADC code widths.
 The #811 baseline-agreement probe

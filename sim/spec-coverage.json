@@ -492,7 +492,7 @@
      "documented_in": "sim/cdac-array-transfer/README.md",
      "covers": "The replay checks the applied reference and five-code transfer at nine corners and runs one structural census of the unit capacitors. The ideal-source readbacks check stimulus setup. Level and interval errors and charge-derived unit capacitance are informational (#1021).",
      "records": [
-      "sim/cdac-array-transfer/records/20261204-041150-e1ecaa6b.md"
+      "sim/cdac-array-transfer/records/20261204-045217-87d8e418.md"
      ]
     }
    ]
@@ -528,7 +528,7 @@
      "documented_in": "sim/cdac-array-transfer/README.md",
      "covers": "The replay checks the applied reference and five-code transfer at nine corners and runs one structural census of the unit capacitors. The ideal-source readbacks check stimulus setup. Level and interval errors and charge-derived unit capacitance are informational (#1021).",
      "records": [
-      "sim/cdac-array-transfer/records/20261204-041150-e1ecaa6b.md"
+      "sim/cdac-array-transfer/records/20261204-045217-87d8e418.md"
      ]
     }
    ]
@@ -564,7 +564,7 @@
      "documented_in": "sim/cdac-array-transfer/README.md",
      "covers": "The replay checks the applied reference and five-code transfer at nine corners and runs one structural census of the unit capacitors. The ideal-source readbacks check stimulus setup. Level and interval errors and charge-derived unit capacitance are informational (#1021).",
      "records": [
-      "sim/cdac-array-transfer/records/20261204-041150-e1ecaa6b.md"
+      "sim/cdac-array-transfer/records/20261204-045217-87d8e418.md"
      ]
     }
    ]

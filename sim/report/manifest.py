@@ -520,7 +520,7 @@ ROWS: tuple[Row, ...] = (
         ),
         notes="See spec/decision-records/DR-003-numeric-spec-derivation.md for the full derivation.",
         sim_citations=(
-            "sim/cdac-array-transfer/records/20261204-041150-e1ecaa6b.md",
+            "sim/cdac-array-transfer/records/20261204-045217-87d8e418.md",
             "sim/cdac-array-transfer/records/20261001-120402-d24f700.md",
         ),
     ),
@@ -549,7 +549,7 @@ ROWS: tuple[Row, ...] = (
             "`ratified-gap` naming DR-026."
         ),
         sim_citations=(
-            "sim/cdac-array-transfer/records/20261204-041150-e1ecaa6b.md",
+            "sim/cdac-array-transfer/records/20261204-045217-87d8e418.md",
             "sim/cdac-array-transfer/records/20261001-120402-d24f700.md",
         ),
     ),
@@ -600,7 +600,7 @@ ROWS: tuple[Row, ...] = (
             "naming DR-026 until the tolerance decision lands."
         ),
         sim_citations=(
-            "sim/cdac-array-transfer/records/20261204-041150-e1ecaa6b.md",
+            "sim/cdac-array-transfer/records/20261204-045217-87d8e418.md",
             "sim/cdac-array-transfer/records/20261001-120402-d24f700.md",
         ),
         layout_citations=("layout/cdac-array/reports/20261001-133221-7487784/record.md",),
