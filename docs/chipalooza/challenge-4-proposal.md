@@ -493,14 +493,13 @@ run. It says of pin allocation that it "may vary from challenge to
 challenge". It also names where challenge-specific definitions appear: "When
 there are updates to the project wrapper definition for a challenge, you will
 find them in the 'Rules and Regulations' page of the corresponding
-challenge." That is the page §2.2.1, §2.2.2 and §2.2.4 re-fetched. Nine of
-its answers touch this proposal, in eight rows:
+challenge." That is the page §2.2.1, §2.2.2 and §2.2.4 re-fetched. The table groups ten FAQ answers into eight rows.
 
 | What the FAQ says | What it bears on here | Status for Challenge #4 |
 |---|---|---|
-| "It is very important that your proposal declare how many pads are needed, and if any of the pads must be low resistance and cannot be shared. If too many projects demand exclusive access to pads, some last-minute arbitration is going to happen." | §2.2 declares the pad count: 3, or 5 if the reference is not harness-supplied. §2.2.3 declares a requirement at every pad but a numeric resistance at neither `VINP`/`VINN` nor `VREFP`/`VREFN`, which is why its verdict is PARTIAL. #836 carries the pad overrun | **Consistent** with §2.2.3 and §7 item 14. The two gaps those sections track are the two things this answer asks a proposal to declare |
+| "It is very important that your proposal declare how many pads are needed, and if any of the pads must be low resistance and cannot be shared. If too many projects demand exclusive access to pads, some last-minute arbitration is going to happen." The clock-input answer asks designers to list the I/O pins and identify which can be multiplexed. | §2.2 counts three dedicated pads (`VINP`, `VINN`, `VCM`), or five if `VREFP` and `VREFN` also need dedicated pads. §2.2.3 calls for low source impedance on the input and reference pairs. | **Sharing decision open (#836).** The organiser needs to know which pads require exclusive use and which can be shared. Setting numeric resistance limits for the two pairs is the proposal’s own design work (§7 item 14). |
 | "This depends on the challenge; For IHP I have budgeted for a 7.5mm² chip area. … a reasonable estimate for project slot size on that would be 520µm × 250µm. If I scale that chip size up to 10mm², the slot size would be around 750µm × 340µm … I will have to see the set of proposals before I make a final decision on that." | These are the only slot-area figures on any of the six pages, and they are IHP estimates. Challenge #4's slot size is still TBD (§2.2.1). For scale only: the composed extent in §4's Area row, 290.500 µm × 386.200 µm, would not fit 520 µm × 250 µm in either orientation, because its shorter side, 290.5 µm, exceeds 250 µm, and would fit 750 µm × 340 µm only rotated | **Not graded.** Neither estimate is a Challenge #4 constraint. Recorded because the slot's aspect ratio, not only its area, is among the TBDs §2.2.1 lists |
-| `rules-4.html` lists "A bandgap-referenced bias voltage (see voltage reference specification)" with no link. Of the six pages only the FAQ carries that specification: "Voltage reference: two scales (low scale 0.3V to 2.4V in steps of 0.3V, high scale 0.4V to 3.2V in steps of 0.4V)", prefaced by "I may elect to change the design of either the voltage or current reference", and followed by "You may want to make your circuit block optionally self-biasing based on a configuration input." | §2.2's reference row and §7 items 5 and 11(a)(ii). What the FAQ specifies is one positive voltage, which is how §2.2.1 read the resource list. Its self-biasing suggestion points the way item 11(a)(ii) names, a design change this repository has not made. One fact those items do not state: §5 sets `VREFN` to 0 V on the bench, and every authored deck under [`sim/`](../../sim/) that drives the reference ports, across eight campaigns, drives `VREFP` at the corner supply and `VREFN` at 0 V ([`sim/full-conversion-transient/gen_full_conversion_tb.py`](../../sim/full-conversion-transient/gen_full_conversion_tb.py), [`sim/reference-drive-budget/run_reference_drive_budget.py`](../../sim/reference-drive-budget/run_reference_drive_budget.py), [`sim/cdac-array-transfer/run_transfer.py`](../../sim/cdac-array-transfer/run_transfer.py), which states its two levels in its own words, and the bit-trial, handoff, hold-kick, top-plate and supply-impedance runners) | **Informational.** Whether the harness's one bias voltage could serve as `VREFP`, with `VREFN` at the ground return, and what that would do to the 5-of-3 pad count, is a design and operator decision (#836) not made here. §2.2's counts and both items stand as written |
+| `rules-4.html` lists "A bandgap-referenced bias voltage (see voltage reference specification)" with no link. Of the six pages only the FAQ carries that specification: "Voltage reference: two scales (low scale 0.3V to 2.4V in steps of 0.3V, high scale 0.4V to 3.2V in steps of 0.4V)", prefaced by "I may elect to change the design of either the voltage or current reference", and followed by "You may want to make your circuit block optionally self-biasing based on a configuration input." | §2.2's reference row and §7 items 5 and 11(a)(ii). What the FAQ specifies is one positive voltage, which is how §2.2.1 read the resource list. Its self-biasing suggestion points the way item 11(a)(ii) names, a design change this repository has not made. §5 specifies 0 V for the negative reference on the bench. Across the eight simulation campaigns, the nominal source settings are the corner supply for the positive reference and 0 V for the negative reference ([`sim/full-conversion-transient/gen_full_conversion_tb.py`](../../sim/full-conversion-transient/gen_full_conversion_tb.py), [`sim/reference-drive-budget/run_reference_drive_budget.py`](../../sim/reference-drive-budget/run_reference_drive_budget.py), [`sim/cdac-array-transfer/run_transfer.py`](../../sim/cdac-array-transfer/run_transfer.py), which states its two levels in its own words, and the bit-trial, handoff, hold-kick, top-plate and supply-impedance runners). In #841 the sources set `VREFP_DRV` and `VREFN_DRV`. Each ADC pad voltage depends on the drop across its series resistance (`r_ref`). | **Informational.** Whether the harness's one bias voltage could serve as `VREFP`, with `VREFN` at the ground return, and what that would do to the 5-of-3 pad count, is a design and operator decision (#836) not made here. §2.2's counts and both items stand as written |
 | "This is more refined now and is settling to an architecture with 24 bits of digital control (multiplexed between projects) and 12 bits of digital status (also multiplexed between projects)." | §2.2's 2 of ≤24 inputs and 11 of ≤12 outputs | **Consistent** with `rules-4.html` and §2.2.1 |
 | "There will be a dedicated power-on signal for every slot driving the power pFET switch." Another answer gives that switch's resistance for the IHP test tapeout as "nominally 1.4 ohms" | `rules-4.html` lists supply voltages for Challenge #4 and names no switch. §7 item 9's campaign models a bond path per supply terminal (§2.2.3's supply-terminal evidence) | **Not graded.** The switch and its figure belong to the IHP run |
 | The shared-line switches on the earlier Sky130 test chips "had a nominal resistance of 220 ohms", to be brought "down to 50 ohms for the IHP tapeout" | §2.2.1's shared-analog-line row and §7 item 11(a)(iii), which quote `rules-4.html`'s "less than 5 ohms" | **Superseded for this challenge** by the rules page's later, challenge-specific figure. Recorded so the two are not confused |
@@ -4975,13 +4974,17 @@ tracker already owns.
    one "bandgap-referenced bias voltage". The only reference specification
    on the six pages the fourth pass fetched is the FAQ's, a single
    programmable voltage described for the IHP run, with optional
-   self-biasing suggested for blocks that depend on references. One fact
-   this item did not state: §5 sets `VREFN` to 0 V,
-   and every committed deck the fourth pass read that drives the reference
-   ports drives `VREFP` at the corner supply and `VREFN` at 0 V. Whether
-   that makes the harness's one bias voltage sufficient for `VREFP`, with
-   `VREFN` at the ground return, is not decided here; it belongs with the
-   pad-count decision in item 11(a) (#836).
+   self-biasing suggested for blocks that depend on references. §5 specifies
+   0 V for the negative reference on the bench. The eight simulation campaigns
+   use nominal reference-source settings of the corner supply and 0 V. The
+   [#841 deck](../../sim/reference-drive-budget/corners/20261113-113808-6b72b9f3/tb.spice)
+   applies those voltages at `VREFP_DRV` and `VREFN_DRV` and connects each
+   source to its ADC pad through `r_ref`. At TT, 27 °C and 1.80 V, with
+   3,200 Ω on each pad, the [simulation record](../../sim/reference-drive-budget/records/20261113-113808-6b72b9f3.md)
+   reports +6.494 µA average current through the negative-reference source.
+   The first input produces code 218, up from 214 in the same corner’s
+   0 Ω control. Whether a single harness bias can supply `VREFP` with
+   `VREFN` on the ground return remains open in item 11(a) (#836).
 6. **`VCM` drive-impedance/decoupling budget: as of this pass, quantified at
    every ratified corner on all four legs (bare `R_source` and `C_decouple`,
    each at both the worst-case and legacy windows) — the "still
@@ -6928,13 +6931,14 @@ tracker already owns.
     latest", and the schedule page places that review in the week of
     February 1, 2027. It reviews the standalone block there and the block's
     integration into the slot at the final review the week of February 22,
-    2027. The FAQ asks a proposal to "declare how many pads are needed, and
-    if any of the pads must be low resistance and cannot be shared", and
-    warns that "some last-minute arbitration is going to happen" where too
-    many projects demand exclusive pads. Both are context for the operator
-    decision, not inputs this repository can supply: the pad count is
-    declared in §2.2, the numeric resistance requirements are the open part
-    of §2.2.3 and item 14, and the choice of route is unchanged.
+    2027. The FAQ asks for the pad count and which pads need a low-resistance,
+    exclusive connection. Its clock-input answer asks designers to list
+    which pins can be multiplexed. §2.2 counts three dedicated pads, or
+    five if both references need dedicated pads. Which pins the proposal
+    can offer to share remains an operator decision in #836. The FAQ warns
+    that requests for exclusive pads may require arbitration. Item 14 tracks
+    the proposal’s own work to set numeric resistance limits for the input
+    and reference pairs in §2.2.3.
 
 12. **Three brief requirements that no spec row covers (added 2026-11-13,
     issue #121 criterion 4, second pass; detail in §2.2.2).** Each is tracked:
