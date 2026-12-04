@@ -61,5 +61,9 @@ delay and **not** the ADC sample rate. See the record's Assumptions section.
   does not wait a refusal out itself in every pairing of client and runner, and
   a refused probe must wait rather than stop the frequency search.
 * `--workdir` caches completed probe reports so an interrupted campaign resumes
-  without re-spending fleet jobs.
+  without re-spending fleet jobs. A cached report is reused only when the deck
+  and request written beside it are unchanged (`inputs.sha256`); after a deck
+  or request edit the earlier report is kept as `report.stale-*.json` and the
+  probe is submitted again. A report written before the fingerprint existed is
+  treated the same way on first reuse.
 * `--probe CORNER MHZ` runs one debug unit and may use `--backend local`.
