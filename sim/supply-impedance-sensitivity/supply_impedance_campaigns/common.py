@@ -1424,8 +1424,6 @@ def subset_corner_lines(
     that quietly swapped its justification would be indistinguishable from one
     that never checked.
     """
-    baseline_id = corners_mod.corner_id(*BASELINE_CORNER)
-    partial_grid = corner_ids != [baseline_id]
     out = [
         "## Subset-corner justification (`sim/README.md`)",
         "",
@@ -1437,19 +1435,11 @@ def subset_corner_lines(
         ),
         "",
         (
-            f"- **Cost, against a session that must end.** The nine-point ratified "
-            f"grid across {decks_label} is {9 * n_decks} whole-ADC transients at "
-            "the per-run wall clock measured above -- hours, and the arithmetic is "
-            "in the table rather than in a projection. The host is a dispatch "
-            "worker on which an agent session may run ngspice locally (every run "
-            "above did) but on which **no process may outlive the session that "
-            "started it** (`.loom/docs/long-running-compute.md`); the sanctioned "
-            "answer there is to scope the run to the session and land the "
-            "increment, which is what this record is. `--corner-points` runs a "
-            "named subset of the same ratified grid and `--log-cache` carries "
-            "finished points across sessions, so the grid is completed by "
-            "accumulation -- each session adding the points it can afford -- "
-            "rather than needing one sitting long enough to hold all of it."
+            f"- **Run time.** The nine-point ratified grid across {decks_label} "
+            f"requires {9 * n_decks} whole-ADC transients. The wall-clock table "
+            "gives measured times for the listed runs. Time at other corners "
+            "depends on solver convergence and host load. Each dispatch run "
+            "must fit within its session (`.loom/docs/long-running-compute.md`)."
         ),
         (
             "- **The batch route cannot mint a record in THIS repo's format.** "
@@ -1477,19 +1467,9 @@ def subset_corner_lines(
         ),
         "",
         (
-            "So the ratified-grid run is **partially done and still open**, not "
-            "skipped: the runner implements the whole of it (`--corners`, the "
-            "nine-point `ratified_oat_grid()` x the decks), this experiment's "
-            "README names the exact command, and "
-            + (
-                f"{len(corner_ids)} of the nine points are now measured here. "
-                "The remaining points are owed and are tracked in issue #409."
-                if partial_grid
-                else "what is owed is the eight non-baseline points, tracked in "
-                "issue #409."
-            )
-            + " Until they are in a record, no statement here is a "
-            f"corner-worst-case claim; it is {what_it_is_instead}."
+            f"This record covers {len(corner_ids)} of the nine PVT points. "
+            f"It reports {what_it_is_instead}. A worst-case claim over the "
+            "grid requires measurements at every point for the same design and experiment."
         ),
         "",
     ]

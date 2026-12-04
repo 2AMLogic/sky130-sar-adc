@@ -192,17 +192,14 @@ own and never has.
   that undecoupled case, not the only one: every record in this directory that
   carries the same DUT netlist sha256
   (`96b3696ee9ecc84417c44f4bda51584e6a2cdd8d94c3ce9c4393993aef6c481f`) is
-  another undecoupled measurement, which as of this writing is every record
-  except the one named next.
+  another measurement of that undecoupled design.
 - **Since DR-017** the design carries one `cap_mim_m3_1` per supply domain
   (`Cdecap_a` across `VDD`/`GND`, `Cdecap_d` across `VPWR`/`VGND`, `MF = 2` →
   8.870 pF each) — a **netlist** change, not a date, so a record's DUT netlist
   sha256 remains the discriminator rather than when it was minted. (A record
   can be minted well after DR-017 landed and still measure the undecoupled
-  netlist; `records/20260926-012944-a966fdf.md` does.) A decoupled-netlist
-  record now exists — see "What the decoupled netlist has and has not shown"
-  below for what it does and does not show, and for why `records/LATEST`
-  still names an undecoupled record even so.
+  netlist; `records/20260926-012944-a966fdf.md` does.) The section "What the decoupled netlist has and has not
+  shown" below describes the September full-grid comparison.
 
 **No board decoupling is modelled in either case**, so the bonded arms' rail
 excursions remain an upper bound rather than a prediction for a real, decoupled
@@ -499,22 +496,17 @@ a sweep record would make a citation of a record nothing had superseded read as
 *stale* to this repo's citation gate. Same disposition, for the same reason, as
 `sim/full-conversion-transient/run_conversion.py`'s diagnostic record writers.
 
-**An arm record does move it, on purpose.** `records/LATEST` names this flow's
-most recent *arm-comparison* record, which since 2026-09-25 is
-[`20260925-204633-7339971`](records/20260925-204633-7339971.md) (the ground-pad
-ablation pair) rather than `20260925-073912-0e385e5` (the four-arm comparison).
-Nothing was superseded by that move and no earlier number was retracted: what
-the pointer feeds is `check_proposal_citations.py`'s **arm census** (check 31),
-which is deliberately a statement about *one* record's arm coverage — "the
-record `records/LATEST` names runs N and leaves M unrun" — and is the
-mechanism that stopped "implemented but not run" from being remembered only in
-prose. Freezing the pointer on the older record to keep a tidier census would
-have hidden exactly the arm this campaign had just run. The consequence a
-reader must carry instead: **the campaign's five arms are covered by two
-records, not one.** `package-r-only` and `substrate` are unrun *in the current
-record* and run in `20260925-073912-0e385e5`; both records stand, neither
-supersedes the other, and any document citing this flow cites the record
-carrying the number it wants rather than the pointer alone.
+**Baseline arm comparisons update [`records/LATEST`](records/LATEST).** Check
+31 in the proposal counts the supply-return networks in the record named
+there. At TT/27 °C/1.80 V, the December record covers `ideal` and `package`.
+It measures both clock-to-rail margins, with wall times of 46 s and 178 s
+respectively. Repeating those times at each of nine corners would take
+33.6 minutes for the two arms. Clock measurements at the other eight corners
+and tolerance to an externally imposed ground offset remain open under DR-026.
+The November three-arm record supplies the `package` versus `no-gnd-pad` comparison.
+[December clock measurements](records/20261204-090452-2b960af0.md) ·
+[DR-026 qualification gap](../../spec/decision-records/DR-026-absolute-maximum-ratings.md) ·
+[November ground-pad comparison](records/20261106-205217-9c9a7c9.md)
 
 **Cost, and `--sweep --corners`.** The default box is nine whole-ADC transients
 plus the control, run one at a time, which is hours — use `--log-cache`, and see
@@ -689,7 +681,7 @@ option.
 
 **It supersedes nothing and does not move `records/LATEST`**, for the same
 reason the 2-D sweep record does not: that pointer names this flow's newest
-*arm-comparison* record, which is what the citation gate's arm census (check
+baseline-only arm comparison, which is what the citation gate's arm census (check
 31) reads, and a ladder record carries no arm census to offer. It is also
 invisible to the *sweep* census (check 32) by construction — its header line is
 `- **Ladder**:` rather than `- **Grid**:`, because it is not a point of that
@@ -1367,12 +1359,7 @@ that never finished. They are cited from DR-017, which says of each what it is.
   decoupled/undecoupled pair in this campaign is at `tt_27c_1.80v`, because the
   undecoupled arm-comparison record was never run at any other corner.
 
-`records/LATEST` continues to name an **undecoupled** record, correctly, even
-though a decoupled record now exists — for two reasons. First, the record
-writer (`run_supply_impedance.py`) moves `LATEST` only for a record whose
-corners are exactly the single baseline corner, and the full-grid record spans
-all nine ratified points, so it cannot move the pointer. Second, the documents
-that cite the pointer — DR-012's retirement,
-`docs/chipalooza/challenge-4-proposal.md`'s Power row, and check 31's arm
-census — rest on the undecoupled record it names, not on the
-decoupled one.
+The [September full-grid comparison](records/20260926-050045-8e62675.md)
+remains available by record ID. Only a baseline-only arm comparison advances
+[`records/LATEST`](records/LATEST). The record ID and its DUT hash identify
+which design each comparison measured.
