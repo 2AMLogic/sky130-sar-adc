@@ -2094,29 +2094,29 @@ def candidate_main(args: argparse.Namespace) -> int:
         results, _ = klt_sim.measurements_by_corner(
             report, CAND_SUPPLY_KEY, null_error_corners=False
         )
-        for cid in results:
-            row = candidate_corner_row(results[cid] or {}, code_name)
-            if name == "grid":
-                grid[cid] = row
-            else:
-                control[code_name] = row
-        # the grid's own baseline-corner row doubles as the control table's
-        # prev_code_one entry
+        rows = {
+            cid: candidate_corner_row(values or {}, code_name)
+            for cid, values in results.items()
+        }
         if name == "grid":
+            grid = rows
+            # The grid's baseline doubles as the all-ones control.
             control[CORNERS_CODE_STATE] = grid.get(baseline_cid, {})
             reports["report"] = report
             workdirs["grid"] = workroot / name
         else:
+            if baseline_cid in rows:
+                control[code_name] = rows[baseline_cid]
             reports[f"report_{name}"] = report
             workdirs[name] = workroot / name
         for cid in sub_cids:
-            r = grid.get(cid) or control.get(code_name, {})
-            if r.get("complete"):
+            row = rows.get(cid, {})
+            if row.get("complete"):
                 print(
-                    f"{cid} [{code_name}]: worst node {r['worst_node']} "
-                    f"fast {r['worst_fast_err_mv']:+.4f} mV, "
-                    f"diff {r['fast_diff_err_mv']:+.4f} mV "
-                    f"({abs(r['fast_diff_err_mv']) / HALF_LSB_MV:.2f}x half-LSB)"
+                    f"{cid} [{code_name}]: worst node {row['worst_node']} "
+                    f"fast {row['worst_fast_err_mv']:+.4f} mV, "
+                    f"diff {row['fast_diff_err_mv']:+.4f} mV "
+                    f"({abs(row['fast_diff_err_mv']) / HALF_LSB_MV:.2f}x half-LSB)"
                 )
             else:
                 print(f"{cid} [{code_name}]: INCOMPLETE")
