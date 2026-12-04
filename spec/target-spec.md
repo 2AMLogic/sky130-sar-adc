@@ -238,13 +238,13 @@ of die-return motion and the pin windows on the current design is **open**.
 
 | Pin / quantity | Limit | Kind of limit |
 |---|---|---|
-| `VDD` (analog supply) | 0 to `1.95 V` above `GND`. The comparator requires `max(GND, VDD − 1.95 V) ≤ CLKN ≤ min(VDD, GND + 1.95 V)` at both clock levels. | External rail-span window and drawn gate–source checks for the four reset PFETs and tail NFET (DR-026). |
-| `VPWR` (digital supply) | 0 to `1.95 V` above `VGND`. Apply the `VDD` row's comparator interval at low `CLKN = VGND` and high `CLKN = VPWR`. | Necessary rail-span ceiling for rail-to-rail input drive, from the clock NFET and HVT PFET gate–source spans in `dfrtp_1` (DR-026). The 84 special NFETs remain open below. |
-| 3a. `VINP`, `VINN` (analog inputs) | 0 to `1.95 V` above `GND`, never above `VDD` | Body–source drive window. In hold, each pin would have to lie at or below low `SAMPLE` for its `XScn` NFET and at or above high `SAMPLEB` for its `XScp` PFET. At 0.90 V on 0/1.80 V rails, their drawn gate–source voltages are −0.90 V and +0.90 V, each outside its model span (DR-026). |
-| 3b. `VCM` (common-mode input) | 0 to `1.95 V` above `GND`, never above `VDD` | chosen external drive window within the body–source bounds. The fixed-gate NFET requires `VCM ≤ VGND` and the fixed-gate PFET requires `VCM ≥ VPWR`. At every `VCM` with `VPWR > VGND`, at least one switch is outside its published gate–source model span (DR-026). |
-| `VREFP`, `VREFN` (reference inputs) | 0 to `1.95 V` above `GND`, never above `VDD`. Require `0 ≤ VREFP − VGND ≤ 1.95 V` at the fixed gate. At low and high select, check `0 ≤ SEL − VREFN ≤ 1.95 V` and `−1.95 V ≤ SEL − VREFP ≤ 0`. Apply the PFET check to `HALF_LSB_EN` at `XMoff_n_refp` as well. | Body–source drive window and necessary gate–source checks. Switching extrema remain open (DR-026). |
-| `CLK`, `RST_B` (digital inputs) | 0 to `1.95 V` w.r.t. `VGND`, never above `VPWR` | chosen window within the gate–source spans of the rail-sourced input FETs (DR-026) |
-| `DOUT9..DOUT0`, `BUSY` (digital outputs) | Keep any externally applied (back-drive) voltage between `VGND` and `VPWR`, at most `1.95 V` above `VGND` | Chosen window for the output PFET body–source check only. Even at midrail the drawn PFET and NFET drain–source voltages can fall outside their signed model spans (DR-026). |
+| `VDD` (analog supply) | 0 to `1.95 V` above `GND`. Both `CLKN` and `SAMPLE_INT` must satisfy `max(GND, VDD − 1.95 V) ≤ signal ≤ min(VDD, GND + 1.95 V)` at either level and through transitions. | Gate–source checks at the comparator and front-end inverter. The reverse crossing also constrains the supplies (next row). |
+| `VPWR` (digital supply) | 0 to `1.95 V` above `VGND`. Each comparator output `Q` (`COMP_OUT`, `OUTN_NC`) must satisfy `max(VGND, VPWR − 1.95 V) ≤ Q ≤ min(VPWR, VGND + 1.95 V)` during reset and evaluation. | Rail-to-rail clock-drive ceiling and XNOR receiver checks. Use instantaneous rails. The mux inputs have internal source nodes. PVT qualification and model coverage for the 84 special NFETs remain open (DR-026). |
+| 3a. `VINP`, `VINN` (analog inputs) | 0 to `1.95 V` above `GND`, never above `VDD` | Chosen body–source window. At midscale in hold, the drawn gate-to-input differences are −0.90/+0.90 V for 0/1.80 V clocks. Qualification also requires the internal switch voltages during sampling and hold. |
+| 3b. `VCM` (common-mode input) | 0 to `1.95 V` above `GND`, never above `VDD` | Chosen body–source window. A 0.90 V common-mode drive meets this window at nominal supply. The fixed-gate switches share a moving bottom plate. Full-cycle qualification is open. |
+| `VREFP`, `VREFN` (reference inputs) | 0 to `1.95 V` above `GND`, never above `VDD`. Keep `0 ≤ VREFP − VGND ≤ 1.95 V` at the fixed-gate PFET. | Chosen external windows. Check gate-to-reference and bottom-plate voltages at both select levels, including `HALF_LSB_EN` at `XMoff_n_refp`. Switching extrema remain open. |
+| `CLK`, `RST_B` (digital inputs) | Between `VGND` and `VPWR`, at most `1.95 V` above `VGND` | Covers the rail-sourced flip-flop gates. In `xinv_clkcap` the drawn source is `CLKN`. Opposite ideal clock levels give X0 −1.80 V or X1 +1.80 V gate to drawn source (DR-026). |
+| `DOUT9..DOUT0`, `BUSY` (digital outputs) | Allowable external back-drive **open**. Staying between the digital rails with span ≤1.95 V satisfies the output PFET body–source check. | At positive supply span no output level satisfies both signed drain–source checks in drawn terminal order, even at a rail under normal drive. Output state, current and duration need qualification. |
 | CDAC unit-cap plate-to-plate | `≤ 5.0 V` | PDK model-validity bound (worst-case plate differential not derived; DR-026 Open item 9) |
 | Pin undershoot below the domain return | **open — no PDK-published rating** | — |
 | Operating temperature | **open — no PDK-published rating**. DR-003 specifies −40, 27 and 125 °C as verification points | — |
@@ -252,7 +252,7 @@ of die-return motion and the pin windows on the current design is **open**.
 | ESD (HBM / CDM) and latch-up current | **open — no PDK-published rating** | — |
 | `res_generic_po` terminal voltage | **open — the PDK publishes no bound** | — |
 | Internal bootstrap nodes (`G_P`/`G_N` and the devices on them) | **open** — the isolated front end gives 3.2878 V across drain and source of `XSd_p` at TT/27 °C/1.80 V | — |
-| `VGND` − `GND` at the die pins | **open** for the current design with compliant pin drives | Informational historical allocation of **±15 mV** from the [earlier nine-corner run](../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md) with separate bonds and on-die decoupling during the 12 MHz midscale conversion (3.2–4.2 µs). The [current-design repeat](../sim/supply-impedance-sensitivity/records/20261106-200009-13a2d50.md) covers TT/27 °C/1.80 V only. Nine-corner coverage and tolerance to imposed offsets remain open (DR-026, item 7). |
+| `VGND` − `GND` at the die pins | **open** for the current design with compliant pin drives | Informational historical allocation of **±15 mV** from the [earlier nine-corner run](../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md) with separate bonds and on-die decoupling during the 12 MHz midscale conversion (3.2–4.2 µs). The [current-design repeat](../sim/supply-impedance-sensitivity/records/20261106-200009-13a2d50.md) covers TT/27 °C/1.80 V only. The archive leaves both clock crossings unverified (below `VGND` and above `VPWR`). Nine-corner coverage and tolerance to imposed offsets remain open (DR-026, item 7). |
 | `sky130_fd_pr__special_nfet_01v8` (84 devices in `dfrtp_1` on `VPWR`) | **open — bound not carried by DR-026** | — |
 | `TOP_P` / `TOP_N` (internal summing nodes) | **open — no bound stated** | — |
 
@@ -271,7 +271,9 @@ and are named rather than filled.
 both inputs at 0.9 V. Both samples exceed the 1.95 V NFET model ceiling.
 At the same instants the `XSa_p` PFET has its gate at `G_P` and source
 at 1.80 V, giving `V_GS` of +1.4878 V and +0.8030 V, above its 0 V ceiling.
-The integrated converter's worst-case stress remains open (DR-026, item 6).
+For the `XSe_p` PFET, gate–source stress depends on `SAMPLEB − BOOST_P`.
+The archived measurements omit both node voltages. The integrated
+converter's worst-case stress remains open (DR-026, item 6).
 [Isolated front-end record](../sim/sampling-frontend/records/20261106-193500-8d6bce2.md)
 
 **One conflict this surfaces, recorded and not resolved** (DR-026 Open item

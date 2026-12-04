@@ -1,4 +1,4 @@
-# DR-026: Absolute limits for this block, sourced to the PDK's own device bounds — three pin classes bounded, the remaining rows left explicitly open
+# DR-026: Proposed ADC pin windows and device model limits
 
 - **Status**: proposed. This record **states limits**; it measures nothing,
   changes no row of `spec/target-spec.md`'s `## Target table`, and does not
@@ -164,13 +164,13 @@ pin windows on the current design is **open**.
 
 | Pin / quantity | Limit | Kind of limit | Sourced from |
 |---|---|---|---|
-| `VDD` (analog supply) | 0 to **1.95 V** above `GND`. At both clock levels, require `max(GND, VDD − 1.95 V) ≤ CLKN ≤ min(VDD, GND + 1.95 V)`. | External rail-span window and comparator gate–source checks | Four reset PFETs have their sources at `VDD` and the tail NFET at `GND` (derivation below). |
-| `VPWR` (digital supply) | 0 to **1.95 V** above `VGND`. Both rail-valued comparator clock levels (`VGND` low, `VPWR` high) must also satisfy the `CLKN` interval in the `VDD` row. | Necessary rail-span ceiling for rail-to-rail input drive | At opposite clock levels, `dfrtp_1` X17 (NFET) and X18 (HVT PFET) each see the full rail span across gate and source. The 84 `special_nfet_01v8` devices have no sourced model span (Open item 8). |
-| 3a. `VINP`, `VINN` (analog inputs) | 0 to **1.95 V** above `GND`, never above `VDD` | Body–source drive window. In hold, each pin would also need `VIN ≤ SAMPLE` for its `XScn` and `VIN ≥ SAMPLEB` for its `XScp`. These requirements conflict when `SAMPLEB > SAMPLE`. | Pin-connected NFET and PFET switches on each input (below). Open item 6 covers internal bootstrap stress. |
-| 3b. `VCM` (common-mode input) | 0 to **1.95 V** above `GND`, never above `VDD` | chosen external drive window within the body–source bounds. At every `VCM` with `VPWR > VGND`, at least one fixed-gate switch is outside its published gate–source model span. | `XMoff_p_cmn` requires `VCM ≤ VGND` and `XMoff_p_cmp` requires `VCM ≥ VPWR` (derivation below) |
-| `VREFP`, `VREFN` (reference inputs) | 0 to **1.95 V** above `GND`, never above `VDD`. Require `0 ≤ VREFP − VGND ≤ 1.95 V` at the fixed gate. At each low and high select, require `0 ≤ SEL − VREFN ≤ 1.95 V` and `−1.95 V ≤ SEL − VREFP ≤ 0`. Apply the latter also with `SEL = HALF_LSB_EN` at `XMoff_n_refp`. | External drive window and necessary gate–source checks. Switching extrema remain open (items 6–7). | CDAC switch pairs and offset PFETs (below). The CDAC unit-cap row and item 9 cover plate differential. |
-| `CLK`, `RST_B` (digital inputs) | 0 to **1.95 V**, and never above `VPWR`, both with respect to `VGND` | chosen external drive window | `V_GS` of the rail-sourced input FETs in `dfrtp_1` (derivation below) |
-| `DOUT9..DOUT0`, `BUSY` (digital outputs) | Keep any externally applied (back-drive) voltage between `VGND` and `VPWR`, at most **1.95 V** above `VGND` | chosen external drive window (below) | `pfet_01v8_hvt` `V_BS` of the `sky130_fd_sc_hd` output-stage devices (source on the output pin, body on `VPWR`) |
+| `VDD` (analog supply) | 0 to **1.95 V** above `GND`. For each of `CLKN` and `SAMPLE_INT`, require `max(GND, VDD − 1.95 V) ≤ signal ≤ min(VDD, GND + 1.95 V)`, at both levels and through transitions. | External rail span and gate–source checks at the analog receivers | Comparator reset PFETs and tail NFET, and sampling inverter `XInvp/XInvn`. Check both comparator outputs on the return path to digital (next row). |
+| `VPWR` (digital supply) | 0 to **1.95 V** above `VGND`. For each comparator output `Q` (`COMP_OUT`, `OUTN_NC`), require `max(VGND, VPWR − 1.95 V) ≤ Q ≤ min(VPWR, VGND + 1.95 V)` during reset and evaluation. | Necessary rail-span ceiling for rail-to-rail clock drive and gate–source checks at both XNOR receivers | `dfrtp_1` X17/X18 and `xnor2_1` X3/X7. Use instantaneous die rails for both supply rows. Mux input trajectories and PVT qualification remain open. See item 8 for the 84 special NFETs. |
+| 3a. `VINP`, `VINN` (analog inputs) | 0 to **1.95 V** above `GND`, never above `VDD` | Chosen body–source drive window. Full-cycle sampling and hold qualification is open. | Pin-connected NFET and PFET switches on each input (below). Open item 6 covers internal bootstrap stress. |
+| 3b. `VCM` (common-mode input) | 0 to **1.95 V** above `GND`, never above `VDD` | Chosen body–source drive window. Full-cycle common-mode qualification is open. | Off-state switches `XMoff_p_cmn` and `XMoff_p_cmp` (below). |
+| `VREFP`, `VREFN` (reference inputs) | 0 to **1.95 V** above `GND`, never above `VDD`. At the fixed-gate PFET, keep `0 ≤ VREFP − VGND ≤ 1.95 V`. | Chosen drive window. Check switch bias at both select levels and through transitions (items 6–7). | CDAC switch pairs and offset PFETs (below). The CDAC unit-cap row and item 9 cover plate differential. |
+| `CLK`, `RST_B` (digital inputs) | Between `VGND` and `VPWR`, at most **1.95 V** above `VGND` | Chosen drive window for the rail-sourced flip-flop gates. The clock inverter also sees both logic levels (below). | `dfrtp_1` X17/X18/X13 and `xinv_clkcap` X0/X1. |
+| `DOUT9..DOUT0`, `BUSY` (digital outputs) | Allowable external back-drive **OPEN**. A voltage between `VGND` and `VPWR`, at most **1.95 V** above `VGND`, satisfies the output PFET body–source check. | Terminal-pair check only. Permissible current and duration depend on output state and load. | `dfrtp_1` and `or3_1` output stages (below). |
 | CDAC unit-cap plate-to-plate | `\|V\|` ≤ **5.0 V** | PDK model-validity bound | MiM capacitor entry (`\|V_c0 − V_c1\|` between `TOP_P`/`TOP_N` and each unit cap's bottom plate; worst-case plate differential across the input range and switching phases is not derived here — see Open item 9 for the isolated-CDAC `TOP_P`/`TOP_N` figures) |
 | Pin undershoot below the domain return | **OPEN — no PDK-published rating** | — | see Open items 1 |
 | Operating temperature | **OPEN — no PDK-published rating.** DR-003 specifies −40, 27 and 125 °C as verification points | — | see Open items 2 |
@@ -192,7 +192,7 @@ about `VDD` *above* the input by design, through `XCboot_{p,n}` from
 devices that touch `G_x` inside `[0, rail]` — see Open item 6 for the
 measured size of that excursion.
 
-**Comparator clock.** The digital inverter `xinv_clkcap` drives `CLKN` into
+**Digital controls entering the analog domain.** The digital inverter `xinv_clkcap` drives `CLKN` into
 the comparator. Its four `XM_RST_*` PFETs require
 `−1.95 V ≤ CLKN − VDD ≤ 0`. The NFET `XM_TAIL` requires
 `0 ≤ CLKN − GND ≤ 1.95 V`. The intersection in the supply table applies
@@ -203,7 +203,27 @@ drive. For example, take `GND = 0 V` and `VDD = 1.80 V`. A low clock at
 low clock also takes the reset PFETs outside their span (−1.965 V).
 With common grounds, `VDD = 1.80 V` and a high clock at `VPWR = 1.95 V`,
 each reset PFET sees +0.15 V.
-[Clock connections](../../design/sar_adc_top.spice#L45-L49) · [Comparator devices](../../design/sar_adc_top.spice#L226-L236)
+The sequencer also sends `SAMPLE_INT` to the front end as `SAMPLE`.
+Its inverter has a PFET (`XInvp`) sourced at `VDD` and an NFET (`XInvn`)
+sourced at `GND`, so the same interval applies to its actual low and high
+levels, including return motion.
+[Sampling inverter](../../design/sar_adc_top.spice#L128-L129) · [Clock connections](../../design/sar_adc_top.spice#L45-L49) · [Comparator devices](../../design/sar_adc_top.spice#L226-L236)
+
+**Comparator outputs entering the digital domain.** `COMP_OUT` drives A of
+`xxnor_compeff`, and `OUTN_NC` drives A of the matched load `xdum_xnor_n`.
+In the pinned `libs.ref/sky130_fd_sc_hd/spice/sky130_fd_sc_hd.spice`,
+`xnor2_1` X3 has gate A and source `VGND`. X7 has gate A and source
+`VPWR`. For either output `Q`, the NFET check is `0 ≤ Q − VGND ≤ 1.95 V`
+and the HVT PFET check is `−1.95 V ≤ Q − VPWR ≤ 0`. Their intersection
+is the `VPWR` row's interval. For example, with common returns,
+`VDD = 1.90 V` and `VPWR = 1.80 V`, both digital clock levels fit the
+analog interval. A comparator output reset to 1.90 V would nevertheless
+put +0.10 V across X7 gate to source. Use each output's instantaneous
+voltage during reset and evaluation, including moving returns. Both
+outputs also drive A1 of a `mux2_1` (`xmux9` and `xdum_mux_n`). Its X4
+and X5 have internal source nodes. Qualifying these paths across PVT
+requires the internal and output voltages over the switching cycle.
+[Comparator and dummy loads](../../design/sar_adc_top.spice#L45-L79) · [Comparator devices](../../design/sar_adc_top.spice#L226-L236) · [Sequencer loads](../../design/sar_adc_top.spice#L286-L306)
 
 **Analog and reference inputs.** With voltages referred to analog ground,
 the pin-connected body–source pairs give these intervals (in volts):
@@ -213,8 +233,9 @@ the pin-connected body–source pairs give these intervals (in volts):
 - `VREFP`: `[VDD − 1.95, VDD + 0.10]` for the PFET with its body at `VDD`.
   A second, cross-domain constraint comes from the fixed digital-rail gate of
   `XMoff_p_refp` (gate `VGND`, source `VREFP`, body `VDD`,
-  `design/sar_adc_top.spice:87`). Its published PFET `V_GS` span of 0 to
-  −1.95 V requires `0 ≤ VREFP − VGND ≤ 1.95 V`. The `VREFP` pin must meet
+  `design/sar_adc_top.spice:87`). To keep the gate-to-reference voltage
+  within the published PFET span under that terminal assignment, choose
+  `0 ≤ VREFP − VGND ≤ 1.95 V`. The `VREFP` pin must meet
   this window and the analog-rail window above together. Example, with
   `GND = 0`, `VDD = VREFP = 1.95 V` and `VGND = −15 mV` place `VREFP` at
   the upper analog rail and the return offset at the edge of the historical
@@ -226,34 +247,39 @@ from die `GND` to die `VDD` lies inside each **body–source** interval
 above. Open item 1 gives the separate necessary undershoot condition for
 the input NFETs.
 
-**Signal inputs in hold.** For either input, write `VIN` for the pin on
-the drawn sources of its `XScn` NFET and `XScp` PFET. Their signed model
-spans require `0 ≤ SAMPLE − VIN ≤ 1.95 V` and
-`−1.95 V ≤ SAMPLEB − VIN ≤ 0`. In nominal hold, `SAMPLE = 0 V` and the
-local inverter drives `SAMPLEB = 1.80 V`. With each pin at 0.90 V, the
-drawn gate–source voltages are −0.90 V and +0.90 V respectively. Both are
-outside their spans even though both pins meet the body–source window.
-[Input switches and inverter](../../design/sar_adc_top.spice#L109-L129)
+**Interpreting the switch voltages.** The signed PDK table above gives
+device terminal biases. A switch can exchange electrical source and drain
+as the voltage on its internal diffusion moves. Under normal body bias,
+the lower-potential diffusion acts as source in an NFET, the higher in a
+PFET. The comparisons below identify each diffusion by its *drawn*
+terminal so it can be located in the netlist and checked in a waveform. A signed difference to that one
+diffusion alone cannot establish a functional pin limit or oxide stress.
 
-**Reference selects.** Each of the 18 CDAC switch pairs shares one gate
-signal (`SELp0…8` or `SELn0…8`). Its NFET source is at `VREFN` and its
-PFET source is at `VREFP`. Substituting the digital low and high levels
-into the two signed checks in the reference row requires, in particular,
-`VREFN ≤ VGND` at low select and `VREFP ≥ VPWR` at high select.
-The offset PFET `XMoff_n_refp` uses its own gate, so it requires
-`−1.95 V ≤ HALF_LSB_EN − VREFP ≤ 0`. Its fixed-gate counterpart
-`XMoff_p_refp` requires the `VGND` check above.
-[CDAC switches](../../design/sar_adc_top.spice#L158-L214) · [Offset switches](../../design/sar_adc_top.spice#L80-L89)
-
-**Fixed gates on `VCM`.** Both off-state switches at lines 88–89 of the
-[top-level netlist](../../design/sar_adc_top.spice#L88-L89) have their source
-at `VCM`. The NFET `XMoff_p_cmn` has its gate at `VGND`. Its gate–source
-span requires `VGND − 1.95 V ≤ VCM ≤ VGND`. The PFET `XMoff_p_cmp` has
-its gate at `VPWR` and requires `VPWR ≤ VCM ≤ VPWR + 1.95 V`. At
-`VGND = 0 V` and `VPWR = 1.80 V`, the intervals are `[−1.95, 0] V` and
-`[1.80, 3.75] V`. At `VCM = 0.90 V`, the two gate–source voltages are
-−0.90 V and +0.90 V respectively. Whenever `VPWR > VGND`, the intervals
-are disjoint. This limitation concerns the published SPICE model spans.
+- **Signal inputs in hold.** With `VIN = 0.90 V`, `SAMPLE = 0 V` and
+  `SAMPLEB = 1.80 V`, the drawn gate-to-input differences are −0.90 V
+  for `XScn` and +0.90 V for `XScp`. Treating both signs as drive
+  requirements would demand `VIN ≤ SAMPLE` and `VIN ≥ SAMPLEB` in hold.
+  The chosen body–source window admits midscale. Qualification also
+  requires the internal switch terminal `BSBOT_P/N` during sample and hold.
+  The isolated TT/27 °C/1.80 V bench with `VINP = VINN = VCM = 0.90 V`
+  gave 0.90000 V on both top plates at 409 ns and a 94.312 mV single-ended
+  hold change on each side at 419.5 ns. This quantifies the sampled point
+  and the hold step. It leaves the integrated hold envelope open.
+  [Input switches](../../design/sar_adc_top.spice#L106-L125) · [Front-end record](../../sim/sampling-frontend/records/20261106-193500-8d6bce2.md)
+- **Fixed gates on `VCM`.** At `VCM = 0.90 V` on 0/1.80 V digital rails,
+  `XMoff_p_cmn` and `XMoff_p_cmp` give the same −0.90 V and +0.90 V.
+  Reading the signs as external limits would demand both `VCM ≤ VGND`
+  and `VCM ≥ VPWR` with the rails powered. The absolute gate-to-pin
+  differences are each 0.90 V. The other diffusion is `BOT_OFF_P` on
+  both devices. Its waveform is needed to evaluate the device biases.
+  [Offset switches](../../design/sar_adc_top.spice#L82-L89)
+- **Reference selects.** For each of the 18 CDAC pairs, compare
+  `SEL − VREFN` on the NFET and `SEL − VREFP` on the PFET at both select
+  levels. Their respective drawn-source comparisons are [0, 1.95] V and
+  [−1.95, 0] V. For the offset PFETs the gate is `HALF_LSB_EN` or `VGND`.
+  Check each switch's moving bottom plate as well as its gate, reference
+  and body before assigning the electrical source or qualifying the drive.
+  [CDAC switches](../../design/sar_adc_top.spice#L158-L214) · [Offset switches](../../design/sar_adc_top.spice#L80-L89)
 
 **Digital inputs.** The sequencer connects `CLK` and `RST_B` to the
 `CLK` and `RESET_B` gates of `dfrtp_1` (e.g. `xbreg9` in
@@ -268,6 +294,14 @@ The upper rail is a conservative choice for `RST_B`. X13 alone gives an
 upper bound of `VGND + 1.95 V`. The reset PFETs X15 and X26 have internal
 source nodes, so their full switching trajectories need separate evidence.
 
+`CLK` also drives A of `xinv_clkcap`. The pinned `inv_1` has NFET X0 and
+HVT PFET X1, both with gate A and drawn source Y (`CLKN`). At ideal
+`CLK/CLKN = 0/1.80 V`, X0's drawn `V_GS` is −1.80 V. At `1.80/0 V`,
+X1's is +1.80 V. Each misses the corresponding signed span in this
+terminal order even on ideal rails. X0 and X1 have their other diffusions
+on `VGND` and `VPWR`, respectively. The flip-flop input window alone
+therefore cannot qualify the inverter or the package clock waveform.
+
 **Output back-drive.** The [ADC netlist](../../design/sar_adc_top.spice#L282-L305)
 connects `DOUT9..DOUT0` to `dfrtp_1` outputs and `BUSY` to an `or3_1` output.
 In the pinned cell netlist, the output HVT PFETs (X19 and X0 respectively)
@@ -279,15 +313,13 @@ of 1.95 V would give `V_BS = −0.15 V`, below that interval.
 
 The same PFETs have their drawn drains at `VPWR`. The paired NFETs
 (`dfrtp_1` X5 and `or3_1` X3) have their drawn drains at `VGND` and sources
-at the output. For example, **assume** an output at 0.90 V with `VPWR = 1.80 V`
-and `VGND = 0 V`. The PFET passes the body–source check at +0.90 V, while
-the drawn `V_DS` is +0.90 V for the PFET and −0.90 V for the NFET. Both
-signs fall outside the respective signed drain–source spans in the table.
-This example uses the terminal order in the pinned netlist. Characterizing
-the driven logic levels and transient extrema would require measurements at
-specified loads and corners relative to the instantaneous die rails.
-Qualification for external back-drive also requires the output state,
-permitted contention or injection current, and duration.
+at the output. Applying the signed drain–source spans literally in that
+order would require `VPWR − Vout ≤ 0` for the PFET and `VGND − Vout ≥ 0`
+for the NFET. With `VPWR > VGND`, no output voltage satisfies both, even
+at a rail with no external drive. At 0.90 V between 0/1.80 V rails the
+differences are +0.90 V and −0.90 V. This is a consequence of the drawn
+terminal order. A back-drive rating requires the driven state, load,
+terminal trajectories, permissible contention or injection current, and duration.
 
 The isolated sampling-front-end bench measures `V_GS(Msw_p) = G_P − TOP_P`
 between two internal nodes. Its ground-referenced
@@ -303,7 +335,12 @@ outside its published model span (Open item 6).
 - **Use the ratified ±10 % grid's top point, 1.98 V, as the absolute
   maximum.** Rejected, and the rejection is the substantive content of this
   record. DR-003 specifies 1.98 V as a required verification point.
-  Each bench reports coverage at the points it evaluates.
+  The GF180 sibling labels ~3.63 V as its device rating at the top of its
+  own 3.3 V ±10 % grid. Applying that convention to SKY130 would label
+  1.98 V as a rating despite the independently published 1.95 V model
+  ceiling. DR-003 supplies verification points only. A SKY130 stress
+  rating would require separate device or qualification evidence.
+  [GF180 proposal, Supply row](https://github.com/2AMLogic/gf180-sar-adc/blob/80e3593f/docs/chipalooza/challenge-3-proposal.md#L211)
   Promoting one to the other would also have inverted the sign of the
   finding in Open item 5 below — the grid point is *above* the only bound
   the PDK publishes, so reading the grid as the limit would have concealed
@@ -538,7 +575,13 @@ outside its published model span (Open item 6).
    ceiling. The same samples give the drawn `XSa_p` PFET gate–source
    voltage directly. Its gate is at `G_P` and its source at 1.8000 V, so
    `V_GS` is **+1.4878 V** and **+0.8030 V**, respectively, above the
-   published 0 V upper bound in both cases. The integrated converter's
+   published 0 V upper bound for the drawn polarity. Both magnitudes are
+   below 1.95 V. On `XSe_p` the gate is `SAMPLEB`, drain `G_P` and
+   source and body `BOOST_P`. Thus its drawn `V_GS = SAMPLEB − BOOST_P`
+   and `V_GD = SAMPLEB − G_P`. For an ideal low `SAMPLEB = 0 V`, the
+   latter would be −3.2878 V at the high-input sample. The archived bench
+   measures neither `SAMPLEB` nor `BOOST_P` at 409 ns. Its results therefore
+   leave the gate–source voltage unquantified. The integrated converter's
    worst-case stress and other terminal pairs on `G_x`/`BOOST_x` remain
    open. The reference pins have the same
    gap in another form: the isolated-CDAC sweeps measure transfer error, not
@@ -601,22 +644,21 @@ outside its published model span (Open item 6).
    | `VREFN` | 0 V | 4.51 mV below maximum analog `GND` (+4.50875 mV) |
    | `RST_B` | 1.800 V | 5.34 mV above minimum `VPWR` (1.79466 V) |
 
-   For the switching `CLK`, two replays of this TT deck reported negative
-   minima for both `CLK − VGND` and `VPWR − CLK` during the same window.
-   The archived deck and log contain only the separate rail extrema for
-   these checks. The clock excursion magnitudes and timing lack an archived
-   differential measurement, and broader PVT qualification remains open.
-   [First replay](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7388359842) · [Independent replay](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7392410223)
+   **Switching clock.** Whether `CLK` fell below `VGND` is unverified in
+   the committed TT record. Whether it rose above `VPWR` is also unverified.
+   Both the clock and its rails vary over 3.2–4.2 µs. Resolving the two
+   questions requires time-aligned measurements of `min(CLK − VGND)` and
+   `min(VPWR − CLK)` over that window. The archived deck and log give only
+   the separate rail extrema for these comparisons.
 
    A reference drive that tracks die `VDD` and `GND` at the reference pins
    satisfies row 4's analog-rail window. Also check the fixed gate
-   (`0 ≤ VREFP − VGND ≤ 1.95 V`), both CDAC select levels
-   (`0 ≤ SEL − VREFN ≤ 1.95 V` and `−1.95 V ≤ SEL − VREFP ≤ 0`), and
-   the PFET driven by `HALF_LSB_EN`. For example, assume digital rails
-   of 0/1.80 V and analog rails of 0.015/1.785 V. With `VREFN = GND`
+   (`0 ≤ VREFP − VGND ≤ 1.95 V`), the drawn gate-to-reference differences
+   at both CDAC select levels, and the PFET driven by `HALF_LSB_EN`. For
+   example, assume digital rails of 0/1.80 V and analog rails of 0.015/1.785 V. With `VREFN = GND`
    and `VREFP = VDD`, the fixed-gate check passes. A low select still
    gives the NFET −0.015 V and a high select gives the PFET +0.015 V
-   across gate and source. Qualifying a drive scheme requires checking the
+   from gate to drawn source. Qualifying a drive scheme requires checking the
    instantaneous pin and terminal voltages together over the conversion.
 
 8. **`sky130_fd_pr__special_nfet_01v8` on `VPWR`.** Four of these sit in each
@@ -624,10 +666,13 @@ outside its published model span (Open item 6).
    (84 devices). This record carries no PDK-published bound for the model,
    so the `VPWR` row does not claim it. The cited Device Details page has
    no entry under that model name (zero case-insensitive matches in both cited
-   files), so the exclusion in row 15 stands. Not resolved by inference from
-   `nfet_01v8`: the models are distinct entries. Settled by: a later record
-   that sources the model's own entry, or an oxide-class derivation from the
-   pinned model files.
+   files). In the pinned `libs.ref/sky130_fd_pr/spice/` directory, both
+   `sky130_fd_pr__special_nfet_01v8__tt.pm3.spice` and
+   `sky130_fd_pr__nfet_01v8__tt.pm3.spice` give the same nominal
+   electrical oxide thickness (`toxe = 4.148e−9 m` with mismatch off).
+   This establishes a shared TT model parameter. It gives neither a
+   validated voltage range nor drain/body junction limits for the special
+   model. Row 15 stays open pending a model-specific source.
 
 9. **`TOP_P` / `TOP_N`.** These internal nodes join the sampling front end,
    the CDAC top plates and the comparator inputs (`design/sar_adc_top.spice`,
