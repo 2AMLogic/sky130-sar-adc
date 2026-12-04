@@ -211,8 +211,9 @@ fail proves nothing):
 - A RATIFIED row with a bench and insufficient evidence to grade its full
   claim is `ratified-gap`. Its note names the owning issue or decision record.
   The CDAC bench checks an ideal reference stimulus. Issue #1021 tracks
-  the V_REF evidence gap. The LSB step error and electrical unit capacitance
-  lack ratified pass conditions. Their decisions are proposed in
+  the V_REF evidence gap. The five isolated CDAC levels supply no adjacent
+  converter threshold measurements. The electrical unit capacitance lacks
+  a ratified tolerance. The grading options for both rows are proposed in
   `spec/decision-records/DR-026-cdac-row-tolerance-decisions.md`.
 - Each bench's **cold-start invocation** appears verbatim in the file the index
   says documents it, passes only flags/subcommands its runner actually accepts,

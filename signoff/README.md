@@ -408,14 +408,14 @@ Disclosures the grader cannot make:
   corners, independently of the CDAC load. The original batch report tagged
   those measurements as `v_ref`, so item 5 excludes that report. The current
   request keeps both limits as stimulus checks.
-  [Corrected record](../sim/cdac-array-transfer/records/20261126-070822-ce736573.md)
-- **LSB and sampling cap are declared gaps.** The CDAC record reports the
-  sampled voltage-level errors at five codes and interval errors over their four spans. It also checks the 1.9000 µm
-  plate side and 512 positions per side, and reports the unit capacitance
-  derived from reference charge. The step deviation and electrical
-  capacitance have no ratified tolerance. The proposed decision covers the
-  LSB pass condition and whether the sampling-cap row can be graded on
-  geometry and population alone. [DR-026](../spec/decision-records/DR-026-cdac-row-tolerance-decisions.md)
+  [Corrected record](../sim/cdac-array-transfer/records/20261204-041150-e1ecaa6b.md)
+- **LSB and sampling cap are declared gaps.** The record gives level errors
+  at five isolated CDAC codes. Each ideal subarray increment is two ADC LSBs.
+  The bench measures no adjacent converter thresholds. DR-026 considers a
+  derived ideal LSB grade or a physical code-width measurement. It also asks
+  whether the plate side (1.9000 µm) and population (512 per side) suffice
+  to grade sampling capacitance. The charge integral remains informational.
+  [DR-026](../spec/decision-records/DR-026-cdac-row-tolerance-decisions.md)
 - **`corners` is a declared gap on tooling grounds.** A methodology row no
   single `limits`-bearing measurement can grade ("the corner set" is
   evidenced by the corner matrices the campaigns themselves ran); the grader

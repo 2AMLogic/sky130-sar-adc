@@ -2,8 +2,7 @@
 
 Standalone experiment: exercises `design/cdac/cdac_array.sch`'s own
 code-vs-output linearity, in isolation from the sampling front end,
-comparator, and SAR logic (none of which exist yet — see issue #53's
-"Dependencies: none").
+comparator, and SAR logic.
 
 ## Why this experiment does NOT have a `testbench/tb.json`
 
@@ -160,7 +159,7 @@ and what is deliberately not:
 | Row | Observable in the envelope | Pass condition | Status |
 |---|---|---|---|
 | `V_REF` | `vref_ratio = (VREFP − VREFN) / VDD` and `v_vrefn` read ideal voltage sources. The DUT cannot change either result. | Stimulus checks only. The untagged limits are 1 ± 1e-5 on the ratio and ±1e-5 V on VREFN. At six significant digits the step above unity is 1e-5. | **Gap** (#1021). All nine corners read 1 and 0 V. Coverage requires evidence of the reference delivered under load. |
-| LSB (differential) | vdiff values + four untagged `mono_step_*` limits-bearing checks; per-corner derived LSB computed in the record | **No ratified tolerance exists** for the step's deviation from `2*V_REF/2^N = 3.5156 mV` -- none is invented here (CLAUDE.md). The monotonicity/polarity checks carry limits but NO `spec_row` tag, so they can never be read as the row's coverage | **Gap** -- tolerance decision owned by `spec/decision-records/DR-026-cdac-row-tolerance-decisions.md` (proposed); `sim/spec-coverage.json` keeps the row in the `ratified-gap` class naming it |
+| LSB (differential) | The reference span and 10-bit resolution give the nominal ADC LSB. The bench drives complementary subarray codes. Each increment changes the ideal differential level by two ADC LSBs. | The four untagged `mono_step_*` checks verify increasing array levels over spans of 256, 256, 256 and 254 ideal ADC LSBs. The bench measures no adjacent converter thresholds. | **Gap** (#1021). Proposed DR-026 considers a derived grade or converter threshold measurements with an independently budgeted limit. |
 | Sampling cap | Structural census (`run_transfer.check_structural_sizing()`, exact values) + untagged `q_vrefp` reference-charge integral -> per-corner `cu_elec` in the record | Structural: plate side exactly `1.9000 um`, per-side weights `1,2,4,...,256` + termination = `512`/side (ratified, DR-003/DR-019; corner-invariant). Electrical `cu_elec` (8.59-9.54 fF over the 9 corners vs the ratified "≈ 8.66 fF" estimate): **no ratified tolerance** -> informational only, no tag, no limits | **Structural graded; electrical gap** -- same DR-026 decision; row stays `ratified-gap` |
 
 The `q_vrefp` -> `cu_elec` derivation (full arithmetic in
@@ -193,11 +192,12 @@ from `sim/pdk.json` / `sim/toolchain.json`. A full-grid record requires the
 committed graded request and one result for each ratified process, temperature
 and supply combination in the OAT grid. Run a subset request directly with
 `klt sim` for debugging. The corrected record is
-`records/20261126-070822-ce736573.md`. It reinterprets the archived batch under
-`klt-sim/20261122-103440-000e61e7/`. The historical report tagged the
-ideal-source readbacks as `v_ref`. The correction withdraws that coverage claim.
+`records/20261204-041150-e1ecaa6b.md`. It reinterprets the archived batch under
+`klt-sim/20261122-103440-000e61e7/`. The correction preserves the withdrawal of
+V_REF coverage and distinguishes the five array levels from ADC code widths.
 The #811 baseline-agreement probe
 (`compare_klt_envelope.py`) is reported inside that record informationally:
-it FAILs the pilot's `|delta| <= 2e-5 V` rule across uncontrolled
-differences (PDK pin, host, ngspice build, tran step) -- that gate belongs
-to #811 and is neither passed, widened nor reinterpreted here.
+the 0.5 ns pilot and 0.05 ns graded batch differ from the baseline by up to
+30 µV and 120 µV respectively. Both exceed the 20 µV limit. The comparisons
+leave the cause of the graded discrepancy, including a timestep contribution,
+unresolved.

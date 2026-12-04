@@ -520,7 +520,7 @@ ROWS: tuple[Row, ...] = (
         ),
         notes="See spec/decision-records/DR-003-numeric-spec-derivation.md for the full derivation.",
         sim_citations=(
-            "sim/cdac-array-transfer/records/20261126-070822-ce736573.md",
+            "sim/cdac-array-transfer/records/20261204-041150-e1ecaa6b.md",
             "sim/cdac-array-transfer/records/20261001-120402-d24f700.md",
         ),
     ),
@@ -529,23 +529,18 @@ ROWS: tuple[Row, ...] = (
         spec_row="LSB (differential)",
         status="RATIFIED",
         conditions=(
-            "Full ratified corner set, 9 OAT points. GAP declared by issue "
-            "#1021: no ratified tolerance exists for the measured "
-            "differential step's deviation from `2*V_REF/2^N = 3.5156 mV`, "
-            "so no committed record grades the row's magnitude. At five sampled "
-            "codes, the largest voltage-level error is 1.1656 mV in the baseline "
-            "and 1.1556 mV in the graded run (about 0.33 nominal LSB). Across "
-            "the nine corners, the largest relative interval error per corner "
-            "ranges from 0.012% to 0.191%, using code spans of 128, 128, 128 "
-            "and 127. Both measurements are informational."
+            "Nine OAT corners, zero mismatch draws. The nominal ADC LSB is "
+            "2*V_REF/1024. The isolated CDAC switches both 9-bit arrays "
+            "complementarily, giving two ideal ADC LSBs per subarray increment. "
+            "At the five sampled levels the maximum absolute error was 1.1656 mV "
+            "in the baseline and 1.1556 mV in the graded batch. The four intervals "
+            "span 256, 256, 256 and 254 ideal ADC LSBs. Across the batch the "
+            "per-corner maximum relative interval error ranges from 0.012% to 0.191%."
         ),
         verdict=(
-            "GAP (measurement not graded: no ratified tolerance; decision "
-            "owned by spec/decision-records/DR-026-cdac-row-tolerance-"
-            "decisions.md, proposed). Functional monotonicity/polarity "
-            "PASSes at every corner in both cited records; the magnitude "
-            "figure above is informational only and is not a full PASS of "
-            "this row."
+            "GAP (#1021). The five CDAC levels supply no adjacent converter "
+            "threshold measurements. Proposed DR-026 asks whether to grade "
+            "the ideal scale by derivation or require physical code-width evidence."
         ),
         notes=(
             "3.5156 mV differential; used as the reporting unit for the INL/DNL "
@@ -554,7 +549,7 @@ ROWS: tuple[Row, ...] = (
             "`ratified-gap` naming DR-026."
         ),
         sim_citations=(
-            "sim/cdac-array-transfer/records/20261126-070822-ce736573.md",
+            "sim/cdac-array-transfer/records/20261204-041150-e1ecaa6b.md",
             "sim/cdac-array-transfer/records/20261001-120402-d24f700.md",
         ),
     ),
@@ -568,7 +563,8 @@ ROWS: tuple[Row, ...] = (
             "machine-checked again inside the graded `klt sim` envelope "
             "(issue #1021). electrical: the envelope's reference-charge "
             "observable `cu_elec` (8.59-9.54 fF across the 9 corners vs the "
-            "ratified `C_u ~= 8.66 fF` design estimate) is informational "
+            "ratified `C_u ~= 8.66 fF` design estimate, about 4.43 pF of nominal "
+            "plate capacitance per side) is informational "
             "ONLY -- no ratified tolerance exists for the electrical unit "
             "cap, so it carries no pass condition (GAP, decision owned by "
             "spec/decision-records/DR-026-cdac-row-tolerance-decisions.md, "
@@ -605,7 +601,7 @@ ROWS: tuple[Row, ...] = (
             "naming DR-026 until the tolerance decision lands."
         ),
         sim_citations=(
-            "sim/cdac-array-transfer/records/20261126-070822-ce736573.md",
+            "sim/cdac-array-transfer/records/20261204-041150-e1ecaa6b.md",
             "sim/cdac-array-transfer/records/20261001-120402-d24f700.md",
         ),
         layout_citations=("layout/cdac-array/reports/20261001-133221-7487784/record.md",),
