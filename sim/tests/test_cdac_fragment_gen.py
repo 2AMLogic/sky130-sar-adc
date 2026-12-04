@@ -140,18 +140,30 @@ class TestSequentialSingleArray(unittest.TestCase):
         from gen_fragment import SLOT_NS, gen_sequential_fragment
 
         text = gen_sequential_fragment(self.CODES)
-        for ln in text.splitlines():
-            if ln.startswith(("Vsel_", "Vctrl_reset")):
-                ts = [float(x) for x in re.findall(r"([0-9.]+)n ", ln)]
-                self.assertEqual(ts, sorted(set(ts)), ln[:40])
-        for side in "pn":
-            for i in range(9):
-                ln = next(l for l in text.splitlines() if l.startswith(f"Vsel_{side}{i} "))
-                pts = re.findall(r"([0-9.]+)n (\S+)", ln)
-                for k, code in enumerate(self.CODES):
-                    sc = code if side == "p" else 511 - code
-                    level = dict((float(t), v) for t, v in pts)[k * SLOT_NS + 1.1]
-                    self.assertEqual(level == "0", bool((sc >> i) & 1), (side, i, code))
+        waveforms = {}
+        for line in text.splitlines():
+            if line.startswith(("Vsel_", "Vctrl_reset")):
+                points = re.findall(r"([0-9.]+)n (0|\{vdd_val\})", line)
+                times = [float(t) for t, _ in points]
+                self.assertEqual(times, sorted(set(times)), line[:40])
+                waveforms[line.split()[0]] = {float(t): v for t, v in points}
+
+        hi = "{vdd_val}"
+        reset = waveforms["Vctrl_reset"]
+        for k, code in enumerate(self.CODES):
+            t0 = k * SLOT_NS
+            # Reset must be open throughout selection, sampling and restoration.
+            self.assertEqual(reset[t0 + 1.1], "0")
+            self.assertEqual(reset[t0 + 508.0], "0")
+            self.assertEqual(reset[t0 + 509.0], hi)
+            for side, side_code in (("p", code), ("n", 511 - code)):
+                for i in range(9):
+                    sel = waveforms[f"Vsel_{side}{i}"]
+                    level = "0" if (side_code >> i) & 1 else hi
+                    self.assertEqual(sel[t0 + 3.9], hi)
+                    self.assertEqual(sel[t0 + 4.1], level)
+                    self.assertEqual(sel[t0 + 505.0], level)
+                    self.assertEqual(sel[t0 + 506.0], hi)
 
 
 class TestRunTransferStructuralSizing(unittest.TestCase):

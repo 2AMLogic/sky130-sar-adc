@@ -29,7 +29,7 @@ simulations used c6d73a3 and ngspice 46.
 interval disjoint from the nominal's) for both marginal metrics, with every
 requested legacy control draw measurable.
 The third request, mc_zero, checks for repeatable peaks with mismatch disabled
-within the deterministic error budget on the fixed deck at 27 °C. The enabled
+within the deterministic error budget on the fixed deck at each graded temperature. The enabled
 DNL and INL peaks must each vary across seeds at every graded temperature.
 
 PVT. Shared seeds pair the two controls with the nominal member at 27 °C.
@@ -165,7 +165,7 @@ def request(netlist: str, temps: list[float], n: int, seed: int, hosts: int = 1,
 MEMBERS = (
     (FIXED_REQUEST, FIXED_BODY, NOMINAL_TEMP_C, fixed_body_text),
     (CONTROL_REQUEST, CONTROL_BODY, CONTROL_TEMP_C, control_body_text),
-    (ZERO_REQUEST, FIXED_BODY, CONTROL_TEMP_C, fixed_body_text),
+    (ZERO_REQUEST, FIXED_BODY, NOMINAL_TEMP_C, fixed_body_text),
 )
 
 
@@ -456,28 +456,29 @@ def qualify_mismatch_grade(report: dict, samples: dict, runs: dict) -> None:
 
     activity = {}
     by_name = {m["name"]: m for m in report["measurements"]}
+    invalid_rows = set()
+    invalid_points = []
     for metric in ("dnl", "inl"):
-        disabled = [s[metric] if s["ok"] else None for s in samples["mc_zero"]]
-        counts = {f"{t:g}": len({s[metric] for s in samples["mc_fixed"] if s["ok"] and s["temp_c"] == t})
-                  for t in NOMINAL_TEMP_C}
-        enabled_count = counts["27"]
-        detected = (len(disabled) == ZERO_DRAWS and None not in disabled and len(set(disabled)) == 1
-                    and max(disabled) <= ZERO_PEAK_LIMIT_LSB and enabled_count > 1)
-        activity[metric] = {"disabled_peaks_lsb": disabled, "distinct_enabled_peaks": enabled_count,
-                            "distinct_enabled_peaks_by_temp_c": counts,
-                            "verdict": "detected" if detected else "unconfirmed"}
-        if not detected:
-            reasons.append(f"{metric.upper()} mismatch activity or disabled baseline is unconfirmed.")
         comparison = by_name[f"sampled_{metric}_max_lsb_27c"].get("negative_control") or {}
         if comparison.get("verdict") != "detected":
             reasons.append(f"The 27 °C {metric.upper()} legacy-deck comparison did not detect the control.")
-
-    invalid_rows = set(by_name) if reasons else set()
-    for metric, check in activity.items():
-        for temp, count in check["distinct_enabled_peaks_by_temp_c"].items():
-            if temp != "27" and count < 2:
-                reasons.append(f"{metric.upper()} mismatch activity is unconfirmed at {temp} °C ({count} distinct peaks).")
-                invalid_rows.update((f"sampled_{metric}_max_lsb_{temp}c", f"sampled_joint_max_lsb_{temp}c"))
+        by_temp = {}
+        for temp in NOMINAL_TEMP_C:
+            disabled = [s[metric] if s["ok"] else None for s in samples["mc_zero"] if s["temp_c"] == temp]
+            distinct = len({s[metric] for s in samples["mc_fixed"] if s["ok"] and s["temp_c"] == temp})
+            confirmed = (len(disabled) == ZERO_DRAWS and None not in disabled and len(set(disabled)) == 1
+                         and max(disabled) <= ZERO_PEAK_LIMIT_LSB and distinct > 1)
+            by_temp[f"{temp:g}"] = {"disabled_peaks_lsb": disabled, "distinct_enabled_peaks": distinct,
+                                    "verdict": "detected" if confirmed else "unconfirmed"}
+            if not confirmed:
+                invalid_points.append(f"{metric.upper()} mismatch activity or disabled baseline is unconfirmed at {temp:g} °C.")
+                invalid_rows.update((f"sampled_{metric}_max_lsb_{temp:g}c", f"sampled_joint_max_lsb_{temp:g}c"))
+        # Retain the original 27 °C fields for readers of the campaign envelope.
+        activity[metric] = {**by_temp["27"], "by_temp_c": by_temp,
+                            "distinct_enabled_peaks_by_temp_c": {t: v["distinct_enabled_peaks"] for t, v in by_temp.items()}}
+    if reasons or any(check["verdict"] == "unconfirmed" for check in activity.values()):
+        invalid_rows.update(by_name)
+    reasons.extend(invalid_points)
 
     report["mismatch_controls"] = {"executed_pdks": models, "disabled_peak_limit_lsb": ZERO_PEAK_LIMIT_LSB,
                                    "legacy_control_draws": {"requested": len(control), "measurable": measurable},
@@ -655,18 +656,16 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
         "uses nominal draws at that same PVT point. The DNL and INL comparisons must both read `detected`. "
         "Every requested control draw must be measurable. The joint row also reports its control verdict."
     )
-    a(f"- **Mismatch activity at 27 °C**: {ZERO_DRAWS} fixed-deck draws at mismatch_scale=0, "
+    a(f"- **Mismatch activity**: {ZERO_DRAWS} fixed-deck draws per temperature at mismatch_scale=0, "
       "compared with the enabled fixed deck at the same PVT point. All disabled draws must be measurable "
       "and identical, and the enabled draws must vary across seeds. "
       f"Each disabled peak must be ≤ {ZERO_PEAK_LIMIT_LSB:g} LSB (one quarter of the sampled limit). "
       "An unconfirmed control precludes using the yields as mismatch evidence.")
     for metric, check in controls["activity"].items():
-        peaks = ", ".join(f"{v:.6g}" if v is not None else "unmeasurable" for v in check["disabled_peaks_lsb"])
-        a(f"  - {metric.upper()}: {check['verdict']} "
-          f"(disabled peaks [{peaks}] LSB, {check['distinct_enabled_peaks']} distinct enabled peaks).")
-        counts = check["distinct_enabled_peaks_by_temp_c"]
-        a(f"    Distinct enabled {metric.upper()} peaks by temperature: " +
-          ", ".join(f"{t} °C: {n}" for t, n in counts.items()) + ".")
+        for temp, point in check["by_temp_c"].items():
+            peaks = ", ".join(f"{v:.6g}" if v is not None else "unmeasurable" for v in point["disabled_peaks_lsb"])
+            a(f"  - {temp} °C {metric.upper()}: {point['verdict']} "
+              f"(disabled peaks [{peaks}] LSB, {point['distinct_enabled_peaks']} distinct enabled peaks).")
     a(f"- **Mismatch yield grade** is `{yield_report['status']}`. "
       f"The statistical grade from `klt yield` is `{yield_report['klt_status']}`.")
     for reason in controls["reasons"]:

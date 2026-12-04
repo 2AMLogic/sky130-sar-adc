@@ -509,7 +509,11 @@ def write_evidence(
     positive_ok = dnl_stdev > 0 and inl_stdev > 0
 
     n = result.n
-    rel_se_pct = 100.0 / (2 * (n - 1)) ** 0.5 if n > 1 else float("inf")
+    if n > 1:
+        rel_se_pct = 100.0 / math.sqrt(2 * (n - 1))
+        precision = f"{rel_se_pct:.1f}%, {'within' if rel_se_pct <= 10 else 'above'} the 10% target"
+    else:
+        precision = "undefined for one draw"
 
     yield_json_path = EXPERIMENT_DIR / "yield-reports" / f"{record_id}.json"
     yield_report = evidence.run_klt_yield(
@@ -560,24 +564,16 @@ def write_evidence(
     a(
         f"- **Statistical convention**: mismatch corner `{result.mismatch_corner}`, N={n}, "
         f"seed={result.seed} (draws use seed, seed+1, ..., seed+N-1), PVT point "
-        f"process={result.corner} temp={TEMP_C}C supply={NOMINAL_SUPPLY_V}V. **Subset-corner "
-        "justification**: nominal PVT point only -- a full corner x mismatch sweep multiplies "
-        "this campaign's cost by the corner count for a second-order refinement (mismatch "
-        "sigma varies only weakly with PVT relative to its own draw-to-draw spread); combining "
-        "with the item-5 PVT corner evidence (issue #28, sim/cdac-array-transfer/records/"
-        "20260827-213107-e13bc1e.md) covers the PVT axis for this same DUT (structural sizing "
-        "+ monotonicity across the full ratified corner set) -- this record adds the mismatch "
-        "axis at the nominal corner rather than re-deriving both simultaneously."
+        f"process={result.corner} temp={TEMP_C}C supply={NOMINAL_SUPPLY_V}V. Mismatch results apply "
+        "only at this point. The historical #28 record (20260827-213107-e13bc1e) checked polarity "
+        "and monotonicity at five codes on the 1.8988 µm plate across nine deterministic PVT points."
     )
     a(
-        f"- **N justification**: target relative standard error on the estimated stdev <= 10%, "
-        f"via the standard result SE(s)/s ~= 1/sqrt(2(N-1)) for an approximately-Gaussian "
-        f"per-draw statistic; N={n} gives {rel_se_pct:.1f}%, meeting that target. This is NOT a "
-        "sample size adequate for a tight (+-1 percentage point) yield-fraction claim at 95% "
-        "confidence (that needs O(100s), see the klt yield sample-size verdict below) -- N is "
-        "sized for the distribution-shape claim this record makes, not chosen for runtime "
-        "convenience (stated honestly per sim/README.md, matching the sim/comparator-decision/ "
-        "offset record's own convention)."
+        f"- **N justification**: under a Gaussian approximation, the relative standard error of "
+        f"the estimated standard deviation is 1/sqrt(2(N-1)). At N={n} the approximation is {precision}. "
+        "The per-draw absolute peaks "
+        "have no established Gaussian sampling law here. Their actual precision is unknown. "
+        "See the klt yield sample-size verdict below for yield-fraction precision."
     )
     a(
         "- **Linearity methodology**: `reduced-code-set-major-carry`, extended Monte Carlo "

@@ -15,7 +15,9 @@
       "tt_mm"
     ],
     "temperature_c": [
-      27.0
+      -40.0,
+      27.0,
+      125.0
     ],
     "params": {
       "vdd_val": [

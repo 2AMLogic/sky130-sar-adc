@@ -218,7 +218,8 @@ def gen_sequential_fragment(codes: list[int]) -> str:
                 lvl = "0" if (sc >> i) & 1 else hi
                 if k:
                     pts.append((t0 + 0.1, hi))
-                pts += [(t0 + 0.9, hi), (t0 + 1.1, lvl), (t0 + 505.0, lvl), (t0 + 506.0, hi)]
+                # Start selection after reset is fully open (1.1 ns).
+                pts += [(t0 + 3.9, hi), (t0 + 4.1, lvl), (t0 + 505.0, lvl), (t0 + 506.0, hi)]
             pts.append((len(codes) * SLOT_NS, hi))
             c, top = f"bot_{side}{i}", f"top_{side}"
             parts += [f"Vsel_{side}{i} sel_{side}{i} 0 {_pwl(pts)}",

@@ -284,6 +284,25 @@ class TestCampaignRecord(unittest.TestCase):
             for peak in grade["mismatch_controls"]["activity"][metric.lower()]["disabled_peaks_lsb"]:
                 self.assertAlmostEqual(peak, 0.30)
 
+    def test_hot_disabled_inl_over_budget_invalidates_only_hot_inl_and_joint(self):
+        # Equal shifts at an isolated adjacent pair leave its DNL unchanged.
+        for corner in self.reports["mc_zero"]["corners"]:
+            if corner["temperature_c"] == 125:
+                for m in corner["measurements"]:
+                    if m["name"] in ("vtop_p_127", "vtop_p_128"):
+                        m["value"] += 0.44 * run_mc_klt.run_mc.RATIFIED_LSB_V
+        self.write_logs()
+        self.record()
+        grade = self.grade()
+        self.assertEqual(grade["status"], "insufficient_evidence")
+        for row in grade["measurements"]:
+            hot_inl = row["name"] in ("sampled_inl_max_lsb_125c", "sampled_joint_max_lsb_125c")
+            self.assertEqual(row["status"], "insufficient_evidence" if hot_inl else "pass")
+        check = grade["mismatch_controls"]["activity"]["inl"]["by_temp_c"]["125"]
+        self.assertEqual(check["verdict"], "unconfirmed")
+        for peak in check["disabled_peaks_lsb"]:
+            self.assertAlmostEqual(peak, 0.44)
+
     def test_flat_metric_at_one_temperature_invalidates_its_joint_yield(self):
         # Shift both ends of an isolated adjacent pair equally to vary only INL.
         for corner in self.reports["mc_fixed"]["corners"]:
