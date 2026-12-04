@@ -209,14 +209,26 @@ declare -- inert at plain corners, wrong at `_mm` corners.
 
 `2AMLogic/gf180-sar-adc` ratified INL/DNL at `< 1 LSB` on a full 512-code
 ramp per trial, with 511 independent unit capacitors drawn once per
-transfer, and its Monte Carlo memo (§2.4) rejects a per-trial maximum over a
-code subset. This record's confirming campaign grades the per-draw maximum
-over 22 of 512 codes instead. The reason is cost: a 512-code transient per
-draw multiplies the fleet campaign several-fold. Consequence: the campaign's
-yields are **sampled-code** yields, labelled as such everywhere, and are not
-comparable to the sibling's full-ramp figure; the sibling's statistic remains
-the target for any ratifying run. Adopting it (all 512 codes per single-array
-draw) is an open item below, not a settled departure.
+transfer. Its Monte Carlo memo (§2.4, §2.6) grades the analytically worst
+code (code 256, the sub-array MSB carry, `sqrt(511)*sigma_u`) by fitting a
+Gaussian and extrapolating the 3-sigma tail analytically (`N = 5000`, with a
+Shapiro-Wilk gate). It rejects a per-trial maximum over *all* codes as the
+primary statistic, because that maximum is an extreme-value quantity and not
+Gaussian (§2.6), and reports it only as a secondary, more conservative
+empirical bound. This record's confirming campaign differs from the sibling
+in two stated ways:
+
+1. **Code coverage.** It grades the per-draw maximum over 22 of 512 codes.
+   The reason is cost: a 512-code transient per draw multiplies the fleet
+   campaign several-fold. A 22-code peak can only under-report the
+   full-ramp peak. Its yields are **sampled-code** yields, labelled as such
+   everywhere, and are not comparable to the sibling's figure. Adopting the
+   full 512-code ramp per single-array draw is an open item below.
+2. **Yield statistic.** The sibling extrapolates a fitted tail at
+   `N = 5000`. This campaign counts empirical passes at `N = 368` and lets
+   `klt yield` grade a lower bound. That statistic carries a 0.99 claim only
+   at a near-perfect pass count (see the sizing precondition in Open items).
+   Adopting the sibling's fit-and-extrapolate form is also an open item.
 
 ## Open items
 
@@ -259,6 +271,31 @@ draw) is an open item below, not a settled departure.
   Corrections use a fresh ID and cite the earlier record in `Supersedes`.
   Ratifying a row across the process and supply range requires additional
   evidence.
+- **Sizing precondition for n = 368.** The `klt yield` lower-bound claim at
+  0.99 needs about `z^2 * p(1-p) / 0.01^2` draws at the observed pass
+  fraction `p` (z = 1.96). At `n = 368` that is satisfied for 0 to 3
+  failures (required n of 0, 104, 208 and 311) and not for 4 or more (413).
+  If the true yield were exactly 0.99, the expected failure count is 3.68 and
+  `P(4 or more failures)` is 0.50, so a plate sitting at the target would
+  grade `undersized_sample` about half the time. One to three failures give
+  a point yield of 0.9973 to 0.9918; four or more cannot support the 0.99
+  claim at this n. A larger n or the sibling's fit-and-extrapolate statistic
+  is needed to claim 0.99 with more failures.
+- **Deterministic residual versus mismatch budget.** The per-draw DNL
+  references each step to the fixed ideal step `2*V_DD/512`, not the per-draw
+  slope, so the deterministic residual enters the +-1 LSB mismatch grade.
+  INL's endpoint fit removes its analogue. The `mismatch_scale=0` controls
+  measure that residual and cap it at 0.25 LSB, which leaves at least
+  0.75 LSB of the 1 LSB limit for mismatch on DNL. The recorder reports the
+  disabled peak so the budget split is visible with each record; the metric
+  is not re-baselined here.
+- **Unit sigma in LSB.** On the sibling's closed form
+  `sigma(DNL@256) = sqrt(511)*sigma_u` LSB. The Step 0 card's measured
+  `sigma_u = 0.2366 %` gives 0.053 LSB, so +-1 LSB is 18.7 sigma. DR-019's
+  `1.4737 %` gives 0.333 LSB, so +-1 LSB is 3.0 sigma. The campaign
+  therefore grades the loaded card, not the plate. A pass under the Step 0
+  card does not establish yield under DR-019's coefficient, and the
+  reconciliation item below remains the operator's decision.
 - **Full-code statistic (port parity)**: replace or supplement the 22-code
   peak with the sibling's full 512-code ramp per single-array draw before any
   INL/DNL row is ratified (see the divergence section above).
