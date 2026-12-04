@@ -1594,7 +1594,7 @@ class TestSweepRecordIsNotTheCampaignsCurrentRecord(unittest.TestCase):
     def test_complete_record_bytes(self) -> None:
         self.assertEqual(
             _fixture_record_digest(self._write),
-            "fc2ac88f8d4122eedb6ec74de3404a2978294e2acf62e2d7d5980f3ee0b05bdc",
+            "e9e8a51ed40ec8e53c3576d068c19bc07e650e794e2de742103430a46e9edb50",
         )
 
     def test_the_latest_pointer_is_not_moved(self) -> None:
@@ -1738,7 +1738,7 @@ class TestCornerSliceRecordDoesNotMoveThePointer(unittest.TestCase):
     def test_complete_record_bytes(self) -> None:
         self.assertEqual(
             _fixture_record_digest(lambda: self._write(["tt_27c_1.80v", "ss_27c_1.80v"])),
-            "c9866d0fa9c987c944aa12b40d607b7794b5ee3c84bae51bbbff74d098dcc534",
+            "b30fddc08eeee2e0716e2b146fc6d02ef27bcffa8abd33c1435684d23eb38629",
         )
 
     def test_a_baseline_corner_record_still_moves_the_pointer(self) -> None:

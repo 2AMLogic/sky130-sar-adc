@@ -464,9 +464,15 @@ outside its published model span (Open item 6).
    when interfacing the 1.8 V core to a 3.3 V-class periphery. The allowable
    pin stress, excursion duration and injection current remain open for the
    selected padframe and package (Open items 1 and 3).
-4. **No testbench, corner set or `sim/` record changes.** Nothing in `sim/`
-   is re-run, invalidated, or re-graded by this record. No existing evidence
-   record's verdict moves.
+4. **Clock margins measured at nominal supply (Open item 7).** The
+   supply-impedance bench gained two transient measurements. The December
+   rerun at TT/27 °C/1.80 V measured the minimum of each clock-to-rail
+   difference over 3.2–4.2 µs. On ideal rails both minima were 0 V. With
+   the package network, `min(CLK − VGND)` was −3.77095 mV and
+   `min(VPWR − CLK)` was −4.56561 mV. This adds one corner of evidence
+   for the proposed pin window. [December run](../../sim/supply-impedance-sensitivity/records/20261204-090452-2b960af0.md) ·
+   [Ideal log](../../sim/supply-impedance-sensitivity/corners/20261204-090452-2b960af0/ideal__tt_27c_1.80v.log) ·
+   [Package log](../../sim/supply-impedance-sensitivity/corners/20261204-090452-2b960af0/package__tt_27c_1.80v.log)
 5. **The ratings are not machine-checked.** By the Alternatives decision
    above they sit outside `## Target table`, so `sim/check_spec_coverage.py`
    does not see them and nothing enforces that this record and
@@ -717,16 +723,33 @@ outside its published model span (Open item 6).
    Against a `0 V` bottom plate (`VREFN = 0 V` in that bench, e.g. across
    `XCp_term`/`XCn_term`, named `Xterm_*` in `tb_cdac_array_transfer.spice`),
    `2.96629 V` is inside the 5.0 V MiM plate-to-plate span (`5.0 / 2.96629 ≈
-   1.69×` at that operating condition). `2.69716 V` is a top-plate node
-   excursion relative to ground, not a transistor terminal-pair voltage: the
-   1.95 V core-FET limit applies across named transistor terminals, and
-   integrated transistor stress at `TOP_P`/`TOP_N` is left open here.
-   The row is carried **OPEN**, with no bound stated on
-   `TOP_P`/`TOP_N` or on worst-case CDAC plate differential: that bench drives
-   `cdac_array` **in isolation** from the sampling front end, comparator and
-   SAR logic, initialized to `Vcm = VDD/2` via an ideal testbench switch over
-   5 of 512 codes (`reduced-code-set-major-carry`), so it is not a worst-case
-   terminal-extrema or plate-differential bound across the full input range
-   and conversion phases. Settled by: the operator, or a terminal-extrema
-   measurement over the front end, CDAC and comparator across the ratified
-   corner set.
+   1.69×` at that operating condition).
+
+   In the assembled ADC each top plate drives a comparator input gate and
+   connects to the drawn source of a sampling NFET. All four bodies connect
+   to analog `GND`. The comparator pair shares the drawn source `xcmp.TAIL`.
+   The resulting terminal voltages follow from the [ADC netlist](../../design/sar_adc_top.spice).
+
+   | CDAC node | Comparator input | Comparator `V_GB` | Comparator drawn `V_GS` | Sampling switch | Sampler drawn `V_BS` |
+   | --- | --- | --- | --- | --- | --- |
+   | `TOP_P` | `xcmp.XM_INP` | `TOP_P − GND` | `TOP_P − xcmp.TAIL` | `xfe.XMsw_p` | `GND − TOP_P` |
+   | `TOP_N` | `xcmp.XM_INN` | `TOP_N − GND` | `TOP_N − xcmp.TAIL` | `xfe.XMsw_n` | `GND − TOP_N` |
+
+   The PDK table above gives limits for `V_GS` and `V_BS` and gives no
+   separate `V_GB` range. The isolated bench obtains 2.69716 V relative
+   to ground with an ideal switch initializing the CDAC to `Vcm = VDD/2`.
+   It omits the comparator, sampling front end and SAR logic, so that value
+   cannot establish the integrated extrema of any of the pairs above.
+
+   A replay of the assembled ideal-rail deck at TT/27 °C/1.80 V illustrates
+   the distinction. Taking the minimum and maximum of each `TOP − xcmp.TAIL`
+   waveform over 3.2–4.2 µs gave +0.374977 to +1.12565 V for `XM_INP`
+   and −0.507741 to +0.983779 V for `XM_INN`. The latter minimum falls
+   below the published 0 V lower endpoint for drawn `V_GS` in this one
+   conversion. [December ideal deck](../../sim/supply-impedance-sensitivity/corners/20261204-090452-2b960af0/ideal__tt_27c_1.80v.cir) ·
+   [Replay details](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7408154082)
+
+   The worst-case rating for these nodes and the CDAC plate differential
+   remains **OPEN**. Qualification requires simultaneous terminal voltages
+   in the assembled converter across the input range, conversion phases
+   and ratified corner set.

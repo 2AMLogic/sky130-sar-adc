@@ -205,17 +205,14 @@ own and never has.
 excursions remain an upper bound rather than a prediction for a real, decoupled
 system. That is stated in the record, not left for a reader to infer.
 
-**Budget a decoupled run from decoupled numbers.** DR-015 rejected adding
-decoupling partly on the expectation that it would make the bonded arms "ring
-less and simulate faster." Every arm measured on the decoupled netlist so far
-went the other way: `ideal` 2073 s vs 554 s, `package-r-only` 1534 s vs 312 s,
-`package` > 3800 s vs 1261 s. Host load is not controlled for across those
-pairs, but the `ideal` arm is *electrically unchanged* by two capacitors sitting
-across ideal sources and still took 3.7× longer, which load alone does not
-explain — the PDK MiM subcircuit carries its own internal series resistance
-(`r1 = rm3·l/w`), and the resulting sub-picosecond pole is something the
-transient solver has to resolve. Use `--log-cache` (below); on the decoupled
-netlist it is no longer optional.
+**Budget a decoupled run from decoupled numbers.** DR-015 expected
+decoupling to make the bonded arms “ring less and simulate faster.” In the
+September comparison the decoupled and undecoupled run times were 2073 s
+and 554 s for `ideal`, 1534 s and 312 s for `package-r-only`, and >3800 s
+and 1261 s for `package`. Even the ideal-rail control took 3.7× longer.
+These runs did not control host load. Separating its effect from the solver
+cost of the added MiM devices would require a controlled timing comparison.
+Use `--log-cache` to reuse completed runs on the decoupled netlist.
 
 ## Cold start
 
@@ -339,13 +336,16 @@ The `ideal` control arm is mandatory in every invocation — every number this
 campaign reports is a difference against it — and the runner refuses a
 `--arms` list that omits it rather than writing a record with no baseline.
 
-**Runtime, and why it is a finding.** Each run is the same ~6.3 µs whole-ADC
-transient `sim/full-conversion-transient/` runs. The arms are *not* equally
-expensive: an undecoupled bond-wire inductance against the die's own
-capacitance rings far above the clock rate and forces the transient solver's
-timestep down, so a bonded arm costs multiples of the ideal one for the same
-simulated span. Each record states its own measured per-arm wall clock.
-Consequences:
+**Runtime.** Each arm runs the same ~6.3 µs whole-ADC transient. In the
+December TT/27 °C/1.80 V run, `ideal` took 46 s and `package` took 178 s
+on the shared host. Both decks include the analog and digital on-die
+decoupling capacitors (`XCdecap_a` and `XCdecap_d`). The record’s
+wall-clock paragraph attributes the difference to ringing in an undecoupled
+network. This run omitted `package-r-only`, so it cannot isolate the effect
+of bond inductance. Elapsed time alone also cannot identify ringing or
+establish how the solver chose its timesteps.
+[December record](records/20261204-090452-2b960af0.md) ·
+[Package deck](corners/20261204-090452-2b960af0/package__tt_27c_1.80v.cir)
 
 - `SIM_NGSPICE_TIMEOUT_S` must be raised well above the 120 s `sim/harness`
   default, as in the cold-start command above.
@@ -371,11 +371,9 @@ Consequences:
   full-stimulus cost.** The ~17×/ns slice ratio, and a later pair of
   re-calibrations on another host (~3.6× at a 200 ns slice, ~1.5× at 800 ns —
   mutually inconsistent, minutes apart), all disagree with the 1.67× the real
-  run measured. The mechanism is physical, not a flaw in the probe's clock: a
-  high-impedance ground's cost is concentrated in the ringing that follows a
-  switching event, so a slice that starts at `t = 0` prices the start-up
-  transient and not the steady-state conversions the stimulus spends its span
-  on. Read `--cost-probe` (below) as a **convergence and runnability** check
+  run measured. A slice that starts at `t = 0` measures the start-up cost
+  and omits the later steady-state conversions. Read `--cost-probe` (below)
+  as a **convergence and runnability** check
   with an order-of-magnitude cost hint attached, and prefer *this* table — a
   measured full run of the same deck — when deciding whether an arm is
   affordable. One arm sat unrun across several passes on a projection that an
@@ -531,10 +529,9 @@ left to a reader to infer.
 The first question about a ten-transient box is what it costs, and the second is
 whether its points converge at all — and for seven of the ten points neither was
 knowable from anything committed here, because the arm-comparison record contains
-only the `1× / 30 Ω` anchor, the `0× / 30 Ω` corner and the control. The intuition available
-instead was actively misleading: an undecoupled bond inductance forces the
-transient solver's timestep down, so `10×` the inductance reads like `10×` the
-ringing and therefore like the row nobody can afford.
+only the `1× / 30 Ω` anchor, the `0× / 30 Ω` corner and the control. The
+initial assumption was that `10×` the inductance would make that row the most
+expensive. The cost probe tests that assumption.
 
 `--cost-probe NS` answers both cheaply. It re-runs **each grid point's own deck**
 over a truncated transient of `NS` nanoseconds and reports only wall clock and
@@ -576,12 +573,8 @@ box turned out to be **bounded by its own anchor** — as a multiple of the
 (the `ideal` control probed at 0.52× of the anchor, and is included in the ten.)
 Two consequences, bought for ≈ 30 minutes of probing:
 
-- **The `10×` row is not the expensive row.** The intuition that it would be
-  gets the mechanism backwards: raising `L` *lowers* the bond-wire resonance
-  (`f ≈ 1/2π√(LC)`), which *relaxes* the timestep the solver needs, so `10×`
-  costs at most what DR-015's own assumption point costs and mostly less. No
-  point of the box exceeds the anchor. Nothing in the box is a cost surprise
-  waiting to happen.
+- **The `10×` row took 0.47–0.96× the anchor’s time** over the probe interval.
+  No point in that interval took longer than the anchor.
 - **The full box projects to ≈ 2.5 h on a host like this one** — the ratios sum
   to ≈ 7.0 anchors, and the anchor's own committed full run is 1261 s. That is
   ≈ 3.4× the committed four-arm campaign's own 2582 s, not the open-ended cost
@@ -609,9 +602,8 @@ of trusted. Measured full-run cost, as a multiple of the anchor's own full run
   — the dearest point in the box costs `1.16×` the anchor, not multiples of it.
 - **Its per-point numbers are not a forecast.** The `10×` row came in higher
   than predicted (up to `1.16×` against a predicted `0.47–0.96×`), so three
-  points do exceed the anchor rather than none. A 400 ns slice starts inside the
-  solver's start-up transient and ends before the ring-down the full stimulus
-  pays for, which is exactly the part that scales with `L`.
+  points exceeded the anchor in the full run. The 400 ns slice covered
+  only the first part of the 6.3 µs stimulus.
 - **The box total was predicted within ~12 %**: `≈ 7.0` anchors predicted
   against `7.8` measured (3049 s at this host's 389 s anchor). Scaled by the
   *committed* arm-comparison record's own 1261 s anchor the same 7.8 is ≈ 2.7 h,
@@ -1308,10 +1300,9 @@ measured against the option DR-012 **chose**. It is issue #409's item 2:
 
 ### What the decoupled netlist has and has not shown (2026-09-26, issue #431)
 
-Every record above measures the **undecoupled** design **except**
-[`records/20260926-050045-8e62675.md`](records/20260926-050045-8e62675.md), the
-full-grid record (see "What the full grid found"), which runs the as-committed
-decoupled netlist.
+The September full-grid record runs the as-committed decoupled netlist.
+[September full-grid comparison](records/20260926-050045-8e62675.md)
+
 [DR-017](../../spec/decision-records/DR-017-on-die-decoupling-budget.md) (issue
 #431) put one `cap_mim_m3_1` per supply domain into
 `design/sar_adc_top.spice`, and sized it using this campaign — so three

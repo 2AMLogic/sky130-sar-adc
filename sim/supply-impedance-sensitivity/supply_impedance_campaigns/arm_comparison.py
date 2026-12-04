@@ -309,13 +309,10 @@ def write_record(
         )
         a("")
     a(
-        "Reported because it is the load-bearing input to the corner-subset "
-        "justification below, and because it is itself a finding: an undecoupled "
-        "series inductance against the die's own capacitance rings well above the "
-        "clock rate and forces the transient solver's timestep down, so a bonded "
-        "arm costs materially more than the ideal one for the same simulated span. "
-        "These are wall-clock seconds on a shared, contended host, so they are an "
-        "order-of-magnitude ratio between arms rather than a benchmark of either."
+        "Each time is the elapsed cost of one arm at one corner on the shared "
+        "host. Use these measurements to budget similar runs. Identifying "
+        "ringing or a change in solver timestep requires waveform or timestep "
+        "data from the corresponding runs."
     )
     a("")
 

@@ -710,10 +710,8 @@ def assemble_deck(
 # The two things #409 keeps failing on are the same thing: nobody knows what a
 # deferred run costs until they have already spent it. The sweep's box is nine
 # grid points plus the control -- ten whole-ADC transients, each tens of
-# minutes -- and its expensive axis was assumed rather than measured: an
-# undecoupled bond inductance forces the transient solver's timestep down, so
-# "10x the inductance" reads like "10x the ringing", which reads like the row
-# nobody can afford.
+# minutes. The original cost projection assumed that the point with the
+# largest bond inductance would take the longest.
 #
 # A cost probe is the cheap answer: the SAME assembled deck, over a truncated
 # transient. It measures nothing about the DUT -- the fragment's `.meas` cards
