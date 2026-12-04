@@ -31,28 +31,135 @@ class GradedRecordTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.work = Path(tmp.name)
+        self.scratch = Path(tmp.name)
+        self.work = self.scratch
         self.report = untagged_report()
         self.stdout = io.StringIO()
-        # The output tree is temporary. Baseline comparison reads its frozen input.
+
+    def record(self, *args, mode="--record"):
+        # Isolate repeated calls in subtests, including append-only outputs.
+        self.work = Path(tempfile.mkdtemp(dir=self.scratch))
         (self.work / "records").mkdir()
         baseline = f"{graded.BASELINE_RECORD}.md"
         (self.work / "records" / baseline).symlink_to(BENCH / "records" / baseline)
-
-    def record(self, *args):
+        if mode == "--reanalyze":
+            archive = self.work / "klt-sim" / ARCHIVE.parent.name
+            archive.mkdir(parents=True)
+            (archive / "report.json").write_bytes(ARCHIVE.read_bytes())
         with (
             patch.object(graded, "EXPERIMENT_DIR", self.work),
             patch.object(graded.klt_sim, "submit", return_value=self.report) as submit,
             patch.object(graded.evidence, "new_record_id", return_value="test"),
             redirect_stdout(self.stdout),
         ):
-            self.status = graded.main(["--record", *args])
+            self.status = graded.main([mode, *args])
         return submit
 
     def assert_refused(self):
         self.assertEqual(self.status, 3, self.stdout.getvalue())
         self.assertFalse((self.work / "records/test.md").exists())
         self.assertFalse((self.work / "netlist-snapshots").exists())
+
+    def test_replay_reproduces_archived_figures_without_submitting(self):
+        raw_id = ARCHIVE.parent.name
+        submit = self.record(raw_id, mode="--reanalyze")
+        self.assertEqual(self.status, 0, self.stdout.getvalue())
+        submit.assert_not_called()
+        record = (self.work / "records/test.md").read_text()
+        self.assertIn(f"--reanalyze {raw_id}", record)
+        self.assertIn("1.1556 mV", record)
+        rows = [line.split("|") for line in record.splitlines() if line.startswith("| `")]
+        self.assertEqual(len(rows), 9)
+        for column, expected in ((5, (0.012, 0.191)), (6, (8.5926, 9.5367))):
+            values = [float(row[column]) for row in rows]
+            self.assertEqual((min(values), max(values)), expected)
+        self.assertEqual((self.work / "klt-sim" / raw_id / "report.json").read_bytes(), ARCHIVE.read_bytes())
+
+    def test_replay_requires_the_archived_request_and_dut(self):
+        with patch.object(graded, "_graded_request_sha256", return_value="different"):
+            self.record(ARCHIVE.parent.name, mode="--reanalyze").assert_not_called()
+        self.assert_refused()
+        self.report["environment"]["netlist_closure"][1]["sha256"] = "different"
+        self.record()
+        self.assert_refused()
+
+    def test_census_checks_every_plate_and_weight_by_instance(self):
+        deck = graded.FRAGMENT.read_text()
+        fragment = self.work / "fragment.spice"
+        first = next(line for line in deck.splitlines() if line.startswith("Xc_0p0 "))
+        term = next(line for line in deck.splitlines() if line.startswith("Xterm_511n "))
+        cases = [
+            (deck.lower(), True),
+            (deck.replace(first, first.replace("W=1.9000", "w=3.8000")), False),
+            (deck.replace(term, term.replace("L=1.9000", "")), False),
+            (deck.replace(first, first.replace("MF=1", "mf=bad")), False),
+            (deck.replace(term, term.replace("m=1", "m=2")), False),
+            (deck.replace("MF=2 m=2", "MF=3 m=3", 1)
+                 .replace("MF=4 m=4", "MF=3 m=3", 1), False),
+            (deck.replace(term, ""), False),
+            (deck.replace(first, first + "\n" + first), False),
+            (deck.replace("Xterm_511n", "Xterm_512n"), False),
+        ]
+        with patch.object(graded.run_transfer, "FRAGMENT", fragment):
+            for index, (modified, expected) in enumerate(cases):
+                with self.subTest(index=index):
+                    fragment.write_text(modified)
+                    ok, problems = graded.run_transfer.check_structural_sizing()
+                    self.assertEqual(ok, expected, problems)
+
+    def test_record_requires_each_untagged_envelope_step(self):
+        for lo, hi in zip(graded.CODES, graded.CODES[1:]):
+            name = f"mono_step_{lo}_{hi}"
+            for fault in ("missing definition", "tag", "limit", "missing result", "margin", "value"):
+                with self.subTest(name=name, fault=fault):
+                    self.report = untagged_report()
+                    definitions = self.report["measurements"]
+                    results = self.report["corners"][-1]["measurements"]
+                    definition = next(m for m in definitions if m["name"] == name)
+                    result = next(m for m in results if m["name"] == name)
+                    if fault == "missing definition":
+                        definitions.remove(definition)
+                    elif fault == "tag":
+                        definition["spec_row"] = "lsb"
+                    elif fault == "limit":
+                        del definition["limits"]
+                    elif fault == "missing result":
+                        results.remove(result)
+                    elif fault == "margin":
+                        result["margin"] = None
+                    else:
+                        result["value"] = -0.01
+                    self.record()
+                    self.assert_refused()
+
+    def test_request_must_measure_the_named_step_before_submission(self):
+        request = self.scratch / "request-graded.json"
+        data = json.loads(graded.REQUEST.read_text())
+        step = next(m for m in data["measurements"] if m["name"] == "mono_step_256_384")
+        step["spice"] = step["spice"].replace("top_384p", "top_256p")
+        request.write_text(json.dumps(data))
+        with patch.object(graded, "REQUEST", request):
+            self.record().assert_not_called()
+        self.assert_refused()
+
+    def test_failed_envelope_step_prevents_an_overall_pass(self):
+        step = next(m for m in self.report["corners"][-1]["measurements"]
+                    if m["name"] == "mono_step_384_511")
+        step.update(status="fail", value=-0.01, margin=-0.01)
+        self.record()
+        self.assertEqual(self.status, 1)
+        self.assertIn("**Overall**: FAIL", (self.work / "records/test.md").read_text())
+
+    def test_equal_levels_fail_strict_check_even_when_envelope_accepts_zero(self):
+        results = {m["name"]: m for m in self.report["corners"][0]["measurements"]}
+        for side in ("p", "n"):
+            results[f"vtop_{side}_128"]["value"] = results[f"vtop_{side}_0"]["value"]
+        results["mono_step_0_128"].update(value=0.0, margin=0.0)
+        self.record()
+        self.assertEqual(self.status, 1)
+        record = (self.work / "records/test.md").read_text()
+        self.assertIn("nonnegative", record)
+        self.assertIn("strict", record)
 
     def test_ideal_source_voltage_readbacks_cannot_claim_a_spec_row(self):
         deck = graded.FRAGMENT.read_text().lower()

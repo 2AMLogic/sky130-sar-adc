@@ -33,6 +33,7 @@ inventing a tolerance (CLAUDE.md: agents do not choose spec tolerances):
 
 Usage:
     python3 sim/cdac-array-transfer/run_klt_graded.py --record
+    python3 sim/cdac-array-transfer/run_klt_graded.py --reanalyze 20261122-103440-000e61e7
 
 The record command selects the batch backend with `--wait-for-capacity 600`.
 Raw results are saved in `klt-sim/<record-id>/`. Rerunning after an
@@ -43,9 +44,11 @@ the previous report was saved.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
+from contextlib import ExitStack
 from pathlib import Path
 
 SIM_DIR = Path(__file__).resolve().parent.parent
@@ -66,6 +69,13 @@ VREF_BOUNDS = {
     "vref_ratio": ("ratio", {"min": 0.99999, "max": 1.00001}),
     "v_vrefn": ("V", {"min": -1e-5, "max": 1e-5}),
 }
+
+STEP_EXPRESSIONS = {
+    f"mono_step_{lo}_{hi}": f"v(top_{hi}p,top_{hi}n)-v(top_{lo}p,top_{lo}n)"
+    for lo, hi in zip(CODES, CODES[1:])
+}
+STEP_BOUNDS = {name: ("V", {"min": 0}) for name in STEP_EXPRESSIONS}
+CHECK_BOUNDS = {**VREF_BOUNDS, **STEP_BOUNDS}
 
 #: Charge-equivalent switched-unit count for `q_vrefp`. For one array side
 #: whose `sw` of 512 unit positions step their bottom plates from VREFN to
@@ -106,11 +116,11 @@ def _baseline_cid(corner: dict) -> str:
     )
 
 
-def _vref_measurements(container: dict, source: str):
+def _measurements(container: dict, source: str, bounds=CHECK_BOUNDS):
     if not isinstance(container, dict) or not isinstance(container.get("measurements"), list):
         raise ValueError(f"{source} requires a measurements list")
     measurements = container["measurements"]
-    for name, (unit, limits) in VREF_BOUNDS.items():
+    for name, (unit, limits) in bounds.items():
         matches = [m for m in measurements if isinstance(m, dict) and m.get("name") == name]
         if len(matches) != 1:
             raise ValueError(f"{source} must contain exactly one {name} measurement")
@@ -119,28 +129,38 @@ def _vref_measurements(container: dict, source: str):
         yield name, limits, matches[0]
 
 
-def _check_vref_definitions(container: dict, source: str) -> None:
-    for name, limits, measurement in _vref_measurements(container, source):
+def _check_definitions(container: dict, source: str) -> None:
+    for name, limits, measurement in _measurements(container, source):
+        if source == "report" and not measurement.get("status"):
+            raise ValueError(f"{source} {name} requires a measurement status")
         if "spec_row" in measurement:
-            raise ValueError(f"{source} {name} reads an ideal source and must be untagged")
+            raise ValueError(f"{source} {name} must be untagged")
         if measurement.get("limits") != limits:
-            raise ValueError(f"{source} {name} must use stimulus limits {limits}")
+            raise ValueError(f"{source} {name} must use limits {limits}")
 
 
 def _graded_request_sha256() -> str:
     text = REQUEST.read_text()
-    _check_vref_definitions(json.loads(text), "request")
+    request = json.loads(text)
+    _check_definitions(request, "request")
+    for name, _, measurement in _measurements(request, "request", STEP_BOUNDS):
+        card = f".meas tran {name} FIND par('{STEP_EXPRESSIONS[name]}') AT=500n"
+        spice = measurement.get("spice")
+        if not isinstance(spice, str) or spice.lower().split() != card.lower().split():
+            raise ValueError(f"request {name} must measure its differential step at 500 ns")
     return evidence.sha256_text(text)
 
 
-def _check_vref_results(corner: dict) -> None:
+def _check_results(corner: dict) -> None:
     source = f"corner {corner.get('corner_id')}"
-    for name, limits, result in _vref_measurements(corner, source):
+    for name, limits, result in _measurements(corner, source):
+        if "spec_row" in result:
+            raise ValueError(f"{source} {name} must be untagged")
         value = result.get("value")
         if not klt_sim.finite(value) or not result.get("status"):
             raise ValueError(f"{source} {name} requires a finite value and measurement status")
         if result["status"] == "pass":
-            if not limits["min"] <= value <= limits["max"]:
+            if value < limits["min"] or ("max" in limits and value > limits["max"]):
                 raise ValueError(f"{source} {name} reports pass with value {value} outside {limits}")
             margin = result.get("margin")
             if not klt_sim.finite(margin) or margin < 0:
@@ -164,6 +184,32 @@ def run(backend: str | None, request: Path, record_id: str, stderr_path: Path):
     return report, klt_sim.run_info(report)
 
 
+def load_archived_report(raw_run_id: str, request_sha256: str) -> tuple[dict, str]:
+    """Load the raw measurements and verify which request produced them."""
+    if not re.fullmatch(r"[0-9]{8}-[0-9]{6}-[0-9a-f]{7,40}", raw_run_id):
+        raise ValueError("expected a timestamped batch record ID")
+    archive = EXPERIMENT_DIR / "klt-sim" / raw_run_id
+    raw = (archive / "report.json").read_bytes()
+    report_sha = hashlib.sha256(raw).hexdigest()
+    report = json.loads(raw)
+    note = f"Offline replay of batch `{raw_run_id}` (report SHA-256 `{report_sha}`)."
+    if raw_run_id == "20261122-103440-000e61e7":
+        # This batch predates request snapshots. Its original record pins the
+        # submitted request. Only the two withdrawn reference tags changed.
+        if (report_sha != "3d0f8da122608eebf62722c7aaa4594fb7ba4154a6c7c606ff4ff8a24cc0dfed"
+                or request_sha256 != "c1fff1ed5732f604b920a39a19c753ae505f9b080ed5b080c5253b9fa808ce51"):
+            raise ValueError("historical report or interpretation request differs from the archived correction")
+        for measurement in report["measurements"]:
+            if measurement["name"] in VREF_BOUNDS:
+                del measurement["spec_row"]
+        note += (" The submitted request SHA-256 was "
+                 "`1e882a41dc72c28b03239694c216ff903629263c46514a6b57f8a178d16a17d6`. "
+                 "This interpretation withdraws its two historical `v_ref` tags in memory.")
+    elif evidence.sha256_bytes_file(archive / "request-graded.json") != request_sha256:
+        raise ValueError("archived request differs from the current graded request")
+    return report, note
+
+
 def write_record(
     report: dict,
     info: dict,
@@ -171,6 +217,7 @@ def write_record(
     *,
     request_sha256: str,
     raw_run_id: str,
+    replay: bool = False,
     note: str = "",
     supersedes: str = "",
 ) -> tuple[Path, bool, str]:
@@ -185,9 +232,14 @@ def write_record(
     try:
         if request_sha256 != _graded_request_sha256():
             problems.append("graded request differs from the submission")
-        _check_vref_definitions(report, "report")
+        closure = report.get("environment", {}).get("netlist_closure", [])
+        archived = {entry["path"]: entry["sha256"] for entry in closure if entry.get("scope") == "repo"}
+        for source in (TB_BODY, FRAGMENT):
+            if archived.get(str(source.relative_to(REPO_ROOT))) != evidence.sha256_file(source):
+                problems.append(f"{source.name} differs from the reported netlist closure")
+        _check_definitions(report, "report")
         for corner in corners:
-            _check_vref_results(corner)
+            _check_results(corner)
     except ValueError as exc:
         problems.append(str(exc))
     expected = corners_mod.ratified_oat_grid(
@@ -267,13 +319,16 @@ def write_record(
         ))
 
     stimulus_ok = all(
-        m.get("status") == "pass" for _, _, m in _vref_measurements(report, "report")
+        m.get("status") == "pass" for _, _, m in _measurements(report, "report", VREF_BOUNDS)
     ) and all(
         r["vref_ratio_status"] == "pass" and r["v_vrefn_status"] == "pass" for r in rows
     )
     functional_ok = all(r["monotonic"] and r["correct_sign"] for r in rows)
+    steps_ok = all(
+        m["status"] == "pass" for _, _, m in _measurements(report, "report", STEP_BOUNDS)
+    ) and all(row["m"][name]["status"] == "pass" for row in rows for name in STEP_BOUNDS)
     report_pass = report.get("status") == "pass" and passed == len(corners)
-    overall_ok = report_pass and stimulus_ok and functional_ok and struct_ok
+    overall_ok = report_pass and stimulus_ok and steps_ok and functional_ok and struct_ok
 
     # ---- baseline-agreement probe (issue #564's comparator; #811's gate, informational here)
     from compare_klt_envelope import load_baseline, compare
@@ -286,7 +341,6 @@ def write_record(
     cu_max = max(r["cu_elec_ff"] for r in rows)
 
     netlist_sha = evidence.sha256_file(FRAGMENT)
-    record_path = evidence.write_netlist_snapshot(EXPERIMENT_DIR, record_id, FRAGMENT)
 
     process_corners_run = sorted({c["process"] for c in corners})
     temps_run = sorted({float(c["temperature_c"]) for c in corners})
@@ -314,7 +368,7 @@ def write_record(
         "wrapper) `.include`ing the hand-authored "
         "`sim/cdac-array-transfer/testbench/tb_cdac_array_transfer.spice` "
         "(which matches `design/cdac/cdac_array.sch`'s unit-cell pattern "
-        "and sizing). Request: `sim/cdac-array-transfer/testbench/klt/"
+        f"and sizing). {'Interpretation request' if replay else 'Request'}: `sim/cdac-array-transfer/testbench/klt/"
         "request-graded.json` (sha256 "
         f"`{request_sha256}`); analysis tran step 0.05n "
         "(the pilot uses 0.5n). The top-plate voltage samples are taken at 500 ns."
@@ -343,10 +397,9 @@ def write_record(
     a(
         "- **Functional check**: strict monotonicity (vdiff strictly "
         "increasing with code) AND correct polarity (code 0 < 0 < code 511) "
-        f"at every corner -- {'PASS' if functional_ok else 'FAIL'} (the "
-        "envelope's four untagged `mono_step_*` limits-bearing measurements "
-        "machine-check the same relation; they carry no spec_row tag so "
-        "they cannot be read as any row's coverage)."
+        f"from the sampled top-plate voltages at every corner -- {'PASS' if functional_ok else 'FAIL'}. "
+        "Separately, the four untagged `mono_step_*` measurements require "
+        f"nonnegative voltage steps (inclusive 0 V minimum) -- {'PASS' if steps_ok else 'FAIL'}."
     )
     a(
         "- **Informational (no ratified tolerance -> not graded)**: max "
@@ -382,10 +435,10 @@ def write_record(
         )
     a("- **Binding corner**: " + ". ".join(binding_corners) + ".")
     a(
-        f"- **Overall**: {'PASS' if overall_ok else 'FAIL'} (envelope status "
+        f"- **Overall**: {'PASS' if overall_ok else 'FAIL'} for the stimulus, plate census and five-code "
+        f"transfer checks only (envelope status "
         f"{report.get('status')!r}, {report.get('passed')}/{report.get('corner_count')} "
-        "corners passed; stimulus checks + structural census + "
-        "functional monotonicity all as stated above)"
+        "corners passed). V_REF, differential LSB and electrical sampling capacitance remain gaps."
     )
     a("")
     a("## `klt sim` run")
@@ -455,19 +508,31 @@ def write_record(
         },
     ))
     a("")
-    lines.extend(
-        evidence.footer_lines(
-            "sim/cdac-array-transfer/run_klt_graded.py --record", supersedes
-        )
-    )
+    mode = f"--reanalyze {raw_run_id}" if replay else "--record"
+    lines.extend(evidence.footer_lines(f"sim/cdac-array-transfer/run_klt_graded.py {mode}", supersedes))
 
-    record_path.write_text("\n".join(lines))
+    record_path = EXPERIMENT_DIR / "records" / f"{record_id}.md"
+    snapshot = EXPERIMENT_DIR / "netlist-snapshots" / f"{record_id}.spice"
+    record_path.parent.mkdir(parents=True, exist_ok=True)
+    snapshot.parent.mkdir(parents=True, exist_ok=True)
+    # On a collision or write error, roll back only this invocation's files.
+    with ExitStack() as rollback:
+        with record_path.open("x") as record:
+            rollback.callback(record_path.unlink)
+            with snapshot.open("x") as netlist:
+                rollback.callback(snapshot.unlink)
+                netlist.write(FRAGMENT.read_text())
+            record.write("\n".join(lines))
+        rollback.pop_all()
     return record_path, overall_ok, ""
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--record", action="store_true",
+    modes = ap.add_mutually_exclusive_group()
+    modes.add_argument("--reanalyze", metavar="RAW_RUN_ID",
+                       help="mint a record from an archived graded batch without submitting a job")
+    modes.add_argument("--record", action="store_true",
                     help="submit the graded request and mint the evidence record")
     ap.add_argument("--backend", default="batch", help="klt sim backend (default: batch)")
     ap.add_argument("--request", default=str(REQUEST),
@@ -476,9 +541,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--supersedes", default="")
     args = ap.parse_args(argv)
 
-    if not args.record:
+    if not (args.record or args.reanalyze):
         ap.print_usage()
-        print("nothing to do: pass --record (this runner has no --check-env; "
+        print("nothing to do: pass --record or --reanalyze RAW_RUN_ID (this runner has no --check-env; "
               "the submit itself fails loudly on a missing PDK or klt)")
         return 2
 
@@ -493,16 +558,28 @@ def main(argv: list[str] | None = None) -> int:
         print(f"REFUSING to submit {request}: {exc}")
         return 3
     record_id = evidence.new_record_id()
-    stderr_path = EXPERIMENT_DIR / "klt-sim" / record_id / "client-stderr.txt"
-    stderr_path.parent.mkdir(parents=True, exist_ok=True)
-    report, info = run(args.backend, request, record_id, stderr_path)
-    record_path, ok, problem = write_record(
-        report, info, record_id, request_sha256=request_sha256, raw_run_id=record_id,
-        note=args.note, supersedes=args.supersedes,
-    )
+    raw_run_id = args.reanalyze or record_id
+    try:
+        if args.reanalyze:
+            report, provenance = load_archived_report(raw_run_id, request_sha256)
+            info = klt_sim.run_info(report)
+            note = " ".join(filter(None, (provenance, args.note)))
+        else:
+            archive = EXPERIMENT_DIR / "klt-sim" / record_id
+            archive.mkdir(parents=True, exist_ok=False)
+            (archive / "request-graded.json").write_bytes(request.read_bytes())
+            report, info = run(args.backend, request, record_id, archive / "client-stderr.txt")
+            note = args.note
+        record_path, ok, problem = write_record(
+            report, info, record_id, request_sha256=request_sha256, raw_run_id=raw_run_id,
+            replay=bool(args.reanalyze), note=note, supersedes=args.supersedes,
+        )
+    except (OSError, ValueError) as exc:
+        print(f"REFUSING to mint {record_id}: {exc}")
+        return 3
     if problem:
         print(f"REFUSING to mint {record_path}: {problem}")
-        print(f"raw outputs kept under sim/cdac-array-transfer/klt-sim/{record_id}/ "
+        print(f"raw outputs kept under sim/cdac-array-transfer/klt-sim/{raw_run_id}/ "
               "for hand triage (do not commit an unpinnable record)")
         return 3
     print(f"wrote {record_path}")

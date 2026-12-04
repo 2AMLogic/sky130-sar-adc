@@ -28,6 +28,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from pathlib import Path
 
@@ -274,59 +275,47 @@ RATIFIED_ARRAY_SIZE_PER_SIDE = sum(RATIFIED_BINARY_WEIGHTS) + RATIFIED_TERMINATI
 
 
 def check_structural_sizing() -> tuple[bool, list[str]]:
-    """Read the DUT fragment's own device lines (not a separate structural
-    model) and confirm every `cap_mim_m3_1` instance's W/L matches the
-    ratified C_u geometry, and that the per-side weight set sums to the
-    ratified 512-unit-cap array size. This is a corner-INVARIANT check (a
-    netlist's device sizing does not change with process/temp/supply), run
-    once, not per PVT point."""
-    import re
+    """Check each bit and termination in every code/side copy of the DUT."""
+    expected = {}
+    for code in CODES:
+        for side in ("p", "n"):
+            for bit, weight in enumerate(RATIFIED_BINARY_WEIGHTS):
+                expected[f"xc_{code}{side}{bit}"] = weight
+            expected[f"xterm_{code}{side}"] = RATIFIED_TERMINATION_WEIGHT
 
-    inst_re = re.compile(r"^X(?:c|term)_(\d+)([pn])\d*$")
-
-    text = FRAGMENT.read_text()
-    problems: list[str] = []
-    cap_wls: set[tuple[float, float]] = set()
-    weights_by_side: dict[str, list[int]] = {}
-    for line in text.splitlines():
-        s = line.strip()
-        if not s.startswith("X") or "cap_mim_m3_1" not in s:
+    model = "sky130_fd_pr__cap_mim_m3_1"
+    problems = []
+    seen = set()
+    # SPICE names are case-insensitive and a '+' continues the previous card.
+    text = re.sub(r"(?m)[;$].*$|^\s*\*[^\n]*", "", FRAGMENT.read_text().lower())
+    for card in re.sub(r"\n[ \t]*\+", " ", text).splitlines():
+        fields = re.sub(r"\s*=\s*", "=", card).split()
+        if not fields or not fields[0].startswith("x"):
             continue
-        parts = s.split()
-        inst_name = parts[0]
-        w = l = mf = None
-        for tok in parts:
-            if tok.startswith("W="):
-                w = tok.split("=", 1)[1]
-            elif tok.startswith("L="):
-                l = tok.split("=", 1)[1]
-            elif tok.startswith("MF="):
-                mf = int(tok.split("=", 1)[1])
-        if w is not None and l is not None:
-            # Parsed as floats, NOT compared as netlist text: `W=1.9000` and
-            # `W=1.9` are the same plate, while `f"{1.9000}"` renders `1.9`,
-            # so a string comparison against the ratified constant would fail
-            # on a cosmetically-different-but-numerically-identical netlist.
-            cap_wls.add((float(w), float(l)))
-        # Instance names look like Xc_<code><side><bit> (bit=0..8) or
-        # Xterm_<code><side> (no trailing bit digit) -- group by the shared
-        # <code><side> pair (NOT the full instance name, which is unique per
-        # bit position) so each array copy's own 9-bit-plus-termination
-        # weight set is summed together, independently per code/side.
-        m = inst_re.match(inst_name)
-        key = f"{m.group(1)}{m.group(2)}" if m else inst_name
-        weights_by_side.setdefault(key, []).append(mf or 0)
-
-    if cap_wls != {(RATIFIED_UNIT_CAP_WL_UM, RATIFIED_UNIT_CAP_WL_UM)}:
-        problems.append(
-            f"unit-cap W/L geometry {sorted(cap_wls)} != ratified "
-            f"({RATIFIED_UNIT_CAP_WL_UM}, {RATIFIED_UNIT_CAP_WL_UM})"
-        )
-    bad_totals = {k: sum(v) for k, v in weights_by_side.items() if sum(v) != RATIFIED_ARRAY_SIZE_PER_SIDE}
-    if bad_totals:
-        problems.append(
-            f"per-side unit-cap weight totals != ratified {RATIFIED_ARRAY_SIZE_PER_SIDE}: {bad_totals}"
-        )
+        name = fields[0]
+        if name not in expected:
+            if model in fields:
+                problems.append(f"unexpected capacitor {name}")
+            continue
+        if name in seen:
+            problems.append(f"duplicate capacitor {name}")
+        seen.add(name)
+        if len(fields) < 4 or fields[3] != model:
+            problems.append(f"{name} must instantiate {model} on two nodes")
+            continue
+        params = [token.partition("=") for token in fields[4:]]
+        required = {"w": RATIFIED_UNIT_CAP_WL_UM, "l": RATIFIED_UNIT_CAP_WL_UM,
+                    "mf": expected[name], "m": expected[name]}
+        for key, target in required.items():
+            values = [v for k, eq, v in params if k == key and eq]
+            try:
+                matches = len(values) == 1 and float(values[0]) == target
+            except ValueError:
+                matches = False
+            if not matches:
+                problems.append(f"{name} requires {key}={target}, found {values}")
+    for missing in sorted(expected.keys() - seen):
+        problems.append(f"missing capacitor {missing}")
     return (not problems), problems
 
 

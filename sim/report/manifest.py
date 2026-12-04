@@ -543,7 +543,7 @@ ROWS: tuple[Row, ...] = (
             "the ideal scale by derivation or require physical code-width evidence."
         ),
         notes=(
-            "3.5156 mV differential; used as the reporting unit for the INL/DNL "
+            "Ideal nominal scale of 3.5156 mV differential, used as the reporting unit for the INL/DNL "
             "row above and the ENOB row's quantization-noise term. "
             "sim/spec-coverage.json indexes this row as claim_class "
             "`ratified-gap` naming DR-026."
@@ -558,11 +558,10 @@ ROWS: tuple[Row, ...] = (
         spec_row="Sampling cap (CDAC unit × array)",
         status="RATIFIED",
         conditions=(
-            "sim: structural check (unit-cap geometry + per-side weight totals) "
-            "at every corner of the ratified sim record -- exact values, "
-            "machine-checked again inside the graded `klt sim` envelope "
-            "(issue #1021). electrical: the envelope's reference-charge "
-            "observable `cu_elec` (8.59-9.54 fF across the 9 corners vs the "
+            "One structural census checks both plate dimensions and every bit and "
+            "termination weight in the five differential array copies. Separately, "
+            "the reference-charge integral gives one electrical `cu_elec` estimate "
+            "at each of nine FET/temperature/supply corners (8.59-9.54 fF vs the "
             "ratified `C_u ~= 8.66 fF` design estimate, about 4.43 pF of nominal "
             "plate capacitance per side) is informational "
             "ONLY -- no ratified tolerance exists for the electrical unit "
@@ -576,7 +575,7 @@ ROWS: tuple[Row, ...] = (
             "PVT-dependent measurements)."
         ),
         verdict=(
-            "PASS (sim structural check, exact ratified values, 9/9 corners) "
+            "PASS (one structural census of all 100 capacitor instances) "
             "+ GAP (electrical C_u measurement: no ratified tolerance, "
             "DR-026 proposed; `cu_elec` reported informationally) + PASS "
             "(layout: DRC clean, LVS match, unit-cap count 1024 = 512/side "

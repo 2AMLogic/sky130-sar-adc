@@ -46,7 +46,10 @@ Both remain declared gaps in `sim/spec-coverage.json` pending a decision.
   8.59–8.75 fF at eight of nine corners and 9.54 fF at `tt_125c_1.80v`,
   against the ratified "C_u ≈ 8.66 fF" (itself an "≈" figure). The 500 ns integral includes current during switching and after
   settling. An independent leakage measurement would be needed to quantify
-  its contribution at 125 °C.
+  its contribution at 125 °C. The grid varies FET corner, temperature and
+  supply. The PDK has a separate MiM corner axis, with ±11% variation in
+  the area coefficient. This batch did not sweep that axis.
+  [DR-017, MiM model and corner coverage](DR-017-on-die-decoupling-budget.md)
 
 ## Decision
 
@@ -81,12 +84,14 @@ from them.
    graded record) and the electrical `cu_elec` stays informational. The
    ratified row's "≈ 8.66 fF" is a design estimate, not a measurement
    target; no band is invented around an "≈".
-2. **±15 % electrical band on `cu_elec` per corner** (covers the committed
-   8.59–9.54 fF range with margin). The 500 ns source-current integral also includes
-   switch current, which limits what this band can establish about the capacitor.
-3. **±2 % electrical band at 27 °C corners only**, excluding both
-   temperature extremes. The available measurements provide no independent
-   basis for the temperature restriction.
+2. **Characterize the unit device electrically.** Probe a single sky130 MiM
+   plate at a stated bias with a 1 MHz small-signal AC current. Derive
+   capacitance from the imaginary part of its admittance and sweep the
+   PDK's MiM corners. The GF180 sibling uses a 1 MHz AC probe and separate
+   cap and MiM corners. Any acceptance band for sky130 needs an independent
+   design budget. The previous ±15% and room-temperature ±2% proposals
+   were based on the switching transient and are withdrawn.
+   [GF180 device-capacitor characterization](https://github.com/2AMLogic/gf180-sar-adc/blob/3ae167c2/sim/device-cdac-cap/records/20260731-155428-860c970.md)
 
 ## Alternatives considered
 
@@ -121,9 +126,16 @@ notes. Issue #1021 owns the separate `V_REF` evidence gap.
 
 ## Open items
 
-- **V_REF evidence (#1021).** Identify a reference observable that can change
-  with CDAC loading, or seek an operator decision on a structural check.
-  The current bench reads the applied ideal sources.
+- **V_REF evidence (#1021).** The reference-drive bench swept 0–3200 Ω on
+  both reference pins over nine corners. Captured codes moved relative to
+  the same corner's 0 Ω control. That establishes sensitivity to source
+  impedance. Grading the delivered reference still requires a voltage
+  observable at the CDAC, defined sampling times and an acceptance criterion,
+  or an operator ruling on structural evidence. GF180 specifies an external
+  3.3 V reference with at least 40 nF decoupling and up to 240 Ω source
+  impedance. Sky130 has its own rail-referenced target and needs its own
+  delivery budget. [Sky130 resistance sweep](../../sim/reference-drive-budget/records/20261113-113808-6b72b9f3.md)
+  · [GF180 reference requirement](https://github.com/2AMLogic/gf180-sar-adc/blob/3ae167c2/spec/decision-records/DR-0002-reference-source.md)
 - If an electrical grade is pursued, separate capacitive charge, switching
   current and leakage in the 500 ns integral before attributing the 125 °C
   deviation or exempting a corner.
