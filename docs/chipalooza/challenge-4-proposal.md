@@ -2609,9 +2609,11 @@ domain, per §2.1 and
   pin window against the receiving domain's rails at the same instant. In the TT repeat,
   board-driven `VREFP`, `VREFN` and `RST_B` cross their chosen die-pin
   windows by 5.19, 4.51 and 5.34 mV respectively. For the switching clock,
-  the committed measurements leave both `CLK < VGND` and `CLK > VPWR`
-  unverified. Each needs a simultaneous clock-to-rail
-  difference over the conversion (DR-026, item 7).
+  a [new TT record](../../sim/supply-impedance-sensitivity/records/20261204-090452-2b960af0.md)
+  measures simultaneous clock-to-rail differences over the conversion:
+  `min(CLK − VGND)` = −3.771 mV and `min(VPWR − CLK)` = −4.566 mV, so the
+  clock crosses both die-pin bounds in that run. Other corners remain
+  unmeasured (DR-026, item 7).
 - **Open, with no number stated**: pin undershoot below the domain return
   (carried open — the PDK publishes no pin rating; the device-pair rule
   gives only a necessary bound of −0.3 V on `VINP`/`VINN`, not promoted to a
@@ -6796,7 +6798,7 @@ tracker already owns.
      snapshot of the renamed DUT netlist that check 25 *does* see, which is
      why the deck count below still moves by one):
 
-     > across the **260** SPICE decks under `sim/`, **0** carry an inductor
+     > across the **261** SPICE decks under `sim/`, **0** carry an inductor
      > card
 
      (164 → **165** on 2026-10-03: issue #525's PR #533 added
@@ -7326,9 +7328,10 @@ tracker already owns.
     run with separate bonds and on-die decoupling during the 12 MHz midscale
     conversion (3.2–4.2 µs). The current-design repeat covers TT/27 °C/1.80 V
     only. Its archived rail extrema show the fixed reference and reset
-    drives crossing their windows. For the switching clock, the archive
-    leaves a low-side crossing below `VGND` unverified and a high-side crossing
-    above `VPWR` unverified. Joint PVT qualification remains open. §4's
+    drives crossing their windows. For the switching clock, a new TT record
+    (`20261204-090452-2b960af0`) measures simultaneous
+    `min(CLK − VGND)` = −3.771 mV and `min(VPWR − CLK)` = −4.566 mV, a crossing
+    of both bounds in that run. Joint PVT qualification remains open. §4's
     "Absolute limits" subsection reports them, and `spec/target-spec.md`
     carries them in a section of its own outside its `## Target table`. **What
     has not changed**: the ±10 % supply span §4 reports at is still a
@@ -7511,7 +7514,7 @@ and is not claimed to be met.
   [citation gate](check_proposal_citations.py), whose rationale is in
   [`docs/citation-gate.md`](../citation-gate.md) — is what replaces it:
 
-  > **125** of the **130** records under `sim/*/records/` name both an `ngspice`
+  > **126** of the **131** records under `sim/*/records/` name both an `ngspice`
   > version and a 40-hex `open_pdks` commit, while of the **122** records under
   > `layout/*/reports/` and `layout/*/erc-reports/` **121** name a `klt`
   > version and **84** name the `open_pdks` commit

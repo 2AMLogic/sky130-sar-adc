@@ -358,6 +358,15 @@ RAIL_PROBES: tuple[tuple[str, str, str], ...] = (
 )
 
 
+#: (measurement name, expression) for the switching-clock margins against the
+#: die digital rails: `clk_low_min` = min(CLK - VGND), `clk_high_min` =
+#: min(VPWR - CLK). Negative = CLK left the [VGND, VPWR] die-pin window.
+CLK_MARGIN_PROBES: tuple[tuple[str, str], ...] = (
+    ("clk_low_min", "v(CLK)-v(VGND)"),
+    ("clk_high_min", "v(VPWR)-v(CLK)"),
+)
+
+
 def extra_measure_lines(arm: Arm) -> list[str]:
     t0, t1 = _idd_window_ns()
     lines = [
@@ -375,6 +384,12 @@ def extra_measure_lines(arm: Arm) -> list[str]:
             f".meas tran i_gnda avg i({TERMINALS['GND']['source'].lower()}) "
             f"from={t0:.4f}n to={t1:.4f}n"
         )
+    # Switching-clock margins against the die digital rails, simultaneous
+    # in one expression so the two rails and the clock share every instant.
+    # The CLK source is board-referenced (node 0 + ideal pulse), so a
+    # negative minimum is a simulated crossing of the die-pin window.
+    for name, expr in CLK_MARGIN_PROBES:
+        lines.append(f".meas tran {name} min par('{expr}') from={t0:.4f}n to={t1:.4f}n")
     return lines
 
 
@@ -384,6 +399,7 @@ def extra_measure_names(arm: Arm) -> list[str]:
         names += [f"{name}_pp", f"{name}_max", f"{name}_min"]
     if "GND" in arm.bonds:
         names.append("i_gnda")
+    names += [name for name, _expr in CLK_MARGIN_PROBES]
     return names
 
 

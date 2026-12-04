@@ -665,12 +665,17 @@ outside its published model span (Open item 6).
    | `VREFN` | 0 V | 4.51 mV below maximum analog `GND` (+4.50875 mV) |
    | `RST_B` | 1.800 V | 5.34 mV above minimum `VPWR` (1.79466 V) |
 
-   **Switching clock.** Whether `CLK` fell below `VGND` is unverified in
-   the committed TT record. Whether it rose above `VPWR` is also unverified.
-   Both the clock and its rails vary over 3.2–4.2 µs. Resolving the two
-   questions requires time-aligned measurements of `min(CLK − VGND)` and
-   `min(VPWR − CLK)` over that window. The archived deck and log give only
-   the separate rail extrema for these comparisons.
+   **Switching clock.** The November archive's separate rail extrema cannot
+   establish either clock crossing, because the clock and both rails vary
+   over 3.2–4.2 µs. The [package bench](../../sim/supply-impedance-sensitivity/supply_impedance_campaigns/common.py)
+   now measures `min(CLK − VGND)` and `min(VPWR − CLK)` as single
+   simultaneous expressions over that window. The [new TT/27 °C/1.80 V record](../../sim/supply-impedance-sensitivity/records/20261204-090452-2b960af0.md)
+   (ngspice 47, the repository's pinned PDK) gives, for the `package` arm,
+   `min(CLK − VGND)` = −3.771 mV (at 3.2431 µs) and `min(VPWR − CLK)` =
+   −4.566 mV (at 3.6180 µs). Both are negative, so in this simulation `CLK`
+   crosses below `VGND` and above `VPWR` at the board-driven ideal pulse.
+   One TT run is not PVT qualification: the other eight corners and
+   tolerance to an externally imposed offset remain open.
 
    A reference drive that tracks die `VDD` and `GND` at the reference pins
    satisfies row 4's analog-rail window. Also check the fixed gate

@@ -234,6 +234,32 @@ def write_record(
     )
     a("")
 
+    a("## Switching-clock margins against the die digital rails")
+    a("")
+    a("| corner-id | arm | min(CLK - VGND) (mV) | min(VPWR - CLK) (mV) |")
+    a("|---|---|---|---|")
+    for cid in corner_ids:
+        for name in arms_run:
+            p = next((q for q in points if q["corner_id"] == cid and q["arm"] == name), None)
+            if p is None:
+                continue
+            a(
+                f"| `{cid}` | `{name}` | {_mv(p['extras'].get('clk_low_min'))} "
+                f"| {_mv(p['extras'].get('clk_high_min'))} |"
+            )
+    a("")
+    a(
+        "Both columns are the minimum of one expression, `v(CLK)-v(VGND)` and "
+        "`v(VPWR)-v(CLK)`, evaluated at every transient point of the same "
+        "steady-state conversion window, so the clock and the die rail share "
+        "each instant. `CLK` is an ideal board-referenced source; a negative "
+        "value is a simulated excursion of the clock outside the die-pin window "
+        "`[VGND, VPWR]`. One TT/27 C/1.80 V run per arm is not a PVT "
+        "qualification and says nothing about tolerance to an externally "
+        "imposed offset."
+    )
+    a("")
+
     a("## Average rail current over the same conversion")
     a("")
     a(
