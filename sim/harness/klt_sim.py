@@ -220,6 +220,17 @@ def write_inputs(workdir: Path, files: dict[str, str]) -> bool:
     a report exists with none), the stale `report.json` is renamed to
     `report.stale-<fingerprint>.json` -- never deleted -- so the next
     `submit()` re-simulates. Returns True when a stale report was set aside.
+
+    The archive is named after the fingerprint the stale report was written
+    beside, so a campaign that revisits an input meets the same name again,
+    and `Path.rename` REPLACES an existing destination on POSIX: the second
+    report silently took the first one's place (issue #1215). A taken name
+    therefore moves to its first free numbered sibling --
+    `report.stale-<fingerprint>.1.json`, `.2.json`, ... -- so no archive is
+    ever replaced. Every sibling still matches `report.stale-*.json`.
+
+    One writer per `workdir`, as for the inputs and the report themselves:
+    the free name is chosen by looking, then the rename lands.
     """
     workdir.mkdir(parents=True, exist_ok=True)
     h = hashlib.sha256()
@@ -231,7 +242,13 @@ def write_inputs(workdir: Path, files: dict[str, str]) -> bool:
     previous = stamp.read_text().strip() if stamp.is_file() else None
     stale = report.is_file() and previous != fp
     if stale:
-        report.rename(workdir / f"report.stale-{(previous or 'unfingerprinted')[:12]}.json")
+        stem = f"report.stale-{(previous or 'unfingerprinted')[:12]}"
+        archive = workdir / f"{stem}.json"
+        n = 0
+        while archive.exists():
+            n += 1
+            archive = workdir / f"{stem}.{n}.json"
+        report.rename(archive)
     for name, text in files.items():
         (workdir / name).write_text(text)
     stamp.write_text(fp + "\n")

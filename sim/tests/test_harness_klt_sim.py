@@ -155,6 +155,41 @@ class TestSubmitArgv(unittest.TestCase):
         self.assertEqual(argv[argv.index("--wait-for-capacity") + 1], "3600")
 
 
+class TestWriteInputs(unittest.TestCase):
+    """The cache fence in front of `submit()`'s by-path reuse (issue #1212):
+    a report written beside DIFFERENT inputs is set aside, never deleted.
+    The archive is named after the fingerprint those inputs carried, so a
+    campaign that revisits an input meets the same name again -- and
+    `Path.rename` replaces an existing destination on POSIX, which silently
+    swapped the report archived first for the newer one (issue #1215)."""
+
+    @staticmethod
+    def _job_id(report: Path) -> str:
+        return json.loads(report.read_text())["job_id"]
+
+    def test_a_revisited_fingerprint_never_replaces_an_earlier_archive(self):
+        """Decks A, B, A, B in one directory, a completed job's report
+        written after each: four jobs were run, and four reports remain."""
+        with tempfile.TemporaryDirectory() as td:
+            wd = Path(td)
+            fp, stale = {}, []
+            for job, deck in enumerate("ABAB", start=1):
+                stale.append(klt_sim.write_inputs(wd, {"tb.spice": deck, "request.json": "{}"}))
+                fp[deck] = (wd / "inputs.sha256").read_text().strip()
+                (wd / "report.json").write_text(json.dumps({"job_id": f"job-{job}"}))
+            self.assertEqual(stale, [False, True, True, True])
+            # the active report is the last job's
+            self.assertEqual(self._job_id(wd / "report.json"), "job-4")
+            # the FIRST archive under a fingerprint keeps the name every
+            # reader of this directory already knows (#1212's tests, the README)
+            self.assertEqual(self._job_id(wd / f"report.stale-{fp['A'][:12]}.json"), "job-1")
+            self.assertEqual(self._job_id(wd / f"report.stale-{fp['B'][:12]}.json"), "job-2")
+            # the second A report went beside it instead of over it
+            archives = sorted(wd.glob("report.stale-*.json"))
+            self.assertEqual(sorted(self._job_id(p) for p in archives),
+                             ["job-1", "job-2", "job-3"])
+
+
 class TestSubmit(unittest.TestCase):
     def _submit(self, d: Path, **kw):
         (d / "request.json").write_text("{}")
