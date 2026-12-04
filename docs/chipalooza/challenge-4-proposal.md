@@ -7454,6 +7454,96 @@ tracker already owns.
     request merges, the citation gate fails on them until this item is
     rewritten to what the tree then holds.
 
+16. **The absolute-limits gap in item 12(a) has a proposed record on a held
+    pull request (added 2026-12-04, issue #121).** §2.2.2's content-list row
+    grades the brief's "and absolute limits" requirement **PARTIAL**, and
+    item 12(a) records the gap as open under #834. That is this tree's state:
+    [`spec/target-spec.md`](../../spec/target-spec.md) has no absolute-limits
+    section, and a search of this tree's `spec/` for "absolute max", "absolute
+    limit" and "maximum rating" returns no file. What no file on this tree
+    shows is a record proposing them, and until this update no passage of this
+    document named that record, its pull request or the hold on it.
+
+    - **The issue and its pull request, read live on 2026-12-04.**
+      [#834](https://github.com/2AMLogic/sky130-sar-adc/issues/834), filed as
+      "spec: no absolute maximum ratings exist", was opened
+      2026-11-13T09:26:50Z. It is open, `loom:building` and `loom:curated`.
+      Its pull request is
+      [#842](https://github.com/2AMLogic/sky130-sar-adc/pull/842), "docs(spec):
+      state PDK-sourced absolute limits in DR-026 and report them in the
+      proposal", on branch `feature/issue-834`. It was opened
+      2026-11-13T09:59:36Z. It is open, `loom:pr` and `loom:blocked`, and its
+      head is `b52ec136`, committed 2026-12-04T10:34:53Z.
+    - **What that branch holds and this tree does not.** The record
+      `spec/decision-records/DR-026-absolute-maximum-ratings.md`
+      (not in this tree), whose Status field reads `proposed`. One new record
+      of the supply-impedance campaign,
+      `sim/supply-impedance-sensitivity/records/20261204-090452-2b960af0.md`
+      (not in this tree), at TT/27 °C/1.80 V. A new section of
+      `spec/target-spec.md` headed "Absolute limits — PROPOSED 2026-11-13
+      (DR-026 via #834)", placed after its target table. And edits to this
+      document: the §2.2.2 row, a §4 subsection carrying the same bounds,
+      item 12(a) rewritten to say what landed, and a `DR-026` line in item 4's
+      decision-record status readout.
+    - **What the record claims.** These are its statements, recorded with
+      their source and not adopted as findings of this document. Its bounds
+      are SkyWater's own, read from the PDK's *Device Details* page under the
+      heading "Operating Voltages where SPICE models are valid": 1.95 V
+      between the terminals of the 1.8 V core FETs and 5.0 V plate to plate on
+      the MiM capacitors. It calls both a model-validity span, not an
+      absolute-maximum rating, and records that the pinned install publishes
+      no rating: two searches over `sky130A` each return no file. It bounds
+      `VDD` and `VPWR` at 0 to 1.95 V above their own returns, gives the
+      analog, reference and digital input pins what it calls chosen drive
+      windows, and leaves output back-drive open. Pin undershoot, operating
+      and storage temperature, ESD and latch-up stay open because the PDK
+      publishes no rating for any of them. Two of its statements concern
+      evidence this document already carries: results at the 1.98 V point,
+      and the supply-impedance campaign of §7 item 9. Its Open item 5 puts
+      the ratified grid's top supply point, 1.98 V, above the 1.95 V ceiling
+      and says: "This
+      record states the conflict and resolves nothing." Its Open item 7 reads
+      the new TT record's package arm as `min(CLK − VGND)` = −3.771 mV and
+      `min(VPWR − CLK)` = −4.566 mV, both negative, so `CLK` crosses below
+      `VGND` and above `VPWR` in that simulation. Its Consequence 4 gives both
+      minima as 0 V on ideal rails.
+    - **Why no verdict in this document moves.** The record is `proposed` and
+      its pull request is held. The Judge approved that head on
+      2026-12-04T10:47:32Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7409198990))
+      and wrote that ratification remains with the operator. At 10:51:05Z the
+      Champion held #842 for ratification because the ratification check
+      flagged `spec/target-spec.md`, and stated the condition for automatic
+      ratification: "Automatic ratification requires approving EE and market
+      reviews on this commit." The market key's verdict on that head is
+      `escalate`, three times between 10:42:27Z and 10:55:38Z; the latest
+      ends: "Escalate to `loom:operator`. Demonstrate compliant drives across
+      corners or qualify excursions for the chosen pads and package." The EE
+      key's latest verdict at this pass is `request-changes` on the previous
+      head, `7a3752ad`, at 10:27:24Z, and none yet names `b52ec136`. An
+      operator can release the head, in the hold notice's words, "with a PR
+      comment beginning `clear the hold —` and giving the reason for accepting
+      the outstanding limits". The operator's own comment of
+      2026-12-04T04:05:26Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7400810857))
+      routes an earlier change request to the Doctor and says of the hold,
+      "this comment does **not** release it". So §2.2.2's row stays
+      **PARTIAL**, item 12(a) stays open, the Corners row is neither relaxed
+      nor re-graded, and no spec row moves.
+    - **Where the hold is tracked.** The
+      [Champion’s hold digest (#94)](https://github.com/2AMLogic/sky130-sar-adc/issues/94)
+      tracks #842: "Ratification of `spec/target-spec.md` awaits a decision
+      on CLK rail excursions and the 1.98 V verification point." As of
+      2026-12-04, none of the eleven open issues with `loom:operator` names
+      DR-026, #842, 1.95 V or 1.98 V in its title, body or comments. #836, one
+      of the eleven, is the padframe decision the record names as a consumer
+      of its drive windows. This document files nothing and decides nothing.
+      It records where the question sits.
+
+    The two "(not in this tree)" markers are deliberate. On the day that pull
+    request merges, the citation gate fails on them until this item is
+    rewritten to what the tree then holds.
+
 
 None of the above is treated as blocking the *existence* of this document —
 per this issue's acceptance criteria, the document itself, honestly stating
