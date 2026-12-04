@@ -5129,6 +5129,47 @@ tracker already owns.
      redesign), #1031/#1032 (carry-through and `N ≥ 368` fleet MC campaign,
      blocked), and #1118 (CDAC MC deck `mult=` bit-weighting audit) remain
      open.
+
+    **Update (2026-12-04, issue #121): the operator decision this item
+    waits on now has a tracker, #1201.** This item has said since it was
+    written that DR-007 awaits operator ratification, and until this update
+    named no issue where that decision is queued.
+    [#1201](https://github.com/2AMLogic/sky130-sar-adc/issues/1201), "Decide
+    the DR-007 converter ENOB and linearity targets", was filed
+    2026-12-03T20:49:46Z, ten hours after the last change to this item
+    (`1b350347d`, 2026-12-03T10:42:02Z). Read live on 2026-12-04: open, its
+    only label `loom:operator`, and no comment since filing. It is an
+    operator-decision record asking "What performance targets should DR-007
+    carry forward for converter ENOB and INL/DNL?", with three ranked
+    options: "Keep the candidates in draft pending converter measurements"
+    (recommended), "Retain the earlier >9-bit and ±1 LSB design goals", or
+    "Accept the relaxed candidates as product targets". **This document
+    makes none of those calls.** Until the operator does, §4's ENOB and
+    INL/DNL rows stay *Informational only*, DR-007 stays `proposed` (check
+    15 above), no verdict moves, and this item does not close.
+
+    **Where #1201 points, and what is not on this tree.** Its first
+    `context_link` is the market-key review comment posted on PR #1121
+    at 2026-12-03T20:37:32Z
+    ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7391532376)),
+    whose first finding asks to "Route DR-007 to `loom:operator` and keep
+    its performance disposition separate from acceptance of the deck
+    correction". PR #1121 ("fix(cdac): correct Monte Carlo bit weighting and
+    verify the single-array campaign inputs (DR-028)", on branch
+    `feature/issue-1118`) is open and not merged: on 2026-12-04 it carries
+    `loom:pr` and `loom:blocked`, and its head is `7fdeaaf2`. `DR-028` is on
+    that branch and not on `main`. This tree's `spec/decision-records/`
+    holds no `DR-028` file, so the decision-record status readout above is
+    complete as it stands. At that head the PR's diff to this document adds
+    `DR-028` to that readout and changes §4's ENOB and INL / DNL rows and
+    this item, among other passages. **This document does not anticipate
+    it**: those rows and the trail above state `main` as of this pass.
+    #1201's own context describes the evidence in its own words, "The
+    composite ENOB and linearity evidence uses a legacy per-code CDAC
+    simulation", and says of the planned campaign it attributes to DR-028
+    that it "cannot establish converter SINAD, full-transfer linearity or no
+    missing codes". Those are the issue's statements, recorded here with
+    their source and not adopted as findings of this document.
 5. **Differential-reference vs. single "bandgap reference" slot mismatch**
    (§2.2). This design's `VREFP`/`VREFN` pair does not map cleanly onto a
    single bias/bandgap-reference budget line the way the port-parity
