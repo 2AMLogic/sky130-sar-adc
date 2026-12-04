@@ -7419,11 +7419,14 @@ tracker already owns.
       its pull request is held. The Judge approved that head on
       2026-12-04T10:31:32Z
       ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7408836485)).
-      The Champion held it for ratification at 10:36:16Z
-      ([hold](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7408946596)):
-      the pull request "declares it is ratified by merging", and it will not
-      be merged until both reviewer keys approve that head. Neither does. The
-      EE key's verdict is `request-changes`
+      At 10:36:16Z the Champion held #1219 because the pull request
+      "declares it is ratified by merging". Champion requires both the EE
+      and market keys to approve `d25e4b6a` before it merges automatically.
+      An operator can release the hold manually by posting a comment on #1219
+      beginning with `clear the hold —` and a reason for ratification, then
+      running the merge command in the
+      [hold notice](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7408946596).
+      The EE key's verdict is `request-changes`
       ([review](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7409055466)):
       "the √2 removal is physically correct and every number reproduces
       exactly from the archived reports, but the record quotes measured values
@@ -7435,13 +7438,14 @@ tracker already owns.
       ratification, and this document keeps them with it. §4's row is as
       `main` holds it, **MET** baseline and **UNMET** stretch stand, and no
       spec row is relaxed.
-    - **What has no tracker.** The market key asks that the stretch miss be
-      routed to `loom:operator`. On 2026-12-04 no issue asked an operator to
-      decide `DR-029`. None names it: a title-and-body search returned three
-      items, of which PR #1219 and #94's hold digest contain the string and
-      the merged PR #815 does not. And none of the eleven open `loom:operator`
-      issues has that decision as its title. #1014, one of the eleven, is
-      where the conversion entered the graded citation: its body asks for
+    - **Where the hold is tracked.** The
+      [Champion’s hold digest (#94)](https://github.com/2AMLogic/sky130-sar-adc/issues/94)
+      tracks #1219. Its DR-029 entry records the EE change request and the
+      market escalation over the missed noise stretch target. The market key
+      asked to route that miss to `loom:operator`. As of 2026-12-04, none of
+      the eleven open issues with that label was dedicated to the DR-029
+      decision. Issue #1014, one of the eleven, records how the conversion
+      entered the graded citation. Its body asks for
       comparator noise to "Preserve the existing reduced-model method" and
       "the conversion `sqrt(2) × inoise_total` in volts RMS". This document
       files nothing and decides nothing. It records where the question sits.
