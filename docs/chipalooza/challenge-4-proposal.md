@@ -236,7 +236,7 @@ and no row of §4 is relaxed or moved by this pass.
 | Proposal states "the type of IP block", and the block "should be … useful within the context of a system-on-chip" | §1 — a 10-bit differential charge-redistribution SAR ADC, a block class an SoC routinely needs; the device inventory behind that description is re-derived from [`design/sar_adc_top.spice`](../../design/sar_adc_top.spice) by check 20 of the [citation gate](check_proposal_citations.py) rather than asserted. The page points participants at the earlier Efabless challenge's designs as a starting point; per `CLAUDE.md`'s clean-room rule this design takes nothing from any of them, which costs nothing here — the page permits reuse, it does not require it | **MET** |
 | "List of I/O, including test ports" | §2.2 pad table (every port categorised against a slot) and §2.3's verbatim `.subckt sar_adc_top` port list; both are machine-checked against `design/sar_adc_top.spice` by check 10 of the [citation gate](check_proposal_citations.py), so a port cannot be added, dropped or re-categorised here without failing CI | **MET** for the port list. For the additional clause in `get-involved.html`, see the per-pad declarations in §2.2.3 and the source comparison in §2.2.4. |
 | "Functional description of the IP block" | §3 | **MET** |
-| "A target specification with all relevant characteristics, including average, minimum, and maximum values (as appropriate), **and absolute limits**" | §4 carries a `Target (min/typ/max)` column and a per-row verdict for every row, traced to [`spec/target-spec.md`](../../spec/target-spec.md) or a dated `sim/` record. §4 and [DR-026](../../spec/decision-records/DR-026-absolute-maximum-ratings.md) apply a PDK model-validity bound to the CDAC unit-cap plates and state the external rail-span constraints. The analog gate–source window applies to the comparator clock and sample control. At TT/27 °C/1.80 V the ideal-rail simulation sampled the control outside both limits (§4). For both comparator outputs, the digital window covers X3/X7 in each XNOR. Switching checks for XNOR X0/X8 and mux X4/X5, joint PVT qualification and the model span of the 84 special NFETs remain open. DR-026 gives rail-tracking input drive windows and a body–source check on the outputs. Allowable external back-drive is open. Row 14 records an informational historical allocation of ±15 mV for die-return motion during the 12 MHz midscale conversion (3.2–4.2 µs) in the earlier bonded, decoupled package simulation. The current-design repeat covers TT/27 °C/1.80 V only. Joint qualification with the pin windows remains open (§4). Pin undershoot, operating and storage temperature, ESD/latch-up, internal bootstrap nodes, the special NFETs and the CDAC summing nodes remain open. DR-003 requires verification at 1.62, 1.80 and 1.98 V. The top point exceeds the 1.95 V device model ceiling and awaits operator disposition. | **PARTIAL — min/typ/max MET; DR-026 states device-level model-validity bounds (individual transistor biases, drive conditions proposed for the ADC rows, and the 5.0 V MiM-capacitor plate-to-plate figure); ADC pin absolute-maximum stress ratings remain OPEN; remaining rows still open, DR-026 unratified** (§7 item 12) |
+| "A target specification with all relevant characteristics, including average, minimum, and maximum values (as appropriate), **and absolute limits**" | §4 carries a `Target (min/typ/max)` column and a per-row verdict for every row, traced to [`spec/target-spec.md`](../../spec/target-spec.md) or a dated `sim/` record. §4 and [DR-026](../../spec/decision-records/DR-026-absolute-maximum-ratings.md) apply the 5.0 V model-validity bound across the two plates of every `cap_mim_m3_1` instance (28 netlist lines) and state the external rail-span constraints. The analog gate–source window applies to the comparator clock and sample control. At TT/27 °C/1.80 V the ideal-rail simulation sampled the control outside both limits (§4). For both comparator outputs, the digital window covers X3/X7 in each XNOR. Switching checks for XNOR X0/X8 and mux X4/X5, joint PVT qualification and the model span of the 84 special NFETs remain open. DR-026 gives rail-tracking input drive windows and a body–source check on the outputs. Allowable external back-drive is open. Row 14 records an informational historical allocation of ±15 mV for die-return motion during the 12 MHz midscale conversion (3.2–4.2 µs) in the earlier bonded, decoupled package simulation. The current-design repeat covers TT/27 °C/1.80 V only. Joint qualification with the pin windows remains open (§4). Pin undershoot, operating and storage temperature, ESD/latch-up, internal bootstrap nodes, the special NFETs and the CDAC summing nodes remain open. DR-003 requires verification at 1.62, 1.80 and 1.98 V. The top point exceeds the 1.95 V device model ceiling and awaits operator disposition. | **PARTIAL — min/typ/max MET; DR-026 states device-level model-validity bounds (individual transistor biases, drive conditions proposed for the ADC rows, and the 5.0 V MiM-capacitor plate-to-plate figure); ADC pin absolute-maximum stress ratings remain OPEN; remaining rows still open, DR-026 unratified** (§7 item 12) |
 | "An outline of a test plan for validating the IP block through measurement" | §5, written against the current port list and gated for port parity by the citation gate's test-plan check | **MET** |
 | "List of any equipment available for use in testing" and "CVs of the designers", both "sent separately from the proposal document" | Outside this document by the page's own instruction, and outside what this repository holds: both are operator-held material | **N/A here — operator action** |
 | "personal and institutional details are to be left out of the main proposal document" | This document names no individual. The single institutional string in it is §8's Apache-2.0 attribution line ("Copyright 2026 2AM Logic"), which is a licence fact rather than designer identification — removing it would misstate the licence this repository ships under | **Flagged, not changed** — whether the organisers read a licence copyright line as an institutional detail is theirs to say, not this pass's to assume |
@@ -2548,7 +2548,9 @@ shortfall, and §7 item 12(a) tracked it as #834. The Corners row specifies
 the PVT points required for verification. Each bench reports its coverage.
 For example, the [digital STA record](../../sim/digital-sta/records/20261017-194050-9522693.md)
 lists TT/125 °C as a gap. The grid's top supply point, `1.98 V`, exceeds
-the published `1.95 V` device model ceiling.
+the published `1.95 V` device model ceiling. A qualified operating supply
+range for the assembled ADC and absolute-maximum stress ratings for the
+packaged pins both remain open.
 
 [DR-026](../../spec/decision-records/DR-026-absolute-maximum-ratings.md)
 (**proposed**, 2026-11-13, issue #834) states the limits below. They are
@@ -2593,11 +2595,15 @@ domain, per §2.1 and
   X22 and X26 have internal drawn sources. The clock inverter
   also sees opposite logic levels on gate and drawn source (below).
   For **`DOUT9..DOUT0` and `BUSY`**, this rail window satisfies the PFET
-  body–source check. Allowable external back-drive remains open.
-- **CDAC unit-cap plate-to-plate** — `≤ 5.0 V` (the published MiM capacitor
-  model-validity bound on `|V_c0 − V_c1|` between `TOP_P`/`TOP_N` and each
-  unit cap's bottom plate; worst-case plate differential across the input
-  range and switching phases is not derived here — DR-026 Open item 9).
+  body–source check. No external drive is qualified during conversion, reset
+  or power-off. Allowable back-drive current and duration remain open.
+- **MiM capacitors.** The PDK model requires `abs(Vplate1 − Vplate2) ≤ 5.0 V`
+  on all 28 `sky130_fd_pr__cap_mim_m3_1` instance lines. These comprise 20
+  CDAC lines, four front-end bootstrap and sampling capacitors, and four
+  top-level offset and decoupling capacitors. For each bootstrap capacitor
+  compare its `BOOST` and `BSBOT` nodes on the same half at the same instant.
+  DR-026 item 9 gives an isolated CDAC termination result. Worst-case
+  differentials in the assembled converter remain open.
 - **Die-return offset.** The limit for the current design with compliant pin
   drives is **open**. DR-026 item 7 records an informational historical
   allocation of **±15 mV** for `VGND − GND` with separate bonds and on-die
@@ -7295,8 +7301,8 @@ tracker already owns.
 
     (a) **Absolute limits: DR-026 proposes device-level model-validity
     bounds and drive conditions for the supply and input windows (from individual transistor
-    biases) and a 5.0 V figure across the CDAC MiM plates; ADC pin absolute-maximum
-    stress ratings remain open. Output back-drive,
+    biases) and a 5.0 V plate-to-plate model bound for all 28 MiM instance lines.
+    ADC pin absolute-maximum stress ratings remain open. Output back-drive,
     die-return tolerance and the other gaps remain open. One conflict with the
     ratified corner grid surfaced (#834).** When this item was first written
     the page's proposal-content list asked for "absolute limits" alongside
@@ -7305,9 +7311,9 @@ tracker already owns.
     absolute-maximum row. That first sentence no longer holds and is corrected
     here rather than left to mislead a reader skimming §7's headings:
     [DR-026](../../spec/decision-records/DR-026-absolute-maximum-ratings.md)
-    (**proposed**) applies device model bounds to the supplies and CDAC
-    unit-cap plates. The two supplies also interact at the domain crossings.
-    The comparator clock and sample control must fit the analog gate–source
+    (**proposed**) applies device model bounds to the supplies and to every
+    CDAC, bootstrap, sampling, offset and decoupling MiM capacitor. The two
+    supplies also interact at the domain crossings. The comparator clock and sample control must fit the analog gate–source
     interval. The ideal-rail TT/27 °C/1.80 V simulation sampled `SAMPLE_INT`
     beyond each rail (§4). During reset and evaluation, `COMP_OUT` and
     `OUTN_NC` must each fit the digital interval at XNOR X3/X7 using

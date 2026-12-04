@@ -152,7 +152,17 @@ instantiates, `sky130_fd_pr__cap_mim_m3_1`
 (`$PDK_ROOT/$PDK/libs.ref/sky130_fd_pr/spice/sky130_fd_pr__cap_mim_m3_1.model.spice`),
 is the sized CAPM-over-Metal-3 variant — its own parameters (`camimc`,
 `cpmimc`, `rm3`, `rcvia3`) identify it as that construction. The 5.0 V bound
-is read across that mapping, which is stated here rather than left implicit.
+applies across the two terminals of every instance of that primitive.
+
+The [ADC netlist](../../design/sar_adc_top.spice) contains 28 MiM instance
+lines, counted before applying the parallel multipliers. Evaluate the
+voltage difference using both plates at the same instant.
+
+| Instance lines | Plates to compare |
+|---|---|
+| 20 in `cdac_array` | On each half, `TOP_P` or `TOP_N` against the nine switched bit bottom plates and the termination plate at `VREFN`. |
+| 4 in `sampling_frontend` | For `XCboot_p` use `BOOST_P − BSBOT_P`, and for `XCboot_n` use `BOOST_N − BSBOT_N`. Each `XCsamp_p/n` spans `TOP` to `BPREF` on its half. |
+| 4 at top level | `XChoff_p/n` spans `BOT_OFF_P/N` to the corresponding `TOP_P/N`. `XCdecap_a` spans `GND` to `VDD` and `XCdecap_d` spans `VGND` to `VPWR`. |
 
 ## Decision
 
@@ -165,13 +175,13 @@ pin windows on the current design is **open**.
 | Pin / quantity | Limit | Kind of limit | Sourced from |
 |---|---|---|---|
 | `VDD` (analog supply) | 0 to **1.95 V** above `GND`. For each of `CLKN` and `SAMPLE_INT`, require `max(GND, VDD − 1.95 V) ≤ signal ≤ min(VDD, GND + 1.95 V)`, at both levels and through transitions. | External rail span and gate–source checks at the analog receivers. The nominal ideal-rail simulation samples `SAMPLE_INT` outside this window on both sides (below). | Comparator reset PFETs and tail NFET, and sampling inverter `XInvp/XInvn`. Check both comparator outputs on the return path to digital (next row). |
-| `VPWR` (digital supply) | 0 to **1.95 V** above `VGND`. For each comparator output `Q` (`COMP_OUT`, `OUTN_NC`), require `max(VGND, VPWR − 1.95 V) ≤ Q ≤ min(VPWR, VGND + 1.95 V)` during reset and evaluation. | Necessary rail-span ceiling for rail-to-rail clock drive and gate–source checks at X3/X7 in each XNOR | `dfrtp_1` X17/X18 and `xnor2_1` X3/X7. Use instantaneous die rails for both supply rows. Switching checks for XNOR X0/X8 and mux X4/X5, and joint PVT qualification, remain open. See item 8 for the 84 special NFETs. |
+| `VPWR` (digital supply) | 0 to **1.95 V** above `VGND`. For each comparator output `Q` (`COMP_OUT`, `OUTN_NC`), require `max(VGND, VPWR − 1.95 V) ≤ Q ≤ min(VPWR, VGND + 1.95 V)` during reset and evaluation. | Necessary rail-span ceiling for rail-to-rail clock drive and gate–source checks at X3/X7 in each XNOR | `dfrtp_1` X17/X18 and `xnor2_1` X3/X7. Use instantaneous die rails for both supply rows. Switching checks for XNOR X0/X8 and mux X4/X5, and joint PVT qualification, remain open. The model range of the 84 special NFETs remains open. Item 8 traces their model and the distinct SRAM models covered by the published 1.8 V span. |
 | 3a. `VINP`, `VINN` (analog inputs) | 0 to **1.95 V** above `GND`, never above `VDD` | Chosen body–source drive window. Full-cycle sampling and hold qualification is open. | Pin-connected NFET and PFET switches on each input (below). Open item 6 covers internal bootstrap stress. |
 | 3b. `VCM` (common-mode input) | 0 to **1.95 V** above `GND`, never above `VDD` | Chosen body–source drive window. Full-cycle common-mode qualification is open. | Eight pin-connected FETs in four switch pairs at `BOT_OFF_P`, `BOT_OFF_N`, `BPREF_P` and `BPREF_N` (below). |
-| `VREFP`, `VREFN` (reference inputs) | 0 to **1.95 V** above `GND`, never above `VDD`. At the fixed-gate PFET, keep `0 ≤ VREFP − VGND ≤ 1.95 V`. | Chosen drive window. Check switch bias at both select levels and through transitions (items 6–7). | CDAC switch pairs and offset PFETs (below). The CDAC unit-cap row and item 9 cover plate differential. |
+| `VREFP`, `VREFN` (reference inputs) | 0 to **1.95 V** above `GND`, never above `VDD`. At the fixed-gate PFET, keep `0 ≤ VREFP − VGND ≤ 1.95 V`. | Chosen drive window. Check switch bias at both select levels and through transitions (items 6–7). | CDAC switch pairs and offset PFETs (below). The MiM row covers the plate differential for every capacitor. Item 9 gives the isolated CDAC termination result. |
 | `CLK`, `RST_B` (digital inputs) | Between `VGND` and `VPWR`, at most **1.95 V** above `VGND` | Chosen drive window for the rail-sourced flip-flop gates. Internal reset nodes and the clock inverter require separate switching checks (below). | `dfrtp_1` X17/X18/X13 and `xinv_clkcap` X0/X1. |
 | `DOUT9..DOUT0`, `BUSY` (digital outputs) | Allowable external back-drive **OPEN**. A voltage between `VGND` and `VPWR`, at most **1.95 V** above `VGND`, satisfies the output PFET body–source check. | Terminal-pair check only. Permissible current and duration depend on output state and load. | `dfrtp_1` and `or3_1` output stages (below). |
-| CDAC unit-cap plate-to-plate | `\|V\|` ≤ **5.0 V** | PDK model-validity bound | MiM capacitor entry (`\|V_c0 − V_c1\|` between `TOP_P`/`TOP_N` and each unit cap's bottom plate; worst-case plate differential across the input range and switching phases is not derived here — see Open item 9 for the isolated-CDAC `TOP_P`/`TOP_N` figures) |
+| All 28 `sky130_fd_pr__cap_mim_m3_1` instance lines | `abs(Vplate1 − Vplate2) ≤ 5.0 V` | PDK model-validity bound | Plate pairs are listed above. Item 9 checks the isolated CDAC termination plates at the stated codes and corners. Worst-case operating differentials in the assembled ADC remain open. |
 | Pin undershoot below the domain return | **OPEN — no PDK-published rating** | — | see Open items 1 |
 | Operating temperature | **OPEN — no PDK-published rating.** DR-003 specifies −40, 27 and 125 °C as verification points | — | see Open items 2 |
 | Storage temperature | **OPEN — no PDK-published rating** | — | see Open items 2 |
@@ -340,6 +350,8 @@ at a rail with no external drive. At 0.90 V between 0/1.80 V rails the
 differences are +0.90 V and −0.90 V. This is a consequence of the drawn
 terminal order. A back-drive rating requires the driven state, load,
 terminal trajectories, permissible contention or injection current, and duration.
+DR-026 qualifies no external drive of these outputs during conversion, reset
+or power-off.
 
 The isolated sampling-front-end bench measures `V_GS(Msw_p) = G_P − TOP_P`
 between two internal nodes. Its ground-referenced
@@ -470,7 +482,12 @@ outside its published model span (Open item 6).
    difference over 3.2–4.2 µs. On ideal rails both minima were 0 V. With
    the package network, `min(CLK − VGND)` was −3.77095 mV and
    `min(VPWR − CLK)` was −4.56561 mV. This adds one corner of evidence
-   for the proposed pin window. [December run](../../sim/supply-impedance-sensitivity/records/20261204-090452-2b960af0.md) ·
+   for the proposed pin window. The measured 46 s and 178 s run times
+   describe computational cost only. We withdraw the record's attribution
+   of the difference to ringing and solver timestep selection. Both decks
+   include die decoupling, and this run omitted the resistance-only control.
+   [Campaign timing correction](../../sim/supply-impedance-sensitivity/README.md#L339-L348) ·
+   [December run](../../sim/supply-impedance-sensitivity/records/20261204-090452-2b960af0.md) ·
    [Ideal log](../../sim/supply-impedance-sensitivity/corners/20261204-090452-2b960af0/ideal__tt_27c_1.80v.log) ·
    [Package log](../../sim/supply-impedance-sensitivity/corners/20261204-090452-2b960af0/package__tt_27c_1.80v.log)
 5. **The ratings are not machine-checked.** By the Alternatives decision
@@ -680,8 +697,11 @@ outside its published model span (Open item 6).
    `min(CLK − VGND)` = −3.771 mV (at 3.2431 µs) and `min(VPWR − CLK)` =
    −4.566 mV (at 3.6180 µs). Both are negative, so in this simulation `CLK`
    crosses below `VGND` and above `VPWR` at the board-driven ideal pulse.
-   One TT run is not PVT qualification: the other eight corners and
-   tolerance to an externally imposed offset remain open.
+   A compliant clock drive across the ratified corners remains to be
+   demonstrated. For the padframe selected under #836, qualification requires
+   either a drive scheme that stays inside the instantaneous die-pin windows
+   or a measured excursion allowance for the chosen pad and package. The measured excursions give
+   no allowance for either clock overshoot or imposed ground offset.
 
    A reference drive that tracks die `VDD` and `GND` at the reference pins
    satisfies row 4's analog-rail window. Also check the fixed gate
@@ -698,7 +718,21 @@ outside its published model span (Open item 6).
    (84 devices). This record carries no PDK-published bound for the model,
    so the `VPWR` row does not claim it. The cited Device Details page has
    no entry under that model name (zero case-insensitive matches in both cited
-   files). In the pinned `libs.ref/sky130_fd_pr/spice/` directory, both
+   files). SkyWater lists `V_DS` and `V_GS` from 0 to 1.8 V and `V_BS`
+   from 0 to −1.8 V for its SRAM cells. Its named N-channel models are
+   `sky130_fd_pr__special_nfet_pass` and `sky130_fd_pr__special_nfet_latch`.
+   [SkyWater SRAM cells](https://skywater-pdk.readthedocs.io/en/main/rules/device-details.html#sram-cells)
+
+   At the pinned revision, `libs.tech/combined/sky130.lib.spice:102` loads
+   `corners/tt.spice`. Line 2 includes `sky130_fd_pr__special_nfet_01v8__tt.pm3.spice`,
+   whose MOS instance on line 31 selects `sky130_fd_pr__special_nfet_01v8__model`.
+   The same corner loads `corners/all.spice`, whose lines 74–75 include the
+   SRAM pass and latch subcircuits. Their MOS instances select
+   `sky130_fd_pr__special_nfet_pass__model` and `sky130_fd_pr__special_nfet_latch__model`,
+   respectively. The published SRAM span therefore covers different devices
+   from the ones instantiated by `dfrtp_1`.
+
+   In the pinned `libs.ref/sky130_fd_pr/spice/` directory, both
    `sky130_fd_pr__special_nfet_01v8__tt.pm3.spice` and
    `sky130_fd_pr__nfet_01v8__tt.pm3.spice` give the same nominal
    electrical oxide thickness (`toxe = 4.148e−9 m` with mismatch off).
@@ -735,21 +769,22 @@ outside its published model span (Open item 6).
    | `TOP_P` | `xcmp.XM_INP` | `TOP_P − GND` | `TOP_P − xcmp.TAIL` | `xfe.XMsw_p` | `GND − TOP_P` |
    | `TOP_N` | `xcmp.XM_INN` | `TOP_N − GND` | `TOP_N − xcmp.TAIL` | `xfe.XMsw_n` | `GND − TOP_N` |
 
-   The PDK table above gives limits for `V_GS` and `V_BS` and gives no
-   separate `V_GB` range. The isolated bench obtains 2.69716 V relative
-   to ground with an ideal switch initializing the CDAC to `Vcm = VDD/2`.
-   It omits the comparator, sampling front end and SAR logic, so that value
-   cannot establish the integrated extrema of any of the pairs above.
+   Gate-to-body bias contributes to the electric field across the comparator
+   input gate oxide. The PDK gives no separate `V_GB` limit or oxide-field
+   rating here. For scale, the isolated CDAC's 2.69716 V nominal and
+   2.96629 V high-supply top-plate readings are 1.38× and 1.52× the
+   1.95 V `V_GS` endpoint. The isolated bench initializes the array to
+   `VDD/2` with an ideal switch and omits the comparator, sampling front end
+   and SAR logic. Those ratios alone establish neither an assembled-device
+   terminal voltage nor an oxide stress rating.
 
-   A replay of the assembled ideal-rail deck at TT/27 °C/1.80 V illustrates
-   the distinction. Taking the minimum and maximum of each `TOP − xcmp.TAIL`
-   waveform over 3.2–4.2 µs gave +0.374977 to +1.12565 V for `XM_INP`
-   and −0.507741 to +0.983779 V for `XM_INN`. The latter minimum falls
-   below the published 0 V lower endpoint for drawn `V_GS` in this one
-   conversion. [December ideal deck](../../sim/supply-impedance-sensitivity/corners/20261204-090452-2b960af0/ideal__tt_27c_1.80v.cir) ·
-   [Replay details](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7408154082)
+   In the assembled ADC, evaluate `TOP_P − xcmp.TAIL` and
+   `TOP_N − xcmp.TAIL` point by point to check the comparator's drawn
+   `V_GS`. The archived nominal ideal-rail deck measures the clock margins
+   over 3.2–4.2 µs and has no measurement of either comparator difference.
+   [December ideal deck](../../sim/supply-impedance-sensitivity/corners/20261204-090452-2b960af0/ideal__tt_27c_1.80v.cir)
 
-   The worst-case rating for these nodes and the CDAC plate differential
-   remains **OPEN**. Qualification requires simultaneous terminal voltages
-   in the assembled converter across the input range, conversion phases
-   and ratified corner set.
+   Worst-case terminal voltages at the summing nodes and plate differentials
+   across all 28 MiM instance lines remain **open**. Qualification requires
+   simultaneous terminal voltages in the assembled converter across the input
+   range, conversion phases and ratified corners.
