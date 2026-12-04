@@ -164,7 +164,7 @@ pin windows on the current design is **open**.
 
 | Pin / quantity | Limit | Kind of limit | Sourced from |
 |---|---|---|---|
-| `VDD` (analog supply) | 0 to **1.95 V** | PDK model-validity bound | `nfet_01v8`/`pfet_01v8` `V_DS`/`V_GS` |
+| `VDD` (analog supply) | 0 to **1.95 V** above `GND`, an external rail-span constraint; the separate terminal check is `XM_RST_P`: `VGS = CLKN − VDD` must stay within −1.95 V to 0, and with `CLKN` low at `VGND` that needs `VDD − VGND ≤ 1.95 V` (at `GND = 0`, `VDD = 1.95 V`, `VGND = −15 mV`, `VGS = −1.965 V`) | chosen external rail-span window; the published terminal-pair span applies per device, not to the supply pin by itself | `pfet_01v8` `V_GS` (`XM_RST_P`, `CLKN` driven from the digital rails by `xinv_clkcap`) and `V_DS`/`V_GS` of the other core FETs |
 | `VPWR` (digital supply) | 0 to **1.95 V** above `VGND` | Necessary rail-span ceiling for rail-to-rail input drive | At opposite clock levels, `dfrtp_1` X17 (NFET) and X18 (HVT PFET) each see the full rail span across gate and source. The 84 `special_nfet_01v8` devices have no sourced model span (Open item 8). |
 | 3a. `VINP`, `VINN` (analog inputs) | 0 to **1.95 V** above `GND`, never above `VDD` | chosen external drive window within the body–source bounds (internal bootstrap nodes in Open item 6) | `nfet_01v8`/`pfet_01v8` body–source spans |
 | 3b. `VCM` (common-mode input) | 0 to **1.95 V** above `GND`, never above `VDD` | chosen external drive window within the body–source bounds. At every `VCM` with `VPWR > VGND`, at least one fixed-gate switch is outside its published gate–source model span. | `XMoff_p_cmn` requires `VCM ≤ VGND` and `XMoff_p_cmp` requires `VCM ≥ VPWR` (derivation below) |
@@ -558,7 +558,8 @@ outside its published model span (Open item 6).
 
    **Pin check on the November package run.** Its [TT deck](../../sim/supply-impedance-sensitivity/corners/20261106-200009-13a2d50/package__tt_27c_1.80v.cir)
    drives the references and digital inputs from the board star. In the
-   3.2–4.2 µs window three fixed drive levels cross their die-pin windows.
+   3.2–4.2 µs window three fixed drive levels cross their die-pin windows,
+   and the switching `CLK` crosses both of its bounds (below the table).
 
    | Pin | Drive at board star | Excursion outside chosen die-pin window |
    |---|---|---|
@@ -566,10 +567,16 @@ outside its published model span (Open item 6).
    | `VREFN` | 0 V | 4.51 mV below maximum analog `GND` (+4.50875 mV) |
    | `RST_B` | 1.800 V | 5.34 mV above minimum `VPWR` (1.79466 V) |
 
-   Full-window `CLK` compliance remains **open**. The clock switches during
-   3.2–4.2 µs, and the TT deck measures each die rail separately. Checking
-   the clock requires the minima of `CLK − VGND` and `VPWR − CLK`, each
-   evaluated at matching times throughout that window.
+   `CLK` also crosses its die-pin window. A replay of the same TT package
+   deck (ngspice-47, pinned PDK) with two added `.meas` cards over
+   3.2–4.2 µs gave `min(CLK − VGND)` = −3.781 mV (at 3.910 µs) and
+   `min(VPWR − CLK)` = −4.752 mV (at 3.618 µs). Both sides of the chosen
+   window fail in this case, so `CLK` joins `VREFP`, `VREFN` and `RST_B` as a
+   drive that leaves the window. The replay was a single TT/27 °C/1.80 V run
+   and the deck is the committed one, only the two measurements were added.
+   Reviewer EE's independent replay reported −3.771 mV and −4.566 mV for the
+   same two quantities; the difference is not reconciled here, and both cross
+   the window. Broader PVT qualification of `CLK` remains **open**.
 
    A reference drive that tracks die `VDD` and `GND` at the reference pins
    satisfies the analog-rail window of row 4. `VREFP` must also meet
@@ -577,8 +584,8 @@ outside its published model span (Open item 6).
    `VDD` is compliant only while `VDD − VGND` is within 0 to 1.95 V; at
    `VDD = 1.95 V` that needs `VGND ≥ GND`. Digital drive must likewise stay within the
    instantaneous digital rails. The November TT run stayed inside the
-   historical allocation while the three fixed board drives crossed their
-   pin windows.
+   historical allocation while the three fixed board drives and the switching
+   `CLK` crossed their pin windows.
 
 8. **`sky130_fd_pr__special_nfet_01v8` on `VPWR`.** Four of these sit in each
    `sky130_fd_sc_hd__dfrtp_1`, which the netlist instantiates 21 times

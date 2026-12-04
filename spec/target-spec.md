@@ -238,7 +238,7 @@ of die-return motion and the pin windows on the current design is **open**.
 
 | Pin / quantity | Limit | Kind of limit |
 |---|---|---|
-| `VDD` (analog supply) | 0 to `1.95 V` | PDK model-validity bound |
+| `VDD` (analog supply) | 0 to `1.95 V` above `GND`, an external rail-span constraint; separate terminal check: `XM_RST_P` needs `VDD − VGND ≤ 1.95 V` with `CLKN` low at `VGND` (DR-026) | chosen external rail-span window; the published terminal-pair span applies per device, not to the supply pin by itself |
 | `VPWR` (digital supply) | 0 to `1.95 V` above `VGND` | Necessary rail-span ceiling for rail-to-rail input drive, from the clock NFET and HVT PFET gate–source spans in `dfrtp_1` (DR-026). The 84 special NFETs remain open below. |
 | 3a. `VINP`, `VINN` (analog inputs) | 0 to `1.95 V` above `GND`, never above `VDD` | chosen external drive window within the body–source bounds (internal bootstrap nodes in DR-026, item 6) |
 | 3b. `VCM` (common-mode input) | 0 to `1.95 V` above `GND`, never above `VDD` | chosen external drive window within the body–source bounds. The fixed-gate NFET requires `VCM ≤ VGND` and the fixed-gate PFET requires `VCM ≥ VPWR`. At every `VCM` with `VPWR > VGND`, at least one switch is outside its published gate–source model span (DR-026). |

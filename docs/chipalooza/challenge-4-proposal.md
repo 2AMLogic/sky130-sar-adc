@@ -225,7 +225,7 @@ and no row of §4 is relaxed or moved by this pass.
 | Proposal states "the type of IP block", and the block "should be … useful within the context of a system-on-chip" | §1 — a 10-bit differential charge-redistribution SAR ADC, a block class an SoC routinely needs; the device inventory behind that description is re-derived from [`design/sar_adc_top.spice`](../../design/sar_adc_top.spice) by check 20 of the [citation gate](check_proposal_citations.py) rather than asserted. The page points participants at the earlier Efabless challenge's designs as a starting point; per `CLAUDE.md`'s clean-room rule this design takes nothing from any of them, which costs nothing here — the page permits reuse, it does not require it | **MET** |
 | "List of I/O, including test ports" | §2.2 pad table (every port categorised against a slot) and §2.3's verbatim `.subckt sar_adc_top` port list; both are machine-checked against `design/sar_adc_top.spice` by check 10 of the [citation gate](check_proposal_citations.py), so a port cannot be added, dropped or re-categorised here without failing CI | **MET** for the port list. For the additional clause in `get-involved.html`, see the per-pad declarations in §2.2.3 and the source comparison in §2.2.4. |
 | "Functional description of the IP block" | §3 | **MET** |
-| "A target specification with all relevant characteristics, including average, minimum, and maximum values (as appropriate), **and absolute limits**" | §4 carries a `Target (min/typ/max)` column and a per-row verdict for every row, traced to [`spec/target-spec.md`](../../spec/target-spec.md) or a dated `sim/` record. §4 and [DR-026](../../spec/decision-records/DR-026-absolute-maximum-ratings.md) apply PDK model-validity bounds to the supplies and CDAC unit-cap plates. The PDK gives no foundry stress rating for these devices. The digital rail-span ceiling follows from the clock-input gate–source checks. The 84 `special_nfet_01v8` devices in `dfrtp_1` have no sourced model span. DR-026 chooses rail-tracking external drive windows for the signal inputs and output back-drive. Row 14 records an informational historical allocation of ±15 mV for die-return motion during the 12 MHz midscale conversion (3.2–4.2 µs) in the earlier bonded, decoupled package simulation. The current-design repeat covers TT/27 °C/1.80 V only. Joint qualification with the pin windows remains open (§4). Pin undershoot, operating and storage temperature, ESD/latch-up, internal bootstrap nodes, the special NFETs and the CDAC summing nodes remain open. DR-003 requires verification at 1.62, 1.80 and 1.98 V. The top point exceeds the 1.95 V device model ceiling and awaits operator disposition. | **PARTIAL — min/typ/max MET; absolute limits STATED for the bounded pin classes, remaining rows still open, DR-026 unratified** (§7 item 12) |
+| "A target specification with all relevant characteristics, including average, minimum, and maximum values (as appropriate), **and absolute limits**" | §4 carries a `Target (min/typ/max)` column and a per-row verdict for every row, traced to [`spec/target-spec.md`](../../spec/target-spec.md) or a dated `sim/` record. §4 and [DR-026](../../spec/decision-records/DR-026-absolute-maximum-ratings.md) apply a PDK model-validity bound to the CDAC unit-cap plates and state the supply limits as external rail-span constraints with a separate terminal check (`XM_RST_P` for `VDD`). The PDK gives no foundry stress rating for these devices. The digital rail-span ceiling follows from the clock-input gate–source checks. The 84 `special_nfet_01v8` devices in `dfrtp_1` have no sourced model span. DR-026 chooses rail-tracking external drive windows for the signal inputs and output back-drive. Row 14 records an informational historical allocation of ±15 mV for die-return motion during the 12 MHz midscale conversion (3.2–4.2 µs) in the earlier bonded, decoupled package simulation. The current-design repeat covers TT/27 °C/1.80 V only. Joint qualification with the pin windows remains open (§4). Pin undershoot, operating and storage temperature, ESD/latch-up, internal bootstrap nodes, the special NFETs and the CDAC summing nodes remain open. DR-003 requires verification at 1.62, 1.80 and 1.98 V. The top point exceeds the 1.95 V device model ceiling and awaits operator disposition. | **PARTIAL — min/typ/max MET; absolute limits STATED for the bounded pin classes, remaining rows still open, DR-026 unratified** (§7 item 12) |
 | "An outline of a test plan for validating the IP block through measurement" | §5, written against the current port list and gated for port parity by the citation gate's test-plan check | **MET** |
 | "List of any equipment available for use in testing" and "CVs of the designers", both "sent separately from the proposal document" | Outside this document by the page's own instruction, and outside what this repository holds: both are operator-held material | **N/A here — operator action** |
 | "personal and institutional details are to be left out of the main proposal document" | This document names no individual. The single institutional string in it is §8's Apache-2.0 attribution line ("Copyright 2026 2AM Logic"), which is a licence fact rather than designer identification — removing it would misstate the licence this repository ships under | **Flagged, not changed** — whether the organisers read a licence copyright line as an institutional detail is theirs to say, not this pass's to assume |
@@ -2268,7 +2268,11 @@ own domain return (`GND` for the analog domain, `VGND` for the digital
 domain, per §2.1 and
 [DR-010](../../spec/decision-records/DR-010-digital-supply-domain-partition.md)):
 
-- **`VDD` (analog supply)** — 0 to `1.95 V`.
+- **`VDD` (analog supply)** — 0 to `1.95 V` above `GND`, an external
+  rail-span constraint rather than a model-validity bound on the supply pin.
+  The separate terminal check is `XM_RST_P`: its `VGS = CLKN − VDD` must stay
+  within −1.95 V to 0, and with `CLKN` low at `VGND` that needs
+  `VDD − VGND ≤ 1.95 V` (DR-026).
 - **`VPWR` (digital supply)** — 0 to `1.95 V` above `VGND`. This ceiling
   is necessary for rail-to-rail clock drive. At opposite clock levels, the
   `dfrtp_1` input NFET X17 and HVT PFET X18 each see the full rail span
@@ -2304,10 +2308,11 @@ domain, per §2.1 and
   for externally imposed offsets remain open. At a crossing, evaluate each
   pin window against the receiving domain's rails at the same instant. In the TT repeat,
   board-driven `VREFP`, `VREFN` and `RST_B` cross their chosen die-pin
-  windows by 5.19, 4.51 and 5.34 mV respectively. Full-window `CLK`
-  compliance remains open. The TT deck measures each die rail separately.
-  Checking the switching clock requires the time-aligned minima of
-  `CLK − VGND` and `VPWR − CLK` over 3.2–4.2 µs (DR-026, item 7).
+  windows by 5.19, 4.51 and 5.34 mV respectively. The switching `CLK` also
+  crosses both bounds of its window: a single-run replay of the TT deck over
+  3.2–4.2 µs gave `min(CLK − VGND)` = −3.781 mV and
+  `min(VPWR − CLK)` = −4.752 mV (DR-026, item 7). Broader PVT qualification
+  of `CLK` remains open.
 - **Open, with no number stated**: pin undershoot below the domain return
   (carried open — the PDK publishes no pin rating; the device-pair rule
   gives only a necessary bound of −0.3 V on `VINP`/`VINN`, not promoted to a
