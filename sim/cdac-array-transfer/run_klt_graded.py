@@ -76,6 +76,17 @@ STEP_EXPRESSIONS = {
 }
 STEP_BOUNDS = {name: ("V", {"min": 0}) for name in STEP_EXPRESSIONS}
 CHECK_BOUNDS = {**VREF_BOUNDS, **STEP_BOUNDS}
+INFORMATIONAL_VOLTAGES = {
+    **{f"vtop_{side}_{code}": f"v(top_{code}{side})" for code in CODES for side in ("p", "n")},
+    "v_vdd": "v(vdd)",
+    "v_vrefp": "v(vrefp)",
+    "vref_diff": "par('v(vrefp,vrefn)')",
+}
+MEASUREMENT_BOUNDS = {
+    **dict.fromkeys(INFORMATIONAL_VOLTAGES, ("V", None)),
+    "q_vrefp": ("C", None),
+    **CHECK_BOUNDS,
+}
 
 #: Charge-equivalent switched-unit count for `q_vrefp`. For one array side
 #: whose `sw` of 512 unit positions step their bottom plates from VREFN to
@@ -119,15 +130,27 @@ def _baseline_cid(corner: dict) -> str:
 def _named_measurements(container: dict, source: str, names):
     if not isinstance(container, dict) or not isinstance(container.get("measurements"), list):
         raise ValueError(f"{source} requires a measurements list")
-    measurements = container["measurements"]
-    for name in names:
-        matches = [m for m in measurements if isinstance(m, dict) and m.get("name") == name]
-        if len(matches) != 1:
+    by_name = {}
+    for measurement in container["measurements"]:
+        if not isinstance(measurement, dict) or not isinstance(measurement.get("name"), str):
+            raise ValueError(f"{source} requires a named measurement")
+        name = measurement["name"]
+        if name in by_name:
             raise ValueError(f"{source} must contain exactly one {name} measurement")
-        yield name, matches[0]
+        if "spec_row" in measurement:
+            raise ValueError(f"{source} {name} must be untagged")
+        if name not in CHECK_BOUNDS and (
+            measurement.get("limits") is not None or measurement.get("margin") is not None
+        ):
+            raise ValueError(f"{source} {name} is informational and must have no limits or margin")
+        by_name[name] = measurement
+    for name in names:
+        if name not in by_name:
+            raise ValueError(f"{source} must contain exactly one {name} measurement")
+        yield name, by_name[name]
 
 
-def _measurements(container: dict, source: str, bounds=CHECK_BOUNDS):
+def _measurements(container: dict, source: str, bounds=MEASUREMENT_BOUNDS):
     for name, measurement in _named_measurements(container, source, bounds):
         unit, limits = bounds[name]
         if measurement.get("unit") != unit:
@@ -139,8 +162,6 @@ def _check_definitions(container: dict, source: str) -> None:
     for name, limits, measurement in _measurements(container, source):
         if source == "report" and not measurement.get("status"):
             raise ValueError(f"{source} {name} requires a measurement status")
-        if "spec_row" in measurement:
-            raise ValueError(f"{source} {name} must be untagged")
         if measurement.get("limits") != limits:
             raise ValueError(f"{source} {name} must use limits {limits}")
 
@@ -156,9 +177,8 @@ def _graded_request_sha256() -> str:
         raise ValueError("graded request requires a single tran analysis with args 0.05n 500n")
 
     samples = {
-        **{f"vtop_{side}_{code}": f"v(top_{code}{side})" for code in CODES for side in ("p", "n")},
-        **{f"v_{node}": f"v({node})" for node in ("vdd", "vrefp", "vrefn")},
-        "vref_diff": "par('v(vrefp,vrefn)')",
+        **INFORMATIONAL_VOLTAGES,
+        "v_vrefn": "v(vrefn)",
         "vref_ratio": "par('v(vrefp,vrefn)/v(vdd)')",
         **{name: f"par('{expr}')" for name, expr in STEP_EXPRESSIONS.items()},
     }
@@ -175,12 +195,13 @@ def _graded_request_sha256() -> str:
 def _check_results(corner: dict) -> None:
     source = f"corner {corner.get('corner_id')}"
     for name, limits, result in _measurements(corner, source):
-        if "spec_row" in result:
-            raise ValueError(f"{source} {name} must be untagged")
         value = result.get("value")
         if not klt_sim.finite(value) or not result.get("status"):
             raise ValueError(f"{source} {name} requires a finite value and measurement status")
-        if result["status"] == "pass":
+        if limits is None:
+            if result["status"] != "pass":
+                raise ValueError(f"{source} {name} measurement status is {result['status']!r}")
+        elif result["status"] == "pass":
             if value < limits["min"] or ("max" in limits and value > limits["max"]):
                 raise ValueError(f"{source} {name} reports pass with value {value} outside {limits}")
             margin = result.get("margin")

@@ -34,7 +34,6 @@ class GradedRecordTest(unittest.TestCase):
         self.scratch = Path(tmp.name)
         self.work = self.scratch
         self.report = untagged_report()
-        self.stdout = io.StringIO()
 
     def record(self, *args, mode="--record"):
         # Isolate repeated calls in subtests, including append-only outputs.
@@ -43,9 +42,14 @@ class GradedRecordTest(unittest.TestCase):
         baseline = f"{graded.BASELINE_RECORD}.md"
         (self.work / "records" / baseline).symlink_to(BENCH / "records" / baseline)
         if mode == "--reanalyze":
-            archive = self.work / "klt-sim" / ARCHIVE.parent.name
+            archive = self.work / "klt-sim" / args[0]
             archive.mkdir(parents=True)
-            (archive / "report.json").write_bytes(ARCHIVE.read_bytes())
+            if args[0] == ARCHIVE.parent.name:
+                (archive / "report.json").write_bytes(ARCHIVE.read_bytes())
+            else:
+                (archive / "report.json").write_text(json.dumps(self.report))
+                (archive / "request-graded.json").write_bytes(graded.REQUEST.read_bytes())
+        self.stdout = io.StringIO()
         with (
             patch.object(graded, "EXPERIMENT_DIR", self.work),
             patch.object(graded.klt_sim, "submit", return_value=self.report) as submit,
@@ -281,6 +285,64 @@ class GradedRecordTest(unittest.TestCase):
                         definitions.append(meas.copy())
                     self.record()
                     self.assert_refused()
+
+    def test_charge_sign_cannot_grade_sampling_cap_on_submission_or_replay(self):
+        request = json.loads(graded.REQUEST.read_text())
+        grading = {"spec_row": "sampling_cap", "limits": {"max": 0}}
+        next(m for m in request["measurements"] if m["name"] == "q_vrefp").update(grading)
+        edited = self.scratch / "request-graded.json"
+        edited.write_text(json.dumps(request))
+        with patch.object(graded, "REQUEST", edited):
+            self.record().assert_not_called()
+            self.assert_refused()
+            self.assertIn("request q_vrefp", self.stdout.getvalue())
+
+        definition = next(m for m in self.report["measurements"] if m["name"] == "q_vrefp")
+        definition.update(grading)
+        self.record("20261204-000000-abcdef0", mode="--reanalyze").assert_not_called()
+        self.assert_refused()
+        self.assertIn("report q_vrefp", self.stdout.getvalue())
+
+    def test_informational_measurements_require_their_units_and_reject_grading(self):
+        for source, container in (("request", json.loads(graded.REQUEST.read_text())),
+                                  ("report", self.report)):
+            for measurement in container["measurements"]:
+                if measurement.get("limits") is not None:
+                    continue
+                for change in ({"unit": "s"}, {"limits": {"max": 0}}, {"spec_row": "sampling_cap"}):
+                    name = measurement["name"]
+                    with self.subTest(source=source, name=name, change=change):
+                        with patch.dict(measurement, change), self.assertRaisesRegex(
+                            ValueError, f"{source} {name}"
+                        ):
+                            graded._check_definitions(container, source)
+
+    def test_partial_batch_refuses_incomplete_measurements_before_arithmetic(self):
+        self.report.update(status="error", passed=8, errored=1)
+        corner = self.report["corners"][-1]
+        corner["status"] = "error"
+        for result in corner["measurements"]:
+            with self.subTest(name=result["name"]), patch.dict(result, status="error", value=None):
+                self.record()
+                self.assert_refused()
+                self.assertIn(f"corner {corner['corner_id']} {result['name']}", self.stdout.getvalue())
+
+    def test_informational_corner_requires_one_valid_ungraded_result(self):
+        corner = self.report["corners"][0]
+        results = corner["measurements"]
+        charge = next(m for m in results if m["name"] == "q_vrefp")
+        for change in ({"value": True}, {"value": float("nan")}, {"value": float("inf")},
+                       {"unit": "V"}, {"status": "error"}, {"margin": 0},
+                       {"spec_row": "sampling_cap"}):
+            with self.subTest(change=change), patch.dict(charge, change):
+                self.record()
+                self.assert_refused()
+                self.assertIn(f"corner {corner['corner_id']} q_vrefp", self.stdout.getvalue())
+        results.remove(charge)
+        self.record()
+        self.assert_refused()
+        self.assertIn(corner["corner_id"], self.stdout.getvalue())
+        self.assertIn("exactly one q_vrefp", self.stdout.getvalue())
 
     def test_passing_corner_requires_finite_in_range_reference_measurements(self):
         for name, value in (("vref_ratio", 0.9), ("vref_ratio", 1.00002),
