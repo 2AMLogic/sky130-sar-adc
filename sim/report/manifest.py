@@ -570,6 +570,15 @@ ROWS: tuple[Row, ...] = (
         sim_citations=("sim/cdac-array-transfer/records/20261001-120402-d24f700.md",),
         layout_citations=("layout/cdac-array/reports/20261001-133221-7487784/record.md",),
     ),
+    # Reconciliation pointer (issue #1213): `sim/comparator-decision/records/
+    # 20261204-100428-0cb59e70.md` and `spec/decision-records/
+    # DR-029-comparator-ac-noise-balanced-drive-and-referral.md` (`Status:
+    # proposed`) show that raw `inoise_total` (`0.3934..0.6111 mV rms`) is
+    # already differential-referred against a coupled +/-0.5 V drive, so
+    # `0.8643 mV rms` carries a `sqrt(2)` double-count. Per #505's standing
+    # policy for unratified DRs (and because T1 item `8.analog` hash-pins
+    # `docs/characterization-report.md`), this row stays confirmed unchanged on
+    # `20260906-065109-eedd532.md` until `DR-029` is ratified.
     Row(
         id="comparator-noise",
         spec_row="Comparator input-referred noise",

@@ -92,17 +92,26 @@ from harness import corners as corners_mod, evidence, measure, pdk
 # and it would have selected the same model had the numbers come out the
 # other way round.
 #
-# The AC stimulus is single-ended (Vinp gets AC=1, Vinn stays pure DC), and
-# ngspice's `inoise_total` (referred back through Vinp) is reported as a
-# SINGLE-ENDED input-referred rms noise voltage. For a symmetric
-# differential pair with uncorrelated per-side noise contributions, the
-# standard diff-pair noise-doubling result gives
-# differential-input-referred variance = 2x the single-ended value, i.e.
-# rms_differential = sqrt(2) * rms_single_ended -- this repo does not derive
-# that identity from scratch here; it is applied as a named, flagged
-# approximation and stated as such in the record, per DR-003 Item 4's own
-# deferral of the noise-verification methodology to "the future comparator-
-# topology DR."
+# The AC stimulus in the historical `noise` / `noise-corners` deck is
+# single-ended (Vinp gets AC=1, Vinn stays pure DC), and ngspice's
+# `inoise_total` (referred back through Vinp) was historically treated as a
+# SINGLE-ENDED input-referred rms noise voltage and multiplied by `sqrt(2)`
+# (`rms_differential = sqrt(2) * rms_single_ended`, per DR-003 Item 4 / DR-004
+# Decision Sec.2).
+#
+# RECONCILIATION (issue #1213, record `20261204-100428-0cb59e70` via `run.py
+# noise-drive`, routed through `spec/decision-records/DR-029-comparator-ac-noise-balanced-drive-and-referral.md`,
+# `Status: proposed`): side-by-side `klt sim` comparison across all 9 ratified
+# OAT corners against a coupled +/-0.5 V AC balanced differential drive
+# (`tb_body_balanced.spice`, referred through `Vdiff`) shows identical
+# differential gain (`0.0000%` delta) and identical raw `inoise_total`
+# (`inoise_bal / inoise_se = 1.000000`, `0.3934..0.6111 mV rms`). Because
+# `v(dip,din)` already sums both half-circuits' uncorrelated noise and 1 V on
+# `Vinp` already applies a 1 V differential input, raw `inoise_total` is
+# already differential-referred and `sqrt(2) x inoise_total` double-counted by
+# `sqrt(2)`. `_noise_deck()`'s default (`DRIVE_SINGLE_ENDED`) and
+# `NoiseResult.differential_rms_v` keep their historical definitions while
+# `DR-029` is `proposed` so prior committed records remain byte-reproducible.
 
 # --- AC drive variants (issue #1213) ---------------------------------------
 #
@@ -384,7 +393,11 @@ def write_noise_campaign_evidence(
         "No spec row is relaxed to make this result pass or fail -- the ratified "
         "baseline/stretch thresholds above are quoted verbatim from "
         "spec/target-spec.md, per CLAUDE.md's 'do not relax a spec line to make a "
-        "result pass' rule."
+        "result pass' rule. Reconciliation pointer (issue #1213): "
+        "`sim/comparator-decision/records/20261204-100428-0cb59e70.md` and "
+        "`spec/decision-records/DR-029-comparator-ac-noise-balanced-drive-and-referral.md` "
+        "(`Status: proposed`) show `sqrt(2) x inoise_total` double-counts by `sqrt(2)` "
+        "against a coupled +/-0.5 V differential drive."
     )
     a("")
     a("- **Data provenance**: model-card-monte-carlo (sky130A BSIM4 device noise "
@@ -479,7 +492,10 @@ def write_noise_evidence(
         f"({result.differential_rms_v * 1000:.4f} mV rms) is reported as-is, without "
         "adjusting the topology or sizing to force a particular pass/fail outcome, "
         "per CLAUDE.md's 'no claim without a testbench' / 'do not relax a spec line "
-        "to make a result pass' rules."
+        "to make a result pass' rules. See `sim/comparator-decision/records/"
+        "20261204-100428-0cb59e70.md` and `DR-029` (`Status: proposed`, issue #1213) "
+        "for the balanced +/-0.5 V referral comparison showing raw `inoise_total` "
+        "is already differential-referred."
     )
     a("")
     a("- **Data provenance**: model-card-monte-carlo (sky130A BSIM4 device noise "
