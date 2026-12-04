@@ -15,18 +15,11 @@ inventing a tolerance (CLAUDE.md: agents do not choose spec tolerances):
                and VDD. The ratio and VREFN limits check their applied
                values across the corner grid. The DUT cannot affect
                either voltage readback, so V_REF is a coverage gap (#1021).
-  LSB          NOT graded in-envelope. The per-corner differential step is
-               measured (mono steps + vdiff values) but the ratified row
-               gives no tolerance on its deviation from
-               `2*V_REF/2^N = 3.5156 mV`, so no pass condition is written;
-               the step deviation is reported informationally and the gap
-               decision is owned by
-               spec/decision-records/DR-026-cdac-row-tolerance-decisions.md
-               (proposed). Monotonicity/polarity carry limits but NO
-               spec_row tag on purpose: a passing monotonicity check must
-               not be readable by the signoff grader as the LSB row being
-               covered (that is exactly the "widen the envelope to cover
-               the row" move issue #1021 rejects).
+  LSB          The reference span and 10-bit resolution give the ideal ADC
+               LSB. The five complementary subarray codes sample CDAC levels
+               at intervals of 256, 256, 256 and 254 ADC LSBs. Their level
+               and interval errors are informational. The monotonicity checks
+               carry no spec_row tag. DR-026 proposes how to grade the ADC row.
   Sampling cap NOT graded in-envelope. The exact structural values (plate
                side 1.9000 um, 512 positions/side) are re-checked by this
                runner via run_transfer.check_structural_sizing(); the
@@ -265,7 +258,7 @@ def write_record(
             v_vrefn=m["v_vrefn"]["value"],
             v_vrefn_status=m["v_vrefn"]["status"],
             lsb_derived_mv=2 * (m["v_vrefp"]["value"] - m["v_vrefn"]["value"]) / 1024 * 1000.0,
-            step_dev_pct=max(
+            interval_error_pct=max(
                 abs((per_code[c2]["vdiff"] - per_code[c1]["vdiff"])
                     / (per_code[c2]["ideal"] - per_code[c1]["ideal"]) - 1.0) * 100.0
                 for c1, c2 in zip(CODES, CODES[1:])
@@ -310,12 +303,10 @@ def write_record(
         "over the ratified corner set. V_REF coverage is a GAP (#1021): "
         "ideal sources set VREFP, VREFN and VDD independently of the CDAC. "
         "The reference readbacks check the stimulus configuration. "
-        "LSB (per-corner differential step deviation: "
-        "no ratified tolerance, decision owned by "
-        "spec/decision-records/DR-026-cdac-row-tolerance-decisions.md, "
-        "proposed) and Sampling cap (structural plate geometry re-checked "
-        "exactly; electrical C_u observed via reference charge, same "
-        "missing-tolerance decision) remain coverage gaps."
+        "The ideal ADC LSB is derived from the applied reference span. "
+        "The isolated CDAC bench measures five levels and no converter thresholds. "
+        "Differential LSB and electrical sampling capacitance remain coverage "
+        "gaps pending proposed DR-026."
     )
     a(
         "- **Netlist provenance**: same DUT as the pilot request -- "
@@ -326,10 +317,7 @@ def write_record(
         "and sizing). Request: `sim/cdac-array-transfer/testbench/klt/"
         "request-graded.json` (sha256 "
         f"`{request_sha256}`); analysis tran step 0.05n "
-        "(finer than the pilot's 0.5n so the reference-charge integral "
-        "resolves the ~0.2 n switching event; the settled t=500n FIND "
-        "values can still shift at the last printed digit -- see the "
-        "baseline-agreement probe below)."
+        "(the pilot uses 0.5n). The top-plate voltage samples are taken at 500 ns."
     )
     a(
         corners_mod.corner_matrix_summary_line(
@@ -365,8 +353,9 @@ def write_record(
         f"sampled voltage-level error |vdiff - ideal| = {max_err_mv:.4f} mV across "
         "corners/codes. The table separately gives the largest relative interval "
         "error at each corner, comparing each measured voltage difference with "
-        "the ideal difference at its two codes (spans of 128, 128, 128 and 127 codes). The "
-        "per-corner LSB derived from the applied reference "
+        "the ideal difference at its two subarray codes. One complementary subarray "
+        "increment is two ideal ADC LSBs. The four intervals span 256, 256, 256 "
+        "and 254 ADC LSBs. The per-corner LSB derived from the applied reference "
         "(`2*(v_vrefp-v_vrefn)/2^N`) and per-corner electrical unit cap "
         "from the reference charge are tabulated below. The electrical C_u "
         "derivation: q_vrefp integrates i(Vrefp) over the whole transient; "
@@ -376,9 +365,9 @@ def write_record(
         "plate's redistribution returns the rest), so cu_elec = "
         f"|q_vrefp|/(vdd*{SWITCHED_UNITS_EQ:.9f}). Measured range "
         f"{cu_min:.4f} - {cu_max:.4f} fF vs the ratified `C_u ~= 8.66 fF` "
-        "(a model '≈' figure): the delta includes switch channel-charge "
-        "injection and crowbar, is corner-dependent, and is exactly the "
-        "quantity DR-026 exists to bound."
+        "(design estimate). The integral includes reference current throughout "
+        "the 500 ns transient. The individual contributions of capacitive charge, "
+        "switching current and leakage have not been isolated."
     )
     if note:
         a(f"- **Note**: {note}")
@@ -420,13 +409,13 @@ def write_record(
     a("")
     a("## Per-corner results")
     a("")
-    a("| corner-id | vref_ratio (status) | v_vrefn V (status) | LSB derived mV | max step dev % | cu_elec fF | monotonic | polarity | min gap V |")
+    a("| corner-id | vref_ratio (status) | v_vrefn V (status) | LSB derived mV | max interval error % | cu_elec fF | monotonic | polarity | min gap V |")
     a("|---|---|---|---|---|---|---|---|---|")
     for r in rows:
         a(
             f"| `{r['corner_id']}` | {r['vref_ratio']:.6g} ({r['vref_ratio_status']}) "
             f"| {r['v_vrefn']:.6g} ({r['v_vrefn_status']}) | {r['lsb_derived_mv']:.4f} "
-            f"| {r['step_dev_pct']:.3f} | {r['cu_elec_ff']:.4f} "
+            f"| {r['interval_error_pct']:.3f} | {r['cu_elec_ff']:.4f} "
             f"| {'YES' if r['monotonic'] else 'NO'} | {'YES' if r['correct_sign'] else 'NO'} "
             f"| {r['min_gap']:.6g} |"
         )
@@ -445,14 +434,14 @@ def write_record(
             "under the pilot's |delta| <= 2e-5 V rule "
             f"({cmp_res.get('pairs_compared', '?')} pairs, max |delta| "
             f"{cmp_res.get('max_abs_delta_v') or float('nan'):.3g} V). That rule "
-            "is issue #811's gate, not a spec value: it is reported, not "
-            "widened or reinterpreted. This run differs from the baseline in "
-            f"PDK pin (worker {worker_pdk.rpartition(' @ ')[2][:8]}... vs baseline "
-            f"{_baseline_pdk_commit(BASELINE_RECORD)[:8]}...), host, "
-            "ngspice build, and tran step (0.05n here vs 0.5n) -- none "
-            "separated; the pilot record 20261106-190301-7bdf8c4 saw the "
-            "same failure mode at `ff_27c_1.80v` (3e-05 V) with the "
-            "baseline-matching 0.5n step, so the step is not its cause."
+            "is the #811 comparison limit. The pilot (20261106-190301-7bdf8c4) "
+            "recorded a 30 µV maximum at ff/27 °C/1.8 V using the baseline's "
+            "0.5 ns step. This graded request uses 0.05 ns. Its worker PDK pin "
+            f"is {worker_pdk.rpartition(' @ ')[2][:8]} (baseline "
+            f"{_baseline_pdk_commit(BASELINE_RECORD)[:8]}). The comparisons do "
+            "not isolate timestep, models, host or simulator build. The cause "
+            "of the present discrepancy, including any timestep contribution, "
+            "remains unresolved."
         )
     a("")
     lines.extend(evidence.environment_block(

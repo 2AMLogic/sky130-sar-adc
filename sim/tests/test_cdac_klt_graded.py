@@ -196,6 +196,15 @@ class GradedRecordTest(unittest.TestCase):
                 self.record()
                 self.assert_refused()
 
+    def test_isolated_array_intervals_do_not_credit_the_adc_lsb(self):
+        request = json.loads(graded.REQUEST.read_text())
+        self.assertNotIn("lsb", [m.get("spec_row") for m in request["measurements"]])
+        for supply in (1.62, 1.8, 1.98):
+            adc_lsb = 2 * supply / 1024
+            levels = [graded.run_transfer.ideal_vdiff(code, supply) for code in graded.CODES]
+            for lo, hi, span in zip(levels[:-1], levels[1:], (256, 256, 256, 254), strict=True):
+                self.assertAlmostEqual((hi - lo) / adc_lsb, span)
+
     def test_ideal_five_codes_have_zero_interval_error(self):
         for corner in self.report["corners"]:
             vdd = corner["params"]["vdd_val"]
