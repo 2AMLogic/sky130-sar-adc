@@ -87,7 +87,10 @@ def make_submitter(workdir: Path, dut: dict, backend: str, runner=klt_sim.defaul
                    retry_wait_s: float = RETRY_WAIT_S, sleep=None):
     """`submit(f_mhz, corner_ids)` -> (UnitResults, run info). Reports are
     cached in `workdir` keyed by (frequency, corner set), so a campaign that
-    died partway resumes without re-spending completed fleet jobs."""
+    died partway resumes without re-spending completed fleet jobs. A cached
+    report is reused only when the deck and request beside it are unchanged;
+    one written beside different inputs is set aside as `report.stale-*.json`
+    and the probe is submitted again (issue #1212)."""
     # `--wait-for-capacity` and the request's `batch.capacity_wait_s` name the
     # SAME budget, so the flag is derived from the request rather than set
     # beside it: `--capacity-wait-s` can never be contradicted on the fleet by
@@ -99,10 +102,9 @@ def make_submitter(workdir: Path, dut: dict, backend: str, runner=klt_sim.defaul
     def submit(f_mhz: float, cids):
         key = hashlib.sha1(",".join(sorted(cids)).encode()).hexdigest()[:8]
         d = workdir / f"f{f_mhz:09.4f}MHz_{key}"
-        d.mkdir(parents=True, exist_ok=True)
-        (d / "tb.spice").write_text(dc.build_netlist(f_mhz, dut))
+        deck = dc.build_netlist(f_mhz, dut)
         req = dc.build_request("tb.spice", f_mhz, cids, timeout_s=timeout_s, backend=backend, batch=batch)
-        (d / "request.json").write_text(dc.dumps(req))
+        klt_sim.write_inputs(d, {"tb.spice": deck, "request.json": dc.dumps(req)})
         report = klt_sim.submit(
             d / "request.json", d / "out", backend=backend,
             capacity_wait_s=capacity_wait_s, runner=runner,
