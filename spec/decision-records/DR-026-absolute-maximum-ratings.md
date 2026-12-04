@@ -164,12 +164,12 @@ pin windows on the current design is **open**.
 
 | Pin / quantity | Limit | Kind of limit | Sourced from |
 |---|---|---|---|
-| `VDD` (analog supply) | 0 to **1.95 V** above `GND`. For each of `CLKN` and `SAMPLE_INT`, require `max(GND, VDD − 1.95 V) ≤ signal ≤ min(VDD, GND + 1.95 V)`, at both levels and through transitions. | External rail span and gate–source checks at the analog receivers | Comparator reset PFETs and tail NFET, and sampling inverter `XInvp/XInvn`. Check both comparator outputs on the return path to digital (next row). |
-| `VPWR` (digital supply) | 0 to **1.95 V** above `VGND`. For each comparator output `Q` (`COMP_OUT`, `OUTN_NC`), require `max(VGND, VPWR − 1.95 V) ≤ Q ≤ min(VPWR, VGND + 1.95 V)` during reset and evaluation. | Necessary rail-span ceiling for rail-to-rail clock drive and gate–source checks at both XNOR receivers | `dfrtp_1` X17/X18 and `xnor2_1` X3/X7. Use instantaneous die rails for both supply rows. Mux input trajectories and PVT qualification remain open. See item 8 for the 84 special NFETs. |
+| `VDD` (analog supply) | 0 to **1.95 V** above `GND`. For each of `CLKN` and `SAMPLE_INT`, require `max(GND, VDD − 1.95 V) ≤ signal ≤ min(VDD, GND + 1.95 V)`, at both levels and through transitions. | External rail span and gate–source checks at the analog receivers. The nominal ideal-rail simulation samples `SAMPLE_INT` outside this window on both sides (below). | Comparator reset PFETs and tail NFET, and sampling inverter `XInvp/XInvn`. Check both comparator outputs on the return path to digital (next row). |
+| `VPWR` (digital supply) | 0 to **1.95 V** above `VGND`. For each comparator output `Q` (`COMP_OUT`, `OUTN_NC`), require `max(VGND, VPWR − 1.95 V) ≤ Q ≤ min(VPWR, VGND + 1.95 V)` during reset and evaluation. | Necessary rail-span ceiling for rail-to-rail clock drive and gate–source checks at X3/X7 in each XNOR | `dfrtp_1` X17/X18 and `xnor2_1` X3/X7. Use instantaneous die rails for both supply rows. Switching checks for XNOR X0/X8 and mux X4/X5, and joint PVT qualification, remain open. See item 8 for the 84 special NFETs. |
 | 3a. `VINP`, `VINN` (analog inputs) | 0 to **1.95 V** above `GND`, never above `VDD` | Chosen body–source drive window. Full-cycle sampling and hold qualification is open. | Pin-connected NFET and PFET switches on each input (below). Open item 6 covers internal bootstrap stress. |
-| 3b. `VCM` (common-mode input) | 0 to **1.95 V** above `GND`, never above `VDD` | Chosen body–source drive window. Full-cycle common-mode qualification is open. | Off-state switches `XMoff_p_cmn` and `XMoff_p_cmp` (below). |
+| 3b. `VCM` (common-mode input) | 0 to **1.95 V** above `GND`, never above `VDD` | Chosen body–source drive window. Full-cycle common-mode qualification is open. | Eight pin-connected FETs in four switch pairs at `BOT_OFF_P`, `BOT_OFF_N`, `BPREF_P` and `BPREF_N` (below). |
 | `VREFP`, `VREFN` (reference inputs) | 0 to **1.95 V** above `GND`, never above `VDD`. At the fixed-gate PFET, keep `0 ≤ VREFP − VGND ≤ 1.95 V`. | Chosen drive window. Check switch bias at both select levels and through transitions (items 6–7). | CDAC switch pairs and offset PFETs (below). The CDAC unit-cap row and item 9 cover plate differential. |
-| `CLK`, `RST_B` (digital inputs) | Between `VGND` and `VPWR`, at most **1.95 V** above `VGND` | Chosen drive window for the rail-sourced flip-flop gates. The clock inverter also sees both logic levels (below). | `dfrtp_1` X17/X18/X13 and `xinv_clkcap` X0/X1. |
+| `CLK`, `RST_B` (digital inputs) | Between `VGND` and `VPWR`, at most **1.95 V** above `VGND` | Chosen drive window for the rail-sourced flip-flop gates. Internal reset nodes and the clock inverter require separate switching checks (below). | `dfrtp_1` X17/X18/X13 and `xinv_clkcap` X0/X1. |
 | `DOUT9..DOUT0`, `BUSY` (digital outputs) | Allowable external back-drive **OPEN**. A voltage between `VGND` and `VPWR`, at most **1.95 V** above `VGND`, satisfies the output PFET body–source check. | Terminal-pair check only. Permissible current and duration depend on output state and load. | `dfrtp_1` and `or3_1` output stages (below). |
 | CDAC unit-cap plate-to-plate | `\|V\|` ≤ **5.0 V** | PDK model-validity bound | MiM capacitor entry (`\|V_c0 − V_c1\|` between `TOP_P`/`TOP_N` and each unit cap's bottom plate; worst-case plate differential across the input range and switching phases is not derived here — see Open item 9 for the isolated-CDAC `TOP_P`/`TOP_N` figures) |
 | Pin undershoot below the domain return | **OPEN — no PDK-published rating** | — | see Open items 1 |
@@ -209,6 +209,15 @@ sourced at `GND`, so the same interval applies to its actual low and high
 levels, including return motion.
 [Sampling inverter](../../design/sar_adc_top.spice#L128-L129) · [Clock connections](../../design/sar_adc_top.spice#L45-L49) · [Comparator devices](../../design/sar_adc_top.spice#L226-L236)
 
+In the ideal-supply TT/27 °C/1.80 V deck, the analog rails fix the proposed
+`SAMPLE_INT` interval at [0, 1.80] V. Of the 60 point samples (12 per
+conversion, five conversions), five fall below 0 V and five exceed 1.80 V.
+During the midscale conversion, `smpl_c3_p0` is −98.2145 µV at 3241.6667 ns
+and `smpl_c3_p11` is 1.80004 V at 4158.3333 ns. These simulated excursions
+need a numerical convergence check before their physical significance can be
+assessed.
+[Sample times](../../sim/supply-impedance-sensitivity/corners/20261106-200009-13a2d50/ideal__tt_27c_1.80v.cir#L471-L590) · [Sample values](../../sim/supply-impedance-sensitivity/corners/20261106-200009-13a2d50/ideal__tt_27c_1.80v.log#L3045-L3163) · [Midscale rail extrema](../../sim/supply-impedance-sensitivity/corners/20261106-200009-13a2d50/ideal__tt_27c_1.80v.log#L3169-L3177)
+
 **Comparator outputs entering the digital domain.** `COMP_OUT` drives A of
 `xxnor_compeff`, and `OUTN_NC` drives A of the matched load `xdum_xnor_n`.
 In the pinned `libs.ref/sky130_fd_sc_hd/spice/sky130_fd_sc_hd.spice`,
@@ -219,10 +228,14 @@ is the `VPWR` row's interval. For example, with common returns,
 `VDD = 1.90 V` and `VPWR = 1.80 V`, both digital clock levels fit the
 analog interval. A comparator output reset to 1.90 V would nevertheless
 put +0.10 V across X7 gate to source. Use each output's instantaneous
-voltage during reset and evaluation, including moving returns. Both
-outputs also drive A1 of a `mux2_1` (`xmux9` and `xdum_mux_n`). Its X4
-and X5 have internal source nodes. Qualifying these paths across PVT
-requires the internal and output voltages over the switching cycle.
+voltage during reset and evaluation, including moving returns. In each
+XNOR, A also gates PFET X0 and NFET X8. Their drawn sources are internal
+nodes `a_377_297#` and `a_285_47#`, respectively. Each comparator output
+also drives A1 of a `mux2_1` (`xmux9` for `COMP_OUT`, `xdum_mux_n` for
+`OUTN_NC`), where X4 and X5 have internal drawn sources. The X3/X7
+inequality covers only the rail-sourced pair. Checking XNOR X0/X8 and mux
+X4/X5 on both paths requires simultaneous output and internal switching
+waveforms across PVT.
 [Comparator and dummy loads](../../design/sar_adc_top.spice#L45-L79) · [Comparator devices](../../design/sar_adc_top.spice#L226-L236) · [Sequencer loads](../../design/sar_adc_top.spice#L286-L306)
 
 **Analog and reference inputs.** With voltages referred to analog ground,
@@ -266,13 +279,18 @@ diffusion alone cannot establish a functional pin limit or oxide stress.
   hold change on each side at 419.5 ns. This quantifies the sampled point
   and the hold step. It leaves the integrated hold envelope open.
   [Input switches](../../design/sar_adc_top.spice#L106-L125) · [Front-end record](../../sim/sampling-frontend/records/20261106-193500-8d6bce2.md)
-- **Fixed gates on `VCM`.** At `VCM = 0.90 V` on 0/1.80 V digital rails,
+- **Common-mode switches.** At `VCM = 0.90 V` on 0/1.80 V digital rails,
   `XMoff_p_cmn` and `XMoff_p_cmp` give the same −0.90 V and +0.90 V.
   Reading the signs as external limits would demand both `VCM ≤ VGND`
   and `VCM ≥ VPWR` with the rails powered. The absolute gate-to-pin
-  differences are each 0.90 V. The other diffusion is `BOT_OFF_P` on
-  both devices. Its waveform is needed to evaluate the device biases.
-  [Offset switches](../../design/sar_adc_top.spice#L82-L89)
+  differences are each 0.90 V. Both switches connect `VCM` to `BOT_OFF_P`.
+  On `BOT_OFF_N`, the corresponding NFET `XMoff_n_cmn` follows `HALF_LSB_EN`
+  and PFET `XMoff_n_cmp` follows `HALF_LSB_ENN`. On each of `BPREF_P`
+  and `BPREF_N`, the `XCmswn` and `XCmswp` switches follow `SAMPLE` and
+  `SAMPLEB`, respectively. Qualifying all eight switches requires the
+  four switched-node waveforms together with `VCM`, the gates and body
+  rails through acquisition, hold and the transitions between them.
+  [Offset switches](../../design/sar_adc_top.spice#L82-L89) · [Front-end switches](../../design/sar_adc_top.spice#L113-L125)
 - **Reference selects.** For each of the 18 CDAC pairs, compare
   `SEL − VREFN` on the NFET and `SEL − VREFP` on the PFET at both select
   levels. Their respective drawn-source comparisons are [0, 1.95] V and
@@ -291,8 +309,10 @@ X18 is an HVT PFET with source at `VPWR` and requires
 `−1.95 V ≤ CLK − VPWR ≤ 0`. For `0 ≤ VPWR − VGND ≤ 1.95 V`, driving
 each pin between instantaneous `VGND` and `VPWR` satisfies these checks.
 The upper rail is a conservative choice for `RST_B`. X13 alone gives an
-upper bound of `VGND + 1.95 V`. The reset PFETs X15 and X26 have internal
-source nodes, so their full switching trajectories need separate evidence.
+upper bound of `VGND + 1.95 V`. The other three reset-controlled devices have
+internal drawn sources. These are `a_651_413#` and `a_1283_21#` on PFETs
+X15 and X26, and `a_1462_47#` on NFET X22. Their switching checks require
+the internal node voltages alongside `RST_B`.
 
 `CLK` also drives A of `xinv_clkcap`. The pinned `inv_1` has NFET X0 and
 HVT PFET X1, both with gate A and drawn source Y (`CLKN`). At ideal
@@ -576,14 +596,15 @@ outside its published model span (Open item 6).
    voltage directly. Its gate is at `G_P` and its source at 1.8000 V, so
    `V_GS` is **+1.4878 V** and **+0.8030 V**, respectively, above the
    published 0 V upper bound for the drawn polarity. Both magnitudes are
-   below 1.95 V. On `XSe_p` the gate is `SAMPLEB`, drain `G_P` and
-   source and body `BOOST_P`. Thus its drawn `V_GS = SAMPLEB − BOOST_P`
+   below 1.95 V. On `XSe_p` the gate is `SAMPLEB`, drawn drain `G_P`
+   and drawn source and body `BOOST_P`. Thus its drawn `V_GS = SAMPLEB − BOOST_P`
    and `V_GD = SAMPLEB − G_P`. For an ideal low `SAMPLEB = 0 V`, the
-   latter would be −3.2878 V at the high-input sample. The archived bench
-   measures neither `SAMPLEB` nor `BOOST_P` at 409 ns. Its results therefore
-   leave the gate–source voltage unquantified. The integrated converter's
-   worst-case stress and other terminal pairs on `G_x`/`BOOST_x` remain
-   open. The reference pins have the same
+   latter would be −3.2878 V at the high-input sample. Under normal well
+   bias the higher-potential diffusion acts as the electrical source, giving
+   `V_GS(electrical) = SAMPLEB − max(G_P, BOOST_P)`. The archived bench
+   omits simultaneous `SAMPLEB` and `BOOST_P` samples at 409 ns, leaving
+   this stress open. The integrated converter's worst-case stress and other
+   terminal pairs on `G_x`/`BOOST_x` remain open. The reference pins have the same
    gap in another form: the isolated-CDAC sweeps measure transfer error, not
    switch-terminal extrema, so the envelope of `VREFP`/`VREFN` terminal pairs
    through switching is not derived — `VREFP`/`VREFN` are stated as an

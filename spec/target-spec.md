@@ -238,12 +238,12 @@ of die-return motion and the pin windows on the current design is **open**.
 
 | Pin / quantity | Limit | Kind of limit |
 |---|---|---|
-| `VDD` (analog supply) | 0 to `1.95 V` above `GND`. Both `CLKN` and `SAMPLE_INT` must satisfy `max(GND, VDD − 1.95 V) ≤ signal ≤ min(VDD, GND + 1.95 V)` at either level and through transitions. | Gate–source checks at the comparator and front-end inverter. The reverse crossing also constrains the supplies (next row). |
-| `VPWR` (digital supply) | 0 to `1.95 V` above `VGND`. Each comparator output `Q` (`COMP_OUT`, `OUTN_NC`) must satisfy `max(VGND, VPWR − 1.95 V) ≤ Q ≤ min(VPWR, VGND + 1.95 V)` during reset and evaluation. | Rail-to-rail clock-drive ceiling and XNOR receiver checks. Use instantaneous rails. The mux inputs have internal source nodes. PVT qualification and model coverage for the 84 special NFETs remain open (DR-026). |
+| `VDD` (analog supply) | 0 to `1.95 V` above `GND`. Both `CLKN` and `SAMPLE_INT` must satisfy `max(GND, VDD − 1.95 V) ≤ signal ≤ min(VDD, GND + 1.95 V)` at either level and through transitions. | Gate–source checks at the comparator and front-end inverter. In the ideal-rail TT/27 °C/1.80 V simulation, five of 60 `SAMPLE_INT` samples fell below 0 V and five exceeded 1.80 V. Physical significance awaits a convergence check (DR-026). |
+| `VPWR` (digital supply) | 0 to `1.95 V` above `VGND`. Each comparator output `Q` (`COMP_OUT`, `OUTN_NC`) must satisfy `max(VGND, VPWR − 1.95 V) ≤ Q ≤ min(VPWR, VGND + 1.95 V)` during reset and evaluation. | Rail-to-rail clock-drive ceiling and gate–source checks for X3/X7 in each XNOR. XNOR X0/X8 and mux X4/X5 require internal switching waveforms for both outputs. PVT qualification and model coverage for the 84 special NFETs remain open (DR-026). |
 | 3a. `VINP`, `VINN` (analog inputs) | 0 to `1.95 V` above `GND`, never above `VDD` | Chosen body–source window. At midscale in hold, the drawn gate-to-input differences are −0.90/+0.90 V for 0/1.80 V clocks. Qualification also requires the internal switch voltages during sampling and hold. |
-| 3b. `VCM` (common-mode input) | 0 to `1.95 V` above `GND`, never above `VDD` | Chosen body–source window. A 0.90 V common-mode drive meets this window at nominal supply. The fixed-gate switches share a moving bottom plate. Full-cycle qualification is open. |
+| 3b. `VCM` (common-mode input) | 0 to `1.95 V` above `GND`, never above `VDD` | Chosen body–source window. A 0.90 V common-mode drive meets this window at nominal supply. Full-cycle qualification requires `BOT_OFF_P` (gates `VGND`/`VPWR`), `BOT_OFF_N` (`HALF_LSB_EN`/`HALF_LSB_ENN`) and `BPREF_P`/`BPREF_N` (`SAMPLE`/`SAMPLEB`) through acquisition and hold. |
 | `VREFP`, `VREFN` (reference inputs) | 0 to `1.95 V` above `GND`, never above `VDD`. Keep `0 ≤ VREFP − VGND ≤ 1.95 V` at the fixed-gate PFET. | Chosen external windows. Check gate-to-reference and bottom-plate voltages at both select levels, including `HALF_LSB_EN` at `XMoff_n_refp`. Switching extrema remain open. |
-| `CLK`, `RST_B` (digital inputs) | Between `VGND` and `VPWR`, at most `1.95 V` above `VGND` | Covers the rail-sourced flip-flop gates. In `xinv_clkcap` the drawn source is `CLKN`. Opposite ideal clock levels give X0 −1.80 V or X1 +1.80 V gate to drawn source (DR-026). |
+| `CLK`, `RST_B` (digital inputs) | Between `VGND` and `VPWR`, at most `1.95 V` above `VGND` | Covers the rail-sourced flip-flop gates. Reset devices X15/X22/X26 require internal switching waveforms. In `xinv_clkcap` the drawn source is `CLKN`. Opposite ideal clock levels give X0 −1.80 V or X1 +1.80 V gate to drawn source (DR-026). |
 | `DOUT9..DOUT0`, `BUSY` (digital outputs) | Allowable external back-drive **open**. Staying between the digital rails with span ≤1.95 V satisfies the output PFET body–source check. | At positive supply span no output level satisfies both signed drain–source checks in drawn terminal order, even at a rail under normal drive. Output state, current and duration need qualification. |
 | CDAC unit-cap plate-to-plate | `≤ 5.0 V` | PDK model-validity bound (worst-case plate differential not derived; DR-026 Open item 9) |
 | Pin undershoot below the domain return | **open — no PDK-published rating** | — |
@@ -275,9 +275,12 @@ differences only: the other diffusion and the well of `XSa_p` are both on
 `BOOST_P`, and the higher-potential diffusion acts as the PFET source
 under this bias. The electrical gate–source stress of `XSa_p` therefore
 remains open on the archived evidence, which omits `BOOST_P`.
-For the `XSe_p` PFET, gate–source stress depends on `SAMPLEB − BOOST_P`.
-The archived measurements omit both node voltages. The integrated
-converter's worst-case stress remains open (DR-026, item 6).
+On `XSe_p`, the drawn gate-to-source and gate-to-drain differences are
+`SAMPLEB − BOOST_P` and `SAMPLEB − G_P`, respectively. Under normal well
+bias its electrical gate–source voltage is `SAMPLEB − max(G_P, BOOST_P)`.
+The archive omits simultaneous `SAMPLEB` and `BOOST_P` samples at 409 ns.
+This PFET stress and the integrated converter's worst-case stress remain
+open (DR-026, item 6).
 [Isolated front-end record](../sim/sampling-frontend/records/20261106-193500-8d6bce2.md)
 
 **One conflict this surfaces, recorded and not resolved** (DR-026 Open item
