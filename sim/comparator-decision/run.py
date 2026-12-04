@@ -156,7 +156,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--probe", action="store_true", help="noise-drive: single baseline corner on --backend local")
     ap.add_argument("--backend", default=None, help="noise-drive: klt sim backend (default: KLT_SIM_BACKEND / batch)")
     ap.add_argument("--workdir", type=Path, default=None, help="noise-drive: staging directory for klt sim requests/reports")
-    ap.add_argument("--timeout-s", type=float, default=900.0, help="noise-drive: per-request klt sim timeout")
+    ap.add_argument("--timeout-s", type=float, default=300.0, help="noise-drive: per-request klt sim timeout")
     ap.add_argument(
         "--wait-for-capacity", type=float, default=klt_sim.DEFAULT_CAPACITY_WAIT_S,
         help=f"noise-drive: seconds to wait for batch fleet capacity (default: {klt_sim.DEFAULT_CAPACITY_WAIT_S:g})",
@@ -373,6 +373,13 @@ def main(argv: list[str] | None = None) -> int:
             if args.probe:
                 print("--record refuses --probe (records cover the full 9-point OAT grid)", file=sys.stderr)
                 return 2
+            if summary["complete"] != summary["total"]:
+                print(
+                    f"--record refuses an incomplete run ({summary['complete']}/{summary['total']} "
+                    "corners complete); inspect --workdir reports first",
+                    file=sys.stderr,
+                )
+                return 1
             path = write_noise_drive_evidence(
                 comparison, data, note=args.note, supersedes=args.supersedes, workdir=workdir,
             )

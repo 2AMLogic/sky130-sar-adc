@@ -149,7 +149,7 @@ def build_request(
     cids: Sequence[str],
     *,
     netlist_name: str | None = None,
-    timeout_s: float = 900.0,
+    timeout_s: float = 300.0,
     backend: str | None = None,
 ) -> dict:
     """One `klt sim` OAT request for `drive`, grading nothing."""
@@ -549,7 +549,7 @@ def submit_drive(
     workdir: Path,
     *,
     backend: str | None = None,
-    timeout_s: float = 900.0,
+    timeout_s: float = 300.0,
     capacity_wait_s: float | None = klt_sim.DEFAULT_CAPACITY_WAIT_S,
 ) -> tuple[dict[str, dict[str, float | None]], dict, dict, dict]:
     d = workdir / drive
@@ -581,7 +581,7 @@ def run_noise_drive_campaign(
     *,
     workdir: Path,
     backend: str | None = None,
-    timeout_s: float = 900.0,
+    timeout_s: float = 300.0,
     capacity_wait_s: float | None = klt_sim.DEFAULT_CAPACITY_WAIT_S,
 ) -> tuple[dict[str, DriveComparisonRow], dict]:
     cids = list(cids or corner_ids())
