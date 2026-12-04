@@ -22,7 +22,8 @@ REPO = SIM_DIR.parent
 sys.path.insert(0, str(SIM_DIR))
 sys.path.insert(0, str(SIM_DIR / "digital-partition"))
 
-from harness import corners as corners_mod, evidence, klt_sim  # noqa: E402
+from harness import corners as corners_mod, klt_sim  # noqa: E402
+import provenance_fixture  # noqa: E402
 import digital_area as da  # noqa: E402
 import digital_char as dc  # noqa: E402
 import digital_report as dr  # noqa: E402
@@ -1030,14 +1031,9 @@ class TestReportEngines(unittest.TestCase):
         }
         with tempfile.TemporaryDirectory() as td:
             experiment, probes = Path(td) / "experiment", Path(td) / "probes"
-            (experiment / "records").mkdir(parents=True)
             for name, version in (("f0012.0000MHz_p", "46"), ("f0024.0000MHz_p", "46"), ("f0096.0000MHz_p", "47")):
                 write_probe(probes, name, {"environment": {"engine": "ngspice", "engine_version": version}})
-            prov = evidence.ProvenanceInfo(record_id="R1", record_path=experiment / "records" / "R1.md",
-                                           netlist_sha="a" * 64, pdk_line=camp["pins"]["PDK"],
-                                           ng_version="ngspice-46")
-            with mock.patch.object(rdp, "EXPERIMENT_DIR", experiment), \
-                    mock.patch.object(rdp.evidence, "resolve_provenance", return_value=prov):
+            with provenance_fixture.fake_provenance(rdp, experiment, record_id="R1"):
                 rdp.mint_record(camp, "", probes)
             stored = json.loads((experiment / "runs" / "R1" / "campaign.json").read_text())["environment"]
             record = (experiment / "records" / "R1.md").read_text()
