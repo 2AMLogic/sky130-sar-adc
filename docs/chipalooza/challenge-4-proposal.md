@@ -7361,6 +7361,99 @@ tracker already owns.
     **PARTIAL** because the design has yet to declare a numeric resistance
     requirement for either pair.
 
+15. **§4's comparator noise figures carry a `√2` conversion that a proposed
+    record would replace (added 2026-12-04, issue #121).** §4's *Comparator
+    input-referred noise* row reports two runs, and this tree's own records
+    show both reaching a differential figure by multiplying a single-ended
+    input-referred noise integral by `√2`. The
+    [September campaign](../../sim/comparator-decision/records/20260906-065109-eedd532.md)
+    tabulates `0.6111` and `0.8643 mV rms` for `tt_125c_1.80v` under the
+    headings single-ended and differential. The
+    [November batch record](../../sim/comparator-decision/records/20261121-010219-75b91e8.md)
+    states "`diff` = `sqrt(2) x se` (the graded quantity)" and tabulates
+    `0.6400` and `0.9051 mV rms`. The step lives in
+    `sim/comparator-decision/comparator_campaigns/noise.py`
+    (`differential = single_ended * (2 ** 0.5)`), in the *Reproducing this
+    table* note under §4 (`1000 × √2`, for the September run), and in
+    `signoff/block-manifest.json`, which grades a
+    "differential figure sqrt(2) x inoise_total". None of those three places
+    disputes the step. What no file on this tree shows is a record proposing
+    to drop it, and until this update no passage of this document named that
+    record, its issue or its pull request.
+
+    - **The issue and its pull request, read live on 2026-12-04.**
+      [#1213](https://github.com/2AMLogic/sky130-sar-adc/issues/1213), "Verify
+      the differential input reference in the embedded comparator AC noise
+      bench", was filed 2026-12-04T07:33:09Z. It is open, `loom:building` and
+      `loom:curated`. Its pull request is
+      [#1219](https://github.com/2AMLogic/sky130-sar-adc/pull/1219), "feat(sim):
+      verify balanced AC noise referral and propose DR-029", on branch
+      `feature/issue-1213`. It is open, `loom:pr` and `loom:blocked`, and its
+      head is `d25e4b6a`, committed 2026-12-04T10:19:01Z.
+    - **What that branch holds and this tree does not.** The record
+      `spec/decision-records/DR-029-comparator-ac-noise-balanced-drive-and-referral.md`
+      (not in this tree), whose Status field reads `proposed`. Its evidence,
+      `sim/comparator-decision/records/20261204-100428-0cb59e70.md`
+      (not in this tree), which the record describes as a side-by-side
+      single-ended and balanced `klt sim` campaign. And edits to this
+      document, among them a restated §4 noise row and a `DR-029` line in
+      item 4's decision-record status readout, which is complete for this tree
+      and would not be for that one.
+    - **What the record claims.** These are its statements, recorded with
+      their source and not adopted as findings of this document. Raw
+      `inoise_total` is the same under both drives at all nine corners, so,
+      in its words, "`sqrt(2) x inoise_total` double-counted by `sqrt(2)`",
+      and the balanced drive with no post-multiplier is to replace the
+      present convention. For the binding corner `tt_125c_1.80v` it restates
+      both figures the row reports: `0.8643 mV rms` becomes `0.6111 mV rms` on
+      the September run's raw `inoise_total`, and `0.9051 mV rms` becomes
+      `0.6400 mV rms` on the November `klt sim` trapezoidal integral. Eight of
+      nine corners would then meet the `0.5859 mV rms` stretch in each run,
+      where §4 counts one for September and none for November. Its Decision 4
+      keeps the stretch **UNMET** at `tt_125c_1.80v` under either integral.
+      Its Decision 3 puts the effect on the ENOB composite behind §4's ENOB
+      row at `+0.034 / +0.012 bit`, mean and worst case, from the
+      `COMPARATOR_NOISE_DIFF_V = 0.8643e-3` that
+      `sim/enob-estimate/run_enob.py` sets on this tree.
+    - **Why no figure in this document moves.** The record is `proposed` and
+      its pull request is held. The Judge approved that head on
+      2026-12-04T10:31:32Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7408836485)).
+      At 10:36:16Z the Champion held #1219 because the pull request
+      "declares it is ratified by merging". Champion requires both the EE
+      and market keys to approve `d25e4b6a` before it merges automatically.
+      An operator can release the hold manually by posting a comment on #1219
+      beginning with `clear the hold —` and a reason for ratification, then
+      running the merge command in the
+      [hold notice](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7408946596).
+      The EE key's verdict is `request-changes`
+      ([review](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7409055466)):
+      "the √2 removal is physically correct and every number reproduces
+      exactly from the archived reports, but the record quotes measured values
+      from an unarchived control and derives its verdict from a null
+      statistic". The market key's verdict is `escalate`
+      ([review](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7409056270)),
+      because `tt_125c_1.80v` exceeds the stretch under either integral. The
+      record's own Decision 3 keeps the graded citations as they are until
+      ratification, and this document keeps them with it. §4's row is as
+      `main` holds it, **MET** baseline and **UNMET** stretch stand, and no
+      spec row is relaxed.
+    - **Where the hold is tracked.** The
+      [Champion’s hold digest (#94)](https://github.com/2AMLogic/sky130-sar-adc/issues/94)
+      tracks #1219. Its DR-029 entry records the EE change request and the
+      market escalation over the missed noise stretch target. The market key
+      asked to route that miss to `loom:operator`. As of 2026-12-04, none of
+      the eleven open issues with that label was dedicated to the DR-029
+      decision. Issue #1014, one of the eleven, records how the conversion
+      entered the graded citation. Its body asks for
+      comparator noise to "Preserve the existing reduced-model method" and
+      "the conversion `sqrt(2) × inoise_total` in volts RMS". This document
+      files nothing and decides nothing. It records where the question sits.
+
+    The two "(not in this tree)" markers are deliberate. On the day that pull
+    request merges, the citation gate fails on them until this item is
+    rewritten to what the tree then holds.
+
 
 None of the above is treated as blocking the *existence* of this document —
 per this issue's acceptance criteria, the document itself, honestly stating
