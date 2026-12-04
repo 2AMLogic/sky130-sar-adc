@@ -22,7 +22,9 @@ plausible-looking record rather than an error:
 
 from __future__ import annotations
 
+import io
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -92,18 +94,22 @@ class TestCandidateRecordExecutingEnvironment(unittest.TestCase):
                 self.assertIn("- PDK / ngspice above: submitting host "
                               "(worker environment unknown)", text)
 
-    def test_archived_batch_grid_and_local_controls(self):
+    def _replay_archived_candidate(self, missing_control=None):
         archive = HANDOFF_DIR / "corners" / "20261123-002026-730a33ea"
 
         def replay(request_path, out_dir, **kwargs):
             name = request_path.parent.name
             filename = "report.json" if name == "grid" else f"report_{name}.json"
-            return json.loads((archive / filename).read_text())
+            report = json.loads((archive / filename).read_text())
+            if name == missing_control:
+                report["corners"] = []
+            return report
 
         with tempfile.TemporaryDirectory() as tmp:
             argv = ["run_handoff.py", "--dr027-candidate", "--record",
                     "--backend", "batch", "--workdir", str(Path(tmp) / "work")]
             with (
+                mock.patch.object(sys, "stdout", new_callable=io.StringIO) as stdout,
                 provenance_fixture.fake_provenance(rh, tmp),
                 mock.patch.object(sys, "argv", argv),
                 mock.patch.object(rh.toolchain, "preflight", return_value=None),
@@ -113,7 +119,18 @@ class TestCandidateRecordExecutingEnvironment(unittest.TestCase):
             ):
                 self.assertEqual(rh.main(), 0)
             text = (Path(tmp) / "records" / "REC.md").read_text()
+        return stdout.getvalue(), text
 
+    def test_archived_batch_grid_and_local_controls(self):
+        stdout, text = self._replay_archived_candidate()
+        nominal_diffs = re.findall(
+            r"^tt_27c_1\.80v \[(\w+)\]: .* diff ([+-]\d+\.\d+) mV ", stdout, re.MULTILINE
+        )
+        self.assertEqual(nominal_diffs, [
+            ("prev_code_one", "-9.8552"),
+            ("prev_code_zero", "-7.6860"),
+            ("prev_code_alt", "-7.8284"),
+        ])
         for code in ("prev_code_one", "prev_code_zero", "prev_code_alt"):
             self.assertRegex(text, rf"\| `{code}` \| [+-]\d")
         self.assertIn("- PDK: sky130A @ testing", text)
@@ -127,6 +144,10 @@ class TestCandidateRecordExecutingEnvironment(unittest.TestCase):
             )
         self.assertNotIn("only path that simulates locally", text)
         self.assertNotIn("this record was produced by the executing worker", text)
+
+    def test_archived_batch_grid_and_local_controls_missing_row(self):
+        stdout, _ = self._replay_archived_candidate(missing_control="code_zero")
+        self.assertIn("tt_27c_1.80v [prev_code_zero]: INCOMPLETE", stdout.splitlines())
 
 
 class TestCornerGridIsTheSharedRatifiedGrid(unittest.TestCase):
