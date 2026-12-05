@@ -23,6 +23,7 @@ sys.path.insert(0, str(SIM_DIR))
 sys.path.insert(0, str(SIM_DIR / "digital-partition"))
 
 from harness import corners as corners_mod, klt_sim  # noqa: E402
+import provenance_fixture  # noqa: E402
 import digital_area as da  # noqa: E402
 import digital_char as dc  # noqa: E402
 import digital_report as dr  # noqa: E402
@@ -924,6 +925,124 @@ class TestRecordRendering(unittest.TestCase):
             self.assertIn(needle, text)
         for cid in CORNERS:
             self.assertIn(f"`{cid}`", text)
+
+
+def write_probe(probe_dir: Path, name: str, report) -> Path:
+    """One probe directory under `probe_dir` holding a minimal deck and
+    `report` as its `report.json`: an object is JSON-encoded, a `str` is
+    written verbatim (so a test can hand over a malformed report) and `None`
+    writes no report at all."""
+    d = probe_dir / name
+    d.mkdir(parents=True)
+    (d / "tb.spice").write_text("* deck\n")
+    if report is not None:
+        (d / "report.json").write_text(report if isinstance(report, str) else json.dumps(report))
+    return d
+
+
+class TestReportEngines(unittest.TestCase):
+    """The record's two engine-provenance fields (`engine (from reports)`,
+    `ngspice line`), each probe report being read once (#1211)."""
+
+    def test_committed_campaign_is_reproduced_with_one_read_per_report(self):
+        """Both stored strings come back from the committed reports, and every
+        report is read and decoded exactly once (the writer used to read each
+        one twice)."""
+        rid, stored = dr.latest_record(REPO)
+        corners = rdp.EXPERIMENT_DIR / "corners" / rid
+        reports = sorted(corners.glob("*/report.json"))
+        self.assertTrue(reports, f"no committed probe reports under {corners}")
+        read_text, reads = Path.read_text, []
+
+        def counted(self, *args, **kwargs):
+            reads.append(self.name)
+            return read_text(self, *args, **kwargs)
+
+        with mock.patch.object(Path, "read_text", counted), \
+                mock.patch.object(json, "loads", wraps=json.loads) as loads:
+            got = rdp.report_engines(corners)
+        self.assertEqual(reads, ["report.json"] * len(reports))
+        self.assertEqual(loads.call_count, len(reports))
+        self.assertEqual(got, {"engine (from reports)": stored["environment"]["engine (from reports)"],
+                               "ngspice line": stored["environment"]["ngspice line"]})
+
+    def test_repeated_and_mixed_versions_are_deduplicated_and_sorted_as_text(self):
+        with tempfile.TemporaryDirectory() as td:
+            for i, version in enumerate(("46", "46", "9", "47", "46")):
+                write_probe(Path(td), f"f{i:04.1f}MHz_p",
+                            {"environment": {"engine": "ngspice", "engine_version": version}})
+            got = rdp.report_engines(Path(td))
+        self.assertEqual(got, {"engine (from reports)": "ngspice 46, ngspice 47, ngspice 9",
+                               "ngspice line": "ngspice-46, ngspice-47, ngspice-9"})
+
+    def test_no_report_leaves_the_engine_blank_and_the_version_unknown(self):
+        with tempfile.TemporaryDirectory() as td:
+            write_probe(Path(td), "f0012.0000MHz_p", None)
+            got = rdp.report_engines(Path(td))
+        self.assertEqual(got, {"engine (from reports)": "", "ngspice line": "unknown"})
+
+    def test_missing_engine_keys_are_recorded_as_none_not_rejected(self):
+        """A report with no `environment` object, or one without the engine
+        keys, names no engine: the record says so rather than failing or
+        guessing one."""
+        with tempfile.TemporaryDirectory() as td:
+            write_probe(Path(td), "f0012.0000MHz_p", {"status": "pass"})
+            write_probe(Path(td), "f0024.0000MHz_p", {"environment": {}})
+            got = rdp.report_engines(Path(td))
+        self.assertEqual(got, {"engine (from reports)": "None None", "ngspice line": "ngspice-None"})
+
+    def test_a_malformed_report_stops_minting_before_anything_is_published(self):
+        """Corrupt JSON, or a report whose `environment` is not an object, is
+        rejected by name: a record must not describe an engine it could not
+        read. The rejection precedes the first write of `mint_record()`, so an
+        aborted mint leaves the experiment directory exactly as found
+        (`netlist-snapshots/` is append-only: an orphan could not be removed)."""
+        for label, report in (
+            ("truncated JSON", '{"status": "pass", "corners": ['),
+            ("environment is not an object", '{"environment": "ngspice 46"}'),
+            ("report is not an object", "[]"),
+        ):
+            with self.subTest(report=label), tempfile.TemporaryDirectory() as td:
+                experiment, probes = Path(td) / "experiment", Path(td) / "probes"
+                (experiment / "records").mkdir(parents=True)
+                (experiment / "records" / "LATEST").write_text("OLD.md\n")
+                write_probe(probes, "f0012.0000MHz_bad", report)
+
+                def tree():
+                    return sorted(str(p.relative_to(experiment)) for p in experiment.rglob("*"))
+
+                before = tree()
+                with mock.patch.object(rdp, "EXPERIMENT_DIR", experiment):
+                    with self.assertRaises(ValueError) as raised:
+                        rdp.mint_record({"environment": {}, "pins": {}}, "", probes)
+                self.assertIn(str(probes / "f0012.0000MHz_bad" / "report.json"), str(raised.exception))
+                self.assertEqual(tree(), before)
+
+    def test_minted_record_carries_both_fields_from_its_reports(self):
+        summ = synthetic_campaign()
+        summ["area"] = dict(da.derive(REPO))
+        camp = {
+            "summary": summ,
+            "probe_log": [{"index": 0, "f_mhz": 12.0, "corners": CORNERS,
+                           "run": {"backend": "batch", "remote": {"job_id": "j"}, "status": "pass"}}],
+            "negative_control_run": {"backend": "batch", "remote": {"job_id": "n"}, "status": "pass"},
+            "pins": {"PDK": "sky130A @ f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"},
+            "environment": {"backend": "batch"},
+        }
+        with tempfile.TemporaryDirectory() as td:
+            experiment, probes = Path(td) / "experiment", Path(td) / "probes"
+            for name, version in (("f0012.0000MHz_p", "46"), ("f0024.0000MHz_p", "46"), ("f0096.0000MHz_p", "47")):
+                write_probe(probes, name, {"environment": {"engine": "ngspice", "engine_version": version}})
+            with provenance_fixture.fake_provenance(rdp, experiment, record_id="R1"):
+                rdp.mint_record(camp, "", probes)
+            stored = json.loads((experiment / "runs" / "R1" / "campaign.json").read_text())["environment"]
+            record = (experiment / "records" / "R1.md").read_text()
+            self.assertEqual((experiment / "records" / "LATEST").read_text(), "R1.md\n")
+        expected = {"engine (from reports)": "ngspice 46, ngspice 47",
+                    "ngspice line": "ngspice-46, ngspice-47"}
+        self.assertEqual({k: stored[k] for k in expected}, expected)
+        self.assertIn("- ngspice: ngspice-46, ngspice-47\n", record)
+        self.assertIn("- engine (from reports): ngspice 46, ngspice 47\n", record)
 
 
 class TestReportAndEnvelope(unittest.TestCase):

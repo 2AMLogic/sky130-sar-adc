@@ -9,8 +9,28 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 
 ## Entries
 
+### 2026-12-04
+
+- **PR #1217**: refactor(sim): read each probe report once when minting a record
+- **Issue #1211** (closed): Read each digital-partition probe report once when minting engine provenance
+- **PR #1218**: chore(loom): resync installed Loom to v0.20.87
+- **Issue #1215** (closed): Preserve earlier simulation reports when a stale-report fingerprint repeats
+- **PR #1216**: fix(sim): never replace an archived report in write_inputs
+- **PR #1210**: chore(loom): resync installed Loom to v0.20.86
+- **Issue #1212** (closed): Reuse the shared input fingerprint when resuming digital-partition probes
+- **PR #1214**: fix(sim): fingerprint digital-partition probe inputs before reusing a cached report
+- **Issue #1207** (closed): Remove the fixed 600-second fleet wait from the digital-partition runbook
+- **PR #1208**: docs(sim): describe the one capacity budget in the partition runbook
+- **PR #1209**: docs: follow the Challenge #4 page's pointer to the harness organisation
+- **PR #1205**: chore(loom): resync installed Loom to v0.20.84
+- **PR #1206**: docs: reconcile the Challenge #4 schedule page and series FAQ in the proposal
+
 ### 2026-12-03
 
+- **Issue #1202** (closed): Remove the grid fallback that misreports handoff controls on stdout
+- **PR #1204**: fix(sim): report handoff corners from the current submission
+- **Issue #1203** (closed): Pick-off offset gain: the zero-intercept fit over +1…+10 mV is not the slope at zero input — bias it would carry post-layout
+- **PR #1200**: docs: record #103's operator escalation and current top-level record in §7 Item 1
 - **PR #1196**: docs: reconcile ENOB and INL/DNL yield citations in Challenge 4 proposal
 - **PR #1194**: docs: reconcile whole-ADC code-correctness and gain-error tracking
 - **PR #1192**: docs: reconcile VCM drive-budget citations in Challenge 4 proposal
@@ -581,8 +601,4 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 
 - **Issue #483** (closed): Dedup guard/compare/miss-message shape across 6 check_*_census functions in check_proposal_citations.py
 - **PR #552**: refactor: share census numeric-field comparison helper (#483)
-
-### 2026-10-04
-
-- **PR #551**: docs(chipalooza): record epic #25 and #31 as closed in proposal roll-up pointers
 
