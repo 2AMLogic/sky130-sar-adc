@@ -7674,6 +7674,167 @@ tracker already owns.
     pull request merges, the citation gate fails on the markers naming its
     files until this item is rewritten to what the tree then holds.
 
+18. **§4's three CDAC rows (`V_REF`, `LSB (differential)` and `Sampling cap`)
+    carry `MET` on this tree while an approved pull request would move them to
+    gaps and carries a second proposed `DR-026` (added 2026-12-05, issue
+    #121).** In §4's table, `V_REF`, `LSB (differential)` and *Sampling cap
+    (CDAC unit × array)* are each graded **RATIFIED** and **MET** against
+    `sim/cdac-array-transfer/records/20260827-213107-e13bc1e.md` /
+    `sim/cdac-array-transfer/records/20261001-120402-d24f700.md` (plus
+    `layout/cdac-array/` on *Sampling cap*). On this tree,
+    `sim/spec-coverage.json` indexes all three as `ratified-measured` and
+    `docs/characterization-report.md` renders all three as `PASS`, while
+    `signoff/t1-report.json` already lists `v_ref`, `lsb` and `sampling_cap`
+    under `declared_gaps` for item `5.analog` naming #1021. Until this update
+    no passage of this document named #1021, its pull request or the proposed
+    decision record on that branch. This tree's `spec/decision-records/` holds
+    no `DR-026` file, so item 4's decision-record status readout is complete
+    as it stands.
+
+    - **The issue and its pull request, read live on 2026-12-05.**
+      [#1021](https://github.com/2AMLogic/sky130-sar-adc/issues/1021), "T1
+      item 5 (analog): grade V_REF, LSB and sampling cap as full ratified
+      claims, not just top-plate voltages", was filed 2026-11-20T22:17:40Z.
+      It is open, labeled `loom:issue`, `loom:curated`, `loom:important` and
+      `points:5`. Its pull request is
+      [#1049](https://github.com/2AMLogic/sky130-sar-adc/pull/1049), "Record
+      CDAC stimulus and transfer checks and declare three spec coverage gaps",
+      on branch `feature/issue-1021`, with body reference
+      "Part of #1021 (the V_REF evidence gap stays open there)". It was opened
+      2026-11-22T10:48:05Z. It is open, its only label is `loom:pr`, GitHub
+      reports it `MERGEABLE` / `CLEAN`, and its head is `c0643d5d`, committed
+      2026-12-04T06:46:41Z.
+    - **What that branch holds and this tree does not.** The decision record
+      `spec/decision-records/DR-026-cdac-row-tolerance-decisions.md`
+      (not in this tree), dated 2026-11-22, whose Status field reads
+      `proposed`. The graded batch runner
+      `sim/cdac-array-transfer/run_klt_graded.py` (not in this tree), its
+      request
+      `sim/cdac-array-transfer/testbench/klt/request-graded.json`
+      (not in this tree), and its archived batch report
+      `sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/report.json`
+      (not in this tree). Five append-only records under
+      `sim/cdac-array-transfer/records/`: the initial batch record
+      `sim/cdac-array-transfer/records/20261122-103440-000e61e7.md`
+      (not in this tree) and four superseding corrections ending at the
+      indexed offline replay
+      `sim/cdac-array-transfer/records/20261204-045217-87d8e418.md`
+      (not in this tree). Edits to `sim/check_spec_coverage.py` and
+      `sim/spec-coverage.json` (adding the `ratified-gap` claim class and
+      moving `V_REF`, `LSB (differential)` and *Sampling cap (CDAC unit ×
+      array)* from `ratified-measured` to `ratified-gap`),
+      `docs/characterization-report.md` (moving the first two to `GAP` and the
+      third to structural `PASS` plus electrical `GAP`), and
+      `signoff/block-manifest.json` / `signoff/t1-report.json` (updating the
+      three `5.analog` declared-gap texts and re-hashing items `8.analog` and
+      `9`). And edits to this document: changing §4's `V_REF` and
+      `LSB (differential)` verdicts from **MET** to **UNMEASURED** and
+      *Sampling cap (CDAC unit × array)* from **MET** to **PARTIAL**, adding a
+      `DR-026` line to item 4's decision-record status readout, and updating
+      the check-18, check-25, check-26 and check-28 censuses.
+    - **The `DR-026` numbering collision with PR #842 (item 16).** Two open
+      pull requests each carry a different `proposed` record numbered
+      `DR-026`: #842 (item 16) carries
+      `spec/decision-records/DR-026-absolute-maximum-ratings.md`
+      (not in this tree) (dated 2026-11-13), while #1049 carries
+      `spec/decision-records/DR-026-cdac-row-tolerance-decisions.md`
+      (not in this tree) (dated 2026-11-22). Neither file is on `main`, so the
+      citation gate's check 15 sees neither today. If both merge while still
+      `proposed`, two `DR-026` files sit under `spec/decision-records/`; check
+      15's bare-number rule fires only when same-numbered records disagree
+      about status, so it would not fire while both read `proposed`, and bare
+      `DR-026` references (including item 16's) would read as ambiguous until
+      one record is renumbered or each reference names its file. This document
+      renumbers nothing; it distinguishes the two files by path and records
+      the collision.
+    - **What the record and indexed replay claim.** These are their statements
+      at `c0643d5d`, recorded with their source and not adopted as findings of
+      this document. The record's Decided-by line states "merging the PR that
+      proposes this record does not ratify it; DR-003 standing policy", and
+      its Decision opens: "Nothing is decided by this record yet — it is the
+      proposal the two gap declarations name." On **`V_REF`**, it states:
+      "Ideal sources enforce the ratified `V_REF = V_DD` relation in this
+      bench. At all nine corners their voltage readbacks check the stimulus
+      setup. Issue #1021 tracks the missing DUT-sensitive reference evidence."
+      The indexed replay reports `vref_ratio = 1` and `v_vrefn = 0` at all
+      nine corners as untagged stimulus checks only. On **`LSB (differential)`**,
+      the isolated bench switches the two 9-bit arrays complementarily (`k`
+      and `511 − k`), giving `VDD × (2k − 511)/512` (two ideal 10-bit ADC LSBs
+      per subarray increment), so its five subarray codes `(0, 128, 256, 384,
+      511)` span intervals of `256, 256, 256 and 254` ideal ADC LSBs and "The
+      isolated bench never observes an ADC transition." Across the nine
+      deterministic OAT points (zero mismatch draws), max sampled level error
+      is `1.1556 mV` (`0.329 LSB` at TT, −40 °C, 1.8 V, vs `1.1656 mV` in the
+      baseline) and per-corner max relative interval error ranges from
+      `0.012%` to `0.191%`. The record proposes two ranked options: (1) "Grade
+      the ideal scale by derivation" (`2 × V_REF/1024`), or (2) "Require a
+      physical code-width measurement" under the implemented SAR drive against
+      an independently derived limit; the previously proposed ±0.5 LSB band is
+      withdrawn. On **`Sampling cap (CDAC unit × array)`**,
+      `run_transfer.check_structural_sizing()` verifies `W=L=1.9000 um` and
+      `512/side` across the 100 capacitor instances in the five differential
+      copies. Separately, dividing `q_vrefp` by `641.990234375` equivalent
+      switched positions gives informational `cu_elec` of `8.5926–8.7467 fF`
+      at eight corners (`8.59–8.75 fF` in the record's rounded text) and
+      `9.5367 fF` (`9.54 fF`) at `tt_125c_1.80v` against the ratified
+      `C_u ≈ 8.66 fF` design estimate, without isolating capacitive charge,
+      switching current and leakage in the 500 ns integral or sweeping the
+      PDK's separate MiM corner axis. Its two ranked options are (1,
+      recommended) "structural-only grade" (leaving `cu_elec` informational)
+      or (2) "Characterize the unit device electrically" via a 1 MHz
+      small-signal AC probe across MiM corners against an independent design
+      budget; earlier ±15% and ±2% proposals are withdrawn. Separately, the
+      replay's informational baseline-agreement probe against
+      `sim/cdac-array-transfer/records/20261001-120402-d24f700.md` fails the
+      #811 `|delta| <= 2e-5 V` rule (`0.00012 V` max over 90 pairs, vs `30 µV`
+      in `sim/cdac-array-transfer/records/20261106-190301-7bdf8c4.md`), with
+      timestep (0.05 ns vs 0.5 ns), PDK (`f6eeac7d` vs `c6d73a35`), host and
+      simulator differences unisolated and cause unresolved.
+    - **Why no verdict in this document moves.** The record is `proposed` and
+      #1049 is unmerged. The Champion previously held #1049 for operator
+      ratification at three earlier heads (`0412cb1b` on 2026-11-22T23:15:56Z,
+      `2d4061d2` on 2026-12-01T11:01:13Z, and `305d6208` on
+      2026-12-03T18:51:17Z,
+      [comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1049#issuecomment-7388777683)),
+      flagging `DR-026-cdac-row-tolerance-decisions.md` and an earlier
+      2026-11-22 disclosure flag on the archived batch run's client log, batch
+      receipt and report
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1049#issuecomment-7078608578)).
+      On 2026-12-04T04:04:50Z the operator routed `305d6208` to the Doctor to
+      address an EE `request-changes` review and wrote: "The ratification hold
+      then returns to the operator; this comment does **not** release it"
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1049#issuecomment-7400800249)).
+      At the current head `c0643d5d`, all on 2026-12-04: the EE key's verdict
+      is `approve` at 06:52:35Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1049#issuecomment-7403987571));
+      the market key's verdict is `competitive` three times (06:52:36Z,
+      06:54:02Z and 06:56:02Z) and `adequate-for-catalog` once at 07:00:44Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1049#issuecomment-7404152446),
+      whose F5 notes the 2026-11-22 disclosure flag is byte-identical at this
+      head and "still awaits its non-automated look"); and the Judge approved
+      `c0643d5d` at 06:57:57Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1049#issuecomment-7404095909))
+      and applied `loom:pr`. As of 2026-12-05 no Champion comment has posted
+      at `c0643d5d`. So §4's `V_REF`, `LSB (differential)` and *Sampling cap
+      (CDAC unit × array)* rows stay as `main` holds them, **RATIFIED** and
+      **MET**, and no spec row moves.
+    - **Where the decision sits.** On the pull request (and, for
+      delivered-reference `V_REF` evidence, on #1021). The Champion’s hold
+      digest (#94), last updated 2026-12-04T22:58:35Z, lists #842, #1121 and
+      #1219 under merge-risk holds and not #1049, which carries no
+      `loom:blocked`. As of 2026-12-05, none of the eleven open issues with
+      `loom:operator` is dedicated to `DR-026-cdac-row-tolerance-decisions.md`
+      or #1049; two reference #1021 in comments: #1014 (whose 2026-11-21
+      comment lists `v_ref`, `lsb` and `sampling_cap` as issue-linked gaps
+      naming #1021) and #23 (the T1 tracker, whose 2026-11-29 comment records
+      that #1021 tracks those three gaps). This document files nothing,
+      renumbers nothing and decides nothing. It records where the question
+      sits.
+
+    The eight "(not in this tree)" markers are deliberate. On the day either
+    pull request merges, the citation gate fails on the markers naming its
+    files until this item is rewritten to what the tree then holds.
+
 
 None of the above is treated as blocking the *existence* of this document —
 per this issue's acceptance criteria, the document itself, honestly stating
