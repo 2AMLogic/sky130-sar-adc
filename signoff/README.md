@@ -417,7 +417,8 @@ Disclosures the grader cannot make:
   (`sim/comparator-decision/records/20261204-100428-0cb59e70.md`) shows that
   on this differential `v(dip,din)` bench raw `inoise` is already
   differential-referred (`inoise_bal / inoise_se = 1.000000` across all 9
-  corners), so `sqrt(2) × inoise` double-counts by `sqrt(2)` (without it,
+  corners is a consistency check; the structural argument in DR-029, not that
+  ratio, is why) so `sqrt(2) × inoise` double-counts by `sqrt(2)` (without it,
   binding `tt_125c_1.80v` is `0.6400 mV rms` on `klt sim`'s trapezoidal
   integral, `36.9 %` under baseline, `8/9` below stretch). Because dropping
   `sqrt(2)` widens the graded margin, `signoff/block-manifest.json` keeps the

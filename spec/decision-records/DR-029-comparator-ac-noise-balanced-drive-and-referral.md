@@ -51,9 +51,10 @@ diode-connected `XM_RST_DIP`/`XM_RST_DIN` W=4, all L=0.5 um, `1 kHz..1 GHz`):
    semantics, not on a measurement archived here: an earlier ad-hoc
    asymmetric-load control that compared `.ac` and `.noise` gains is **not**
    archived as a record or `klt sim` arm, so its numbers are deliberately not
-   quoted and nothing in this decision relies on them. (The record's
-   "verified empirically" wording for that control is likewise not relied on;
-   the record is append-only and is not edited.) What *is* archived is the
+   quoted and nothing in this decision relies on them. (An earlier draft of
+   the evidence record carried "verified empirically" wording for that
+   control; it was removed from the record, which was still unmerged, and from
+   the record generator, so no archived text claims it.) What *is* archived is the
    `op.ref_gain_*` cross-check below, which confirms the coupled drive's
    referral gain on all 9/9 corners.
    Coupling `VINP` (`+0.5`) and `VINN` (`-0.5`) around `Vcm = vdd_val/2` onto
@@ -114,6 +115,34 @@ ratified OAT corners):
    sub-model makes balanced and single-ended `inoise_total` numerically equal
    today, post-layout extracted or mismatch-perturbed decks break symmetry and
    require pure differential excitation.
+   **Standing caveat on the band edge and estimator.** The figures use ngspice's
+   pointwise `inoise_total = sqrt(int S_out(f) / |H(f)|^2 df)` over
+   `1 kHz .. 1 GHz` (`NOISE_FSTOP_HZ`, unchanged from the legacy bench). The
+   archived band-edge gains (`ac.gain_fstart` / `ac.gain_fstop`) fit a single
+   pole at roughly `2.9 .. 5.0 GHz` across the 9 corners (e.g. `tt_125c_1.80v`
+   `1.6470 -> 1.5854 V/V`, `~3.55 GHz`), so `1 GHz` truncates the integral
+   mid-passband, and the pointwise referred integral does not converge as
+   `f_stop` grows (output noise divided by a rolling-off `|H|^2`). Under a
+   single-pole extrapolation, extending `onoise_total / gain_DC` to convergence
+   would scale `tt_125c_1.80v` by about `2.4x` (`0.6032 -> ~1.44 mV rms`), which
+   is larger than the `1.414x` removed here. That extrapolation is an
+   estimate from archived band-edge gains, not a measurement: no `f_stop`
+   sweep (`10`/`100 GHz`) is archived, so the `f_stop` sensitivity is **not
+   bounded** by this record. The reported `0.3934 .. 0.6111 mV rms` are
+   therefore band-limited figures at `1 GHz`, not converged input-referred
+   noise.
+   **Departure from the sibling.** `2AMLogic/gf180-sar-adc` grades total output
+   noise divided by DC gain (`onoise_total / gain_DC`), the convergent
+   estimator, with the same coupled `+/-0.5 V` drive
+   (`spec/comparator-budget-memo.md` there). This record keeps the pointwise
+   `inoise_total` because it is the figure the existing sky130 bench and
+   `20261121-010219-75b91e8` already report, and a convention change would
+   need its own record; the archived `onoise/gain_1kHz` column
+   (`0.3901 .. 0.6032 mV rms`) is the sibling-style figure at the same
+   `1 GHz` edge and agrees to `0.9807 .. 0.9938` of the pointwise value.
+   Both are truncated at `1 GHz`. Reconciling the estimator and bounding
+   `f_stop` (a `klt sim` re-run to `10`/`100 GHz`) are open items below and
+   gate any re-mint.
 2. **Hold every ratified spec bound unchanged.** `spec/target-spec.md`'s
    ratified `Comparator input-referred noise` row (`<= 1.0148 mV rms` baseline
    / `<= 0.5859 mV rms` stretch, DR-003 Item 4) was derived top-down from the
@@ -133,7 +162,10 @@ ratified OAT corners):
    `inoise_total`, `0.6400 mV rms` on `klt sim` trapezoidal quadrature), and
    DR-004 Decision §2's standing caveat -- that the static integration-phase
    sub-model omits regenerative-phase noise from the cross-coupled latch pairs
-   and reset PMOS -- remains in force.
+   and reset PMOS -- remains in force. The `8/9` below-stretch and `39.8%`
+   margin figures are `1 GHz`-band-limited (Decision §1 caveat); they are not
+   claimed at convergence, and the `f_stop` sensitivity could move them in
+   either direction relative to the `sqrt(2)` change.
 
 ## Alternatives considered
 
@@ -171,10 +203,13 @@ status are unchanged.
   and re-mint `sim/enob-estimate/` against `0.6111 mV rms`, **but only after**
   the regeneration-inclusive transient noise measurement of #350 exists (or a
   stated bound on the omitted regenerative-phase noise is recorded in its
-  own decision record). Until then the `sqrt(2)`-converted figure is the only
-  numerical headroom standing in for DR-004's acknowledged, still-unbounded
+  own decision record). Until then the `sqrt(2)`-converted figure is a
+  numerical headroom against DR-004's acknowledged, still-unbounded
   regenerative-phase omission, and removing it would leave that omission
-  unaccounted for. Ratifying this record changes the measurement convention;
+  unaccounted for. It is not the only unbounded term: the `1 GHz` band-edge
+  truncation (Decision §1 caveat) is an opposite-sign under-count of
+  estimated size `~2.4x` at `tt_125c_1.80v`, so neither error is a calibrated
+  offset for the other. Ratifying this record changes the measurement convention;
   it does not by itself authorize the re-mint.
 - Bad consequence: while `DR-029` is `proposed`, readers see both the legacy
   `sqrt(2)`-scaled graded number (`0.9051` / `0.8643 mV rms`) and the
@@ -182,6 +217,10 @@ status are unchanged.
 
 ## Open items
 
+- Bound the `f_stop` sensitivity of the comparator AC noise figures (a `klt sim`
+  re-run to `10`/`100 GHz`, appended as a new record) and decide the estimator
+  (`inoise_total` pointwise vs `onoise_total / gain_DC`, the sibling's choice);
+  both must precede any re-mint of a graded citation.
 - Operator ratification of `DR-029`. The follow-on re-mint of the `5.analog`
   `klt sim` sign-off envelope on `tb_body_balanced.spice` without `sqrt(2)` is
   gated on the #350 measurement below (see Consequences).

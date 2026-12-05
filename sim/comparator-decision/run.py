@@ -351,7 +351,7 @@ def main(argv: list[str] | None = None) -> int:
                 (d / body_path.name).write_text(body_path.read_text())
                 req = build_noise_drive_request(
                     drive, cids, netlist_name=body_path.name, timeout_s=args.timeout_s,
-                    backend="local" if args.probe else args.backend,
+                    backend="local" if (args.probe and args.backend is None) else args.backend,
                 )
                 (d / "request.json").write_text(json.dumps(req, indent=2) + "\n")
             print(f"wrote {len(NOISE_DRIVES)} requests under {workdir}")

@@ -244,7 +244,8 @@ def run_noise(
     corner: str = "tt", temp_c: float = 27.0, supply_v: float = VDD, quiet: bool = False,
     *, drive: str = DRIVE_SINGLE_ENDED,
 ) -> NoiseResult:
-    """`noise v(dip,din) Vinp` at one PVT point under either AC drive.
+    """`noise v(dip,din) <referral source>` at one PVT point under either AC drive
+    (`Vinp` single-ended, `Vdiff` balanced).
 
     The field names keep their committed meaning so every committed record
     stays reproducible: `single_ended_rms_v` is the raw `inoise_total` and
