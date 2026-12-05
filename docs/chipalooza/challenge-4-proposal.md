@@ -8027,6 +8027,185 @@ tracker already owns.
     request #1121 merges, the citation gate fails on them until this item is
     rewritten to what the tree then holds.
 
+20. **Four open issues are parked on the pull requests of items 16 and 18,
+    each linked from that pull request's own thread, and at the heads those
+    items record each branch has already moved on what its follow-ups
+    reported (added 2026-12-05, issue #121).** Items 15 to 19 record the five
+    open pull requests that carry a proposed decision record. By park record,
+    two of the five have follow-up issues parked on the pull request itself:
+    three on #842 (item 16) and one on #1049 (item 18). The others are already
+    named here: #1122 is parked on #1121 and item 19 records it, #1031 and
+    #1032 are parked on #1016, the issue behind #1036, and §4's INL / DNL row
+    names them, and nothing is parked on #1219. Until this update no passage
+    of this document named #844, #1050, #1197 or #1051. Each of the four is
+    open, labeled `loom:blocked` and nothing else, and parked by its Curator
+    with its pull request named as the blocker. None carries `loom:operator`,
+    so what items 16 and 18 say of the `loom:operator` issues stands. None of
+    the four has a subject on this tree: `spec/decision-records/` holds no
+    `DR-026` file, `spec/target-spec.md` has no absolute-limits section, and
+    the `_comment` block of `sim/spec-coverage.json` has 38 lines and no
+    `ratified-gap` entry. What follows is each issue's own statement of what
+    it reported, then what the branch holds at the head, read on 2026-12-05
+    and not adopted as a finding of this document.
+
+    - **The three issues parked on #842, read live on 2026-12-05.**
+      [#844](https://github.com/2AMLogic/sky130-sar-adc/issues/844), "DR-026:
+      installed-PDK file count (8380) does not reproduce on a second worker
+      (8374); §7 wording nit", was filed 2026-11-13T10:04:58Z, six minutes
+      after #842's first commit, and says of itself: "Suggestion filed during
+      Judge review of PR #842 (non-blocking there)." It reports two statements
+      in text that pull request introduces. The record, and this document's §4
+      "Absolute limits" subsection on that branch, give the pinned `sky130A`
+      install as holding 8380 files, where the reviewing worker counted 8374
+      at the same pin and the curating worker 8381, of which 8374 remain once
+      six KLayout bytecode caches and one stray file are set aside. And the
+      record's "Spec lines affected" says §7 "gains item 12", when item 12
+      was already on `main`. It measured that the record's other outputs
+      reproduce on both workers: the two keyword sweeps return no file and the
+      documentation count is 17.
+      [#1050](https://github.com/2AMLogic/sky130-sar-adc/issues/1050), "spec:
+      DR-026's derived pin rows claim a device-terminal guarantee the
+      bootstrapped sampler may not honour", was filed 2026-11-22T20:46:52Z
+      during #842's review. It reports three EE-key `request-changes` reviews
+      of head `1ec8f2ba` against the record's derived rows, transcribes two of
+      them by comment, and says: "I did not re-derive any of these
+      numbers." The earlier
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7033363013),
+      2026-11-20T07:31:36Z) reports that "the committed sampling bench puts
+      2.603 V across a core NMOS whose published drain–source model range
+      ends at 1.95 V". The later
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7046894188),
+      2026-11-20T18:02:16Z) reports re-running the committed sampler
+      acquisition deck at TT, 27 °C and 1.8 V and reading, with `VINP` at
+      1.6 V and at 243.433 ns, `BOOST_P` at 3.28856 V and `SAMPLEB` at
+      0.23 µV. #1050 carries the review's consequence for the switch: `XSe_p`
+      `V_GS` ≈ −3.289 V and `XSd_p` `V_DS` ≈ +3.289 V, "against published
+      model ranges that end at ∓1.95 V". Against those it quotes the
+      analog-input row of the record at that head, "derived from the PDK bound
+      via this block's topology", and reads that phrase as a guarantee the
+      source does not give. It calls this "a hypothesis about the *wording
+      and scope* of DR-026's derived rows", "not a claim that the design is
+      broken", and states that the finding "is **not** one of DR-026's five
+      Open items".
+      [#1197](https://github.com/2AMLogic/sky130-sar-adc/issues/1197), "Narrow
+      the PDK breakdown-voltage claim in DR-026 and the Challenge 4
+      proposal", was filed 2026-12-03T17:50:09Z. It reports that the record
+      and this document on that branch say the cited SkyWater *Device
+      Details* page publishes no breakdown voltage for any device, while the
+      page's Diodes section lists BVN, the N+ breakdown, at 11.7 V nominal,
+      10.7 V LSL and 14.0 V USL. It asks that the source description be scoped
+      to the devices and terminal pairs used to derive the ADC limits, and
+      says of its own reach: "The correction concerns the description of the
+      rest of the page."
+    - **What #842's branch holds at `b52ec136`, the head item 16 records.**
+      These are that branch's statements at the head committed
+      2026-12-04T10:34:53Z. The pull request was last updated
+      2026-12-04T10:55:38Z, and its state is as item 16 records it.
+    - **#844's file count.** Neither file now states the count as a property
+      of the pin. Commit `e09d801d` of 2026-12-01T01:42:52Z, "docs(spec):
+      drop the non-reproducing 8380 file count from DR-026 provenance
+      sweep", removed it, eighteen days after #844 was filed. The command
+      block of the record
+      `spec/decision-records/DR-026-absolute-maximum-ratings.md`
+      (not in this tree) now holds the two sweeps and the 17-file count, and a
+      parenthetical says of the dropped line: "a re-run at the same pin
+      printed 8374 against the 8380 first recorded, and the cause of the
+      difference was not established." #844's Curator measured a cause on the
+      curating worker and asked for an appended, dated correction note; the
+      branch instead dropped the line and left the cause unstated. This
+      document's §4 subsection on that branch now reads: "DR-026 records the
+      search of the pinned install (open_pdks `f6eeac7d`) for such ratings."
+    - **#844's wording nit.** Unchanged. Under "Spec lines affected" the
+      record still reads "`docs/chipalooza/challenge-4-proposal.md` §7 gains
+      item 12, recording what landed and what stayed open", as it has since
+      `1ec8f2ba`. Item 12 reached `main` with PR #837, merged
+      2026-11-13T09:43:31Z, fifteen minutes before that commit.
+    - **#1050's rows.** The phrase #1050 quotes appears in none of the three
+      files on that branch, the record, the spec and this document, at
+      `b52ec136`. Since commit `ce93e6df` of 2026-12-03T17:59:51Z, "Derive
+      ADC pin limits from the connected terminals", the analog-input rows of
+      the spec table on that branch read
+      "Chosen body–source window", the record's Open items run to nine, and
+      Open item 6 is "Bootstrap excursion in the isolated sampling front
+      end". That item recovers its figures by addition from the archived
+      record
+      [`sim/sampling-frontend/records/20261106-193500-8d6bce2.md`](../../sim/sampling-frontend/records/20261106-193500-8d6bce2.md),
+      which this tree also holds: "1.6000 + 1.6878 = 3.2878 V" at
+      `VINP/VINN = 1.6/0.2 V`, and "0.9000 + 1.7030 = 2.6030 V" with both
+      inputs at 0.9 V. The record's own table carries the addends, `TOP_P`
+      beside `Vgs(Msw_p)`. It states that
+      the archived bench "omits simultaneous `SAMPLEB` and `BOOST_P` samples
+      at 409 ns, leaving this stress open", and names who settles it: "Settled
+      by: the operator — accept the extrapolation with it declared, or a
+      superseding record that bounds the nodes on evidence this repo does not
+      yet have". The spec table on that branch carries "Internal bootstrap
+      nodes (`G_P`/`G_N` and the devices on them)" as an open row, with
+      3.2878 V across drain and source of `XSd_p` at TT/27 °C/1.80 V. The
+      pull request's hand-back at that commit lists "Judge 3 and electrical
+      review on bootstrap stress" as **Fixed**
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7387503351),
+      2026-12-03T18:02:34Z). Against that, the plan #1050's Curator wrote for
+      the issue opens "Re-run first.", and the branch adds one record under
+      `sim/`, the supply-impedance record item 16 names, and touches no
+      sampling bench or sampling record.
+    - **#1197's passages.** The wording #1197 reports no longer appears. At
+      `c922a458`, the commit its links are pinned to, the record read "The
+      page publishes no breakdown voltage, no stress rating and no reliability
+      (TDDB/HCI) lifetime for any device", and this document's §4 on that
+      branch read "the page publishes no breakdown voltage, no stress rating
+      and no reliability lifetime for any device". At `b52ec136` a search of
+      the record, the spec and this document on that branch for "no
+      breakdown" returns no line. Commit `ce93e6df`, committed nine minutes
+      after #1197 was filed, introduced the wording that replaced it. The
+      record's "Scope of the device limits" paragraph now reads: "The 1.95 V
+      and 5.0 V ceilings describe model validity. The same page also lists
+      junction parameters such as BVN (N+ diode breakdown). Neither the model
+      spans nor the diode parameters establish an absolute-maximum rating for
+      this ADC or its pins." This document's §4 on that branch now says
+      "SkyWater also publishes diode breakdown parameters. These entries
+      establish no absolute-maximum stress rating for the ADC pins", and its
+      item 12(a) says "The PDK's separate diode breakdown data give no
+      absolute-maximum rating for these ADC pins." The same hand-back comment
+      lists "Second electrical review F5 and #1197 on breakdown data" as
+      **Fixed**.
+    - **The issue parked on #1049, read live on 2026-12-05.**
+      [#1051](https://github.com/2AMLogic/sky130-sar-adc/issues/1051),
+      "sim/spec-coverage.json: claim_class vocabulary comment has a line in
+      the wrong entry", was filed 2026-11-22T21:44:05Z and parked on #1049 at
+      21:45:52Z. It reports a comment-only defect, measured at `0412cb1b` and
+      introduced by that pull request's first commit, `e4ab55c6`: the
+      `_comment` block of `sim/spec-coverage.json` documents the `claim_class`
+      vocabulary, and inserting the `ratified-gap` entry left the `unbenched`
+      entry ending mid-clause at "so" while its closing line, "ratifying a row
+      mechanically forces a bench.", sat at the tail of the new entry. It
+      measured that nothing reads the block: no code consumes `_comment`, the
+      rendered `sim/spec-coverage.md` does not include the prose, and
+      `python3 sim/check_spec_coverage.py` passes either way. It asks that
+      the line be moved back.
+    - **What #1049's branch holds at `c0643d5d`, the head item 18 records.**
+      The block has 42 lines, and the line directly follows the `unbenched`
+      entry's "so", which is the change #1051 asks for. It moved in commit
+      `60545844` of 2026-11-26T07:13:20Z, "Treat ideal CDAC reference
+      readbacks as harness checks"; at `e4ab55c6` and `77a8f0ce` it still
+      followed "owns closing the gap". On this tree the block has 38 lines,
+      its `unbenched` entry is complete, and there is no `ratified-gap` entry
+      to misplace.
+    - **Why no verdict in this document moves.** Nothing the four ask for has
+      reached `main`, and each is parked on a pull request that is unmerged;
+      #842 is in addition held for ratification (item 16). §2.2.2's row stays
+      **PARTIAL**, item 12(a) stays open, §4's `V_REF`, `LSB (differential)`
+      and *Sampling cap (CDAC unit × array)* rows stay as item 18 records
+      them, and no spec row is relaxed. Whether a branch's change answers the
+      issue filed against it is for that issue's own tracker once its pull
+      request lands. #1197's body carries its own test: "Recheck the merged
+      text before opening a follow-up. If #842 incorporates the correction,
+      verify the three passages there and close this issue." This document
+      files nothing and closes nothing. It records where each question sits.
+
+    The one "(not in this tree)" marker is deliberate. On the day pull
+    request #842 merges, the citation gate fails on it until this item is
+    rewritten to what the tree then holds.
+
 
 None of the above is treated as blocking the *existence* of this document —
 per this issue's acceptance criteria, the document itself, honestly stating
