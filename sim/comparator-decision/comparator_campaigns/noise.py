@@ -92,17 +92,57 @@ from harness import corners as corners_mod, evidence, measure, pdk
 # and it would have selected the same model had the numbers come out the
 # other way round.
 #
-# The AC stimulus is single-ended (Vinp gets AC=1, Vinn stays pure DC), and
-# ngspice's `inoise_total` (referred back through Vinp) is reported as a
-# SINGLE-ENDED input-referred rms noise voltage. For a symmetric
-# differential pair with uncorrelated per-side noise contributions, the
-# standard diff-pair noise-doubling result gives
-# differential-input-referred variance = 2x the single-ended value, i.e.
-# rms_differential = sqrt(2) * rms_single_ended -- this repo does not derive
-# that identity from scratch here; it is applied as a named, flagged
-# approximation and stated as such in the record, per DR-003 Item 4's own
-# deferral of the noise-verification methodology to "the future comparator-
-# topology DR."
+# The AC stimulus in the historical `noise` / `noise-corners` deck is
+# single-ended (Vinp gets AC=1, Vinn stays pure DC), and ngspice's
+# `inoise_total` (referred back through Vinp) was historically treated as a
+# SINGLE-ENDED input-referred rms noise voltage and multiplied by `sqrt(2)`
+# (`rms_differential = sqrt(2) * rms_single_ended`, per DR-003 Item 4 / DR-004
+# Decision Sec.2).
+#
+# RECONCILIATION (issue #1213, record `20261204-100428-0cb59e70` via `run.py
+# noise-drive`, routed through `spec/decision-records/DR-029-comparator-ac-noise-balanced-drive-and-referral.md`,
+# `Status: proposed`): side-by-side `klt sim` comparison across all 9 ratified
+# OAT corners against a coupled +/-0.5 V AC balanced differential drive
+# (`tb_body_balanced.spice`, referred through `Vdiff`) shows identical
+# differential gain (`0.0000%` delta) and identical raw `inoise_total`
+# (`inoise_bal / inoise_se = 1.000000`, `0.3934..0.6111 mV rms`). Because
+# `v(dip,din)` already sums both half-circuits' uncorrelated noise and 1 V on
+# `Vinp` already applies a 1 V differential input, raw `inoise_total` is
+# already differential-referred and `sqrt(2) x inoise_total` double-counted by
+# `sqrt(2)`. These `0.3934..0.6111 mV rms` figures are band-limited at the
+# 1 GHz upper edge, not converged (DR-029 standing caveat: single-pole
+# extrapolation, an estimate, gives ~1.02..1.44 mV rms, above the 1.0148 mV rms
+# baseline at 9/9 corners). `_noise_deck()`'s default (`DRIVE_SINGLE_ENDED`) and
+# `NoiseResult.differential_rms_v` keep their historical definitions while
+# `DR-029` is `proposed` so prior committed records remain byte-reproducible.
+
+# --- AC drive variants (issue #1213) ---------------------------------------
+#
+# Both drives apply a 1 V DIFFERENTIAL input v(VINP) - v(VINN) at the same DC
+# common mode `vcm = supply_v / 2`, output `v(dip,din)`, and band:
+# - `single-ended` (historical default): `Vinp` at +1 V AC with `Vinn` at AC
+#   ground (1 V differential + 0.5 V common-mode), referred through `Vinp`.
+# - `balanced`: `Vdiff` (`AC 1`) coupled to `VINP` (+0.5) and `VINN` (-0.5)
+#   around `Vcm` through ideal noiseless VCVS `Evinp`/`Evinn` (1 V
+#   differential, 0 V common-mode), referred through `Vdiff`.
+#
+# Coupling both sides onto one `Vdiff` is mandatory for `.noise`: ngspice's
+# `noise v(dip,din) <insrc>` ignores every independent source's `AC` magnitude
+# and excites 1 V ONLY on `<insrc>` while holding all other independent
+# voltage sources at AC ground, so two independent `Vinp`/`Vinn` sources would
+# leave `VINN` unexcited during `.noise`.
+
+DRIVE_SINGLE_ENDED = "single-ended"
+DRIVE_BALANCED = "balanced"
+NOISE_DRIVES = (DRIVE_SINGLE_ENDED, DRIVE_BALANCED)
+#: Per-side AC gain from `Vdiff` on the balanced drive (`+0.5` / `-0.5`).
+BALANCED_HALF_DRIVE_V = 0.5
+#: Named `.noise` input source per drive.
+NOISE_REFERRAL_SOURCES = {
+    DRIVE_SINGLE_ENDED: "Vinp",
+    DRIVE_BALANCED: "Vdiff",
+}
+
 
 VBIAS_NOTE = (
     "reduced sub-model of the INTEGRATION phase (DR-004 Amendment A, issue "
@@ -114,19 +154,51 @@ VBIAS_NOTE = (
 )
 
 
-def _noise_deck(info: pdk.PdkInfo, corner: str, temp_c: float, supply_v: float = VDD) -> str:
+def _noise_deck(
+    info: pdk.PdkInfo, corner: str, temp_c: float, supply_v: float = VDD,
+    *, drive: str = DRIVE_SINGLE_ENDED,
+) -> str:
+    """The noise deck for one PVT point, with either AC drive (issue #1213).
+
+    With the default `drive` the text is byte-identical to the deck every
+    committed noise record was minted from (pinned by
+    sim/tests/test_noise_drive_compare.py); `DRIVE_BALANCED` couples +/-0.5 V
+    AC onto `VINP`/`VINN` from `Vdiff` via ideal noiseless VCVS and refers
+    `noise v(dip,din)` through `Vdiff`."""
+    if drive not in NOISE_DRIVES:
+        raise ValueError(f"unknown noise drive {drive!r}; expected one of {NOISE_DRIVES}")
     vcm = supply_v / 2.0
-    lines = [
+    referral_source = NOISE_REFERRAL_SOURCES[drive]
+    header = (
         f"* comparator-decision input-referred noise ({VBIAS_NOTE}) "
-        f"corner={corner} temp={temp_c}C supply={supply_v}V (issue #54/#28)",
+        f"corner={corner} temp={temp_c}C supply={supply_v}V (issue #54/#28)"
+    )
+    if drive == DRIVE_SINGLE_ENDED:
+        stimulus_lines = [
+            f"Vinp VINP 0 dc {vcm} AC 1",
+            f"Vinn VINN 0 dc {vcm}",
+        ]
+    else:
+        header += (
+            f" [drive={drive}: VINP/VINN coupled at "
+            f"+/-{BALANCED_HALF_DRIVE_V:g} V AC via {referral_source}, "
+            f"referred through {referral_source} (issue #1213)]"
+        )
+        stimulus_lines = [
+            f"Vcm VCM 0 dc {vcm}",
+            "Vdiff VDIFF 0 dc 0 AC 1",
+            f"Evinp VINP VCM VDIFF 0 {BALANCED_HALF_DRIVE_V:g}",
+            f"Evinn VINN VCM VDIFF 0 {-BALANCED_HALF_DRIVE_V:g}",
+        ]
+    lines = [
+        header,
         f".lib {info.ngspice_lib} {corner}",
         f".temp {temp_c}",
         f".param vdd_val = {supply_v}",
         "",
         "Vdd VDD 0 dc {vdd_val}",
         "Vclkfix CLK 0 dc {vdd_val}",
-        f"Vinp VINP 0 dc {vcm} AC 1",
-        f"Vinn VINN 0 dc {vcm}",
+        *stimulus_lines,
         "",
         "XM_TAIL TAIL CLK GND GND sky130_fd_pr__nfet_01v8 L=0.5 W=8 nf=1",
         "XM_INN DIP VINN TAIL GND sky130_fd_pr__nfet_01v8 L=0.5 W=4 nf=1",
@@ -146,7 +218,7 @@ def _noise_deck(info: pdk.PdkInfo, corner: str, temp_c: float, supply_v: float =
         "option sparse",
         "op",
         "print v(TAIL) v(DIP) v(DIN)",
-        f"noise v(dip,din) Vinp dec 20 {NOISE_FSTART_HZ:g} {NOISE_FSTOP_HZ:g} 20",
+        f"noise v(dip,din) {referral_source} dec 20 {NOISE_FSTART_HZ:g} {NOISE_FSTOP_HZ:g} 20",
         "print inoise_total onoise_total",
         ".endc",
         ".end",
@@ -173,12 +245,19 @@ class NoiseResult:
 
 def run_noise(
     corner: str = "tt", temp_c: float = 27.0, supply_v: float = VDD, quiet: bool = False,
+    *, drive: str = DRIVE_SINGLE_ENDED,
 ) -> NoiseResult:
+    """`noise v(dip,din) <referral source>` at one PVT point under either AC drive
+    (`Vinp` single-ended, `Vdiff` balanced).
+
+    The field names keep their committed meaning so every committed record
+    stays reproducible: `single_ended_rms_v` is the raw `inoise_total` and
+    `differential_rms_v` is `sqrt(2)` times it."""
     info = pdk.resolve_or_raise()
     with tempfile.TemporaryDirectory(prefix="comparator-decision-noise-") as scratch:
         scratch_dir = Path(scratch)
         log_name = "noise"
-        deck = _noise_deck(info, corner, temp_c, supply_v)
+        deck = _noise_deck(info, corner, temp_c, supply_v, drive=drive)
         log_text = _run(deck, scratch_dir, log_name)
 
     parsed = measure.parse(log_text, ["inoise_total", "onoise_total", "v(tail)", "v(dip)", "v(din)"])
@@ -318,7 +397,12 @@ def write_noise_campaign_evidence(
         "No spec row is relaxed to make this result pass or fail -- the ratified "
         "baseline/stretch thresholds above are quoted verbatim from "
         "spec/target-spec.md, per CLAUDE.md's 'do not relax a spec line to make a "
-        "result pass' rule."
+        "result pass' rule. Reconciliation pointer (issue #1213): "
+        "`sim/comparator-decision/records/20261204-100428-0cb59e70.md` and "
+        "`spec/decision-records/DR-029-comparator-ac-noise-balanced-drive-and-referral.md` "
+        "(`Status: proposed`) show `sqrt(2) x inoise_total` double-counts by `sqrt(2)` "
+        "against a coupled +/-0.5 V differential drive. The balanced figures are "
+        "band-limited at the 1 GHz upper edge, not converged (DR-029 standing caveat)."
     )
     a("")
     a("- **Data provenance**: model-card-monte-carlo (sky130A BSIM4 device noise "
@@ -413,7 +497,11 @@ def write_noise_evidence(
         f"({result.differential_rms_v * 1000:.4f} mV rms) is reported as-is, without "
         "adjusting the topology or sizing to force a particular pass/fail outcome, "
         "per CLAUDE.md's 'no claim without a testbench' / 'do not relax a spec line "
-        "to make a result pass' rules."
+        "to make a result pass' rules. See `sim/comparator-decision/records/"
+        "20261204-100428-0cb59e70.md` and `DR-029` (`Status: proposed`, issue #1213) "
+        "for the balanced +/-0.5 V referral comparison showing raw `inoise_total` "
+        "is already differential-referred; it is band-limited at the 1 GHz upper "
+        "edge, not converged (DR-029 standing caveat)."
     )
     a("")
     a("- **Data provenance**: model-card-monte-carlo (sky130A BSIM4 device noise "

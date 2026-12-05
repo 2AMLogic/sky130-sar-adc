@@ -1,0 +1,10 @@
+{
+  "completed_at": "2026-12-04T10:04:26.086581+00:00",
+  "job_id": "klt-sim-f2b7b8a95fa2",
+  "jobs_prefix": "jobs",
+  "launched_at": "2026-12-04T10:03:22.834989+00:00",
+  "profile": "batch-runner-submit",
+  "region": "us-east-1",
+  "request_sha256": "2331a26cc956f407ab69984cec46ee1b24be40dd17bfbe7030401281b5926d41",
+  "state": "done"
+}
