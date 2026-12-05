@@ -1,14 +1,13 @@
 # Work Plan
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-05T09:09:03Z (snapshot; compare against live labels)_
+_Generated: 2026-12-05T18:17:25Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
 - **#842**: docs(spec): state PDK-sourced absolute limits in DR-026 and report them in the proposal *(held: champion ratification hold)*
 - **#1121**: fix(cdac): correct Monte Carlo bit weighting and verify the single-array campaign inputs (DR-028) *(held: champion ratification hold)*
-- **#1219**: feat(sim): verify balanced AC noise referral and propose DR-029 *(held: champion ratification hold)*
 
 ## Very Important
 
@@ -21,7 +20,7 @@ Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human 
 `loom:important`; taken before unlabelled work.
 
 - **#103**: T1 item 2 (layout): top-level SAR ADC layout assembly *(held)*
-- **#121**: [Epic #542] 4B — Chipalooza Challenge #4 (Sky130) brief document + sign-off
+- **#121**: [Epic #542] 4B — Chipalooza Challenge #4 (Sky130) brief document + sign-off *(held)*
 - **#729**: Triage klt 0.8.0 DRC violations on top-level streams (blocks layout pin bump) *(held)*
 - **#734**: Bump layout/requirements.txt to klt 0.8.0 and re-run layout flows *(held)*
 - **#743**: T1 item 3 (DRC): repoint manifest items 3/4/11 from the superseded 2026-10-01 stream to reports/LATEST and regrade *(held)*
@@ -50,14 +49,12 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-- **#121**: [Epic #542] 4B — Chipalooza Challenge #4 (Sky130) brief document + sign-off
 - **#680**: layout/sar-sequencer: sar_sequencer.v is stale against design/sar_sequencer.sch (since #263); regenerate and re-run flows
 - **#773**: Restate 53 stale proposal citations after the sar_sequencer regeneration (PR #772)
 - **#811**: Re-run multi-corner/MC sim records via klt sim under open_pdks f6eeac7 as superseding records (#709 split)
 - **#834**: spec: no absolute maximum ratings exist — Challenge #4's proposal-content list requires "absolute limits"
 - **#1016**: CDAC linearity: design iteration toward INL/DNL <= +-1 LSB at 0.99 yield (the redesign path DR-007 left as future work)
 - **#1118**: CDAC MC deck: bit weights omit the card's mult parameter; re-derive DR-027 sizing (from PR #1036 EE review)
-- **#1213**: Verify the differential input reference in the embedded comparator AC noise bench
 
 ## PRs Awaiting Review
 
@@ -73,14 +70,13 @@ PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-me
 - **#842**: docs(spec): state PDK-sourced absolute limits in DR-026 and report them in the proposal — closes #834 *(held: champion ratification hold)*
 - **#1049**: Record CDAC stimulus and transfer checks and declare three spec coverage gaps
 - **#1121**: fix(cdac): correct Monte Carlo bit weighting and verify the single-array campaign inputs (DR-028) *(held: champion ratification hold)*
-- **#1219**: feat(sim): verify balanced AC noise referral and propose DR-029 — closes #1213 *(held: champion ratification hold)*
 
 ## Proposed
 
 Issues carrying `loom:curated`.
 
 - **#103**: T1 item 2 (layout): top-level SAR ADC layout assembly *(curated)* *(held)*
-- **#121**: [Epic #542] 4B — Chipalooza Challenge #4 (Sky130) brief document + sign-off *(curated)*
+- **#121**: [Epic #542] 4B — Chipalooza Challenge #4 (Sky130) brief document + sign-off *(curated)* *(held)*
 - **#428**: Operator hand-off: create the 'main: required status checks' ruleset that arms the base-freshness guard (from #422 / PR #425) *(curated)* *(held)*
 - **#680**: layout/sar-sequencer: sar_sequencer.v is stale against design/sar_sequencer.sch (since #263); regenerate and re-run flows *(curated)*
 - **#734**: Bump layout/requirements.txt to klt 0.8.0 and re-run layout flows *(curated)* *(held)*
@@ -94,12 +90,12 @@ Issues carrying `loom:curated`.
 - **#1016**: CDAC linearity: design iteration toward INL/DNL <= +-1 LSB at 0.99 yield (the redesign path DR-007 left as future work) *(curated)*
 - **#1021**: T1 item 5 (analog): grade V_REF, LSB and sampling cap as full ratified claims, not just top-plate voltages *(curated)*
 - **#1118**: CDAC MC deck: bit weights omit the card's mult parameter; re-derive DR-027 sizing (from PR #1036 EE review) *(curated)*
-- **#1213**: Verify the differential input reference in the embedded comparator AC noise bench *(curated)*
+- **#1213**: Verify the differential input reference in the embedded comparator AC noise bench *(curated)* *(held)*
 - **#1215**: Preserve earlier simulation reports when a stale-report fingerprint repeats *(curated)* *(held)*
 
 ## Proposed (Architect / Hermit)
 
-- **#121**: [Epic #542] 4B — Chipalooza Challenge #4 (Sky130) brief document + sign-off *(architect)*
+- **#121**: [Epic #542] 4B — Chipalooza Challenge #4 (Sky130) brief document + sign-off *(architect)* *(held)*
 - **#903**: refactor(chipalooza): check_proposal_citations.py is now 6617 lines / 37 checks — take #321's deferred split and registry *(hermit)* *(held)*
 - **#924**: Remove dead duplicate import os / SETTLE assignment in the two SDF testbenches (needs an evidence re-mint) *(hermit)* *(held)*
 - **#928**: Collapse the four digital-functional cocotb benches to two: the SDF variants are 296 duplicated lines of the zero-delay originals *(hermit)* *(held)*
@@ -115,14 +111,14 @@ Issues carrying `loom:curated`.
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 3 |
+| Operator merge-risk holds | 2 |
 | Very important | 1 |
 | Important | 11 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 8 |
+| In Progress (`loom:building`) | 6 |
 | Held, no other bucket | 19 |
 | PRs awaiting review | 0 |
-| Approved PRs awaiting merge | 5 |
+| Approved PRs awaiting merge | 4 |
 | Curated | 17 |
 | Architect / Hermit proposals | 7 |
 | Active epics | 1 |

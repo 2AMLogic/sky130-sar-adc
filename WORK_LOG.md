@@ -11,6 +11,9 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 
 ### 2026-12-05
 
+- **PR #1219**: feat(sim): verify balanced AC noise referral and propose DR-029
+- **PR #1233**: docs: record the moved DR-029 and DR-028 pull requests and the 125 C residual issue
+- **PR #1232**: chore(loom): resync installed Loom to v0.20.92
 - **PR #1229**: docs: record the follow-up issues parked on two unmerged pull requests
 - **PR #1228**: docs: record the proposed DR-028 weighting record and its off-tree state
 - **PR #1227**: docs: record the proposed CDAC-row DR-026 and its off-tree state
