@@ -7669,8 +7669,7 @@ tracker already owns.
       body or comments. #1031 and #1032, the implementation and the sized
       campaign that DR-027 names as follow-ups, are both open and
       `loom:blocked`; #1033 and #1034 are closed. The record
-      `spec/decision-records/DR-028-cdac-mc-deck-mult-weighting.md`
-      (not in this tree), which item 4's trail places on #1121's branch,
+      `spec/decision-records/DR-028-cdac-mc-deck-mult-weighting.md`, which item 4's trail places on #1121's branch,
       says of this one: "DR-027's premise is withdrawn; its disposition is
       the operator's." and "This record does not merge, edit or close PR
       #1036." Those are that record's statements at `7fdeaaf2`, recorded
@@ -7876,38 +7875,37 @@ tracker already owns.
       fleet campaign open on #1118). It was opened 2026-11-30T23:20:08Z. It is
       open, labeled `loom:pr` and `loom:blocked`, GitHub reports it `MERGEABLE`
       / `CLEAN`, and its head is `7fdeaaf2`, committed 2026-12-04T12:07:46Z.
-    - **What that branch holds and this tree does not.** The decision record
-      `spec/decision-records/DR-028-cdac-mc-deck-mult-weighting.md`
-      (not in this tree), dated 2026-11-30, whose Status field reads
+    - **What that branch holds, which this tree now also holds.** The decision record
+      `spec/decision-records/DR-028-cdac-mc-deck-mult-weighting.md`, dated 2026-11-30, whose Status field reads
       `proposed`. The Step 0 scaling probe
-      `sim/cdac-array-transfer/probe_bit_weight_scaling.py` (not in this tree),
+      `sim/cdac-array-transfer/probe_bit_weight_scaling.py`,
       the single-array `klt sim` fleet driver and recorder
-      `sim/cdac-array-transfer/run_mc_klt.py` (not in this tree), and the
+      `sim/cdac-array-transfer/run_mc_klt.py`, and the
       atomic evidence-ID helper
-      `sim/cdac-array-transfer/record_ids.py` (not in this tree). The two
+      `sim/cdac-array-transfer/record_ids.py`. The two
       sequential single-array decks
-      `sim/cdac-array-transfer/testbench/klt/mc_body.spice` (not in this tree)
+      `sim/cdac-array-transfer/testbench/klt/mc_body.spice`
       (`mult=`) and
       `sim/cdac-array-transfer/testbench/klt/mc_body_mf.spice`
-      (not in this tree) (`MF=` negative control), and the three fleet request
+      (`MF=` negative control), and the three fleet request
       files `sim/cdac-array-transfer/testbench/klt/mc_fixed.request.json`
-      (not in this tree) (`tt_mm`, −40/27/125 °C, 1.8 V, `n = 368`, 1,104
+      (`tt_mm`, −40/27/125 °C, 1.8 V, `n = 368`, 1,104
       units), `sim/cdac-array-transfer/testbench/klt/mc_mf.request.json`
-      (not in this tree) (`tt_mm`, 27 °C, 1.8 V, `n = 368`, 368 units) and
+      (`tt_mm`, 27 °C, 1.8 V, `n = 368`, 368 units) and
       `sim/cdac-array-transfer/testbench/klt/mc_zero.request.json`
-      (not in this tree) (`mismatch_scale = 0`, −40/27/125 °C, `n = 2`, 6
+      (`mismatch_scale = 0`, −40/27/125 °C, `n = 2`, 6
       units). Four append-only Step 0 records:
       `sim/cdac-array-transfer/records/20261130-221608-fe40fcad.md`
-      (not in this tree) (as-built `MF=` deck) and
+      (as-built `MF=` deck) and
       `sim/cdac-array-transfer/records/20261130-222103-8c4420e3.md`
-      (not in this tree) (fixed `mult=` generator), superseded by the
+      (fixed `mult=` generator), superseded by the
       two-point-exponent corrections
       `sim/cdac-array-transfer/records/20261203-213020-9b29f439.md`
-      (not in this tree) and
+      and
       `sim/cdac-array-transfer/records/20261203-213021-9b29f439.md`
-      (not in this tree). The six-draw disabled-mismatch baseline CSV
+     . The six-draw disabled-mismatch baseline CSV
       `sim/cdac-array-transfer/diagnostics/20261204-115447-f0dfb80e/disabled-control.csv`
-      (not in this tree) (plus the raw Step 0 diagnostics and netlist
+      (plus the raw Step 0 diagnostics and netlist
       snapshots). And edits to existing files: `sim/cdac-array-transfer/`
       (`gen_fragment.py`, `testbench/tb_cdac_array_transfer.spice`,
       `run_transfer.py`, `run_mc.py`), `spec/target-spec.md` (updating the
