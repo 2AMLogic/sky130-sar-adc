@@ -320,27 +320,47 @@ def pins(pdk_line: str) -> dict:
     }
 
 
+def report_engines(probe_dir: Path) -> dict[str, str]:
+    """The record's two engine-provenance environment fields, `engine (from
+    reports)` and `ngspice line`, collected from every probe report under
+    `probe_dir` with each report read and decoded once (issue #1211). A report
+    that is not JSON, or whose `environment` is not an object, is rejected by
+    name instead of skipped: a record must not describe an engine it could not
+    read. A report without the engine keys names none (`None`, `ngspice-None`);
+    no report at all leaves the engine blank and the version `unknown`.
+    `mint_record()` calls this before its first write, so a rejected report
+    publishes nothing."""
+    engines, versions = set(), set()
+    for rp in probe_dir.glob("*/report.json"):
+        try:
+            report = json.loads(rp.read_text())
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"{rp}: probe report is not valid JSON ({exc})") from exc
+        if not isinstance(report, dict):
+            raise ValueError(f"{rp}: probe report is not a JSON object")
+        env = report.get("environment", {})
+        if not isinstance(env, dict):
+            raise ValueError(f"{rp}: probe report `environment` is not a JSON object")
+        engines.add(f"{env.get('engine')} {env.get('engine_version')}")
+        versions.add(str(env.get("engine_version")))
+    return {
+        "engine (from reports)": ", ".join(sorted(engines)),
+        "ngspice line": ", ".join(f"ngspice-{v}" for v in sorted(versions)) if versions else "unknown",
+    }
+
+
 def mint_record(camp: dict, supersedes: str, probe_dir: Path) -> Path:
     deck_12 = (probe_dir / next(p.name for p in sorted(probe_dir.iterdir())
                                 if p.name.startswith("f0012.0000MHz")) / "tb.spice").read_text()
+    engine_fields = report_engines(probe_dir)
     prov = evidence.resolve_provenance(EXPERIMENT_DIR, deck_12)
     rid = prov.record_id
     camp["record_id"] = rid
     camp["environment"].update({
         "local ngspice (informational; simulations ran on the backend)": prov.ng_version,
         "12 MHz tt deck netlist sha256": prov.netlist_sha,
+        **engine_fields,
     })
-    engines = set()
-    for rp in probe_dir.glob("*/report.json"):
-        try:
-            env = json.loads(rp.read_text()).get("environment") or {}
-        except json.JSONDecodeError:
-            continue
-        engines.add(f"{env.get('engine')} {env.get('engine_version')}")
-    camp["environment"]["engine (from reports)"] = ", ".join(sorted(engines))
-    vers = sorted({str(json.loads(rp.read_text()).get("environment", {}).get("engine_version"))
-                   for rp in probe_dir.glob("*/report.json")})
-    camp["environment"]["ngspice line"] = ", ".join(f"ngspice-{v}" for v in vers) if vers else "unknown"
     camp["pins"]["netlist-snapshot sha256"] = "sha256:" + prov.netlist_sha
     # raw artifacts (append-only dirs)
     cdir = EXPERIMENT_DIR / "corners" / rid

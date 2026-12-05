@@ -11,6 +11,8 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 
 ### 2026-12-04
 
+- **PR #1217**: refactor(sim): read each probe report once when minting a record
+- **Issue #1211** (closed): Read each digital-partition probe report once when minting engine provenance
 - **PR #1218**: chore(loom): resync installed Loom to v0.20.87
 - **Issue #1215** (closed): Preserve earlier simulation reports when a stale-report fingerprint repeats
 - **PR #1216**: fix(sim): never replace an archived report in write_inputs
