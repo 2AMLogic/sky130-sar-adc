@@ -74,6 +74,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from .corners import corner_id, parse_corner_id
+from .pdk import commit_from_sources_text
 
 #: Seconds a non-`local` submit waits for fleet capacity instead of failing
 #: the step. CLAUDE.md's host rule ("pass `--wait-for-capacity 600` on every
@@ -208,6 +209,31 @@ def submit_argv(
     if backend != "local" and capacity_wait_s is not None:
         argv += ["--wait-for-capacity", f"{capacity_wait_s:g}"]
     return argv
+
+
+def dry_run_argv(request_path: Path | str) -> list[str]:
+    """The `klt sim --dry-run` argv for one request (unit-count probe; no
+    simulation is submitted, so no `--wait-for-capacity` applies)."""
+    return ["klt", "sim", str(request_path), "--dry-run", "--format", "json"]
+
+
+def batch_set_argv(
+    request_paths: list[Path | str],
+    outdir: Path | str,
+    *,
+    max_in_flight: int,
+    capacity_wait_s: float | None = DEFAULT_CAPACITY_WAIT_S,
+) -> list[str]:
+    """The `klt sim --batch-set` argv for several requests submitted as one set.
+
+    A set is always a fleet submit, so `--wait-for-capacity` is passed unless
+    `capacity_wait_s` is None (per member, as the host rule requires).
+    """
+    argv = ["klt", "sim", "--batch-set", *(str(p) for p in request_paths),
+            "--max-in-flight", str(max_in_flight)]
+    if capacity_wait_s is not None:
+        argv += ["--wait-for-capacity", f"{capacity_wait_s:g}"]
+    return argv + ["-o", str(outdir), "--format", "json"]
 
 
 def write_inputs(workdir: Path, files: dict[str, str]) -> bool:
@@ -363,7 +389,7 @@ def run_info(report: dict) -> dict:
     shards = remote.get("fleet")
     entries = shards if isinstance(shards, list) and shards else [remote]
     jobs = []
-    pdks, ngs, features = set(), set(), set()
+    pdks, executed_pdks, ngs, features = set(), set(), set(), set()
     for entry in entries:
         # A LOST shard reports as a null fleet entry (a real campaign hit
         # this: 5 of 9 corners `lost_shard`, and reading the report crashed
@@ -372,8 +398,16 @@ def run_info(report: dict) -> dict:
         if not isinstance(entry, dict):
             entry = {}
         worker = entry.get("worker_environment") or {}
-        pdk_stamp = ((worker.get("pdk") or {}).get("stamp_text") or "").strip()
-        variant = (worker.get("pdk") or {}).get("variant")
+        worker_pdk = worker.get("pdk") or {}
+        pdk_stamp = (worker_pdk.get("stamp_text") or "").strip()
+        variant = worker_pdk.get("variant")
+        # With staged models, SOURCES identifies the worker image only. Older
+        # captures identify executed stamps through models_staged=False alone.
+        scope = worker_pdk.get("stamp_scope")
+        staged = worker_pdk.get("models_staged")
+        executed = (scope == "executed" and staged is not True) or (scope is None and staged is False)
+        commit = commit_from_sources_text(pdk_stamp) if executed else None
+        executed_pdks.add(f"{variant} @ {commit}" if variant and commit else None)
         ng = ngspice_from_banner((worker.get("simulator") or {}).get("version_banner") or "")
         pdk = f"{variant} @ {pdk_stamp.split()[-1]}" if variant and pdk_stamp else pdk_stamp
         pdks.add(pdk or None)
@@ -398,6 +432,9 @@ def run_info(report: dict) -> dict:
                 "client_klt_version": entry.get("client_klt_version"),
                 "runner_compatibility": entry.get("runner_compatibility"),
             })
+    declared_jobs = remote.get("job_ids")
+    if declared_jobs and set(declared_jobs) != {job["job_id"] for job in jobs}:
+        executed_pdks.add(None)  # A shard listed by the collector lacks a matching capture.
     backend = (report.get("environment") or {}).get("backend")
     if isinstance(backend, dict):
         backend = backend.get("resolved") or backend.get("requested")
@@ -410,6 +447,7 @@ def run_info(report: dict) -> dict:
         "resolved_backend": backend,
         # Only when every shard agrees; a mixed fleet reports None rather than
         # letting one shard's environment stand for the whole run.
+        "executed_pdk": next(iter(executed_pdks)) if len(executed_pdks) == 1 else None,
         "worker_pdk": next(iter(pdks)) if len(pdks) == 1 else None,
         "worker_ngspice": next(iter(ngs)) if len(ngs) == 1 else None,
         "worker_pdks_seen": sorted(pdks - {None}),

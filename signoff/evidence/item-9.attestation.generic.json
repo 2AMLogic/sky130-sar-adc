@@ -26,7 +26,7 @@
       "path": "sim/cdac-array-transfer/testbench/tb_cdac_array_transfer.spice",
       "passed": true,
       "executed": true,
-      "content_hash": "sha256:6a25612677f5c9eef2384c7214ca73d1da646987cc0d96ed3e8d503229355d73"
+      "content_hash": "sha256:a76633bf547f36860fba4255aca8047f1e3a468476e374f6cdeab867dd2bfeb6"
     },
     {
       "check": "present",

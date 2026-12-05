@@ -118,18 +118,22 @@ with its `Claim`/`klt yield` sections framed against the candidate target
 instead of `spec/target-spec.md`'s row — see
 `sim/tests/test_cdac_mc_reanalyze.py` for the byte-for-byte reproduction
 check. `--target-limit-lsb`/`--target-yield` also apply to a **fresh** `--n`
-run (default `1.0`/`0.99`, matching the DRAFT spec row), for evaluating a
-brand-new campaign against a non-default candidate directly.
+run. The defaults (±1 LSB and 0.99 yield) are the historical #29 criterion
+retained by #1118. The current DR-007 DRAFT row proposes ±2.0 LSB.
 
 ### Mismatch gain error (issue #756)
 
 `run_mc.py --reanalyze <record-id> --gain-error --record` mints a record of the
-mismatch half of the CDAC gain error from an existing campaign's committed
+endpoint-span diagnostic from an existing per-code campaign's committed
 logs (no new ngspice run; the code-0 and code-511 levels are already in every
-log). Per draw, gain error = (`tt_mm` code-0→511 span − plain-`tt` span of the
+log). Per draw, the diagnostic is (mismatch-corner code-0→511 span − plain-corner span of the
 same seed) / 3.5156 mV, so the systematic `C_par` term cancels and is reported
-separately. The record compares mean/stdev/3σ (with N and the stdev's standard
-error) to DR-003 Item 3's analytic figure and adds no spec row. Spans are
+separately. The record reports mean/stdev/3σ (with N and the stdev's standard
+error) as a diagnostic only: the two endpoints come from separately sampled
+arrays, so it issues no verdict on DR-003 Item 3's analytic figure and adds no
+spec row. A single-array measurement is needed to grade gain error. The
+process corner comes from the source record's preserved deck; a conflicting
+`--corner` is rejected. Spans are
 quantized at the 6-significant-digit `.meas` print resolution (~0.0028 LSB).
 
 ## `klt sim` pilot (issue #564)
@@ -148,3 +152,177 @@ python3 sim/cdac-array-transfer/compare_klt_envelope.py OUTDIR/report.json.gz   
 Result so far: record `records/20261106-180843-15ea2ea.md` (NOT RUN -- the
 fleet refused the job on a client/runner version mismatch; no comparison was
 possible). Raw report: `klt-sim/20261106-180843-15ea2ea/`.
+
+### Bit-weight mismatch scaling of the deck (issue #1118)
+
+`probe_bit_weight_scaling.py` measures what the Monte Carlo deck actually
+does to each bit's mismatch: for every weight 1..256 it instantiates
+replicas of the generator's own unit-cap emission (`gen_fragment.cap_params`)
+beside literal `mult=` and `MF=` forms and a bank of independent units, reads
+each instance's evaluated effective capacitance (`@c.<x>.c1[c]`), and fits
+`sigma_abs ~ wt^alpha` (`0.5` = the sqrt(wt) averaging an array of wt identical
+units gives; `1` = a single unit's fractional sigma scaled by `m`). It also
+records which `cap_mim_m3_1` card the `.lib tt_mm` closure defines, checks
+the plain corner reads exactly nominal, re-runs the first seed for
+determinism, and tests per-instance vs per-parse `AGAUSS`. A single-corner
+debug probe: a handful of `ngspice -b` load-and-print runs, no grid.
+
+```sh
+source sim/env.sh
+python3 sim/cdac-array-transfer/probe_bit_weight_scaling.py --check-env
+python3 sim/cdac-array-transfer/probe_bit_weight_scaling.py --record [--supersedes <record-id>]
+```
+
+Step 0 used open_pdks `f6eeac7` and ngspice 47. Its combined-library
+card (`libs.tech/combined/continuous/models_capacitors.spice`) declares
+`mult`. On this card the legacy `MF={wt} m={wt}` spelling gave
+`sigma_abs ~ wt^1.000` (record `20261130-221608-fe40fcad`).
+The corrected `mult={wt} m={wt}` gave `wt^0.500` (record
+`20261130-222103-8c4420e3`). The original #29 and #498 simulations used
+`c6d73a3` and ngspice 46. Their snapshots establish the per-code topology
+and `MF=` spelling. The scaling on that older revision remains unverified.
+
+#### Recomputing the Step 0 exponents
+
+The before/after runs use the same seeds and replica positions. Each fit uses
+256 samples per weight. The corrected records give the two-point exponent for
+all three forms. [Original deck](records/20261203-213020-9b29f439.md) · [Corrected deck](records/20261203-213021-9b29f439.md)
+
+From the repository root, this prints the nine-weight fit, the raw log ratio and the
+two-point exponent from each original sample file.
+
+```sh
+python3 - <<'PYTHON'
+import csv, math, statistics
+from collections import defaultdict
+from pathlib import Path
+
+for path in sorted(Path("sim/cdac-array-transfer/diagnostics").glob("20261130-22*/samples.csv")):
+    groups = defaultdict(list)
+    with path.open() as samples:
+        for row in csv.DictReader(samples):
+            if row["corner"] == "tt_mm" and not row["label"].endswith("_repeat"):
+                groups[row["form"], int(row["weight"])].append(float(row["c_eff_f"]))
+    weights = [2**i for i in range(9)]
+    for form in ("deck", "mult", "mf"):
+        sigma = [statistics.stdev(groups[form, w]) for w in weights]
+        fit = statistics.linear_regression(list(map(math.log2, weights)), list(map(math.log2, sigma)))
+        ratio = math.log2(sigma[-1] / sigma[0])
+        print(path.parent.name, form, f"{fit.slope:.4f} {ratio:.4f} {ratio / 8:.4f}")
+PYTHON
+```
+
+### DNL/INL Monte Carlo on the batch fleet (issue #1118)
+
+`run_mc_klt.py` runs the same code set and per-draw `dnl_inl_from_vdiff`
+metric through `klt sim` on the batch fleet,
+which host rules require for the N a `klt yield` 0.99 claim needs (368 draws
+at a 100 % pass rate) -- `run_mc.py`'s one-local-`ngspice`-per-draw loop is
+for debug-size N only. The fleet deck is built by
+`gen_fragment.gen_sequential_fragment(CODES_MC)`: ONE P and ONE N array per
+draw, stepped through the codes in 520 ns slots, so each physical capacitor
+has one sampled value across all codes of a draw. `run_mc.py`'s local deck
+(`gen_fragment(CODES_MC)`) still instantiates a separate array per code and
+so samples separate devices per code; its records are evidence about that
+deck form only.
+
+```sh
+python3 sim/cdac-array-transfer/run_mc_klt.py --build [--n 368 --seed 1]   # bodies + requests under testbench/klt/
+python3 sim/cdac-array-transfer/run_mc_klt.py --dry-run [--n 368 --seed 1]  # unit_count + n/seed check, no simulation
+python3 sim/cdac-array-transfer/run_mc_klt.py --run [--n 368 --seed 1] --wait-for-capacity 600 # refuses if the saved requests differ from --n/--seed; klt sim --batch-set, three requests
+python3 sim/cdac-array-transfer/run_mc_klt.py --record --run-dir sim/cdac-array-transfer/klt-sim/<id> \
+    [--klt-yield-bin <klt with the native yield extension, pin sim/yield-requirements.txt>]
+```
+
+The nominal request uses the corrected deck (`mult=`, `tt_mm` at three temperatures) and the control uses
+the AS-BUILT `MF=` deck as `klt yield`'s known-bad negative control
+(`mc_body_mf.spice`, generated by renaming the cap lines -- never a design
+deck). Each draw measures 22 of 512 sub-array codes. INL covers those
+codes and DNL their measured adjacent pairs. The joint yield counts draws
+meeting both sampled ±1 LSB limits. The record also reports the individual
+metric yields at each temperature. Temperatures share the same seeds, so the
+pooled result is a descriptive pass fraction. A third request runs two
+seeds at each of the three temperatures with mismatch disabled on the corrected deck. The recorder
+reports both disabled DNL and INL peaks. Each must repeat across seeds and
+stay within 0.25 ADC LSB, a quarter of the campaign limit. The enabled
+DNL and INL peaks must each vary across seeds at every graded temperature.
+The DNL and INL control comparisons each use 368 nominal and 368 control
+draws at `tt_mm`, 27 °C and 1.8 V. All requested control draws must be measurable and both comparisons must report `detected`.
+
+`--run` submits all three requests from the new run's `inputs/` directory.
+For manual collection, attach using those saved requests and the original
+job ID or shard map. Keep each report, corner deck and ngspice log at the
+paths recorded in `corners[].artifacts`. Pass `--nominal-report`, `--control-report` and `--zero-report`
+to `--record` with that run directory. For each member the recorder
+verifies the body hash, draw grid, shared sequential seeds, temperature,
+model section, mismatch switch, transient and measurement cards for each passing draw. It checks the circuit fingerprint and voltages in
+the ngspice log and saves the verified decks and logs in the member's
+`execution.zip`. The 0.47 %·µm coefficient belongs to
+the Step 0 PDK revision. The Environment section reports worker provenance
+for the fleet data when available.
+
+Recording requires a completed `klt yield` grade for all nine measurements.
+If grading fails, correct the inputs or tool and retry the same run ID.
+The campaign JSON retains the statistical result in `klt_status`. Its
+`status` and all nine measurement statuses read `insufficient_evidence`
+if the 27 °C activity check fails, the legacy control has missing draws,
+either marginal comparison is undetected, or any member or shard lacks a verified match to the executed Step 0 sky130A
+revision (`f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`). An image stamp for a staged model cannot
+identify that revision. The `mismatch_controls` field records the reasons,
+worker revisions, control draw counts and disabled peaks alongside the measured yields.
+A failed disabled baseline or flat enabled series at −40 or 125 °C makes the affected metric, its joint yield
+at that temperature, and the overall campaign grade inconclusive.
+
+A completed record ID is immutable. To correct a record using the same
+simulation, copy the original `inputs/` into a fresh run directory, pass
+the collected reports and `--supersedes <old-id>` to `--record`, and keep
+the original run intact. New simulations get a fresh ID from `--run`.
+
+### Disabled-control baseline
+
+On ngspice 47 with the `f6eeac7` sky130A combined library, the
+`mc_zero.request.json` local run used `tt_mm`, 1.8 V and
+`MC_MM_SWITCH=0`. Both seeds (1 and 2) gave the same sampled peaks at each
+temperature. Reset opens by 1.1 ns and selection starts at 3.9 ns in
+each slot. The top plates are sampled at 500 ns.
+
+| Temperature | Peak DNL (ADC LSB) | Peak INL (ADC LSB) |
+|---:|---:|---:|
+| −40 °C | 0.0089 | 0.0081 |
+| 27 °C | 0.0366 | 0.0618 |
+| 125 °C | 0.2272 | 0.4395 |
+
+At 125 °C the disabled INL exceeds the 0.25-LSB budget. A repeat of this
+result on fleet workers disqualifies the hot INL and joint mismatch yields.
+The sampled voltages for both sides of every code are in the
+[disabled-control CSV](diagnostics/20261204-115447-f0dfb80e/disabled-control.csv),
+recorded in [`20261204-115447-f0dfb80e`](records/20261204-115447-f0dfb80e.md).
+That record's raw output is the CSV alone, and it states which provenance fields were not kept.
+
+Because the campaign inputs are known to fail this control at 125 °C, the
+shipped `run_mc_klt.py --run` is expected to return an inconclusive hot INL
+and joint-yield grade; the inputs are not claimed to give a 125 °C grade.
+[`20261205-084000-125941c5`](records/20261205-084000-125941c5.md) re-ran
+the 125 °C point (same peaks, `klt 0.10.1.dev344`) and widened the bottom-plate
+switches 10x. That removed the residual (INL 0.4395 to 0.0025 LSB), so it is
+a property of the design-width switches (`nfet_01v8` W=1, `pfet_01v8` W=2).
+The mechanism and the other temperatures were not measured. The decks keep the
+design's widths; whether to widen the bench drivers is a design decision.
+
+Reproduce from the repository root with the pinned PDK and ngspice installed.
+The wrapper used for this run was `klt 0.9.2.dev111+g978f7464fae1`.
+
+```sh
+source sim/env.sh
+out=$(mktemp -d)
+klt sim sim/cdac-array-transfer/testbench/klt/mc_zero.request.json \
+  --backend local --pdk-root "$PDK_ROOT" -o "$out" --report-out "$out/report.json"
+PYTHONPATH=sim/cdac-array-transfer python3 - "$out/report.json" <<'PYTHON'
+import json, sys
+from run_mc_klt import parse_report
+
+with open(sys.argv[1]) as f:
+    for row in parse_report(json.load(f)):
+        print(row["temp_c"], row["index"], row["dnl"], row["inl"])
+PYTHON
+```

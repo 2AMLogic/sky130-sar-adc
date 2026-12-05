@@ -1,0 +1,25 @@
+* cdac-array-transfer bit-weight probe: expanded-listing demo (issue #1118 Step 0)
+* corner=tt_mm temp=27.0C seed=1
+.lib /home/ubuntu/.ciel/sky130A/libs.tech/combined/sky130.lib.spice tt_mm
+.temp 27.0
+.option rndseed=1
+Vb b 0 0
+xmf256_m256 b t sky130_fd_pr__cap_mim_m3_1 W=1.9000 L=1.9000 MF=256 m=256
+xmf1_m1 b t sky130_fd_pr__cap_mim_m3_1 W=1.9000 L=1.9000 MF=1 m=1
+xmult256_m256 b t sky130_fd_pr__cap_mim_m3_1 W=1.9000 L=1.9000 mult=256 m=256
+xmult256 b t sky130_fd_pr__cap_mim_m3_1 W=1.9000 L=1.9000 mult=256
+xmf256 b t sky130_fd_pr__cap_mim_m3_1 W=1.9000 L=1.9000 MF=256
+xm256 b t sky130_fd_pr__cap_mim_m3_1 W=1.9000 L=1.9000 m=256
+Rt t 0 1e12
+.control
+set numdgt=12
+listing e
+op
+print @c.xmf256_m256.c1[c]
+print @c.xmf1_m1.c1[c]
+print @c.xmult256_m256.c1[c]
+print @c.xmult256.c1[c]
+print @c.xmf256.c1[c]
+print @c.xm256.c1[c]
+.endc
+.end

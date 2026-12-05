@@ -20,7 +20,7 @@ CDAC_DIR = SIM_DIR / "cdac-array-transfer"
 sys.path.insert(0, str(SIM_DIR))
 sys.path.insert(0, str(CDAC_DIR))
 
-from gen_fragment import gen_fragment  # noqa: E402
+from gen_fragment import gen_fragment, SLOT_NS  # noqa: E402
 
 
 class TestGenFragmentMatchesHandAuthored(unittest.TestCase):
@@ -37,6 +37,51 @@ class TestGenFragmentMatchesHandAuthored(unittest.TestCase):
 
 
 class TestGenFragmentStructural(unittest.TestCase):
+    def test_every_cap_instance_passes_the_cards_mult_parameter(self):
+        """Issue #1118 Step 0: the card inside the `.lib tt_mm` closure
+        (combined/continuous/models_capacitors.spice) declares `mult` and
+        NOT `mf`; an `MF=` token is undeclared there and leaves every bit at
+        single-unit fractional mismatch. The generator must pass `mult=` on
+        every cap instance and never a bare `MF=` (Step 0 record
+        20261130-221608-fe40fcad: sigma_abs ~ wt^1.000 with MF=, ~ wt^0.506
+        with mult=)."""
+        from gen_fragment import gen_fragment as gf
+
+        text = gf([0, 1, 255, 256, 511])
+        cap_lines = [ln for ln in text.splitlines() if "cap_mim_m3_1" in ln]
+        self.assertEqual(len(cap_lines), 5 * 2 * 10)  # 9 bits + 1 termination, per side
+        for ln in cap_lines:
+            toks = ln.split()
+            self.assertTrue(any(t.startswith("mult=") for t in toks), f"cap instance without mult= : {ln!r}")
+            self.assertFalse(any(t.startswith("MF=") for t in toks), f"bare MF= on cap instance: {ln!r}")
+
+    def test_square_root_scaling_gives_half_for_both_exponent_estimates(self):
+        import probe_bit_weight_scaling as probe
+
+        nominal = {i: float(i.wt) for i in probe.instances(2)}
+        values = {i: v + (1 if i.replica % 2 else -1) * i.wt ** 0.5 / 100 for i, v in nominal.items()}
+        runs = [probe.Run(probe.MISMATCH_CORNER, 1, label, "", "", values) for label in ("mm_seed1", "mm_seed1_repeat")]
+        runs.append(probe.Run(probe.PLAIN_CORNER, 1, "plain_seed1", "", "", nominal))
+        for fit in probe.analyze(runs, 2).fits.values():
+            self.assertAlmostEqual(fit["log2_sigma_ratio_256_1"], 4.0)
+            self.assertAlmostEqual(fit["alpha_two_point"], 0.5)
+            self.assertAlmostEqual(fit["alpha_fit"], 0.5)
+
+    def test_weight_parameter_matches_the_installed_mismatch_corner(self):
+        import probe_bit_weight_scaling as probe
+
+        info = probe.pdk.resolve()
+        if not info.found:
+            self.skipTest("sky130A model library unavailable")
+        probe.audit_weight_parameter(probe.lib_closure_defines(info, probe.MISMATCH_CORNER))
+
+    def test_rejects_a_changed_card_signature(self):
+        import probe_bit_weight_scaling as probe
+
+        for params in ("mf=1", "multiplicity=1", "mult=1 mf=1"):
+            with self.subTest(params=params), self.assertRaises(ValueError):
+                probe.audit_weight_parameter([(Path("model.spice"), 1, f".subckt cap a b {params}")])
+
     def test_every_code_emits_both_sides_and_all_nodes_referenced(self):
         from gen_fragment import gen_fragment as gf
 
@@ -65,6 +110,72 @@ class TestGenFragmentStructural(unittest.TestCase):
             bit_n = (side_code_n >> i) & 1
             self.assertEqual(f"Vsel_{code}p{i} " in text, bool(bit_p))
             self.assertEqual(f"Vsel_{code}n{i} " in text, bool(bit_n))
+
+
+class TestSequentialSingleArray(unittest.TestCase):
+    """Issue #1118 review: one physical P/N array per Monte Carlo draw."""
+
+    CODES = [0, 1, 2, 3, 4, 100, 510, 511]
+
+    def test_each_physical_cap_is_instantiated_exactly_once(self):
+        from gen_fragment import gen_sequential_fragment
+
+        text = gen_sequential_fragment(self.CODES)
+        caps = [ln.split()[0] for ln in text.splitlines() if ln.startswith(("Xc_", "Xterm_"))]
+        self.assertEqual(len(caps), 20)  # (9 bits + 1 termination) x 2 sides, independent of the code count
+        self.assertEqual(len(set(caps)), 20)
+        self.assertEqual(set(caps), {f"Xc_{s}{i}" for s in "pn" for i in range(9)} | {"Xterm_p", "Xterm_n"})
+
+    def test_every_code_is_measured_inside_its_own_slot_in_order(self):
+        import gen_fragment as g
+
+        times = [g.slot_measure_time_ns(k) for k in range(len(self.CODES))]
+        self.assertEqual(times, sorted(times))
+        for k, t in enumerate(times):
+            self.assertTrue(k * g.SLOT_NS < t < (k + 1) * g.SLOT_NS)
+        self.assertGreater(g.sequential_stop_time_ns(len(self.CODES)), times[-1])
+
+    def test_pwl_times_strictly_increase_and_drive_matches_the_side_code(self):
+        import re
+        from gen_fragment import SLOT_NS, gen_sequential_fragment
+
+        text = gen_sequential_fragment(self.CODES)
+        waveforms = {}
+        for line in text.splitlines():
+            if line.startswith(("Vsel_", "Vctrl_reset")):
+                points = re.findall(r"([0-9.]+)n (0|\{vdd_val\})", line)
+                times = [float(t) for t, _ in points]
+                self.assertEqual(times, sorted(set(times)), line[:40])
+                waveforms[line.split()[0]] = {float(t): v for t, v in points}
+
+        hi = "{vdd_val}"
+        reset = waveforms["Vctrl_reset"]
+        for k, code in enumerate(self.CODES):
+            t0 = k * SLOT_NS
+            # Reset must be open throughout selection, sampling and restoration.
+            self.assertEqual(reset[t0 + 1.1], "0")
+            self.assertEqual(reset[t0 + 508.0], "0")
+            self.assertEqual(reset[t0 + 509.0], hi)
+            for side, side_code in (("p", code), ("n", 511 - code)):
+                for i in range(9):
+                    sel = waveforms[f"Vsel_{side}{i}"]
+                    level = "0" if (side_code >> i) & 1 else hi
+                    self.assertEqual(sel[t0 + 3.9], hi)
+                    self.assertEqual(sel[t0 + 4.1], level)
+                    self.assertEqual(sel[t0 + 505.0], level)
+                    self.assertEqual(sel[t0 + 506.0], hi)
+
+
+class TestRunTransferStructuralSizing(unittest.TestCase):
+    def test_hand_authored_fragment_parses_to_the_ratified_512_units_per_side(self):
+        """run_transfer.check_structural_sizing() reads the per-instance
+        weight token off the hand-authored fragment; it must agree with the
+        fragment's own parameter name (mult=, issue #1118) or every side
+        silently sums to 0 and the ratified-record structural check fails."""
+        import run_transfer
+
+        ok, problems = run_transfer.check_structural_sizing()
+        self.assertTrue(ok, f"check_structural_sizing failed on the committed fragment: {problems}")
 
 
 if __name__ == "__main__":

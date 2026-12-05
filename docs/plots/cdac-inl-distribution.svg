@@ -350,7 +350,7 @@ L 583.2 48.384
 " style="fill: none; stroke: #000000; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
    </g>
    <g id="text_16">
-    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: middle" x="332.1" y="42.384" transform="rotate(-0 332.1 42.384)">max|INL| — within the DRAFT target in 92.5% of draws (95% CI 79.6%–98.4%)</text>
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: middle" x="332.1" y="42.384" transform="rotate(-0 332.1 42.384)">max|INL| — within the historical limit in 92.5% of draws (95% CI 79.6%–98.4%)</text>
    </g>
    <g id="legend_1">
     <g id="patch_19">
@@ -393,7 +393,7 @@ L 338.49675 76.404094
 " style="fill: none; stroke-dasharray: 5.92,2.56; stroke-dashoffset: 0; stroke: #c44e52; stroke-width: 1.6"/>
     </g>
     <g id="text_19">
-     <text style="font-size: 6.6px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start" x="343.77675" y="78.714094" transform="rotate(-0 343.77675 78.714094)">DRAFT target = ±1 LSB (not ratified)</text>
+     <text style="font-size: 6.6px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start" x="343.77675" y="78.714094" transform="rotate(-0 343.77675 78.714094)">historical criterion = ±1 LSB</text>
     </g>
    </g>
   </g>
@@ -683,7 +683,7 @@ L 583.2 195.068826
 " style="fill: none; stroke: #000000; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
    </g>
    <g id="text_34">
-    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: middle" x="332.1" y="189.068826" transform="rotate(-0 332.1 189.068826)">max|DNL| — within the DRAFT target in 82.5% of draws (95% CI 67.2%–92.7%)</text>
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: middle" x="332.1" y="189.068826" transform="rotate(-0 332.1 189.068826)">max|DNL| — within the historical limit in 82.5% of draws (95% CI 67.2%–92.7%)</text>
    </g>
    <g id="legend_2">
     <g id="patch_38">
@@ -726,12 +726,12 @@ L 338.49675 223.08892
 " style="fill: none; stroke-dasharray: 5.92,2.56; stroke-dashoffset: 0; stroke: #c44e52; stroke-width: 1.6"/>
     </g>
     <g id="text_37">
-     <text style="font-size: 6.6px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start" x="343.77675" y="225.39892" transform="rotate(-0 343.77675 225.39892)">DRAFT target = ±1 LSB (not ratified)</text>
+     <text style="font-size: 6.6px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start" x="343.77675" y="225.39892" transform="rotate(-0 343.77675 225.39892)">historical criterion = ±1 LSB</text>
     </g>
    </g>
   </g>
   <g id="text_38">
-   <text style="font-size: 11px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: middle" x="324" y="22.518406" transform="rotate(-0 324 22.518406)">CDAC max|INL| and max|DNL| — mismatch Monte Carlo distributions</text>
+   <text style="font-size: 11px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: middle" x="324" y="22.470281" transform="rotate(-0 324 22.470281)">Sampled CDAC linearity on the legacy per-code MF= deck</text>
   </g>
   <g id="text_39">
    <g id="patch_40">
