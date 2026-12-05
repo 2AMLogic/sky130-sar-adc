@@ -8122,13 +8122,18 @@ tracker already owns.
       2026-11-13T09:43:31Z, fifteen minutes before that commit.
     - **#1050's rows.** The phrase #1050 quotes appears in none of the three
       files on that branch, the record, the spec and this document, at
-      `b52ec136`. Since commit `ce93e6df` of 2026-12-03T17:59:51Z, "Derive
-      ADC pin limits from the connected terminals", the analog-input rows of
-      the spec table on that branch read
-      "Chosen body–source window", the record's Open items run to nine, and
-      Open item 6 is "Bootstrap excursion in the isolated sampling front
-      end". That item recovers its figures by addition from the archived
-      record
+      `b52ec136`. At that head the analog-input rows of the spec table on that
+      branch read "Chosen body–source window", the record's Open items run to
+      nine, and Open item 6 is "Bootstrap excursion in the isolated sampling
+      front end". Those three facts arrived in different commits: the nine
+      Open items in `08b9187f` of 2026-11-30T21:20:51Z, "DR-026: carry
+      special_nfet_01v8 and TOP_P/TOP_N as named open gaps; show temperature
+      evidence"; Open item 6's heading and rewrite in `ce93e6df` of
+      2026-12-03T17:59:51Z, "Derive ADC pin limits from the connected
+      terminals"; and "Chosen body–source window" in `ac128f7f` of
+      2026-12-04T06:53:46Z, "docs(spec): qualify ADC domain crossings and
+      pin-drive evidence". That item recovers its figures by addition from the
+      archived record
       [`sim/sampling-frontend/records/20261106-193500-8d6bce2.md`](../../sim/sampling-frontend/records/20261106-193500-8d6bce2.md),
       which this tree also holds: "1.6000 + 1.6878 = 3.2878 V" at
       `VINP/VINN = 1.6/0.2 V`, and "0.9000 + 1.7030 = 2.6030 V" with both
