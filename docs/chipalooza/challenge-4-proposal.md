@@ -7773,8 +7773,10 @@ tracker already owns.
       withdrawn. On **`Sampling cap (CDAC unit × array)`**,
       `run_transfer.check_structural_sizing()` verifies `W=L=1.9000 um` and
       `512/side` across the 100 capacitor instances in the five differential
-      copies. Separately, dividing `q_vrefp` by `641.990234375` equivalent
-      switched positions gives informational `cu_elec` of `8.5926–8.7467 fF`
+      copies. Separately, the replay's `|q_vrefp| / (vdd × 641.990234375)`
+      (the reference charge magnitude divided by the corner supply voltage
+      times `641.990234375` equivalent switched positions) gives informational
+      `cu_elec` of `8.5926–8.7467 fF`
       at eight corners (`8.59–8.75 fF` in the record's rounded text) and
       `9.5367 fF` (`9.54 fF`) at `tt_125c_1.80v` against the ratified
       `C_u ≈ 8.66 fF` design estimate, without isolating capacitive charge,
@@ -7792,8 +7794,9 @@ tracker already owns.
       simulator differences unisolated and cause unresolved.
     - **Why no verdict in this document moves.** The record is `proposed` and
       #1049 is unmerged. The Champion previously held #1049 for operator
-      ratification at three earlier heads (`0412cb1b` on 2026-11-22T23:15:56Z,
-      `2d4061d2` on 2026-12-01T11:01:13Z, and `305d6208` on
+      ratification at four earlier heads (`0412cb1b` on 2026-11-22T23:15:56Z,
+      `60545844` on 2026-11-26T08:34:55Z, `2d4061d2` on
+      2026-12-01T11:01:13Z, and `305d6208` on
       2026-12-03T18:51:17Z,
       [comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1049#issuecomment-7388777683)),
       flagging `DR-026-cdac-row-tolerance-decisions.md` and an earlier
