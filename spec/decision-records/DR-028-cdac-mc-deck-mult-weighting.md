@@ -320,9 +320,19 @@ in two stated ways:
   The measured Step 0 unit sigma of 0.2366 % gives 0.076 ADC LSB and an
   ideal ±1 ADC LSB margin of 13.2σ. The DR-019 design assumption of
   1.4737 % gives 0.471 ADC LSB and 2.1σ. Its 3σ value of 1.41 ADC LSB
-  exceeds the original ±1 ADC LSB sizing criterion before deterministic
-  residuals. Establishing plate yield requires reconciling the model
-  coefficients and including both arrays' variances.
+  applies to this two-array bench only, where P is driven with code `c`
+  and N with `511−c`, so both banks switch at the carry. In the converter,
+  `DOUT9` and `DOUT9N` gate the two banks of bit selects
+  (`design/sar_adc_top.spice`, `xand_selp*` / `xand_seln*`), so at a fixed
+  sign only one bank switches at the 255→256 carry. Under DR-019's
+  unit-mismatch assumption its first-order 3σ DNL is
+  `3 × √511 × 0.014737 ≈ 0.999 ADC LSB`. This is at the original
+  ±1 ADC LSB criterion before deterministic residuals, and it is not a
+  converter yield result. The 1.41 ADC LSB figure is not evidence about
+  converter plate sizing. Sizing uses the sign-gated transfer, and the sign
+  boundary (code 511→512) is evaluated separately. Establishing plate yield
+  requires reconciling the model coefficients and a sign-gated converter
+  campaign.
 - **Full-code statistic (port parity).** Before ratification, measure the
   full 512-code sub-array ramp per draw. Compare the signed code-256 DNL
   distribution with the sibling's Gaussian fit and validate that fit before
