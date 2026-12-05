@@ -198,8 +198,12 @@ declare -- inert at plain corners, wrong at `_mm` corners.
   code widths under the claimed conditions. A comparable ENOB claim
   requires full-converter SINAD with input amplitude, frequency, supply
   and sampling rate reported. The [whole-converter coherent-sine record](../../sim/full-conversion-transient/records/20261106-193045-7bdf8c4.md)
-  gives 52.00 dB SNDR and 8.345 bits for 32 noise-free samples at 0.25 V_REF
-  peak differential, 218.75 kHz input, 1 MS/s, tt/27 °C/1.8 V. Yield and
+  (`20261106-193045-7bdf8c4`) does not grade the ENOB row. With device noise
+  and mismatch both disabled it gives 52.00 dB SNDR and 8.345 bits for 32
+  samples at 0.25 V_REF peak differential, 218.75 kHz input, 1 MS/s,
+  tt/27 °C/1.8 V, against 50.89 dB and 8.161 bits for an ideal 10-bit
+  quantizer on the identical plan. The record itself says to read the gap to
+  the ideal control, not the absolute ENOB. Yield and
   full-range performance remain open. The operator decision on the DR-007 performance
   targets is tracked in [issue #1201](https://github.com/2AMLogic/sky130-sar-adc/issues/1201).
   [TI ADC101S101 electrical characteristics, p. 4](https://www.ti.com/lit/ds/symlink/adc101s101.pdf)
@@ -310,8 +314,15 @@ in two stated ways:
   peak DNL / INL at 27 °C. The separated edges gave 0.0366 / 0.0618.
   Both disabled seeds exceeded the 0.25-LSB INL control at 125 °C
   (0.4395 ADC LSB). A matching fleet result makes hot INL, hot joint
-  yield and the overall mismatch grade inconclusive. See the
-  [disabled-control measurements and reproduction command](../../sim/cdac-array-transfer/README.md#disabled-control-baseline).
+  yield and the overall mismatch grade inconclusive. The shipped inputs keep
+  the design's bottom-plate switch widths and are expected to return that
+  inconclusive 125 °C grade. A 125 °C probe with 10x wider switches gave
+  0.0032 / 0.0025 ADC LSB peak DNL / INL (record
+  [`20261205-084000-125941c5`](../../sim/cdac-array-transfer/records/20261205-084000-125941c5.md)),
+  so the residual belongs to the switch devices; the mechanism and the
+  other temperatures were not measured. See the
+  [disabled-control measurements and reproduction command](../../sim/cdac-array-transfer/README.md#disabled-control-baseline)
+  and the [record of the disabled control](../../sim/cdac-array-transfer/records/20261204-115447-f0dfb80e.md).
 - **Unit sigma in ADC LSB.** On the ideal complementary arrays, the
   255→256 carry switches 511 unit capacitors per side. Each unit contributes
   approximately one `V_REF/512` (3.5156 mV) times its fractional error to

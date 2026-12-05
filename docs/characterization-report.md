@@ -11,7 +11,7 @@ Aggregated, generated artifact tying every `spec/target-spec.md` Target-table ro
 | Architecture | DRAFT | N/A (DRAFT, descriptive row) | (none -- see detail below) |
 | Resolution `N` | RATIFIED | PASS (9/9 corners) | 1 record(s), see detail below |
 | Sample rate | DRAFT | UNMEASURED as an end-to-end sample-rate figure (four mechanisms probed individually, not combined);… | 10 record(s), see detail below |
-| ENOB | DRAFT (target value) | Informational single-point measurement of 52.00 dB SNDR and 8.345 bits ENOB at the applied amplitud… | 2 record(s), see detail below |
+| ENOB | DRAFT (target value) | ENOB is not established and the row is not graded by the cited record. That record is an informatio… | 2 record(s), see detail below |
 | INL / DNL | DRAFT (target value) | Single-array yield and full-converter linearity remain open. The legacy per-code deck gave pass fra… | 2 record(s), see detail below |
 | `V_REF` | RATIFIED | PASS (structural + functional/monotonicity check, 9/9 corners) | 1 record(s), see detail below |
 | LSB (differential) | RATIFIED | PASS (structural + functional/monotonicity check, 9/9 corners) | 1 record(s), see detail below |
@@ -97,7 +97,7 @@ Aggregated, generated artifact tying every `spec/target-spec.md` Target-table ro
 
 - **Status**: DRAFT (target value)
 - **Conditions**: Whole-converter coherent sine on the schematic, tt/27 °C/1.8 V, 32 samples at 1 MS/s, 218.75 kHz input, 0.25 V_REF peak differential amplitude (−12.04 dBFS), with device noise and mismatch disabled.
-- **Verdict**: Informational single-point measurement of 52.00 dB SNDR and 8.345 bits ENOB at the applied amplitude. Converter ENOB across the target conditions and its yield remain open (#1201).
+- **Verdict**: ENOB is not established and the row is not graded by the cited record. That record is an informational single-point cross-check with noise and mismatch disabled; read its gap to the ideal-quantizer control, not an absolute ENOB. Converter ENOB across the target conditions and its yield remain open (#1201).
 - **Notes**: The ideal quantizer gives 8.161 bits on the same short, reduced-amplitude sample plan. The historical pre-DR-019 composite estimated 8.506/7.755 bits (mean-/worst-case CDAC mismatch). It treated INL from separately sampled arrays at each code as RMS noise. DR-028 withdrew that evidence from the ENOB grade. DR-007's >7.5-bit baseline and >8.0-bit stretch are draft.
 
 **Evidence:**

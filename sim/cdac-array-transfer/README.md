@@ -295,7 +295,19 @@ each slot. The top plates are sampled at 500 ns.
 At 125 °C the disabled INL exceeds the 0.25-LSB budget. A repeat of this
 result on fleet workers disqualifies the hot INL and joint mismatch yields.
 The sampled voltages for both sides of every code are in the
-[disabled-control CSV](diagnostics/20261204-115447-f0dfb80e/disabled-control.csv).
+[disabled-control CSV](diagnostics/20261204-115447-f0dfb80e/disabled-control.csv),
+recorded in [`20261204-115447-f0dfb80e`](records/20261204-115447-f0dfb80e.md).
+That record's raw output is the CSV alone, and it states which provenance fields were not kept.
+
+Because the campaign inputs are known to fail this control at 125 °C, the
+shipped `run_mc_klt.py --run` is expected to return an inconclusive hot INL
+and joint-yield grade; the inputs are not claimed to give a 125 °C grade.
+[`20261205-084000-125941c5`](records/20261205-084000-125941c5.md) re-ran
+the 125 °C point (same peaks, `klt 0.10.1.dev344`) and widened the bottom-plate
+switches 10x. That removed the residual (INL 0.4395 to 0.0025 LSB), so it is
+a property of the design-width switches (`nfet_01v8` W=1, `pfet_01v8` W=2).
+The mechanism and the other temperatures were not measured. The decks keep the
+design's widths; whether to widen the bench drivers is a design decision.
 
 Reproduce from the repository root with the pinned PDK and ngspice installed.
 The wrapper used for this run was `klt 0.9.2.dev111+g978f7464fae1`.

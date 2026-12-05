@@ -22,7 +22,7 @@
     "",
     "The historical per-code CDAC pass fractions and composite ENOB estimates",
     "do not establish converter performance. DR-028 withdraws both from item 6.",
-    "The report also gives single-point, noise-free SNDR and ENOB with their",
+    "The report also gives single-point SNDR and ENOB (noise and mismatch disabled, not graded) with their",
     "measurement conditions. Both product targets remain draft under #1201.",
     "",
     "FRESHNESS. `provenance.input.content_hash` is the sha256 of the artifact named",
@@ -41,7 +41,7 @@
   "source": "docs/characterization-report.md",
   "provenance": {
     "input": {
-      "content_hash": "sha256:ad34deafbc1be989f11967002ff2f8201b7dc5c003bbcbae11b8c79b8b5d8ef2"
+      "content_hash": "sha256:007538b1ccb616bb0d05985296c4f71d97c0c9996c10f7d0bc38e05a361bd010"
     }
   }
 }

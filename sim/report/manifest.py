@@ -427,9 +427,11 @@ ROWS: tuple[Row, ...] = (
             "amplitude (−12.04 dBFS), with device noise and mismatch disabled."
         ),
         verdict=(
-            "Informational single-point measurement of 52.00 dB SNDR and 8.345 bits "
-            "ENOB at the applied amplitude. Converter ENOB across the target "
-            "conditions and its yield remain open (#1201)."
+            "ENOB is not established and the row is not graded by the cited record. "
+            "That record is an informational single-point cross-check with noise and "
+            "mismatch disabled; read its gap to the ideal-quantizer control, not an "
+            "absolute ENOB. Converter ENOB across the target conditions and its "
+            "yield remain open (#1201)."
         ),
         notes=(
             "The ideal quantizer gives 8.161 bits on the same short, reduced-amplitude "

@@ -345,7 +345,7 @@
     ],
     "8.analog": {
       "file": "signoff/evidence/characterization-report.generic.json",
-      "content_hash": "sha256:ad34deafbc1be989f11967002ff2f8201b7dc5c003bbcbae11b8c79b8b5d8ef2"
+      "content_hash": "sha256:007538b1ccb616bb0d05985296c4f71d97c0c9996c10f7d0bc38e05a361bd010"
     },
     "8.digital": {
       "file": "signoff/evidence/digital-characterization.generic.json",
