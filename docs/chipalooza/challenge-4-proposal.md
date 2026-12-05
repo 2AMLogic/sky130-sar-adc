@@ -8211,6 +8211,195 @@ tracker already owns.
     request #842 merges, the citation gate fails on it until this item is
     rewritten to what the tree then holds.
 
+21. **Items 15 and 19 describe heads both pull requests have left, and the
+    125 °C disabled-control residual of item 19 now has its own issue
+    (added 2026-12-05, issue #121).** Item 15 records #1219 at `d25e4b6a`
+    and item 19 records #1121 at `7fdeaaf2`, each read on the day it was
+    written. On 2026-12-05 the EE key's change request on each of those heads
+    was routed to the Doctor, each branch then merged `main` and moved on,
+    and a review of #1121 filed #1230 for the residual item 19 already
+    describes. Until this update no passage of this document named #1230,
+    `eeb85115` or `f4466291`. All times below are UTC on 2026-12-05 unless a
+    date is given. What each branch holds is recorded with its source and
+    not adopted as a finding of this document.
+
+    - **#1219, the pull request of item 15, read live on 2026-12-05.** It is
+      open, labeled `loom:pr` and `loom:blocked`, GitHub reports it
+      `MERGEABLE` / `CLEAN`, and its head is `eeb85115`, committed
+      06:30:43Z. How it left `d25e4b6a`: at 06:19:43Z the EE key's
+      `request-changes` on `d25e4b6a` was routed to the Doctor, which applied
+      `loom:changes-requested` and removed `loom:pr` and, if present,
+      `loom:blocked`
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7433268744)).
+      The Doctor pushed `fcb7064d` at 06:22:58Z, its fix `85cb4d37` and a
+      merge of `main`
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7433309089)).
+      The Judge then requested changes on a red run
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7433370750),
+      06:28:05Z): "`AssertionError`: 2 absent-path violations, starting with
+      `challenge-4-proposal.md:7416: spec/decision-records/DR-029-comparator-ac-noise-balanced-drive-and-referral.md
+      is asserted absent ("(not in this tree)") but now exists in this
+      repository`". The Doctor's `eeb85115` removed item 15's two markers on
+      that branch
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7433415015),
+      06:31:27Z). The Judge approved `eeb85115` at 06:40:08Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7433533657))
+      and again at 06:52:25Z in an independent second review
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7433695652)).
+      Champion restated its ratification hold at `eeb85115`
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7433575465),
+      06:42:42Z). At this head the market key's verdict is
+      `adequate-for-catalog` (marker dated 06:43:24Z,
+      [comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7433584573)),
+      as it was at `fcb7064d`; at `d25e4b6a` it was `escalate`. The EE key's
+      verdict is `request-changes` (marker dated 06:54:16Z,
+      [comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7433719197)),
+      as it was at both earlier heads. Item 15 says Champion requires both
+      keys to approve the head before it merges automatically. The EE key's
+      approval is the one still outstanding.
+    - **What `DR-029` changed at `eeb85115`.** `85cb4d37` edits the record
+      only, 39 lines added and 8 removed, and the figures item 15 reports are
+      unchanged. Three things moved. The record no longer quotes the gains of
+      an asymmetric-load control, and now says the referral "rests on
+      ngspice's documented single-source `.noise` semantics, not on a
+      measurement archived here". A new bullet, "Basis of the `sqrt(2)`
+      replacement (structural, not the ratio)", states that the `1.000000`
+      ratio "is a *null* statistic and does not by itself falsify a `sqrt(2)`
+      factor". And the re-mint that ratification was to trigger is now
+      gated: "**but only after** the regeneration-inclusive transient noise
+      measurement of #350 exists (or a stated bound on the omitted
+      regenerative-phase noise is recorded in its own decision record)";
+      "Ratifying this record changes the measurement convention; it does not
+      by itself authorize the re-mint." The Doctor's hand-back lists these as
+      the EE key's three findings at `d25e4b6a`. The EE key's overall verdict
+      at `eeb85115` names a further point: "the estimator DR-029 adopts
+      integrates only to 1 GHz while the sub-model's own pole sits at
+      2.9–5.0 GHz".
+    - **#1121, the pull request of item 19, read live on 2026-12-05.** It is
+      open, labeled `loom:pr` and `loom:blocked`, GitHub reports it
+      `MERGEABLE` / `CLEAN`, and its head is `f4466291`, committed
+      08:49:00Z. Its issue #1118 is open and labeled as item 19 records. How
+      it left `7fdeaaf2`: at 06:17:55Z the EE key's `request-changes` on
+      `7fdeaaf2` was routed to the Doctor
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7433246913)).
+      The Doctor's first hand-back is at `c546e23c`
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7433309829),
+      06:23:01Z). The Judge then requested changes on a red run. The failing
+      gate was the sign-off attestation, not this document
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7433385094),
+      06:29:13Z). The Judge approved the Doctor's `853503a7` at 06:45:58Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7433615922)),
+      and Champion restated its ratification hold at that head
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7433647570),
+      06:48:30Z). A second Judge review then requested changes at the same
+      head
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7434172980),
+      07:29:33Z), and Champion kept the pull request parked
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7434730171),
+      08:14:36Z). The Doctor's `f4466291` answers that review
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7435184270),
+      08:50:08Z). The Judge approved `f4466291` at 09:01:05Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7435326765))
+      and again at 09:15:03Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7435505046)).
+      At this head the EE key's verdict is `request-changes` three times, the
+      latest marker dated 09:11:33Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7435462136)),
+      and the market key's is `escalate` (marker dated 09:06:25Z,
+      [comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7435398602)).
+      Both keys withhold approval, as they did at `7fdeaaf2`. The last hold
+      notice on the thread is the one at `853503a7`; none had been posted at
+      `f4466291` when this was read. The
+      [Champion’s hold digest (#94)](https://github.com/2AMLogic/sky130-sar-adc/issues/94)
+      item 19 cites was rewritten at 2026-12-05T05:27:25Z and carries the
+      same sentence for #1121. So item 19's "the current head `7fdeaaf2`"
+      names the head before last, and what it says of the keys holds at
+      `f4466291` too.
+    - **Both closing sentences of items 15 and 19 came true, on the
+      branches.** Each says the citation gate fails on the day the pull
+      request merges. Each branch merged `main` first, and so carried the
+      markers into a tree that holds the paths. #1219's merge `fcb7064d`
+      carried all 34 markers `main` held, and the Judge reported the two
+      check-29 failures above from that branch's own CI. #1121's merge
+      `237f3e50` carried the same 34, and its Doctor found the gate red
+      before pushing: "`main` added
+      `docs/chipalooza/challenge-4-proposal.md` passages saying the DR-028
+      paths are "(not in this tree)". This PR lands those paths, so
+      `check:proposal-citations` failed after the update (15 citations)."
+      `cb514fad` then dropped fifteen markers, item 19's fourteen and item
+      17's one for the same record, leaving 19; `eeb85115` dropped item 15's
+      two, leaving 32. All 34 still describe this tree, and the gate passes
+      on it.
+    - **What #1121's branch holds at `f4466291` that item 19 does not
+      list.** Two append-only records and their raw data, both added by
+      `f4466291` and both stating "No spec row is graded". The first,
+      `sim/cdac-array-transfer/records/20261204-115447-f0dfb80e.md`
+      (not in this tree), is the record of the disabled-mismatch control
+      whose CSV item 19 cites. It tabulates the peaks item 19 reports and
+      marks the 125 °C INL as outside the campaign's `0.25`-LSB control. It
+      also states its own limits: "this record was written after the CSV
+      was committed (it was cited without a record at `853503a7`). Only the
+      CSV exists as raw output". The second,
+      `sim/cdac-array-transfer/records/20261205-084000-125941c5.md`
+      (not in this tree), is the probe #1230 rests on: two single-unit local
+      runs at `tt_mm`, 125 °C, 1.8 V, `mismatch_scale = 0`, seed 1. The shipped
+      deck reads `0.2272` / `0.4395 ADC LSB` peak DNL / INL. The same deck
+      with every bottom-plate switch widened 10x reads `0.0032` / `0.0025`.
+      The record concludes "the residual belongs to the bottom-plate switch
+      devices at 125 °C and not to the capacitors, the reset timing or the
+      sampling instant", and lists as not established the physical
+      mechanism, the other two temperatures with wide switches, and whether
+      the bench should keep the design's widths. `DR-028` changed in the
+      same commit. It now says of the coherent-sine record that it
+      "(`20261106-193045-7bdf8c4`) does not grade the ENOB row", set beside
+      an ideal 10-bit quantizer at `50.89 dB` and `8.161 bits`; and of the
+      residual that "A 125 °C probe with 10x wider switches gave
+      0.0032 / 0.0025 ADC LSB peak DNL / INL". Earlier the same day `4dfa476e` had scoped the
+      `1.41 ADC LSB` figure item 19 reports: it "applies to this two-array
+      bench only", beside a sign-gated converter figure of
+      "`3 × √511 × 0.014737 ≈ 0.999 ADC LSB`", and "The 1.41 ADC LSB figure
+      is not evidence about converter plate sizing." On that branch
+      `spec/target-spec.md` qualifies the `1.925 µm` side item 19 reports
+      "at zero tolerance offset (`tol_m3 = 0`)".
+    - **#1230, read live on 2026-12-05.**
+      [#1230](https://github.com/2AMLogic/sky130-sar-adc/issues/1230), "CDAC
+      bench: disabled-mismatch control leaves 0.44 LSB deterministic INL at
+      125 C, attributable to the design-width bottom-plate switches", was
+      filed 08:59:16Z and says of itself "Surfaced during review of PR #1121
+      (`Part of #1118`)." It is
+      open, labeled `loom:blocked` and nothing else, and its body carries a
+      park record on #1121 by its Curator at 09:00:23Z. It recomputes the
+      peaks of the committed control CSV with the repo's own metric and
+      reads the two 125 °C runs from their `klt` reports, "from that PR's
+      own committed raw evidence (no new simulation)". It separates two
+      consequences. For the bench, the confirming campaign's hot grades are
+      "void in advance". For the design, "If this is a property of the
+      design's switches and not of the bench, then at 125 °C the converter
+      carries ≈ 0.44 LSB of deterministic INL — about 44 % of the ±1 LSB
+      criterion in `spec/target-spec.md`'s INL/DNL row — **before** any
+      mismatch contribution." That clause names the row's former candidate.
+      On this tree the row reads `≤ ±2.0 LSB (target)`, DRAFT (DR-007
+      candidate), "was `≤ ±1 LSB`"; `0.4395` is 44 % of the one and 22 % of
+      the other. The issue lists as not established the mechanism, whether
+      the colder temperatures also improve with wide switches, and "Whether
+      the right disposition is wider switches in the **design**, wider
+      drivers in the **bench** only, or a documented bench limit", and makes
+      no design decision. Its evidence exists only on #1121's branch: "A
+      Builder cannot reproduce or probe the mechanism until it merges."
+    - **Why no verdict in this document moves.** Both records are `proposed`
+      and both sit on unmerged branches. `spec/decision-records/` on this
+      tree holds neither `DR-029` nor `DR-028`, so item 4's decision-record
+      status readout is complete as it stands. Section 4's rows stay as
+      `main` holds them, #1230's evidence is not on this tree, and no spec
+      row is relaxed. The citations and markers of items 15 and 19 still
+      describe this tree and are left as written; their head references are
+      superseded by this item, dated the same day.
+
+    The two "(not in this tree)" markers in this item are deliberate. On
+    the day pull request #1121 merges, the citation gate fails on them and
+    on item 19's fourteen until both items are rewritten to what the tree
+    then holds.
+
 
 None of the above is treated as blocking the *existence* of this document —
 per this issue's acceptance criteria, the document itself, honestly stating
