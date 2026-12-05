@@ -7902,8 +7902,7 @@ tracker already owns.
       two-point-exponent corrections
       `sim/cdac-array-transfer/records/20261203-213020-9b29f439.md`
       and
-      `sim/cdac-array-transfer/records/20261203-213021-9b29f439.md`
-     . The six-draw disabled-mismatch baseline CSV
+      `sim/cdac-array-transfer/records/20261203-213021-9b29f439.md`. The six-draw disabled-mismatch baseline CSV
       `sim/cdac-array-transfer/diagnostics/20261204-115447-f0dfb80e/disabled-control.csv`
       (plus the raw Step 0 diagnostics and netlist
       snapshots). And edits to existing files: `sim/cdac-array-transfer/`
