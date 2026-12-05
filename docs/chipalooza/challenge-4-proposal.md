@@ -7838,6 +7838,195 @@ tracker already owns.
     pull request merges, the citation gate fails on the markers naming its
     files until this item is rewritten to what the tree then holds.
 
+19. **The CDAC Monte Carlo deck weighting (`MF=` vs. `mult=`) and signoff
+    withdrawal of the legacy `6.analog` yield envelopes sit in a proposed
+    record (`DR-028`) on a held pull request (added 2026-12-05, issue #121).**
+    On this tree, `sim/cdac-array-transfer/gen_fragment.py` still emits
+    `MF={wt} m={wt}` on every `sky130_fd_pr__cap_mim_m3_1` instance (`MF=1 m=1`
+    on the termination capacitor), and `signoff/block-manifest.json` still
+    cites the two legacy `N=40` yield envelopes under `6.analog` —
+    `sim/enob-estimate/yield-reports/20261008-233032-8bc3d1f.json` (`enob`)
+    and `sim/cdac-array-transfer/yield-reports/20261115-014818-7adcfe77.json`
+    (`inl_dnl`) — which `signoff/t1-report.json` grades `unmet` /
+    `check_failed`. Item 4 and item 17 already mention #1118, #1121 and
+    `DR-028` where #1201 points and where `DR-028` addresses DR-027's premise,
+    and this tree's `spec/decision-records/` holds no `DR-028` file, so item
+    4's decision-record status readout is complete as it stands. Until this
+    update no dedicated item listed #1121's off-tree artifacts, summarized
+    what `DR-028` and its Step 0 / disabled-control diagnostics claim, recorded
+    its review and hold history through `7fdeaaf2`, or named the companion
+    repo-wide `MF=` follow-up issue (#1122).
+
+    - **The issue and its pull request, read live on 2026-12-05.**
+      [#1118](https://github.com/2AMLogic/sky130-sar-adc/issues/1118), "CDAC MC
+      deck: bit weights omit the card's mult parameter; re-derive DR-027 sizing
+      (from PR #1036 EE review)", was filed 2026-11-30T20:14:34Z. It is open,
+      labeled `loom:building`, `loom:curated` and `points:3`. Its pull request
+      is [#1121](https://github.com/2AMLogic/sky130-sar-adc/pull/1121),
+      "fix(cdac): correct Monte Carlo bit weighting and verify the single-array
+      campaign inputs (DR-028)", on branch `feature/issue-1118`, with body
+      reference `Part of #1118` (leaving the unexecuted confirming `N = 368`
+      fleet campaign open on #1118). It was opened 2026-11-30T23:20:08Z. It is
+      open, labeled `loom:pr` and `loom:blocked`, GitHub reports it `MERGEABLE`
+      / `CLEAN`, and its head is `7fdeaaf2`, committed 2026-12-04T12:07:46Z.
+    - **What that branch holds and this tree does not.** The decision record
+      `spec/decision-records/DR-028-cdac-mc-deck-mult-weighting.md`
+      (not in this tree), dated 2026-11-30, whose Status field reads
+      `proposed`. The Step 0 scaling probe
+      `sim/cdac-array-transfer/probe_bit_weight_scaling.py` (not in this tree),
+      the single-array `klt sim` fleet driver and recorder
+      `sim/cdac-array-transfer/run_mc_klt.py` (not in this tree), and the
+      atomic evidence-ID helper
+      `sim/cdac-array-transfer/record_ids.py` (not in this tree). The two
+      sequential single-array decks
+      `sim/cdac-array-transfer/testbench/klt/mc_body.spice` (not in this tree)
+      (`mult=`) and
+      `sim/cdac-array-transfer/testbench/klt/mc_body_mf.spice`
+      (not in this tree) (`MF=` negative control), and the three fleet request
+      files `sim/cdac-array-transfer/testbench/klt/mc_fixed.request.json`
+      (not in this tree) (`tt_mm`, −40/27/125 °C, 1.8 V, `n = 368`, 1,104
+      units), `sim/cdac-array-transfer/testbench/klt/mc_mf.request.json`
+      (not in this tree) (`tt_mm`, 27 °C, 1.8 V, `n = 368`, 368 units) and
+      `sim/cdac-array-transfer/testbench/klt/mc_zero.request.json`
+      (not in this tree) (`mismatch_scale = 0`, −40/27/125 °C, `n = 2`, 6
+      units). Four append-only Step 0 records:
+      `sim/cdac-array-transfer/records/20261130-221608-fe40fcad.md`
+      (not in this tree) (as-built `MF=` deck) and
+      `sim/cdac-array-transfer/records/20261130-222103-8c4420e3.md`
+      (not in this tree) (fixed `mult=` generator), superseded by the
+      two-point-exponent corrections
+      `sim/cdac-array-transfer/records/20261203-213020-9b29f439.md`
+      (not in this tree) and
+      `sim/cdac-array-transfer/records/20261203-213021-9b29f439.md`
+      (not in this tree). The six-draw disabled-mismatch baseline CSV
+      `sim/cdac-array-transfer/diagnostics/20261204-115447-f0dfb80e/disabled-control.csv`
+      (not in this tree) (plus the raw Step 0 diagnostics and netlist
+      snapshots). And edits to existing files: `sim/cdac-array-transfer/`
+      (`gen_fragment.py`, `testbench/tb_cdac_array_transfer.spice`,
+      `run_transfer.py`, `run_mc.py`), `spec/target-spec.md` (updating the
+      ENOB, INL/DNL and Sampling-cap evidence notes while leaving every target
+      value and status unchanged), `signoff/block-manifest.json` and
+      `signoff/t1-report.json` (withdrawing both legacy `6.analog` yield
+      envelopes so `6 analog` moves from `unmet` / `check_failed` to `unmet` /
+      `no_evidence`, declaring gaps for `enob` and `inl_dnl`, and re-hashing
+      items `8.analog`, `9` and `10`), `docs/characterization-report.md` and
+      `docs/plots/` (re-labelling the historical composites and adding the
+      single-point coherent-sine record under ENOB), and this document (§4's
+      ENOB and INL/DNL rows, item 4's DR status readout, item 10 and item 13
+      notes, and the check-18, check-25, check-26 and check-28 censuses).
+    - **What the record and its Step 0 / disabled-control diagnostics claim.**
+      These are their statements at `7fdeaaf2`, recorded with their source and
+      not adopted as findings of this document. On **card closure and Step 0
+      scaling**, `.lib tt_mm` in `libs.tech/combined/sky130.lib.spice` defines
+      `sky130_fd_pr__cap_mim_m3_1` once, at
+      `libs.tech/combined/continuous/models_capacitors.spice:101`, declaring
+      `mult=1` (mismatch term `... /sqrt(wc*lc*mult)`) and not `mf`, whereas
+      the `libs.ref` `mf=1` card is outside the closure. At `tt_mm`, 27 °C,
+      `open_pdks f6eeac7`, ngspice-47 (`N = 256` per weight, seeds 1–4), the
+      generator's `MF={wt} m={wt}` form gives nine-weight fitted `α = 0.9998`
+      (two-point `1.0083`), while the fixed `mult={wt} m={wt}` generator gives
+      `α = 0.4998` (two-point `0.5083`); literal `mult=` / `MF=` controls give
+      `0.5062` / `1.0006` (two-point `0.5014` / `0.9927`), the unit bank reads
+      `C_u = 8.4047 fF` and `σ_u/C = 0.2366 %` (card prediction `8.4050 fF`,
+      `0.2293 %`), plain-`tt` negative controls read exact nominal with zero
+      spread, and seed-1 repeats are bit-identical across 1,984 instances. On
+      **decisions**, DR-028 proposes: (1) weighted `cap_mim_m3_1` instances in
+      mismatch-runnable decks are written `mult=W m=W` and `MF=` is not used
+      on this card (with #1122 tracking other decks); (2) "The existing results
+      cannot justify a resize." — the #29 and #498 snapshots instantiated a
+      separate array per code under `open_pdks c6d73a3` and ngspice 46
+      (unverified weighting on that revision), so their logs cannot establish
+      single-plate yield; and (3) "DR-027's premise is withdrawn; its
+      disposition is the operator's." (also quoted in item 17). On **signoff
+      and model reconciliation**, it withdraws both historical `6.analog` yield
+      envelopes, notes that DR-019's `1.4737 %` unit-sigma basis differs by
+      `6.2×` from Step 0's `0.2366 %` (`0.2293 %` predicted on the combined
+      card), computes that under the nominal `libs.ref` edge correction
+      (`m3_dw = −0.025 µm`) the `1.9000 µm` drawn plate gives `1.4933 %`
+      mismatch (above DR-019's `1.4746 %` ceiling; smallest 5 nm-grid drawn
+      side meeting it under that model is `1.925 µm`), and gives `3σ = 1.41 ADC
+      LSB` at the MSB carry for independent complementary arrays. On the
+      **confirming campaign and disabled control**, the `N = 368` per-temperature
+      (`tt_mm`, −40/27/125 °C, 1.8 V, 22 of 512 sub-array codes on one P/N
+      array per draw) fleet campaign is built and dry-run verified (`1,104 +
+      368 + 6` units) but unexecuted; at `N = 368`, only `368/368` passes place
+      the two-sided 95% Clopper–Pearson lower bound above `0.99` (`0.990026`).
+      In the local `mismatch_scale = 0` baseline (`disabled-control.csv`),
+      separated reset/selection edges give `0.0089 / 0.0081 ADC LSB` peak
+      DNL/INL at −40 °C, `0.0366 / 0.0618` at 27 °C, and `0.2272 / 0.4395` at
+      125 °C (both seeds 1 and 2) — the 125 °C INL (`0.4395 ADC LSB`) exceeds
+      the campaign's `0.25`-LSB disabled-control limit, which would mark hot
+      INL, hot joint yield and the overall mismatch grade inconclusive if
+      reproduced on fleet workers.
+    - **Why no verdict in this document moves.** The record is `proposed`, its
+      pull request is held, and at `7fdeaaf2` both review keys withhold
+      approval. The Champion placed ratification holds at three earlier heads:
+      `52a8d81d` on 2026-12-01T00:29:30Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7296395027)),
+      `198be9d5` on 2026-12-03T21:51:27Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7393396059)),
+      and `28526fa0` on 2026-12-04T06:26:57Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7403460124)),
+      flagging `DR-028-cdac-mc-deck-mult-weighting.md` and
+      `spec/target-spec.md`. The operator routed earlier heads to the Doctor
+      twice — on 2026-12-03T17:04:41Z for a conflict-only rebase
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7385923924))
+      and on 2026-12-04T04:05:45Z for EE findings on `198be9d5`, writing "The
+      ratification hold then returns to the operator; this comment does **not**
+      release it"
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7400816620)).
+      At the current head `7fdeaaf2`, all on 2026-12-04: the EE key's verdict
+      is `request-changes` three times (12:13:03Z,
+      [comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7411128888);
+      12:15:50Z,
+      [comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7411191403);
+      and 12:17:28Z,
+      [comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7411229682),
+      the latest stating "DR-028 verifies the capacitor weighting but uses a
+      two-array testbench result to challenge the converter’s plate sizing" and
+      the earlier two flagging `check_structural_sizing` checking `mult`
+      without `m`, unattached overlapping-edge voltages and the `0.4395 LSB`
+      hot disabled INL); the market key's verdict is `escalate` four times
+      between 12:11:46Z and 12:17:29Z (latest
+      [comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7411230052):
+      "the carried-forward ENOB and linearity candidates fall short of TI’s
+      10-bit, 1-MS/s ADS7041, and the PR supplies no buyer-level justification
+      for either gap"); and the Judge approved `7fdeaaf2` at 12:35:51Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7411663877)),
+      leaving Champion's `loom:blocked` ratification hold intact. Per the
+      latest hold notice (`28526fa0`), Champion will not merge until both keys
+      approve or the operator posts a comment opening with
+      "`clear the hold — <why you approve ratifying this>`" and runs
+      `./.loom/scripts/merge-pr.sh 1121`. So `signoff/block-manifest.json`
+      keeps both `6.analog` citations, §4's ENOB, INL/DNL and Sampling-cap rows
+      stay as `main` holds them, and no spec row moves.
+    - **Where the hold and companion follow-up sit.** The
+      [Champion’s hold digest (#94)](https://github.com/2AMLogic/sky130-sar-adc/issues/94),
+      last updated 2026-12-04T22:58:35Z, tracks #1121 alongside #842 and #1219:
+      "Ratification of DR-028 and the target specification is pending. The EE
+      reviewer requested changes and the market reviewer escalated." Among the
+      eleven open issues with `loom:operator` as of 2026-12-05,
+      [#1201](https://github.com/2AMLogic/sky130-sar-adc/issues/1201) (already
+      recorded in item 4) tracks the DR-007 performance-target decision and
+      links PR #1121's market review (`issuecomment-7391532376`) and `DR-028`;
+      none of the eleven is dedicated to releasing #1121's ratification hold or
+      reconciling the `6.2×` `σ_u` card discrepancy. Separately, the repo-wide
+      `MF=` cleanup that DR-028 leaves outside #1118 is tracked in
+      [#1122](https://github.com/2AMLogic/sky130-sar-adc/issues/1122)
+      ("cap_mim_m3_1 decks still write MF= (undeclared on the loaded card):
+      rename to mult= or record the exemption (xschem symbol, DR-005 text,
+      bit-trial-settling, top-plate-cpar, sampling-frontend)"), filed
+      2026-11-30T23:20:58Z, open and `loom:blocked` (parked on #1121 since
+      2026-12-02T06:44:47Z). Its body carries an operator ruling of 2026-12-01
+      (`r23-ssar1122`, option `a`): "Repo-local symbol override emitting
+      mult=@MF, rename MF= to mult= in repo-owned decks, and amend DR-005",
+      waiting on #1121 to land first. This document files nothing and decides
+      nothing. It records where the question sits.
+
+    The fourteen "(not in this tree)" markers are deliberate. On the day pull
+    request #1121 merges, the citation gate fails on them until this item is
+    rewritten to what the tree then holds.
+
 
 None of the above is treated as blocking the *existence* of this document —
 per this issue's acceptance criteria, the document itself, honestly stating
