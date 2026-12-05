@@ -234,6 +234,30 @@ def write_record(
     )
     a("")
 
+    a("## Switching-clock margins against the die digital rails")
+    a("")
+    a("| corner-id | arm | min(CLK - VGND) (mV) | min(VPWR - CLK) (mV) |")
+    a("|---|---|---|---|")
+    for cid in corner_ids:
+        for name in arms_run:
+            p = next((q for q in points if q["corner_id"] == cid and q["arm"] == name), None)
+            if p is None:
+                continue
+            a(
+                f"| `{cid}` | `{name}` | {_mv(p['extras'].get('clk_low_min'))} "
+                f"| {_mv(p['extras'].get('clk_high_min'))} |"
+            )
+    a("")
+    a(
+        "Each row covers one steady-state conversion for the listed corner and arm. "
+        "Each margin is the minimum of the indicated voltage difference, evaluated "
+        "at each transient point. A negative margin means the board-referenced "
+        "clock fell below `VGND` or rose above `VPWR`, respectively. "
+        "`n/a` indicates a missing measurement. PVT qualification and tolerance "
+        "to externally imposed offsets require separate evidence."
+    )
+    a("")
+
     a("## Average rail current over the same conversion")
     a("")
     a(
@@ -285,13 +309,10 @@ def write_record(
         )
         a("")
     a(
-        "Reported because it is the load-bearing input to the corner-subset "
-        "justification below, and because it is itself a finding: an undecoupled "
-        "series inductance against the die's own capacitance rings well above the "
-        "clock rate and forces the transient solver's timestep down, so a bonded "
-        "arm costs materially more than the ideal one for the same simulated span. "
-        "These are wall-clock seconds on a shared, contended host, so they are an "
-        "order-of-magnitude ratio between arms rather than a benchmark of either."
+        "Each time is the elapsed cost of one arm at one corner on the shared "
+        "host. Use these measurements to budget similar runs. Identifying "
+        "ringing or a change in solver timestep requires waveform or timestep "
+        "data from the corresponding runs."
     )
     a("")
 
@@ -329,11 +350,7 @@ def write_record(
                 "the arm comparison",
                 f"{len(arms_run)} arms",
                 len(arms_run),
-                (
-                    "a mechanism comparison over the corner points it names"
-                    if len(corner_ids) > 1
-                    else "a mechanism comparison at the baseline corner"
-                ),
+                "a mechanism comparison under the listed corner conditions",
             )
         )
 

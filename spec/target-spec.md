@@ -221,6 +221,75 @@ and the device-level evidence each number is read from:
 | Power | provisional, minimise at rate | DRAFT | report, don't pre-commit |
 | Corners | −40/27/125 °C, ±10 % supply, sky130 process corners | **RATIFIED** (DR-003 via #27) | held as drafted; see the Liberty/STA scope note above |
 
+## Absolute limits — PROPOSED 2026-11-13 (DR-026 via #834)
+
+The ratified Corners row in the Target table specifies the required PVT
+verification points (DR-003 via #27). Coverage depends on the bench. For
+example, the [digital STA record](../sim/digital-sta/records/20261017-194050-9522693.md)
+lists TT/125 °C as a gap. The 1.98 V upper supply point exceeds the
+published 1.95 V device model ceiling.
+
+[DR-026](decision-records/DR-026-absolute-maximum-ratings.md) proposes the
+limits below. Voltages use the pin's own domain return (`GND` for analog,
+`VGND` for digital, per DR-010). At a crossing, check the pin against the
+receiving domain's instantaneous rails and the pin-specific constraints below.
+Row 14's ±15 mV historical allocation is informational. Joint qualification
+of die-return motion and the pin windows on the current design is **open**.
+
+| Pin / quantity | Limit | Kind of limit |
+|---|---|---|
+| `VDD` (analog supply) | 0 to `1.95 V` above `GND`. Both `CLKN` and `SAMPLE_INT` must satisfy `max(GND, VDD − 1.95 V) ≤ signal ≤ min(VDD, GND + 1.95 V)` at either level and through transitions. | Gate–source checks at the comparator and front-end inverter. In the ideal-rail TT/27 °C/1.80 V simulation, the 60 `SAMPLE_INT` samples ranged from −98.3766 µV to 1.80004 V. Five fell below 0 V and five exceeded 1.80 V. Physical significance awaits a convergence check (DR-026). |
+| `VPWR` (digital supply) | 0 to `1.95 V` above `VGND`. Each comparator output `Q` (`COMP_OUT`, `OUTN_NC`) must satisfy `max(VGND, VPWR − 1.95 V) ≤ Q ≤ min(VPWR, VGND + 1.95 V)` during reset and evaluation. | Rail-to-rail clock-drive ceiling and gate–source checks for X3/X7 in each XNOR. XNOR X0/X8 and mux X4/X5 require internal switching waveforms for both outputs. PVT qualification and model coverage for the 84 special NFETs remain open (DR-026). |
+| 3a. `VINP`, `VINN` (analog inputs) | 0 to `1.95 V` above `GND`, never above `VDD` | Chosen body–source window. At midscale in hold, the drawn gate-to-input differences are −0.90/+0.90 V for 0/1.80 V clocks. Qualification also requires the internal switch voltages during sampling and hold. |
+| 3b. `VCM` (common-mode input) | 0 to `1.95 V` above `GND`, never above `VDD` | Chosen body–source window. A 0.90 V common-mode drive meets this window at nominal supply. Full-cycle qualification requires `BOT_OFF_P` (gates `VGND`/`VPWR`), `BOT_OFF_N` (`HALF_LSB_EN`/`HALF_LSB_ENN`) and `BPREF_P`/`BPREF_N` (`SAMPLE`/`SAMPLEB`) through acquisition and hold. |
+| `VREFP`, `VREFN` (reference inputs) | 0 to `1.95 V` above `GND`, never above `VDD`. Keep `0 ≤ VREFP − VGND ≤ 1.95 V` at the fixed-gate PFET. | Chosen external windows. Check gate-to-reference and bottom-plate voltages at both select levels, including `HALF_LSB_EN` at `XMoff_n_refp`. Switching extrema remain open. |
+| `CLK`, `RST_B` (digital inputs) | Between `VGND` and `VPWR`, at most `1.95 V` above `VGND` | Covers the rail-sourced flip-flop gates. Reset devices X15/X22/X26 require internal switching waveforms. In `xinv_clkcap` the drawn source is `CLKN`. Opposite ideal clock levels give X0 −1.80 V or X1 +1.80 V gate to drawn source (DR-026). |
+| `DOUT9..DOUT0`, `BUSY` (digital outputs) | Allowable external back-drive **open**. Staying between the digital rails with span ≤1.95 V satisfies the output PFET body–source check. | At positive supply span no output level satisfies both signed drain–source checks in drawn terminal order, even at a rail under normal drive. Output state, current and duration need qualification. |
+| All 28 `sky130_fd_pr__cap_mim_m3_1` instance lines | `abs(Vplate1 − Vplate2) ≤ 5.0 V` | PDK model-validity bound for 20 CDAC, four front-end (bootstrap and sampling), and four top-level (offset and decoupling) instances. Worst-case differentials in the assembled ADC remain open (DR-026, item 9). |
+| Pin undershoot below the domain return | **open — no PDK-published rating** | — |
+| Operating temperature | **open — no PDK-published rating**. DR-003 specifies −40, 27 and 125 °C as verification points | — |
+| Storage temperature | **open — no PDK-published rating** | — |
+| ESD (HBM / CDM) and latch-up current | **open — no PDK-published rating** | — |
+| `res_generic_po` terminal voltage | **open — the PDK publishes no bound** | — |
+| Internal bootstrap nodes (`G_P`/`G_N` and the devices on them) | **open** — the isolated front end gives 3.2878 V across drain and source of `XSd_p` at TT/27 °C/1.80 V | — |
+| `VGND` − `GND` at the die pins | **open** for the current design with compliant pin drives | Informational historical allocation of **±15 mV** from the [earlier nine-corner run](../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md) with separate bonds and on-die decoupling during the 12 MHz midscale conversion (3.2–4.2 µs). The [current-design repeat](../sim/supply-impedance-sensitivity/records/20261106-200009-13a2d50.md) covers TT/27 °C/1.80 V only. The [TT clock-margin record](../sim/supply-impedance-sensitivity/records/20261204-090452-2b960af0.md) measures simultaneous `min(CLK − VGND)` = −3.771 mV and `min(VPWR − CLK)` = −4.566 mV, so the clock crosses both die-pin bounds in that run. Nine-corner coverage and tolerance to imposed offsets remain open (DR-026, item 7). |
+| `sky130_fd_pr__special_nfet_01v8` (84 devices in `dfrtp_1` on `VPWR`) | **open — bound not carried by DR-026** | — |
+| `TOP_P` / `TOP_N` (internal summing nodes) | **open — no bound stated** | — |
+
+**What kind of limit `1.95 V` is, because it is not a damage threshold.**
+It is the ceiling of the span SkyWater's own device documentation publishes
+under the heading "Operating Voltages where SPICE models are valid" for
+`sky130_fd_pr__nfet_01v8` and `sky130_fd_pr__pfet_01v8` — a *model-validity*
+range, not a foundry absolute-maximum rating. The pinned PDK install
+publishes no absolute-maximum table at all (DR-026 Context records the two
+sweeps that establish this). The open rows above are open for that reason
+and are named rather than filled.
+
+**Bootstrap stress.** In the isolated sampling front end at TT/27 °C/1.80 V,
+`XSd_p` has drain at `G_P` and source at `GND`. Its sampled `V_DS` at
+409 ns is **3.2878 V** for `VINP/VINN = 1.6/0.2 V` and **2.6030 V** with
+both inputs at 0.9 V. Both samples exceed the 1.95 V NFET model ceiling.
+At the same instants the `G_P − VDD` difference on the drawn source
+terminal of `XSa_p` is +1.4878 V and +0.8030 V. These are drawn-terminal
+differences only: the other diffusion and the well of `XSa_p` are both on
+`BOOST_P`, and the higher-potential diffusion acts as the PFET source
+under this bias. The electrical gate–source stress of `XSa_p` therefore
+remains open on the archived evidence, which omits `BOOST_P`.
+On `XSe_p`, the drawn gate-to-source and gate-to-drain differences are
+`SAMPLEB − BOOST_P` and `SAMPLEB − G_P`, respectively. Under normal well
+bias its electrical gate–source voltage is `SAMPLEB − max(G_P, BOOST_P)`.
+The archive omits simultaneous `SAMPLEB` and `BOOST_P` samples at 409 ns.
+This PFET stress and the integrated converter's worst-case stress remain
+open (DR-026, item 6).
+[Isolated front-end record](../sim/sampling-frontend/records/20261106-193500-8d6bce2.md)
+
+**One conflict this surfaces, recorded and not resolved** (DR-026 Open item
+5): `1.95 V` is `1.5 %` *below* the ratified grid's top supply point of
+`1.98 V`, so committed evidence at `tt_27c_1.98v` is reported outside the
+span the PDK warrants its models over. The Corners row is **not** relaxed,
+narrowed, or re-graded by this; the disposition is the operator's.
+
+
 ## What T1 (bronze) will require of this block
 
 Per `klayout-tools/docs/design-evidence-tiers.md`: schematic + regenerated
