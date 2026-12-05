@@ -1,12 +1,13 @@
 # Work Plan
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-04T12:29:56Z (snapshot; compare against live labels)_
+_Generated: 2026-12-05T09:09:03Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
 - **#842**: docs(spec): state PDK-sourced absolute limits in DR-026 and report them in the proposal *(held: champion ratification hold)*
+- **#1121**: fix(cdac): correct Monte Carlo bit weighting and verify the single-array campaign inputs (DR-028) *(held: champion ratification hold)*
 - **#1219**: feat(sim): verify balanced AC noise referral and propose DR-029 *(held: champion ratification hold)*
 
 ## Very Important
@@ -35,7 +36,7 @@ Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human 
 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-- **#121**: [Epic #542] 4B — Chipalooza Challenge #4 (Sky130) brief document + sign-off
+_None._
 
 ## Issues with Open PRs (Not Dispatchable)
 
@@ -49,6 +50,7 @@ Human-approved issues (`loom:issue`) ready for implementation — excluding held
 
 Issues currently being built (`loom:building`).
 
+- **#121**: [Epic #542] 4B — Chipalooza Challenge #4 (Sky130) brief document + sign-off
 - **#680**: layout/sar-sequencer: sar_sequencer.v is stale against design/sar_sequencer.sch (since #263); regenerate and re-run flows
 - **#773**: Restate 53 stale proposal citations after the sar_sequencer regeneration (PR #772)
 - **#811**: Re-run multi-corner/MC sim records via klt sim under open_pdks f6eeac7 as superseding records (#709 split)
@@ -61,7 +63,7 @@ Issues currently being built (`loom:building`).
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#1121**: fix(cdac): correct Monte Carlo bit weighting and verify the single-array campaign inputs (DR-028) *(held)*
+_None._
 
 ## Approved (Awaiting Merge)
 
@@ -70,6 +72,7 @@ PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-me
 - **#798**: sim: re-mint digital-partition campaign for met2 re-routed sar_sequencer
 - **#842**: docs(spec): state PDK-sourced absolute limits in DR-026 and report them in the proposal — closes #834 *(held: champion ratification hold)*
 - **#1049**: Record CDAC stimulus and transfer checks and declare three spec coverage gaps
+- **#1121**: fix(cdac): correct Monte Carlo bit weighting and verify the single-array campaign inputs (DR-028) *(held: champion ratification hold)*
 - **#1219**: feat(sim): verify balanced AC noise referral and propose DR-029 — closes #1213 *(held: champion ratification hold)*
 
 ## Proposed
@@ -92,6 +95,7 @@ Issues carrying `loom:curated`.
 - **#1021**: T1 item 5 (analog): grade V_REF, LSB and sampling cap as full ratified claims, not just top-plate voltages *(curated)*
 - **#1118**: CDAC MC deck: bit weights omit the card's mult parameter; re-derive DR-027 sizing (from PR #1036 EE review) *(curated)*
 - **#1213**: Verify the differential input reference in the embedded comparator AC noise bench *(curated)*
+- **#1215**: Preserve earlier simulation reports when a stale-report fingerprint repeats *(curated)* *(held)*
 
 ## Proposed (Architect / Hermit)
 
@@ -111,15 +115,15 @@ Issues carrying `loom:curated`.
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 2 |
+| Operator merge-risk holds | 3 |
 | Very important | 1 |
 | Important | 11 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 1 |
-| In Progress (`loom:building`) | 7 |
-| Held, no other bucket | 18 |
-| PRs awaiting review | 1 |
-| Approved PRs awaiting merge | 4 |
-| Curated | 16 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
+| In Progress (`loom:building`) | 8 |
+| Held, no other bucket | 19 |
+| PRs awaiting review | 0 |
+| Approved PRs awaiting merge | 5 |
+| Curated | 17 |
 | Architect / Hermit proposals | 7 |
 | Active epics | 1 |
 <!-- guide:plan-body:end -->

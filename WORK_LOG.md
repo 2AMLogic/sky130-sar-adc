@@ -9,8 +9,19 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 
 ## Entries
 
+### 2026-12-05
+
+- **PR #1229**: docs: record the follow-up issues parked on two unmerged pull requests
+- **PR #1228**: docs: record the proposed DR-028 weighting record and its off-tree state
+- **PR #1227**: docs: record the proposed CDAC-row DR-026 and its off-tree state
+- **PR #1226**: docs: record the proposed DR-027 unit-cap resize and its off-tree state
+
 ### 2026-12-04
 
+- **PR #1225**: docs: record the proposed DR-026 absolute limits and their off-tree state
+- **PR #1224**: docs: record the proposed DR-029 noise referral and its off-tree state
+- **PR #1223**: docs: point the 0.8.0 DRC residue in the layout open item at its trackers
+- **PR #1222**: docs: point the ENOB/INL-DNL open item at its decision tracker
 - **PR #1217**: refactor(sim): read each probe report once when minting a record
 - **Issue #1211** (closed): Read each digital-partition probe report once when minting engine provenance
 - **PR #1218**: chore(loom): resync installed Loom to v0.20.87
@@ -596,9 +607,4 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 
 - **PR #553**: ci: run on GitHub-hosted runners; the shared self-hosted runner is retired
 - **PR #554**: docs(chipalooza): record #103/klayout-tools#2722 state as of 2026-10-07 in §7 Item 1 (Part of #121)
-
-### 2026-10-05
-
-- **Issue #483** (closed): Dedup guard/compare/miss-message shape across 6 check_*_census functions in check_proposal_citations.py
-- **PR #552**: refactor: share census numeric-field comparison helper (#483)
 
