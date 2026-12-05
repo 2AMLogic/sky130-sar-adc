@@ -2,6 +2,11 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-05
+
+- **Issue #483** (closed): Dedup guard/compare/miss-message shape across 6 check_*_census functions in check_proposal_citations.py
+- **PR #552**: refactor: share census numeric-field comparison helper (#483)
+
 ### 2026-10-04
 
 - **PR #551**: docs(chipalooza): record epic #25 and #31 as closed in proposal roll-up pointers
