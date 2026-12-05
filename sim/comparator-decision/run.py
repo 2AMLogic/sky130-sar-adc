@@ -68,8 +68,11 @@ comparable in format to every other record under sim/.
 from __future__ import annotations
 
 import argparse
+import json
 import statistics
 import sys
+import tempfile
+from pathlib import Path
 
 from comparator_campaigns.common import (
     DUT_CHOICES,
@@ -84,10 +87,21 @@ from comparator_campaigns.kickback_neutralized import (
     write_kickback_neutralized_evidence,
 )
 from comparator_campaigns.noise import (
+    DRIVE_SINGLE_ENDED,
+    NOISE_DRIVES,
     run_noise,
     run_noise_corners,
     write_noise_campaign_evidence,
     write_noise_evidence,
+)
+from comparator_campaigns.noise_drive import (
+    DRIVE_BODIES,
+    build_request as build_noise_drive_request,
+    corner_ids as noise_drive_corner_ids,
+    reconciliation as noise_drive_reconciliation,
+    run_noise_drive_campaign,
+    summarize as summarize_noise_drive,
+    write_noise_drive_evidence,
 )
 from comparator_campaigns.offset_bisect import (
     BISECT_DEFAULT_POINTS,
@@ -114,7 +128,7 @@ from comparator_campaigns.regen_corners import (
     run_regen_corners,
     write_regen_corners_evidence,
 )
-from harness import toolchain
+from harness import klt_sim, toolchain
 
 # ---------------------------------------------------------------------------
 # CLI
@@ -127,13 +141,26 @@ def main(argv: list[str] | None = None) -> int:
         "mode", nargs="?",
         choices=[
             "regen", "regen-corners", "offset", "offset-bisect", "offset-bisect-mc", "noise",
-            "noise-corners", "kickback", "kickback-neutralized",
+            "noise-corners", "noise-drive", "kickback", "kickback-neutralized",
         ],
         help="which characterization to run",
     )
     ap.add_argument("--check-env", action="store_true", help="check toolchain + PDK, print summary, exit")
     ap.add_argument("--corner", default="tt")
     ap.add_argument("--temp", type=float, default=27.0)
+    ap.add_argument(
+        "--drive", choices=list(NOISE_DRIVES), default=DRIVE_SINGLE_ENDED,
+        help="noise: AC stimulus variant ('single-ended' default, or 'balanced' +/-0.5 V via Vdiff)",
+    )
+    ap.add_argument("--dry-run", action="store_true", help="noise-drive: write decks + requests to --workdir and stop")
+    ap.add_argument("--probe", action="store_true", help="noise-drive: single baseline corner on --backend local")
+    ap.add_argument("--backend", default=None, help="noise-drive: klt sim backend (default: KLT_SIM_BACKEND / batch)")
+    ap.add_argument("--workdir", type=Path, default=None, help="noise-drive: staging directory for klt sim requests/reports")
+    ap.add_argument("--timeout-s", type=float, default=300.0, help="noise-drive: per-request klt sim timeout")
+    ap.add_argument(
+        "--wait-for-capacity", type=float, default=klt_sim.DEFAULT_CAPACITY_WAIT_S,
+        help=f"noise-drive: seconds to wait for batch fleet capacity (default: {klt_sim.DEFAULT_CAPACITY_WAIT_S:g})",
+    )
     ap.add_argument(
         "--points", default="",
         help=(
@@ -291,7 +318,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if all(r.bounded for r in results) else 1
 
     if args.mode == "noise":
-        result = run_noise(corner=args.corner, temp_c=args.temp, quiet=args.quiet)
+        result = run_noise(
+            corner=args.corner, temp_c=args.temp, quiet=args.quiet, drive=args.drive,
+        )
         if args.record:
             path = write_noise_evidence(
                 result, note=args.note, supersedes=args.supersedes,
@@ -308,6 +337,54 @@ def main(argv: list[str] | None = None) -> int:
             print(f"wrote {path}")
         binding = max(results, key=lambda r: r.differential_rms_v)
         return 0 if binding.differential_rms_v <= NOISE_BUDGET_BASELINE_V else 1
+
+    if args.mode == "noise-drive":
+        workdir = args.workdir or Path(tempfile.mkdtemp(prefix="comparator-noise-drive-"))
+        cids = noise_drive_corner_ids()
+        if args.probe:
+            cids = cids[:1]
+        if args.dry_run:
+            for drive in NOISE_DRIVES:
+                d = workdir / drive
+                d.mkdir(parents=True, exist_ok=True)
+                body_path = DRIVE_BODIES[drive]
+                (d / body_path.name).write_text(body_path.read_text())
+                req = build_noise_drive_request(
+                    drive, cids, netlist_name=body_path.name, timeout_s=args.timeout_s,
+                    backend="local" if (args.probe and args.backend is None) else args.backend,
+                )
+                (d / "request.json").write_text(json.dumps(req, indent=2) + "\n")
+            print(f"wrote {len(NOISE_DRIVES)} requests under {workdir}")
+            return 0
+        backend = "local" if (args.probe and args.backend is None) else args.backend
+        comparison, data = run_noise_drive_campaign(
+            cids,
+            workdir=workdir,
+            backend=backend,
+            timeout_s=args.timeout_s,
+            capacity_wait_s=args.wait_for_capacity,
+        )
+        summary = summarize_noise_drive(comparison)
+        rec = noise_drive_reconciliation(comparison, summary)
+        if not args.quiet:
+            print(f"complete: {summary['complete']}/{summary['total']}; verdict: {rec['verdict']}")
+            print(f"  {rec['headline']}")
+        if args.record:
+            if args.probe:
+                print("--record refuses --probe (records cover the full 9-point OAT grid)", file=sys.stderr)
+                return 2
+            if summary["complete"] != summary["total"]:
+                print(
+                    f"--record refuses an incomplete run ({summary['complete']}/{summary['total']} "
+                    "corners complete); inspect --workdir reports first",
+                    file=sys.stderr,
+                )
+                return 1
+            path = write_noise_drive_evidence(
+                comparison, data, note=args.note, supersedes=args.supersedes, workdir=workdir,
+            )
+            print(f"wrote {path}")
+        return 0 if rec["verdict"] != "inconclusive" else 1
 
     if args.mode == "kickback":
         points = run_kickback_sweep(corner=args.corner, temp_c=args.temp, quiet=args.quiet)
