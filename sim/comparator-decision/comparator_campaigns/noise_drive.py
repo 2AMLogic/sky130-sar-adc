@@ -381,6 +381,39 @@ def summarize(comparison: dict[str, DriveComparisonRow]) -> dict:
     }
 
 
+def band_limit_estimate(comparison: dict[str, DriveComparisonRow]) -> dict | None:
+    """Single-pole estimate of how far the `NOISE_FSTART_HZ..NOISE_FSTOP_HZ` band
+    truncates the output-noise integral, from the archived band-edge gains only.
+
+    Fit `|H| = g0 / sqrt(1 + (f/f_p)^2)` through `gain_fstart` / `gain_fstop`;
+    for white output noise the convergent `onoise_total / gain_DC` scales the
+    band-limited figure by `sqrt((pi/2) / atan(f_stop / f_p))`. An ESTIMATE, not
+    a measurement: no `f_stop` sweep is archived. Returns None unless every
+    complete corner shows a rolling-off gain (so the fit exists).
+    """
+    rows = [r for r in comparison.values() if r.complete]
+    if not rows:
+        return None
+    f_p: list[float] = []
+    extrap: list[float] = []
+    for r in rows:
+        ratio = r.gain_bal / r.gain_bal_fstop
+        if not ratio > 1.0:
+            return None
+        pole = NOISE_FSTOP_HZ / math.sqrt(ratio * ratio - 1.0)
+        scale = math.sqrt((math.pi / 2.0) / math.atan(NOISE_FSTOP_HZ / pole))
+        f_p.append(pole)
+        extrap.append(r.hand_referral_bal * scale)
+    return {
+        "f_p_min_hz": min(f_p),
+        "f_p_max_hz": max(f_p),
+        "extrap_min_v": min(extrap),
+        "extrap_max_v": max(extrap),
+        "over_baseline": sum(1 for v in extrap if v > NOISE_BUDGET_BASELINE_V),
+        "total": len(extrap),
+    }
+
+
 def reconciliation(comparison: dict[str, DriveComparisonRow], summary: dict) -> dict:
     """Derive whether `sqrt(2) x inoise_total` stays valid, changes, or is
     replaced from the measured rows (never hard-coded)."""
@@ -444,6 +477,14 @@ def reconciliation(comparison: dict[str, DriveComparisonRow], summary: dict) -> 
             "differential symmetry), ngspice's raw `inoise_total` is already the differential "
             "input-referred rms noise; multiplying by `sqrt(2)` inflated it by 41.4% (2x in power) "
             "and is replaced by `1 x inoise_total` under the balanced drive (routed via DR-029).",
+            "**Null statistic, not the basis of the verdict.** The `inoise_bal / inoise_se` "
+            "ratio is a consistency check that the balanced deck and referral plumbing agree "
+            "with the legacy deck: `onoise` is drive-independent and `A_{cm->dm}` is exactly 0 on "
+            f"this symmetric schematic sub-model (`op` max delta {summary['max_op_delta_v']:.2e} V), "
+            "so the two drives cannot differ here. The `sqrt(2)` replacement rests on the "
+            "structural argument in DR-029 (the differential output already sums both "
+            "half-circuits' noise power; 1 V on the differential source is a 1 V differential "
+            "input), not on this ratio.",
         ]
     elif max_dev_sqrt2 <= VERDICT_REL_TOL:
         verdict = "stays_valid"
@@ -716,11 +757,12 @@ def write_noise_drive_evidence(
         (
             "- **Pointwise vs scalar hand referral (`onoise_total / gain_1kHz`)**: "
             "`onoise_total / gain_1kHz` is slightly smaller (~1.0%) than ngspice's "
-            "raw `inoise_total` because `mag(v(dip,din))` rolls off slightly from "
-            f"{NOISE_FSTART_HZ:g} Hz to {NOISE_FSTOP_HZ:g} Hz, so ngspice's "
+            f"raw `inoise_total` because `mag(v(dip,din))` falls between {NOISE_FSTART_HZ:g} Hz and "
+            f"{NOISE_FSTOP_HZ:g} Hz, so ngspice's "
             "frequency-by-frequency `sqrt(int S_out(f)/|H(f)|^2 df)` weights the "
             "high-frequency tail by `1/|H(f)|^2 > 1/|H(1 kHz)|^2`. Both drives show "
-            "the identical pointwise and scalar-referred figures."
+            "the identical pointwise and scalar-referred figures. That small gap is NOT "
+            "evidence of convergence: see the band-limit caveat below."
         ),
     ])
     if summary["complete"] == summary["total"] and summary["complete"] > 0:
@@ -735,8 +777,29 @@ def write_noise_drive_evidence(
             f"{summary['meets_baseline']}/{summary['total']} baseline, "
             f"{summary['meets_stretch']}/{summary['total']} stretch). Routed through "
             "`DR-029` (`Status: proposed`); no spec bound is relaxed, and DR-004's "
-            "standing regenerative-phase noise omission caveat remains in force."
+            "standing regenerative-phase noise omission caveat remains in force. "
+            f"These counts are band-limited at {NOISE_FSTOP_HZ:g} Hz, not converged "
+            "(next bullet)."
         )
+        est = band_limit_estimate(comparison)
+        if est is not None:
+            lines.append(
+                f"- **Band-limit caveat ({NOISE_FSTOP_HZ:g} Hz upper edge)**: the archived "
+                "band-edge gains (`gain_fstart` / `gain_fstop`) fit a single pole at "
+                f"{est['f_p_min_hz'] / 1e9:.2f}..{est['f_p_max_hz'] / 1e9:.2f} GHz, so "
+                f"{NOISE_FSTOP_HZ:g} Hz truncates the output-noise integral mid-passband and "
+                "both `inoise_total` and `onoise/gain_1kHz` are band-limited, not converged. "
+                "Widening the band can only ADD noise power (the integrand is non-negative), "
+                "so the truncation error is one-signed: it understates the noise and "
+                "overstates every margin above. A single-pole extrapolation of "
+                "`onoise/gain_1kHz` to convergence gives "
+                f"{est['extrap_min_v'] * 1e3:.4f}..{est['extrap_max_v'] * 1e3:.4f} mV rms, "
+                f"above the ratified `<= {NOISE_BUDGET_BASELINE_V * 1e3:.4f} mV rms` baseline at "
+                f"{est['over_baseline']}/{est['total']} corners. That is an ESTIMATE from archived "
+                "band-edge gains, not a measurement: no `f_stop` sweep is archived, so the "
+                "`f_stop` sensitivity is unbounded by this record, and the "
+                "`DR-029` re-mint gates (`f_stop` bound, estimator, #350) are open."
+            )
     lines.extend([
         "",
         *referral_rows(comparison, cids),
@@ -781,6 +844,15 @@ def write_noise_drive_evidence(
         "",
         "- **Data provenance**: model-card-monte-carlo (sky130A BSIM4 device noise "
         "models via ngspice's `.noise` analysis; no literature/foundry-doc noise figure used)",
+        "",
+        "**Compared deck bodies (sha256).** The Environment block's single "
+        "`DUT netlist sha256` is the snapshotted balanced deck; both compared decks are "
+        "hashed here:",
+        *(
+            f"- `{drive}`: `{DRIVE_BODIES[drive].name}` sha256 "
+            f"`{evidence.sha256_text(DRIVE_BODIES[drive].read_text())}`"
+            for drive in NOISE_DRIVES
+        ),
         "",
     ])
     return _finalize_record(

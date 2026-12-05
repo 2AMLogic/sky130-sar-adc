@@ -418,6 +418,36 @@ class TestRecordWriter(unittest.TestCase):
         for bad in ("| nan |", "| None |"):
             self.assertNotIn(bad, text)
 
+    def test_record_carries_the_band_limit_null_statistic_and_both_deck_hashes(self):
+        # Append-only evidence must carry the caveats itself, not point at a
+        # mutable decision record (EE-key / Judge findings on #1219).
+        text, _ = self._write()
+        self.assertIn("Null statistic, not the basis of the verdict", text)
+        self.assertIn("Band-limit caveat", text)
+        self.assertIn("NOT evidence of convergence", text)
+        self.assertNotIn("rolls off slightly", text)
+        for drive, body in m.DRIVE_BODIES.items():
+            digest = hashlib.sha256(body.read_bytes()).hexdigest()
+            self.assertIn(f"`{drive}`: `{body.name}` sha256 `{digest}`", text)
+
+    def test_band_limit_estimate_is_one_signed_and_names_the_baseline_consequence(self):
+        # GAIN 1.699254 -> GAIN_FSTOP 1.647406: single pole near 3.5 GHz, so
+        # a 1 GHz edge truncates the passband and the estimate exceeds the
+        # band-limited figure (never falls below it).
+        comparison = _compared()
+        est = m.band_limit_estimate(comparison)
+        self.assertIsNotNone(est)
+        row = comparison[CIDS[0]]
+        self.assertGreater(est["extrap_min_v"], row.hand_referral_bal)
+        self.assertGreater(est["f_p_min_hz"], m.NOISE_FSTOP_HZ)
+        text, _ = self._write()
+        self.assertIn("one-signed", text)
+        self.assertIn(f"above the ratified `<= {m.NOISE_BUDGET_BASELINE_V * 1e3:.4f} mV rms` baseline at", text)
+
+    def test_band_limit_estimate_is_withheld_without_a_rolling_off_gain(self):
+        flat = _compared(se_kw={"gain_fstop": GAIN}, bal_kw={"gain_fstop": GAIN})
+        self.assertIsNone(m.band_limit_estimate(flat))
+
     def test_verdict_text_follows_the_numbers(self):
         text, _ = self._write(se_kw={"inoise": INOISE / 2 ** 0.5})
         self.assertIn("**Verdict**: stays_valid", text)

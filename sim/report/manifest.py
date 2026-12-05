@@ -575,7 +575,10 @@ ROWS: tuple[Row, ...] = (
     # DR-029-comparator-ac-noise-balanced-drive-and-referral.md` (`Status:
     # proposed`) show that raw `inoise_total` (`0.3934..0.6111 mV rms`) is
     # already differential-referred against a coupled +/-0.5 V drive, so
-    # `0.8643 mV rms` carries a `sqrt(2)` double-count. Per #505's standing
+    # `0.8643 mV rms` carries a `sqrt(2)` double-count. That `0.6111 mV rms`
+    # is band-limited at the 1 GHz edge, not converged (DR-029 standing caveat:
+    # a single-pole extrapolation, an estimate, gives ~1.02..1.44 mV rms, above
+    # the 1.0148 mV rms baseline at 9/9 corners). Per #505's standing
     # policy for unratified DRs (and because T1 item `8.analog` hash-pins
     # `docs/characterization-report.md`), this row stays confirmed unchanged on
     # `20260906-065109-eedd532.md` until `DR-029` is ratified.

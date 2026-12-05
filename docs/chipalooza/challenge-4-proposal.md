@@ -1944,7 +1944,10 @@ legacy differential column, whereas the December side-by-side comparison
 inoise_total` (`0.3934 / 0.4814 / 0.6111 mV rms`) is already the differential
 mV rms; replacing the `√2` post-multiplier is routed through
 [DR-029](../../spec/decision-records/DR-029-comparator-ac-noise-balanced-drive-and-referral.md)
-(`proposed`). All three runs integrate 1 kHz–1 GHz
+(`proposed`). The `0.6111` / `0.6400 mV rms` figures are band-limited at the
+1 GHz edge, not converged: DR-029's single-pole extrapolation (an estimate;
+no `f_stop` sweep is archived) is `~1.02–1.44 mV rms`, above the
+`1.0148 mV rms` baseline at 9/9 corners. All three runs integrate 1 kHz–1 GHz
 using the reduced integration-phase model, which omits latch regeneration
 noise. The simulator build, PDK revision and execution host changed
 between the September and November runs, while the December comparison ran

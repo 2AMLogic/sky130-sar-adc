@@ -420,7 +420,14 @@ Disclosures the grader cannot make:
   corners is a consistency check; the structural argument in DR-029, not that
   ratio, is why) so `sqrt(2) × inoise` double-counts by `sqrt(2)` (without it,
   binding `tt_125c_1.80v` is `0.6400 mV rms` on `klt sim`'s trapezoidal
-  integral, `36.9 %` under baseline, `8/9` below stretch). Because dropping
+  integral, `36.9 %` under baseline, `8/9` below stretch). **Those figures
+  are band-limited at the `1 GHz` upper edge, not converged:** the archived
+  band-edge gains fit a single pole at `~2.9–5.0 GHz`, widening the band can
+  only add noise, and `DR-029`'s single-pole extrapolation (an estimate, not a
+  measurement; no `f_stop` sweep is archived) gives `~1.02–1.44 mV rms`, above
+  the `1.0148 mV rms` baseline at 9/9 corners. The `f_stop` bound, the
+  estimator choice and the #350 regeneration-inclusive measurement are open
+  re-mint gates in `DR-029`. Because dropping
   `sqrt(2)` widens the graded margin, `signoff/block-manifest.json` keeps the
   conservative `20261121-010219-75b91e8` citation unchanged until operator
   ratification of

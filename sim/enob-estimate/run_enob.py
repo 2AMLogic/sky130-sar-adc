@@ -120,7 +120,9 @@ LSB_V = 2 * V_REF / (2 ** N_BITS)  # 3.5156 mV, ratified
 # 20261204-100428-0cb59e70.md` and `spec/decision-records/
 # DR-029-comparator-ac-noise-balanced-drive-and-referral.md` (`Status:
 # proposed`) show that `0.8643 mV rms` carries a `sqrt(2)` double-count over
-# the true differential-referred `0.6111 mV rms` figure; this constant stays
+# the `0.6111 mV rms` differential-referred figure, which is itself band-limited
+# at the 1 GHz edge, not converged (DR-029 standing caveat; a single-pole
+# extrapolation, an estimate, gives ~1.02..1.44 mV rms); this constant stays
 # unchanged at `0.8643e-3` (conservative; CDAC mismatch dominates the RSS so
 # mean/worst ENOB would move by only +0.034/+0.012 bit, 8.507 -> 8.541 and
 # 7.755 -> 7.767 bit) until `DR-029` is ratified.

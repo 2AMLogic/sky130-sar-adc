@@ -109,7 +109,10 @@ from harness import corners as corners_mod, evidence, measure, pdk
 # `v(dip,din)` already sums both half-circuits' uncorrelated noise and 1 V on
 # `Vinp` already applies a 1 V differential input, raw `inoise_total` is
 # already differential-referred and `sqrt(2) x inoise_total` double-counted by
-# `sqrt(2)`. `_noise_deck()`'s default (`DRIVE_SINGLE_ENDED`) and
+# `sqrt(2)`. These `0.3934..0.6111 mV rms` figures are band-limited at the
+# 1 GHz upper edge, not converged (DR-029 standing caveat: single-pole
+# extrapolation, an estimate, gives ~1.02..1.44 mV rms, above the 1.0148 mV rms
+# baseline at 9/9 corners). `_noise_deck()`'s default (`DRIVE_SINGLE_ENDED`) and
 # `NoiseResult.differential_rms_v` keep their historical definitions while
 # `DR-029` is `proposed` so prior committed records remain byte-reproducible.
 
@@ -398,7 +401,8 @@ def write_noise_campaign_evidence(
         "`sim/comparator-decision/records/20261204-100428-0cb59e70.md` and "
         "`spec/decision-records/DR-029-comparator-ac-noise-balanced-drive-and-referral.md` "
         "(`Status: proposed`) show `sqrt(2) x inoise_total` double-counts by `sqrt(2)` "
-        "against a coupled +/-0.5 V differential drive."
+        "against a coupled +/-0.5 V differential drive. The balanced figures are "
+        "band-limited at the 1 GHz upper edge, not converged (DR-029 standing caveat)."
     )
     a("")
     a("- **Data provenance**: model-card-monte-carlo (sky130A BSIM4 device noise "
@@ -496,7 +500,8 @@ def write_noise_evidence(
         "to make a result pass' rules. See `sim/comparator-decision/records/"
         "20261204-100428-0cb59e70.md` and `DR-029` (`Status: proposed`, issue #1213) "
         "for the balanced +/-0.5 V referral comparison showing raw `inoise_total` "
-        "is already differential-referred."
+        "is already differential-referred; it is band-limited at the 1 GHz upper "
+        "edge, not converged (DR-029 standing caveat)."
     )
     a("")
     a("- **Data provenance**: model-card-monte-carlo (sky130A BSIM4 device noise "

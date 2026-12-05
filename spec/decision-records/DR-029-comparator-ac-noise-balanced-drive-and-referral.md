@@ -95,8 +95,15 @@ ratified OAT corners):
   consistency check that the balanced deck and referral plumbing agree with
   the legacy deck, not as evidence for the `sqrt(2)` verdict. No per-device
   `.noise` contribution breakdown is archived by this PR.
-- Removing the `sqrt(2)` double-count widens the margin to the ratified
-  baseline (`<= 1.0148 mV rms`):
+- Removing the `sqrt(2)` double-count widens the **band-limited** margin to the
+  ratified baseline (`<= 1.0148 mV rms`). Read every figure in this bullet with
+  the Decision §1 band-edge caveat: the `1 GHz` edge truncates the integral
+  mid-passband, truncation can only understate the noise, and a single-pole
+  extrapolation of `onoise/gain_1kHz` to convergence gives
+  `1.0192 .. 1.4435 mV rms` -- **above the ratified `1.0148 mV rms` baseline at
+  9/9 corners** (`tt_125c_1.80v` `~1.44 mV rms`, `+42%`). The `39.8%` / `36.9%`
+  below-baseline margins and the `9/9` baseline count are therefore properties
+  of the `1 GHz`-truncated integral, not of converged noise:
   - On raw ngspice `inoise_total`: binding corner `tt_125c_1.80v` moves from
     `0.8643 mV rms` (`14.8%` below baseline; `1/9` corners `<= 0.5859 mV rms`
     stretch) to **`0.6111 mV rms`** (`39.8%` below baseline; `8/9` corners
@@ -109,12 +116,16 @@ ratified OAT corners):
 ## Decision
 
 1. **Adopt the coupled `+0.5 / -0.5` VCVS balanced drive (`Vdiff` + `Evinp` /
-   `Evinn`, `noise v(dip,din) Vdiff`) with `1 x inoise` (no `sqrt(2)`
-   post-multiplier) as the comparator AC noise referral convention** upon
+   `Evinn`, `noise v(dip,din) Vdiff`) and remove the `sqrt(2)`
+   post-multiplier** as the comparator AC noise *referral* convention upon
    ratification of this record. Even though `A_{cm->dm} = 0` on the schematic
    sub-model makes balanced and single-ended `inoise_total` numerically equal
    today, post-layout extracted or mismatch-perturbed decks break symmetry and
-   require pure differential excitation.
+   require pure differential excitation. **This decision does not ratify the
+   estimator or the band.** It does not ratify ngspice's pointwise
+   `inoise_total`, and it does not ratify `NOISE_FSTOP_HZ = 1 GHz`, as a
+   converged input-referred noise figure; changing `NOISE_FSTOP_HZ` is out of
+   scope for #1213 and both remain open items below.
    **Standing caveat on the band edge and estimator.** The figures use ngspice's
    pointwise `inoise_total = sqrt(int S_out(f) / |H(f)|^2 df)` over
    `1 kHz .. 1 GHz` (`NOISE_FSTOP_HZ`, unchanged from the legacy bench). The
@@ -122,27 +133,47 @@ ratified OAT corners):
    pole at roughly `2.9 .. 5.0 GHz` across the 9 corners (e.g. `tt_125c_1.80v`
    `1.6470 -> 1.5854 V/V`, `~3.55 GHz`), so `1 GHz` truncates the integral
    mid-passband, and the pointwise referred integral does not converge as
-   `f_stop` grows (output noise divided by a rolling-off `|H|^2`). Under a
-   single-pole extrapolation, extending `onoise_total / gain_DC` to convergence
-   would scale `tt_125c_1.80v` by about `2.4x` (`0.6032 -> ~1.44 mV rms`), which
-   is larger than the `1.414x` removed here. That extrapolation is an
-   estimate from archived band-edge gains, not a measurement: no `f_stop`
-   sweep (`10`/`100 GHz`) is archived, so the `f_stop` sensitivity is **not
-   bounded** by this record. The reported `0.3934 .. 0.6111 mV rms` are
-   therefore band-limited figures at `1 GHz`, not converged input-referred
-   noise.
+   `f_stop` grows (output noise divided by a rolling-off `|H|^2`). Because the
+   integrand is non-negative, extending `f_stop` can only **add** noise power:
+   the truncation error is one-signed, it understates the noise, and it
+   overstates every margin quoted from the `1 GHz` figures. Under a single-pole
+   extrapolation, extending `onoise_total / gain_DC` to convergence would scale
+   `tt_125c_1.80v` by about `2.4x` (`0.6032 -> ~1.44 mV rms`), larger than the
+   `1.414x` removed here, and gives `1.0192 .. 1.4435 mV rms` across the 9
+   corners (`tt_-40c_1.80v` `1.0192`, `ss_27c_1.80v` `1.1839`, `fs_27c_1.80v`
+   `1.1858`, `tt_27c_1.62v` `1.1865`, `tt_27c_1.80v` `1.2003`, `ff_27c_1.80v`
+   `1.2206`, `tt_27c_1.98v` `1.2383`, `sf_27c_1.80v` `1.2758`, `tt_125c_1.80v`
+   `1.4435`). **That exceeds the ratified `<= 1.0148 mV rms` baseline at 9/9
+   corners** (`tt_125c_1.80v` by `~42%`), so the baseline consequence is
+   opposite to the band-limited `9/9` PASS headline. The extrapolation is an
+   estimate from archived band-edge gains (reproduced by
+   `sim/comparator-decision/comparator_campaigns/noise_drive.py`
+   `band_limit_estimate()` and quoted in the archived record), not a
+   measurement: no `f_stop` sweep (`10`/`100 GHz`) is archived, so the `f_stop`
+   sensitivity is **not bounded** by this record. The reported
+   `0.3934 .. 0.6111 mV rms` are band-limited figures at `1 GHz`, not
+   converged input-referred noise, and no margin or stretch count in this
+   record may be cited as a converged result.
    **Departure from the sibling.** `2AMLogic/gf180-sar-adc` grades total output
    noise divided by DC gain (`onoise_total / gain_DC`), the convergent
    estimator, with the same coupled `+/-0.5 V` drive
-   (`spec/comparator-budget-memo.md` there). This record keeps the pointwise
-   `inoise_total` because it is the figure the existing sky130 bench and
-   `20261121-010219-75b91e8` already report, and a convention change would
-   need its own record; the archived `onoise/gain_1kHz` column
-   (`0.3901 .. 0.6032 mV rms`) is the sibling-style figure at the same
-   `1 GHz` edge and agrees to `0.9807 .. 0.9938` of the pointwise value.
-   Both are truncated at `1 GHz`. Reconciling the estimator and bounding
-   `f_stop` (a `klt sim` re-run to `10`/`100 GHz`) are open items below and
-   gate any re-mint.
+   (`spec/comparator-budget-memo.md` there, section 2.1). That sibling did not
+   merely prefer the estimator: it *measured* the divergence of the pointwise
+   input-referred integral (`474 uV` to `1 GHz`, `643 uV` to `10 GHz`,
+   `662 uV` to `100 GHz`, all for one circuit) and adopted
+   `onoise_total / gain_DC` on sampling physics -- a comparator samples its
+   preamp output at the decision instant, so the physical quantity is the total
+   integrated output noise referred back by the DC gain, which converged to
+   `0.8%` from `1 GHz` to `100 GHz` there. This record does **not** argue
+   against that reasoning: it keeps the pointwise `inoise_total` in its
+   figures only because that is what the existing sky130 bench and
+   `20261121-010219-75b91e8` already report, and bench continuity is a
+   provenance reason, not a physical one. The archived `onoise/gain_1kHz`
+   column (`0.3901 .. 0.6032 mV rms`) is the sibling-style figure at the same
+   `1 GHz` edge and agrees to `0.9807 .. 0.9938` of the pointwise value;
+   both are truncated at `1 GHz`. Choosing the estimator and bounding `f_stop`
+   (a `klt sim` re-run to `10`/`100 GHz`, outside #1213's scope) are open
+   items below and gate any re-mint.
 2. **Hold every ratified spec bound unchanged.** `spec/target-spec.md`'s
    ratified `Comparator input-referred noise` row (`<= 1.0148 mV rms` baseline
    / `<= 0.5859 mV rms` stretch, DR-003 Item 4) was derived top-down from the
@@ -164,8 +195,12 @@ ratified OAT corners):
    sub-model omits regenerative-phase noise from the cross-coupled latch pairs
    and reset PMOS -- remains in force. The `8/9` below-stretch and `39.8%`
    margin figures are `1 GHz`-band-limited (Decision §1 caveat); they are not
-   claimed at convergence, and the `f_stop` sensitivity could move them in
-   either direction relative to the `sqrt(2)` change.
+   claimed at convergence. The `f_stop` sensitivity is **one-signed**: widening
+   the band can only add noise power, so it can only reduce those margins and
+   the below-stretch count, never raise them. The estimated undercount
+   (`~2.4x` at `tt_125c_1.80v`) is larger than the `1.414x` removed by this
+   record, and the estimated converged figures (`1.0192 .. 1.4435 mV rms`)
+   exceed the ratified `<= 1.0148 mV rms` baseline at 9/9 corners.
 
 ## Alternatives considered
 
