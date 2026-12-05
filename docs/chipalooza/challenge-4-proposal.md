@@ -7412,15 +7412,15 @@ tracker already owns.
       verify balanced AC noise referral and propose DR-029", on branch
       `feature/issue-1213`. It is open, `loom:pr` and `loom:blocked`, and its
       head is `d25e4b6a`, committed 2026-12-04T10:19:01Z.
-    - **What that branch holds and this tree does not.** The record
-      `spec/decision-records/DR-029-comparator-ac-noise-balanced-drive-and-referral.md`
-      (not in this tree), whose Status field reads `proposed`. Its evidence,
-      `sim/comparator-decision/records/20261204-100428-0cb59e70.md`
-      (not in this tree), which the record describes as a side-by-side
-      single-ended and balanced `klt sim` campaign. And edits to this
-      document, among them a restated §4 noise row and a `DR-029` line in
-      item 4's decision-record status readout, which is complete for this tree
-      and would not be for that one.
+    - **What that branch holds, and this tree now holds with it.** The record
+      `spec/decision-records/DR-029-comparator-ac-noise-balanced-drive-and-referral.md`,
+      whose Status field reads `proposed`. Its evidence,
+      `sim/comparator-decision/records/20261204-100428-0cb59e70.md`,
+      which the record describes as a side-by-side single-ended and balanced
+      `klt sim` campaign. And edits to this document, among them a restated
+      §4 noise row and a `DR-029` line in item 4's decision-record status
+      readout. Both paths are ordinary citations here; on `main` they do not
+      exist until the pull request merges.
     - **What the record claims.** These are its statements, recorded with
       their source and not adopted as findings of this document. Raw
       `inoise_total` is the same under both drives at all nine corners, so,
@@ -7472,9 +7472,9 @@ tracker already owns.
       "the conversion `sqrt(2) × inoise_total` in volts RMS". This document
       files nothing and decides nothing. It records where the question sits.
 
-    The two "(not in this tree)" markers are deliberate. On the day that pull
-    request merges, the citation gate fails on them until this item is
-    rewritten to what the tree then holds.
+    The two paths are cited without an absence marker because this branch
+    carries them. The passages above that describe a state "as `main` holds
+    it" are dated 2026-12-04 and describe the pre-merge position.
 
 16. **The absolute-limits gap in item 12(a) has a proposed record on a held
     pull request (added 2026-12-04, issue #121).** §2.2.2's content-list row
