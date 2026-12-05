@@ -47,8 +47,15 @@ diode-connected `XM_RST_DIP`/`XM_RST_DIN` W=4, all L=0.5 um, `1 kHz..1 GHz`):
    independent voltage source (`Vinn`) to AC ground. Driving two independent
    sources (`Vinp AC 0.5`, `Vinn AC -0.5`) with `noise v(dip,din) Vinp`
    therefore excites both sides in `.ac` while leaving `VINN` unexcited in
-   `.noise` (verified empirically on an asymmetric load control: `.ac` reports
-   `1.4693 V/V` while `.noise` divides by the single-ended `1.2873 V/V`).
+   `.noise`. This rests on ngspice's documented single-source `.noise`
+   semantics, not on a measurement archived here: an earlier ad-hoc
+   asymmetric-load control that compared `.ac` and `.noise` gains is **not**
+   archived as a record or `klt sim` arm, so its numbers are deliberately not
+   quoted and nothing in this decision relies on them. (The record's
+   "verified empirically" wording for that control is likewise not relied on;
+   the record is append-only and is not edited.) What *is* archived is the
+   `op.ref_gain_*` cross-check below, which confirms the coupled drive's
+   referral gain on all 9/9 corners.
    Coupling `VINP` (`+0.5`) and `VINN` (`-0.5`) around `Vcm = vdd_val/2` onto
    one independent source `Vdiff` (`AC 1`) via ideal noiseless VCVS
    (`Evinp`/`Evinn`, `tb_body_balanced.spice`) makes `noise v(dip,din) Vdiff`
@@ -69,8 +76,24 @@ ratified OAT corners):
 - Raw `inoise_total` is identical between balanced and single-ended drives at
   all 9/9 corners (`inoise_bal / inoise_se = 1.000000`, `0.3934..0.6111 mV
   rms`, reproducing `20260906-065109-eedd532`'s `single-ended` column to four
-  decimal places). Therefore **`sqrt(2) x inoise_total` double-counted by
-  `sqrt(2)` (`+41.4%` rms, `2x` noise power) and is replaced**.
+  decimal places). The decision that **`sqrt(2) x inoise_total` double-counts
+  by `sqrt(2)` (`+41.4%` rms, `2x` noise power) and is replaced** rests on the
+  structural argument in the next bullet, not on this ratio.
+- **Basis of the `sqrt(2)` replacement (structural, not the ratio).** The
+  balanced/single-ended ratio of `1.000000` is a *null* statistic and does not
+  by itself falsify a `sqrt(2)` factor: `onoise` is drive-independent (it is a
+  property of the netlist, not of the AC excitation), and the referral gain
+  matches between drives because `A_{cm->dm}` is exactly `0` on this symmetric
+  schematic sub-model, so the two drives cannot differ here. The replacement
+  rests on the structural argument above: `v(dip,din)` is already the
+  differential output and sums uncorrelated device-noise power from both
+  half-circuits (`XM_INP`/`XM_RST_DIN` and `XM_INN`/`XM_RST_DIP`), and `1 V`
+  on the differential source is a `1 V` differential input, so dividing that
+  output noise by the differential gain already yields differential
+  input-referred noise with no further `sqrt(2)`. The ratio is reported as a
+  consistency check that the balanced deck and referral plumbing agree with
+  the legacy deck, not as evidence for the `sqrt(2)` verdict. No per-device
+  `.noise` contribution breakdown is archived by this PR.
 - Removing the `sqrt(2)` double-count widens the margin to the ratified
   baseline (`<= 1.0148 mV rms`):
   - On raw ngspice `inoise_total`: binding corner `tt_125c_1.80v` moves from
@@ -143,17 +166,25 @@ status are unchanged.
   `20261204-100428-0cb59e70` and this record or is confirmed unchanged while
   `DR-029` is `proposed` (`spec/target-spec.md`,
   `docs/characterization-report.md`, and `signoff/block-manifest.json`).
-- Once ratified, a follow-up PR updates `testbench/klt/request.json` +
+- Once ratified, a follow-up PR may update `testbench/klt/request.json` +
   `signoff/block-manifest.json` to grade balanced `inoise` without `sqrt(2)`
-  and re-mints `sim/enob-estimate/` against `0.6111 mV rms`.
+  and re-mint `sim/enob-estimate/` against `0.6111 mV rms`, **but only after**
+  the regeneration-inclusive transient noise measurement of #350 exists (or a
+  stated bound on the omitted regenerative-phase noise is recorded in its
+  own decision record). Until then the `sqrt(2)`-converted figure is the only
+  numerical headroom standing in for DR-004's acknowledged, still-unbounded
+  regenerative-phase omission, and removing it would leave that omission
+  unaccounted for. Ratifying this record changes the measurement convention;
+  it does not by itself authorize the re-mint.
 - Bad consequence: while `DR-029` is `proposed`, readers see both the legacy
   `sqrt(2)`-scaled graded number (`0.9051` / `0.8643 mV rms`) and the
   reconciled balanced number (`0.6400` / `0.6111 mV rms`) side by side.
 
 ## Open items
 
-- Operator ratification of `DR-029`, followed by re-minting the `5.analog`
-  `klt sim` sign-off envelope on `tb_body_balanced.spice` without `sqrt(2)`.
+- Operator ratification of `DR-029`. The follow-on re-mint of the `5.analog`
+  `klt sim` sign-off envelope on `tb_body_balanced.spice` without `sqrt(2)` is
+  gated on the #350 measurement below (see Consequences).
 - Full regeneration-inclusive transient noise verification (#350 / DR-004 Open
   items), which must inject `sigma_diff / sqrt(2)` per independent input side
   rather than `sigma_diff` per side.
