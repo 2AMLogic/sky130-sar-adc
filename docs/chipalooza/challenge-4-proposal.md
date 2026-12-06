@@ -726,7 +726,7 @@ on 2026-12-06, not a pinned record.
 | `schedule-4.html` | `challenge-4.html`, "Timeline" card | 200 | 3 118 | `2bb42584` | Sat, 05 Dec 2026 19:59:13 |
 | `faq.html` | `index.html`, site navigation | 200 | 15 787 | `296a19f4` | Sun, 23 Aug 2026 22:09:26 |
 | `challenge-2.html` | `challenge-4.html`, `get-involved.html`, `index.html`, `faq.html` | 200 | 4 698 | `5d3dcfcd` | Mon, 09 Nov 2026 18:11:30 |
-| `challenge-1.html` | `rules-4.html`, `challenge-4.html`, `get-involved.html`, `index.html` | 200 | 10 276 | `446b6f10` | Mon, 09 Nov 2026 18:13:28 |
+| `challenge-1.html` | `rules-4.html`, `challenge-4.html`, `index.html` | 200 | 10 276 | `446b6f10` | Mon, 09 Nov 2026 18:13:28 |
 | `challenge-3.html` | `index.html` | 200 | 3 551 | `a8f59f5b` | Sat, 05 Dec 2026 19:59:13 |
 | `challenge-5.html` | `index.html` | 200 | 1 437 | `d4cdf585` | Mon, 09 Nov 2026 18:14:22 |
 | `challenge-6.html` | `index.html` | 200 | 1 439 | `f42c2eba` | Mon, 09 Nov 2026 18:14:22 |
@@ -8587,7 +8587,11 @@ tracker already owns.
     `main` (added 2026-12-06, issue #121).** Item 15 records
     [#1219](https://github.com/2AMLogic/sky130-sar-adc/pull/1219) as an open,
     held pull request whose files are absent from this tree. Item 21 records
-    it at `eeb85115`, with both keys withholding approval, and says this
+    it at `eeb85115`, with the market key at `adequate-for-catalog` (06:43Z,
+    [comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7433584573))
+    and the EE key at `request-changes` (06:54Z,
+    [comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7433719197))
+    — so only EE approval was still outstanding — and says this
     tree's `spec/decision-records/` holds no `DR-029` file. Each was true
     when written. The pull request merged at 11:17:13Z on 2026-12-05. All
     times below are UTC on 2026-12-05 unless a date is given.
@@ -8647,7 +8651,13 @@ tracker already owns.
       "differential figure sqrt(2) x inoise_total" that
       `signoff/block-manifest.json` grades. `sim/enob-estimate/run_enob.py`
       still sets `COMPARATOR_NOISE_DIFF_V = 0.8643e-3`. `DR-029` Decision 3
-      asks for exactly that while the record is `proposed`.
+      held those citations conservative until ratification, and its
+      Consequences and Open items still gate any follow-up re-mint of the
+      published noise figures on the #350 regeneration-inclusive transient
+      noise measurement (or a recorded bound on regenerative-phase noise),
+      bounding `f_stop` (`10`/`100 GHz`) and choosing the estimator:
+      "Ratifying this record changes the measurement convention; it does not
+      by itself authorize the re-mint."
     - **The caveat item 15 does not carry.** Item 15 reports `0.8643` becoming
       `0.6111 mV rms` and `0.9051` becoming `0.6400 mV rms` at
       `tt_125c_1.80v`, and "Eight of nine corners would then meet" the
@@ -8666,21 +8676,34 @@ tracker already owns.
       the band.**", and its Open items carry the `10`/`100 GHz` re-run and
       the estimator choice. So item 15's figures are properties of the `1 GHz`
       integral, and its `8/9` stretch count is not a converged result.
-    - **Where ratification stands.** On `main` at `76fb5d34` the `DR-029`
-      file's Status field reads `proposed` and continues: "Ratification is
-      via the operator's approval of the PR resolving #1213". Champion's
-      notice names an operator veto: "within 24 hours of the merge, revert
-      it or reopen the decision". This item was written at 10:32Z on
-      2026-12-06, inside that window and 23 hours after the merge. At that
-      time no commit on `main` after `4acf219f` touched the record, its
-      evidence or `signoff/block-manifest.json`, and none reverts the merge.
-      Whether a merge made on the keys' approval is the operator's approval
-      the Status line names is a question for the operator, not for this
-      document, which keeps the row as the merge left it. Issue #1213 closed
-      with the merge at 11:17:16Z and was reopened at 18:05:50Z by
-      post-merge bookkeeping, which read the criterion "Out-of-band: none;
-      all criteria are CI-checkable." as an out-of-band step and labeled the
-      issue `loom:operator`
+    - **Where ratification stands.** Under the 2026-12-03 operator ruling
+      ([`2AMLogic/loom#16708`](https://github.com/2AMLogic/loom/issues/16708),
+      item 2), "the existing reviewer keys (EE + market) are enough to ratify
+      by merge, without operator sign-off. The operator keeps a veto window
+      after the merge (revert or reopen), not a gate before it." Champion
+      recorded both reviewer key approvals at `145d26f5` at 11:16:46Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7437063075)),
+      and #1219 merged at `4acf219f` at 11:17:13Z on 2026-12-05. Ratification
+      of `DR-029` therefore took effect at that merge, subject to the
+      post-merge operator veto Champion's notice names: "within 24 hours of
+      the merge, revert it or reopen the decision". Alongside that outcome,
+      the committed `DR-029` file on `main` at `76fb5d34` still literally
+      reads `proposed` in its Status field ("Ratification is via the
+      operator's approval of the PR resolving #1213"). At this item's 10:32Z snapshot on
+      2026-12-06 (~23 hours after the merge), ratification had taken effect
+      and the 24-hour veto window was still open; no commit on `main` after
+      `4acf219f` touched `DR-029`, its evidence or
+      `signoff/block-manifest.json`, and none reverted the merge. Even with
+      ratification in effect, changing the published noise figures in
+      `signoff/block-manifest.json`, `sim/enob-estimate/run_enob.py` or §4
+      remains gated on the measurement work in `DR-029`'s Consequences and
+      Open items (#350 regeneration-inclusive transient noise measurement or
+      a recorded regenerative-phase bound, `10`/`100 GHz` `f_stop` sweep and
+      estimator choice), so this document keeps the §4 row as the merge left
+      it. Issue #1213 closed with the merge at 11:17:16Z and was reopened at
+      18:05:50Z by post-merge bookkeeping, which read the criterion
+      "Out-of-band: none; all criteria are CI-checkable." as an out-of-band
+      step and labeled the issue `loom:operator`
       ([comment](https://github.com/2AMLogic/sky130-sar-adc/issues/1213#issuecomment-7442819989)).
     - **The four pull requests of items 16 to 19 that are still open, heads
       only, read live at 10:32Z on 2026-12-06.** #842 is at `8fdb2e3a`,
