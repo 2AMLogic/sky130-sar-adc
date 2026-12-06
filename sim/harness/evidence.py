@@ -86,8 +86,11 @@ def environment_block(
     ngspice_line: str,
     netlist_sha256: str,
     extra: dict[str, str] | None = None,
+    *,
+    git: GitInfo | None = None,
 ) -> list[str]:
-    git = git_info()
+    if git is None:
+        git = git_info()
     lines = [
         "## Environment",
         "",

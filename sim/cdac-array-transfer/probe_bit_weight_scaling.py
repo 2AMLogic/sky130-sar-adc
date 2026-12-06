@@ -427,6 +427,8 @@ def write_record(
     card: dict, info: pdk.PdkInfo, replicas: int, seeds: list[int], note: str, supersedes: str,
 ) -> Path:
     base = next(r for r in runs if r.label == f"mm_seed{seeds[0]}")
+    # Capture the source tree before publishing any of this run's files.
+    source_git = evidence.git_info()
     record_id = evidence.new_record_id()
     with reserve_record(EXPERIMENT_DIR, record_id):
         prov = evidence.resolve_provenance(EXPERIMENT_DIR, base.deck, record_id=record_id)
@@ -667,6 +669,7 @@ def write_record(
     a("")
     L.extend(evidence.environment_block(
         pdk_line=prov.pdk_line, ngspice_line=prov.ng_version, netlist_sha256=prov.netlist_sha,
+        git=source_git,
         extra={
             "Probe": "sim/cdac-array-transfer/probe_bit_weight_scaling.py",
             "Replicas per weight": str(replicas),
