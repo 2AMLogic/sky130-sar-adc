@@ -342,8 +342,9 @@ statistic and the evidence available for a sizing decision.
 - **Campaign inputs and grading.** The shipped `run_mc_klt.py` runs the
   `mult=` deck at `tt_mm`, -40/27/125 C, 1.8 V, n = 368 per point (1,104 temperature/draw observations) with the as-built `MF=` deck as `klt yield`'s negative control
   (n = 368). A third request repeats the fixed deck on two seeds at each temperature
-  with `mismatch_scale=0`. Verifying activity requires identical sampled
-  peaks on both disabled draws and spread in each enabled metric at each graded temperature. Each disabled
+  with `mismatch_scale=0`. Verifying activity requires sampled
+  peaks on both disabled draws that agree within their print-rounding intervals, and enabled peaks
+  that differ by more than those intervals in each metric at each graded temperature. Each disabled
   peak must also be at most 0.25 ADC LSB, a quarter of the 1 LSB campaign
   limit. For scale, the original #498 plain-corner log at seed 1 gives
   0.2364 LSB DNL and 0.1534 LSB INL. The recorder reports each disabled

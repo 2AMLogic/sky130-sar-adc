@@ -257,9 +257,10 @@ meeting both sampled ±1 LSB limits. The record also reports the individual
 metric yields at each temperature. Temperatures share the same seeds, so the
 pooled result is a descriptive pass fraction. A third request runs two
 seeds at each of the three temperatures with mismatch disabled on the corrected deck. The recorder
-reports both disabled DNL and INL peaks. Each must repeat across seeds and
-stay within 0.25 ADC LSB, a quarter of the campaign limit. The enabled
-DNL and INL peaks must each vary across seeds at every graded temperature.
+reports both disabled DNL and INL peaks. Each must repeat across seeds
+(agreeing within each draw's print-rounding interval) and stay within 0.25 ADC LSB,
+a quarter of the campaign limit. The enabled DNL and INL peaks must each differ
+across seeds by more than their print-rounding intervals at every graded temperature.
 The DNL and INL control comparisons each use 368 nominal and 368 control
 draws at `tt_mm`, 27 °C and 1.8 V. All requested control draws must be measurable and both comparisons must report `detected`.
 
