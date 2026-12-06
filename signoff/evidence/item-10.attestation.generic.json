@@ -34,7 +34,7 @@
       "path": "spec/target-spec.md",
       "passed": true,
       "executed": true,
-      "content_hash": "sha256:0f35f5df25ae32be23fb2fbbc504f2f4e7ada8e14b448bdd9684faffd7b32b52"
+      "content_hash": "sha256:b0808961b668cfa7391d00cc5d5976fae80bef934f19aecfc461f3b7573d8a57"
     },
     {
       "check": "present",
