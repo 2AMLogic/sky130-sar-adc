@@ -881,6 +881,23 @@ class TestMeasurementsByCorner(unittest.TestCase):
             self._report(supply_v={"vdig": 3.3}), "vdig")
         self.assertEqual(list(out), ["tt_27c_3.30v"])
 
+    def test_a_params_axis_point_is_keyed_on_its_swept_parameter(self):
+        """Issue #1213: a `corners.params` request reports the swept point
+        under `params` with an empty `supply_v`, and keys the same way."""
+        out, _info = klt_sim.measurements_by_corner(
+            self._report(supply_v={}, params={"vsup": 1.62}), "vsup")
+        self.assertEqual(out, {"tt_27c_1.62v": {"step.ctop": 1.5}})
+
+    def test_supply_v_wins_when_a_corner_reports_both(self):
+        out, _info = klt_sim.measurements_by_corner(
+            self._report(supply_v={"vsup": 1.8}, params={"vsup": 1.62}), "vsup")
+        self.assertEqual(list(out), ["tt_27c_1.80v"])
+
+    def test_a_point_on_neither_axis_is_refused_by_name(self):
+        with self.assertRaisesRegex(ValueError, r"neither.*vsup"):
+            klt_sim.measurements_by_corner(
+                self._report(supply_v={}, params={"vdd": 1.8}), "vsup")
+
     def test_an_error_envelope_is_refused_not_read_as_zero_corners(self):
         with self.assertRaises(ValueError):
             klt_sim.measurements_by_corner({"error": {"code": "batch_no_capacity"}}, "vsup")
@@ -1068,6 +1085,30 @@ class TestOatCorners(unittest.TestCase):
         with self.assertRaises(ValueError):
             klt_sim.oat_corners(["not-a-corner-id"], "vsup")
 
+    def test_a_params_axis_names_the_swept_point_on_params(self):
+        """A deck whose supply is a `.param` (the comparator noise body's
+        `vdd_val`, issue #1213) is swept through `corners.params`: `klt sim`
+        rejects a `.param` name given as a `supply_v` key, and altering only
+        the source would leave every other reader of the parameter at
+        nominal."""
+        corners, exclude = klt_sim.oat_corners(
+            ["tt_27c_1.80v", "tt_125c_1.80v", "ss_27c_1.80v"], "vdd_val",
+            axis="params")
+        self.assertEqual(corners, {
+            "process": ["ss", "tt"],
+            "params": {"vdd_val": [1.8]},
+            "temperature_c": [27.0, 125.0],
+        })
+        self.assertEqual(exclude, [
+            {"process": "ss", "temperature_c": 125.0, "params": {"vdd_val": 1.8}},
+        ])
+
+    def test_any_axis_but_the_two_klt_accepts_is_refused(self):
+        for axis in ("nominal_v", "options", None):
+            with self.subTest(axis=axis):
+                with self.assertRaises(ValueError):
+                    klt_sim.oat_corners(["tt_27c_1.80v"], "vsup", axis=axis)
+
 
 class TestBuildOatRequest(unittest.TestCase):
     """Issues #1052/#1054: the `klt sim` request assembly around
@@ -1121,6 +1162,36 @@ class TestBuildOatRequest(unittest.TestCase):
         self.assertEqual(list(req), ["netlist", "engine", "models", "corners",
                                      "analysis", "measurements", "options",
                                      "batch"])
+
+    def test_supply_axis_params_moves_the_swept_point_onto_params(self):
+        """Issue #1213: a campaign whose deck reads its supply through a
+        `.param` gets the same OAT grid with the swept point spelled under
+        `corners.params`, and nothing else about the request changes."""
+        req = klt_sim.build_oat_request(
+            "tb.spice", ["tt_27c_1.80v", "tt_27c_1.62v", "ss_27c_1.80v"],
+            "vdd_val", analysis_steps=self.STEPS, supply_axis="params")
+        self.assertEqual(req, {
+            "netlist": "tb.spice",
+            "engine": "ngspice",
+            "models": {"pdk": "sky130A",
+                       "lib": "libs.tech/combined/sky130.lib.spice"},
+            "corners": {"process": ["ss", "tt"],
+                        "params": {"vdd_val": [1.62, 1.8]},
+                        "temperature_c": [27.0]},
+            "analysis_steps": self.STEPS,
+            "options": {"timeout_s": 900.0, "keep_artifacts": True},
+            "exclude": [{"process": "ss", "temperature_c": 27.0,
+                         "params": {"vdd_val": 1.62}}],
+        })
+
+    def test_supply_axis_defaults_to_supply_v_and_refuses_any_other(self):
+        req = klt_sim.build_oat_request(
+            "tb.spice", ["tt_27c_1.80v"], "vsup", analysis_steps=self.STEPS)
+        self.assertEqual(list(req["corners"]), ["process", "supply_v", "temperature_c"])
+        with self.assertRaises(ValueError):
+            klt_sim.build_oat_request(
+                "tb.spice", ["tt_27c_1.80v"], "vsup", analysis_steps=self.STEPS,
+                supply_axis="nominal_v")
 
     def test_a_covering_grid_omits_exclude_and_none_omits_backend(self):
         req = klt_sim.build_oat_request(

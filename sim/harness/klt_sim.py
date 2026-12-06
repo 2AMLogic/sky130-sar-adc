@@ -627,9 +627,13 @@ def measurements_by_corner(
     #904, extending #865's `run_info()` consolidation to the one identical
     decoding block it had deliberately left per-driver).
 
-    `supply_key` selects the corner's supply out of its `supply_v` map; the
-    campaign's module constant (`SUPPLY_KEY` = "vsup" today) moves to this
-    argument rather than being baked into yet another module.
+    `supply_key` selects the corner's supply out of its `supply_v` map, or,
+    for a `corners.params` request (issue #1213: a deck whose supply is a
+    `.param`), out of its `params` map -- the campaign's module constant
+    (`SUPPLY_KEY` = "vsup" today) moves to this argument rather than being
+    baked into yet another module. A corner that reports the key on neither
+    axis is refused by name: keying it on a guessed supply would file one
+    corner's measurements under another's id.
 
     `null_error_corners=False` keeps each MEASUREMENT's own value at a corner
     whose status is `error`/`inconclusive`. A corner can carry that status
@@ -646,6 +650,13 @@ def measurements_by_corner(
     out: dict[str, dict[str, float | None]] = {}
     for c in report_corners(report):
         sv = (c.get("supply_v") or {}).get(supply_key)
+        if sv is None:
+            sv = (c.get("params") or {}).get(supply_key)
+        if sv is None:
+            raise ValueError(
+                f"klt sim corner {c.get('corner_id')!r} reports neither "
+                f"supply_v[{supply_key!r}] nor params[{supply_key!r}]"
+            )
         cid = corner_id(c["process"], float(c["temperature_c"]), float(sv))
         vals = corner_measurements(c)
         if null_error_corners and c.get("status") in ("error", "inconclusive"):
@@ -771,8 +782,16 @@ def shard_count(
     return max(1, (n_units + units_per_job - 1) // units_per_job)
 
 
+#: The two `klt sim` corner axes an OAT campaign's swept point may be
+#: spelled on. `supply_v` keys a voltage SOURCE; `params` keys a `.param` --
+#: `klt sim` rejects a `.param` name given as a `supply_v` key, and altering
+#: only the source would leave every other reader of the parameter at
+#: nominal (issue #1213).
+OAT_SUPPLY_AXES = ("supply_v", "params")
+
+
 def oat_corners(
-    corner_ids: Sequence[str], supply_key: str
+    corner_ids: Sequence[str], supply_key: str, *, axis: str = "supply_v"
 ) -> tuple[dict, list[dict]]:
     """The `corners` axis block and `exclude` list for a one-at-a-time PVT
     grid given as corner-id strings.
@@ -783,14 +802,23 @@ def oat_corners(
     byte-identical private copies of this expansion (issues #1052, #1054);
     this is the one copy. `exclude` is empty when the ids already cover the
     full product (a single corner, or a complete grid).
+
+    `axis` is the corner axis the swept point is spelled on (issue #1213):
+    the default `supply_v`, or `params` for a deck that reads its supply
+    through a `.param`. The id's third component is `supply_key`'s value on
+    either axis; the expansion itself is the same grid.
     """
+    if axis not in OAT_SUPPLY_AXES:
+        raise ValueError(
+            f"unknown OAT supply axis {axis!r}; expected one of {OAT_SUPPLY_AXES}"
+        )
     pts = [parse_corner_id(c) for c in corner_ids]
     procs = sorted({p for p, _, _ in pts})
     temps = sorted({t for _, t, _ in pts})
     vdds = sorted({v for _, _, v in pts})
     want = set(pts)
     exclude = [
-        {"process": p, "temperature_c": t, "supply_v": {supply_key: v}}
+        {"process": p, "temperature_c": t, axis: {supply_key: v}}
         for p in procs
         for t in temps
         for v in vdds
@@ -798,7 +826,7 @@ def oat_corners(
     ]
     corners = {
         "process": procs,
-        "supply_v": {supply_key: vdds},
+        axis: {supply_key: vdds},
         "temperature_c": temps,
     }
     return corners, exclude
@@ -819,6 +847,7 @@ def build_oat_request(
     backend: str | None = None,
     batch: dict | None = None,
     hosts: int | None = None,
+    supply_axis: str = "supply_v",
 ) -> dict:
     """One `klt sim` request for an OAT corners campaign (issues #1052,
     #1054).
@@ -830,6 +859,10 @@ def build_oat_request(
     the consolidated drivers assembled privately, so no committed request
     artifact changes shape. `hosts` > 1 appends a `remote` block (the
     shared-fleet sharding knob) after every other conditional key.
+    `supply_axis` spells the swept point on `corners.params` instead of
+    `corners.supply_v` for a deck that reads its supply through a `.param`
+    (`oat_corners()`); the default is the `supply_v` every consolidated
+    driver emits.
     """
     has_steps = analysis_steps is not None
     if has_steps and (analysis is not None or measurements is not None):
@@ -843,7 +876,7 @@ def build_oat_request(
             "measurements= pair -- one of the two is required, and the pair "
             "is all-or-nothing"
         )
-    corners, exclude = oat_corners(corner_ids, supply_key)
+    corners, exclude = oat_corners(corner_ids, supply_key, axis=supply_axis)
     req: dict = {
         "netlist": netlist_name,
         "engine": "ngspice",
