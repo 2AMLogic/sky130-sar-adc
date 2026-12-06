@@ -326,12 +326,12 @@ Because the campaign inputs are known to fail this control at 125 °C, the
 shipped `run_mc_klt.py --run` is expected to return an inconclusive hot INL
 and joint-yield grade; the inputs are not claimed to give a 125 °C grade.
 At 125 °C and seed 1, a replay with `NGSPICE_MEAS_PRECISION=13` gave
-peak DNL / INL of 0.22940 / 0.44242 ADC LSB at the design switch widths
+peak DNL / INL of 0.2294 / 0.4424 ADC LSB (four decimals; the replay's divisor is the rounded 3.5156 mV LSB) at the design switch widths
 (1/2 µm NMOS/PMOS) and 0.00223 / 0.00181 ADC LSB at 10/20 µm. Both
 sampled at 500 ns on the same reset waveform. In the earlier six-digit
 reports, voltage rounding alone allowed ±0.00569 LSB at the widened deck’s
 reported peak DNL transition. Across five offsets from 50 to 500 ns,
-design-width peak INL spanned 0.43418–0.44242 ADC LSB at 125 °C and
+design-width peak INL spanned 0.4342–0.4424 ADC LSB at 125 °C and
 0.06203–0.06447 at 27 °C (ngspice 47, open_pdks `f6eeac7`). Interactions
 with reset and settling remain open. The campaign uses the design widths.
 [Precision replay, raw logs and commands](records/20261206-130142-835b0a09.md)

@@ -691,6 +691,10 @@ def main() -> int:
     args = ap.parse_args()
     if args.replicas < 2 or len(args.seeds) < 1:
         ap.error("--replicas must be >= 2 and at least one --seeds value is required")
+    if len(set(args.seeds)) != len(args.seeds):
+        # A repeated seed reuses the same deck and log names and would be counted
+        # as extra independent samples. The determinism repeat is added separately.
+        ap.error("--seeds must be distinct: a repeated seed is not an independent sample")
 
     info = pdk.resolve()
     if args.check_env:

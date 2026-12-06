@@ -763,5 +763,38 @@ class TestCampaignRecord(unittest.TestCase):
             self.assertEqual((snapshot / body).read_bytes(), (self.inputs / body).read_bytes())
 
 
+class TestRoundingAwareDecisions(unittest.TestCase):
+    """Printed-voltage rounding must not turn a failing draw into a pass (#1118 review)."""
+
+    @staticmethod
+    def report(fmt):
+        mc = run_mc_klt.run_mc
+        # A sub-nanovolt offset keeps every value from being a short exact decimal,
+        # so full-precision logs really carry their 14 digits.
+        jitter = {c: 1e-10 * (1 + (c * 7919) % 997) / 997 for c in mc.CODES_MC}
+        vp = {c: 0.9 + c * 1.8 / 512 + jitter[c] for c in mc.CODES_MC}
+        vn = {c: 0.9 + (511 - c) * 1.8 / 512 - jitter[c] for c in mc.CODES_MC}
+        vp[1] += 1.0008 * mc.RATIFIED_LSB_V
+        meas = [{"name": f"vtop_{s}_{c}", "value": float(fmt(v[c]))}
+                for s, v in (("p", vp), ("n", vn)) for c in mc.CODES_MC]
+        return {"corners": [{"status": "pass", "process": "tt_mm", "temperature_c": 27,
+                             "params": {"vdd_val": 1.8}, "monte_carlo": {"sample_index": 0},
+                             "measurements": meas}]}
+
+    def test_full_precision_failure_is_decided(self):
+        (draw,) = run_mc_klt.parse_report(self.report(lambda v: f"{v:.14g}"))
+        self.assertTrue(draw["ok"])
+        self.assertGreater(draw["dnl"], 1.0)
+
+    def test_six_digit_print_near_limit_is_not_a_pass(self):
+        (draw,) = run_mc_klt.parse_report(self.report(lambda v: f"{v:.6g}"))
+        self.assertTrue(draw["ambiguous"])
+        self.assertFalse(draw["ok"])
+
+    def test_disabled_control_limit_uses_its_own_threshold(self):
+        (draw,) = run_mc_klt.parse_report(self.report(lambda v: f"{v:.6g}"), run_mc_klt.ZERO_PEAK_LIMIT_LSB)
+        self.assertFalse(draw["ambiguous"])
+
+
 if __name__ == "__main__":
     unittest.main()

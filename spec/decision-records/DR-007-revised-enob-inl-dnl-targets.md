@@ -122,6 +122,13 @@ clears).
   DR-003 Item 3 inverted to size the ratified `C_u`), that needs a `~9.9x`
   (`3.14^2`) increase in `C_u`/array area: roughly `8.65 fF -> ~85 fF` per
   unit cap, `C_total ~= 8.86 pF -> ~87 pF` for the full differential array.
+
+  > **Numerical sizing withdrawn (DR-028).** The `~9.9x` factor above, and the
+  > `4.6220 mV` → `1.4713 mV` reduction it came from, treat #29's legacy
+  > peak-INL term as an RMS contribution. DR-028 withdraws that evidence. The
+  > calculation is kept here as DR-007's historical record; do not use `~9.9x`
+  > (or the `~0.45 LSB` gain-error figure scaled from it) as sizing guidance.
+  > The physical resize decision remains with the operator (#1036).
   This is a rough order-of-magnitude estimate (assumes the observed-max
   order statistic scales with the same factor as the underlying mismatch
   sigma, which is only approximately true), not a sized design — but it is

@@ -47,6 +47,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import math
 import shlex
 import shutil
 import statistics
@@ -56,6 +57,7 @@ import tempfile
 import zipfile
 from collections.abc import Callable
 from contextlib import ExitStack
+from decimal import Decimal
 from pathlib import Path
 
 SIM_DIR = Path(__file__).resolve().parent.parent
@@ -291,13 +293,46 @@ def load_campaign_body(inputs: Path, name: str, body: str, temps: list[float],
     return deck, req["monte_carlo"]
 
 
-def parse_report(report: dict) -> list[dict]:
+LOGGED_SIGNIFICANT_DIGITS = 6  # ngspice's default `.meas` print precision
+
+
+def _half_ulp(value: float) -> float:
+    """Half the last-printed-digit step of a logged voltage.
+
+    The report carries the printed value, so its shortest decimal form shows
+    the digits that were logged. A short form may hide trailing zeros, so the
+    precision is never taken as coarser than ngspice's six significant digits.
+    """
+    if value == 0:
+        return 0.5 * 10.0 ** -(LOGGED_SIGNIFICANT_DIGITS + 5)
+    shortest = Decimal(repr(float(value))).as_tuple().exponent
+    printed = math.floor(math.log10(abs(value))) - (LOGGED_SIGNIFICANT_DIGITS - 1)
+    return 0.5 * 10.0 ** min(int(shortest), printed)
+
+
+def rounding_uncertainty_lsb(half: dict[int, float]) -> tuple[float, float]:
+    """Worst-case DNL and INL peak error (ADC LSB) from voltage print rounding.
+
+    `half[code]` is the summed half-step of that code's P and N plate voltages.
+    """
+    lo, hi = run_mc.ENDPOINT_LO, run_mc.ENDPOINT_HI
+    dnl = max((half[c1] + half[c2] for c1, c2 in run_mc.ADJACENT_PAIRS_MC), default=0.0)
+    inl = max((half[c] + (1 - f) * half[lo] + f * half[hi]
+               for c in run_mc.CODES_MC for f in [(c - lo) / (hi - lo)]), default=0.0)
+    return dnl / run_mc.RATIFIED_LSB_V, inl / run_mc.RATIFIED_LSB_V
+
+
+def parse_report(report: dict, limit_lsb: float = TARGET_LIMIT_LSB) -> list[dict]:
     """Keep the PVT point, draw index and linearity metrics for every sample,
-    including errored draws, so yield accounts for missing measurements."""
+    including errored draws, so yield accounts for missing measurements.
+
+    A draw whose peak lies within the rounding of the logged voltages of
+    `limit_lsb` cannot be decided from this report. It is marked not `ok`
+    (and `ambiguous`) so yield treats it as a missing outcome, never a pass."""
     out = []
     for c in report.get("corners", []):
         vals = {m["name"]: m.get("value") for m in c.get("measurements", [])}
-        vdiff = {}
+        vdiff, half = {}, {}
         ok = c.get("status") == "pass"
         for code in run_mc.CODES_MC:
             vp, vn = vals.get(f"vtop_p_{code}"), vals.get(f"vtop_n_{code}")
@@ -306,15 +341,20 @@ def parse_report(report: dict) -> list[dict]:
                 vdiff[code] = float("nan")
             else:
                 vdiff[code] = vp - vn
+                half[code] = _half_ulp(vp) + _half_ulp(vn)
         dnl, inl = run_mc.dnl_inl_from_vdiff(vdiff) if ok else (float("nan"), float("nan"))
+        u_dnl, u_inl = rounding_uncertainty_lsb(half) if ok else (float("nan"), float("nan"))
+        ambiguous = ok and (abs(dnl - limit_lsb) <= u_dnl or abs(inl - limit_lsb) <= u_inl)
         out.append({"process": c.get("process"), "temp_c": c.get("temperature_c"),
                     "vdd": (c.get("params") or {}).get("vdd_val"),
                     "index": (c.get("monte_carlo") or {}).get("sample_index"),
-                    "dnl": dnl, "inl": inl, "joint": max(dnl, inl), "ok": ok})
+                    "dnl": dnl, "inl": inl, "joint": max(dnl, inl),
+                    "ok": ok and not ambiguous, "ambiguous": ambiguous})
     return out
 
 
-def checked_draws(report: dict, deck_sha: str, temps: list[float], settings: dict) -> list[dict]:
+def checked_draws(report: dict, deck_sha: str, temps: list[float], settings: dict,
+                  limit_lsb: float = TARGET_LIMIT_LSB) -> list[dict]:
     n = settings["n"]
     env = report.get("environment") or {}
     if env.get("netlist_sha256") != deck_sha:
@@ -325,7 +365,7 @@ def checked_draws(report: dict, deck_sha: str, temps: list[float], settings: dic
     reported_settings = {k: v for k, v in mc.items() if k != "family_mismatch"}
     if reported_settings != {**settings, "mismatch_param": "mc_mm_switch"}:
         raise ValueError("report Monte Carlo settings differ from the saved request")
-    draws = parse_report(report)
+    draws = parse_report(report, limit_lsb)
     if not any(s["ok"] for s in draws):
         raise ValueError("zero measurable draws")
     expected = {(p, t, SUPPLY_V, i) for p in NOMINAL_PROCESS for t in temps for i in range(n)}
@@ -656,7 +696,9 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
             raw = path.read_bytes()
             report = json.loads(raw)
             try:
-                samples[stem] = checked_draws(report, evidence.sha256_text(decks[stem]), temps, settings)
+                samples[stem] = checked_draws(
+                    report, evidence.sha256_text(decks[stem]), temps, settings,
+                    ZERO_PEAK_LIMIT_LSB if stem == "mc_zero" else TARGET_LIMIT_LSB)
                 attachments[run_dir / stem / "execution.zip"] = execution_archive(
                     report, path, body, decks[stem], settings, correction=bool(supersedes))
             except (ValueError, zipfile.BadZipFile) as err:

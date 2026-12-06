@@ -302,7 +302,7 @@ statistic and the evidence available for a sizing decision.
    mismatch assumption gives an ideal unloaded (`C_total = 512 C_u`) first-order
    3σ DNL of 0.999 ADC LSB at the fixed-sign 255→256 carry (1.013 ADC LSB at
    nominal edge-corrected `libs.ref` 1.4933 %; ideal unloaded 3σ INL at code 256
-   is 0.500 / 0.507 ADC LSB via `3 × (√512/2) × σ_u`). Mismatch alone nearly consumes the former
+   is 0.4997 / 0.5063 ADC LSB via `3 × √(256·255/511) × σ_u`). Mismatch alone nearly consumes the former
    1 LSB criterion. Converter margin also depends on measured top-plate
    parasitic loading (`sim/top-plate-cpar/records/20261101-183325-60421e38.md`,
    `3.962 C_u`/side at nominal, step attenuation `512/515.962`) and deterministic
@@ -312,7 +312,7 @@ statistic and the evidence available for a sizing decision.
 ## Open items
 
 - **Status of the first fleet run.** The shipped inputs are expected to fail
-  the 125 C disabled control (0.44242 ADC LSB INL at design width and seed 1,
+  the 125 C disabled control (0.4424 ADC LSB INL at design width and seed 1,
   against a 0.25 ADC LSB budget, #1230), which
   makes hot INL, hot joint yield and the whole campaign inconclusive, and
   the grid covers only `tt_mm` at 1.8 V. At N = 368 only 368/368 passes
@@ -397,12 +397,12 @@ statistic and the evidence available for a sizing decision.
   yield and the overall mismatch grade inconclusive. The shipped inputs keep
   the design's bottom-plate switch widths and are expected to return that
   inconclusive 125 °C grade. At `tt_mm`, 1.8 V, seed 1, ngspice 47 and
-  open_pdks `f6eeac7`, a precision replay at 500 ns gave 0.22940 / 0.44242
-  ADC LSB peak DNL / INL at design width and 0.00223 / 0.00181 with 10× wider
+  open_pdks `f6eeac7`, a precision replay at 500 ns gave 0.2294 / 0.4424
+  ADC LSB peak DNL / INL (four decimals; the replay divides by the rounded 3.5156 mV LSB, and the defined `2×1.8/1024` = 3.515625 mV gives 0.22939 / 0.44241) at design width and 0.00223 / 0.00181 with 10× wider
   switches. Six-digit output in both earlier width records allowed ±0.00569 LSB
   of rounding error at the widened deck’s reported peak DNL transition. With
-  `NGSPICE_MEAS_PRECISION=13`, hot design-width peak INL ranged from 0.43418
-  to 0.44242 ADC LSB at five offsets from 50 to 500 ns. The width comparison
+  `NGSPICE_MEAS_PRECISION=13`, hot design-width peak INL ranged from 0.4342
+  to 0.4424 ADC LSB at five offsets from 50 to 500 ns. The width comparison
   held the reset waveform fixed. Interactions of switch width with settling and
   reset remain unresolved. The shipped grid also leaves switch process-corner
   dependence unmeasured. [Precision replay of both widths and sample times](../../sim/cdac-array-transfer/records/20261206-130142-835b0a09.md).
@@ -425,8 +425,8 @@ statistic and the evidence available for a sizing decision.
   unit-mismatch assumption its ideal unloaded (`C_total = 512 C_u`) first-order 3σ DNL is
   `3 × √511 × 0.014737 ≈ 0.999 ADC LSB` (1.013 ADC LSB at nominal edge-corrected
   `libs.ref` 1.4933 %, and 0.160 ADC LSB at Step 0's 0.2366 %); the corresponding
-  ideal unloaded sign-gated code-256 INL (`σ(INL@256) = (√512/2) × σ_u`, matching
-  gf180's MC memo §2.5) gives 3σ values of 0.500 / 0.507 / 0.080 ADC LSB.
+  ideal unloaded sign-gated code-256 INL (`σ(INL@256) = √(256·255/511) × σ_u`, the variance of a line through codes 0 and 511;
+  gf180's MC memo §2.5 uses the midpoint approximation `(√512/2) × σ_u`, about 0.1 % higher) gives 3σ values of 0.4997 / 0.5063 / 0.0802 ADC LSB.
   These are unloaded mismatch estimates at the original ±1 ADC LSB criterion
   before measured top-plate loading (`sim/top-plate-cpar/records/20261101-183325-60421e38.md`,
   `3.962 C_u`/side at nominal, step attenuation `512/515.962`) and deterministic
