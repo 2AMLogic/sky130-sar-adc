@@ -115,6 +115,9 @@ class TestReanalyzeFromLogs(unittest.TestCase):
         self.assertNotIn("SUPPORTED", text)
         self.assertNotIn("analytic 3-sigma (LSB)", text)
         self.assertIn("NO verdict", text)
+        self.assertIn("DR-019 quoted 1.4191 LSB", text)
+        self.assertIn("3 × 32 × 0.014737 = 1.4148 LSB", text)
+        self.assertIn("DR-022 selected 1.42 LSB", text)
 
     def test_missing_source_record_raises(self):
         with self.assertRaises(FileNotFoundError):

@@ -436,8 +436,9 @@ ROWS: tuple[Row, ...] = (
         ),
         notes=(
             "At the tone amplitude, the converter gives 8.345 bits and the ideal "
-            "quantizer 8.161 bits (+0.184 bit on this 32-sample plan). The 10.330-bit "
-            "full-scale normalization is an extrapolation. The historical pre-DR-019 "
+            "quantizer 8.161 bits (+0.184 bit on this 32-sample plan). Full-scale normalization "
+            "gives 10.330 and 10.160 bits respectively. For the converter this extrapolates "
+            "the quarter-scale tone into the known saturation region. The historical pre-DR-019 "
             "composite estimated 8.506/7.755 "
             "bits (mean-/worst-case CDAC mismatch). It treated INL from separately "
             "sampled arrays at each code as RMS noise. DR-028 withdrew that evidence "
@@ -906,8 +907,12 @@ BLIND_SPOTS = (
         "Gaussian samples, the relative standard error approximation for the estimated "
         "standard deviation is 11.3% at N=40. Its applicability to per-draw absolute "
         "peaks is unverified. The historical yield report estimates 5,547 DNL and "
-        "2,666 INL samples for its requested ±0.01 precision. That campaign and the "
-        "N=24 comparator-offset distribution both lack a mismatch-activity negative control."
+        "2,666 INL samples for its requested ±0.01 precision. With mismatch disabled, the "
+        "N=40 CDAC peak DNL and INL standard deviations were both zero. Enabling mismatch "
+        "gave 0.3080 and 0.2059 ADC LSB, respectively (CDAC record 20261115-014818-7adcfe77). "
+        "The N=24 comparator offset standard deviation likewise rose from zero to 3.2121 mV "
+        "(offset record 20260906-082728-7724af3). These controls demonstrate mismatch activity. "
+        "The CDAC yield envelope lacks a seeded, known-bad variant to test detection of degraded yield."
     ),
     (
         "`dnl_max_lsb`'s N=40 sample set fails an Anderson-Darling "

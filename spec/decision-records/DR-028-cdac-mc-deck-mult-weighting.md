@@ -2,7 +2,7 @@
 
 - **Status**: proposed. This record decides a **testbench convention**
   and states a measured consequence for a proposed decision record. It
-  updates the ENOB, INL/DNL and Sampling-cap evidence notes in `spec/target-spec.md`. It leaves
+  updates the ENOB, INL/DNL, Sampling-cap and Gain-error evidence notes in `spec/target-spec.md`. It leaves
   all target values and statuses in place. It does not
   touch PR #1036 (DR-027) -- the disposition of DR-027, #1031 and #1032 is
   the operator's, on that PR. Ratification of this record is the operator's
@@ -158,10 +158,15 @@ zero tolerance offset, its 1.875 µm effective side gives
 The effective side must be at least `2.8 / 1.4746 ≈ 1.8988 µm`.
 Adding the 0.025 µm edge loss and rounding up to the 5 nm grid gives a
 minimum drawn side of **1.925 µm** under this model at zero tolerance offset (`tol_m3 = 0`, 1.4737 % at 1.900 µm
-effective). At the pinned `res_high__cap_low` r+c corner (`tol_m3 = −0.065 µm`),
-the effective side of the 1.9000 µm plate shrinks to 1.810 µm (`2.8 / 1.810 = 1.5470 %`
-unit mismatch), and meeting 1.4746 % requires a minimum drawn side of **1.990 µm**
-on the 5 nm grid (1.900 µm effective, 1.4737 %). Physical sizing awaits reconciliation with the combined card
+effective). Applying the `res_high__cap_low` tolerance (`tol_m3 = −0.065 µm`)
+to the `libs.ref` equation gives an effective side of 1.810 µm for the
+1.9000 µm plate (`2.8 / 1.810 = 1.5470 %` unit mismatch). Meeting the
+1.4746 % ceiling under those assumptions requires **1.990 µm** drawn
+on the 5 nm grid (1.900 µm effective, 1.4737 %). At `f6eeac7`, the combined
+library’s `hl_mm` section loads `continuous/parameters_cap_low.spice` and
+`continuous/models_capacitors.spice`. The former gives `sw_cap_mim_dw = +0.055 µm`.
+The latter adds that offset to each side, giving 1.955 µm effective and
+`0.47 / 1.955 = 0.2404 %` unit mismatch. Physical sizing awaits reconciliation with the combined card
 and the differential DNL budget. The combined card's nominal
 capacitance is 0.61 % below the nominal edge-corrected value.
 DR-019's 1.4746 % ceiling comes from the former `<= +-1 LSB` criterion
@@ -172,13 +177,16 @@ or select a converter target. Issue #1201 asks the operator to select DR-007's c
 ENOB and linearity targets. The operator owns the DR-027 plate decision
 on PR #1036. The mismatch-model reconciliation it needs is tracked under
 “DR-007 linearity and unit mismatch” in [Open items](#open-items).
-For the Gain-error row, DR-022 selected a `1.42 LSB` allocation; evaluating
+For the Gain-error row, DR-019 quoted `1.4191 LSB` and DR-022 selected
+`1.42 LSB` for the systematic allocation. Evaluating
 the sensitivity expression `3 * 32 * sigma_u` gives `1.4148 LSB` (`1.41 LSB`
 rounded) at DR-019's drawn-side `1.4737 %`, `1.4336 LSB` at nominal
-edge-corrected `libs.ref` (`tol_m3 = 0`, `1.4933 %`), and `1.4851 LSB` at
-`res_high__cap_low` (`tol_m3 = −0.065 µm`, `1.5470 %`). These are model
-calculations; the row value remains `1.42 LSB` and is not relaxed, and the
-physical plate decision stays on PR #1036.
+edge-corrected `libs.ref` (`tol_m3 = 0`, `1.4933 %`), and `1.4851 LSB` when the
+same `libs.ref` equation uses `tol_m3 = −0.065 µm` (`1.5470 %`). Both
+`libs.ref` estimates exceed DR-022’s `1.42 LSB` equal-share allocation at
+the as-built plate. The model-dependent shortfall concerns the mismatch
+basis of that budget. The systematic error itself requires a zero-mismatch
+converter measurement. The physical plate decision stays on PR #1036.
 The INL/DNL row stays DRAFT at
 DR-007's `<= +-2.0 LSB` candidate (the former value was `<= +-1 LSB`),
 pending the operator. The campaign this record's open item describes keeps
@@ -233,11 +241,13 @@ declare -- inert at plain corners, wrong at `_mm` corners.
   encounter the near-full-scale saturation documented in DR-021. With noise
   and mismatch disabled, 32 samples at 1 MS/s and 218.75 kHz input at
   tt/27 °C/1.8 V gave 52.00 dB SNDR and 8.345 tone-referred bits. The ideal
-  quantizer on the same short plan gave 50.89 dB and 8.161 bits. This
-  32-sample comparison cannot resolve a converter advantage of +0.184 bit. Its
-  10.330-bit full-scale normalization exceeds an ideal 10-bit quantizer's
-  10.0-bit ceiling, confirming it is a short-sample extrapolation rather than
-  a converter ENOB result. Yield and
+  quantizer on the same 32 samples gave 50.89 dB and 8.161 bits. The
+  observed +0.184 bit does not establish a converter advantage. Full-scale
+  normalization gives 10.330 bits for the converter and 10.160 bits for the
+  ideal quantizer. The textbook quantizer estimate assumes error power of
+  Δ²/12, which can differ on a short coherent tone. Normalization holds the
+  measured noise-and-distortion power fixed while extrapolating the signal
+  into the converter’s known saturation region. Yield and
   full-range performance remain open. The operator decision on the DR-007 performance
   targets is tracked in [issue #1201](https://github.com/2AMLogic/sky130-sar-adc/issues/1201).
   [TI ADC101S101 electrical characteristics, p. 4](https://www.ti.com/lit/ds/symlink/adc101s101.pdf)
@@ -282,9 +292,13 @@ statistic and the evidence available for a sizing decision.
    `klt yield` grade a lower bound. That statistic carries a 0.99 claim only
    with 368 passes out of 368 at a given temperature (see Open items).
    Adopting the sibling's fit-and-extrapolate form is also an open item.
-3. **Margin and disposition.** The sibling met its ratified `< 1 LSB`
-   row with margin (extracted worst |DNL| 0.6812 LSB) and proposed its own
-   unit-cap resize in-record (its DR-0019). For sky130, DR-019's drawn-side
+3. **Margin and disposition.** At sibling revision `17d1d5d`, the adopted
+   DR-0050 folded-bank extraction gave peak |DNL| of 0.216176 LSB across
+   18 probed transitions and 27 PVT points with mismatch disabled. The peak
+   occurred at 128→129, ss/125 °C/2.97 V. The 0.6812 LSB figure belongs
+   to an earlier extraction. The sibling proposed its unit-cap resize in
+   DR-0019. Its 512-code mismatch ramps are a separate experiment. [Adopted-layout extraction](https://github.com/2AMLogic/gf180-sar-adc/blob/17d1d5d/sim/adc-inl-dnl/records/20261123-071742-3703e3a.md).
+   For sky130, DR-019's drawn-side
    mismatch assumption gives an ideal unloaded (`C_total = 512 C_u`) first-order
    3σ DNL of 0.999 ADC LSB at the fixed-sign 255→256 carry (1.013 ADC LSB at
    nominal edge-corrected `libs.ref` 1.4933 %; ideal unloaded 3σ INL at code 256
@@ -298,15 +312,18 @@ statistic and the evidence available for a sizing decision.
 ## Open items
 
 - **Status of the first fleet run.** The shipped inputs are expected to fail
-  the 125 C disabled control (0.4395 vs 0.25 ADC LSB INL; #1230), which
+  the 125 C disabled control (0.44242 ADC LSB INL at design width and seed 1,
+  against a 0.25 ADC LSB budget, #1230), which
   makes hot INL, hot joint yield and the whole campaign inconclusive, and
   the grid covers only `tt_mm` at 1.8 V. At N = 368 only 368/368 passes
   clear the 0.99 lower bound. At a true yield of 0.99, the chance of
   passing at one temperature is 2.48 %. The current requests are
   **diagnostic** and can measure mismatch activity and the effect of
   `mult=` versus `MF=`. Before the confirming run under #1118, resolve
-  the hot control in #1230 or justify a revised graded temperature grid,
-  and size N for an assumed yield with margin (720 tolerates one failure).
+  the hot control in #1230 and size N for an assumed yield with margin
+  (720 tolerates one failure). The ratified Corners row includes 125 °C.
+  A narrower diagnostic covers only its sampled temperatures. Changing
+  the binding grid requires a separate decision record.
 - **Campaign inputs and grading.** The shipped `run_mc_klt.py` runs the
   `mult=` deck at `tt_mm`, -40/27/125 C, 1.8 V, n = 368 per point (1,104 temperature/draw observations) with the as-built `MF=` deck as `klt yield`'s negative control
   (n = 368). A third request repeats the fixed deck on two seeds at each temperature
@@ -375,19 +392,20 @@ statistic and the evidence available for a sizing decision.
   Selection starts at 3.9 ns, and the sample stays at 500 ns. The historical
   disabled-control CSV for the complementary two-array bench gives 0.0366 /
   0.0618 ADC LSB peak DNL / INL at 27 °C on both seeds. Its simulator and PDK
-  versions are unverified. A separate design-width replay at `tt_mm`, 1.8 V,
-  seed 1 with ngspice 47 and open_pdks `f6eeac7` reproduced those peaks.
-  Both disabled seeds exceeded the 0.25-LSB INL control at 125 °C
+  versions are unverified. In the historical CSV both disabled seeds exceeded the 0.25-LSB INL control at 125 °C
   (0.4395 ADC LSB). A matching fleet result makes hot INL, hot joint
   yield and the overall mismatch grade inconclusive. The shipped inputs keep
   the design's bottom-plate switch widths and are expected to return that
-  inconclusive 125 °C grade. At 500 ns, widening the switches 10× reduced
-  the hot peak DNL / INL from 0.2272 / 0.4395 to 0.0032 / 0.0025 ADC LSB.
-  With the design widths, hot peak INL ranged from 0.4338 to 0.4423 ADC LSB
-  at the five sample offsets from 50 to 500 ns. The width comparison held
-  the reset waveform fixed. Interactions of switch width with settling and
+  inconclusive 125 °C grade. At `tt_mm`, 1.8 V, seed 1, ngspice 47 and
+  open_pdks `f6eeac7`, a precision replay at 500 ns gave 0.22940 / 0.44242
+  ADC LSB peak DNL / INL at design width and 0.00223 / 0.00181 with 10× wider
+  switches. Six-digit output in both earlier width records allowed ±0.00569 LSB
+  of rounding error at the widened deck’s reported peak DNL transition. With
+  `NGSPICE_MEAS_PRECISION=13`, hot design-width peak INL ranged from 0.43418
+  to 0.44242 ADC LSB at five offsets from 50 to 500 ns. The width comparison
+  held the reset waveform fixed. Interactions of switch width with settling and
   reset remain unresolved. The shipped grid also leaves switch process-corner
-  dependence unmeasured. [Width comparison and timing replay](../../sim/cdac-array-transfer/records/20261206-095303-f6ae2b9d.md).
+  dependence unmeasured. [Precision replay of both widths and sample times](../../sim/cdac-array-transfer/records/20261206-130142-835b0a09.md).
   See the
   [disabled-control measurements and reproduction command](../../sim/cdac-array-transfer/README.md#disabled-control-baseline)
   and the [record of the disabled control](../../sim/cdac-array-transfer/records/20261204-115447-f0dfb80e.md).

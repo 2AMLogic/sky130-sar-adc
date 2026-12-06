@@ -232,8 +232,9 @@ deck form only.
 seeds gave 0.4395 ADC LSB peak INL, above the 0.25 ADC LSB budget. A repeat
 on the fleet leaves hot INL, hot joint yield and the overall grade inconclusive.
 The confirming run stays open under #1118. Before submitting it, resolve the
-hot control in #1230 or document why a revised temperature grid answers the
-claim. Choose the draw count for the assumed yield and required confidence.
+hot control in #1230 on the ratified grid, which includes 125 °C. A narrower
+diagnostic supports only its sampled temperatures. Changing the ratified grid
+requires a decision record. Choose the draw count for the assumed yield and required confidence.
 
 ```sh
 python3 sim/cdac-array-transfer/run_mc_klt.py --build --n 368 --seed 1   # bodies + requests under testbench/klt/
@@ -324,14 +325,16 @@ That record's raw output is the CSV alone, and it states which provenance fields
 Because the campaign inputs are known to fail this control at 125 °C, the
 shipped `run_mc_klt.py --run` is expected to return an inconclusive hot INL
 and joint-yield grade; the inputs are not claimed to give a 125 °C grade.
-At 125 °C and seed 1, widening the bottom-plate switches from 1/2 µm
-(NMOS/PMOS) to 10/20 µm reduced peak INL from 0.4395 to 0.0025 ADC LSB
-at 500 ns. Both decks used the same reset waveform. A design-width replay
-with ngspice 47 and open_pdks `f6eeac7` found 0.4338–0.4423 ADC LSB peak
-INL at five offsets from 50 to 500 ns. At 27 °C it reproduced the CSV's
-500 ns DNL/INL values. These measurements establish width sensitivity
-under the tested timing. Interactions with reset and settling remain open.
-The campaign keeps the design widths. [Requests, logs and width comparison](records/20261206-095303-f6ae2b9d.md)
+At 125 °C and seed 1, a replay with `NGSPICE_MEAS_PRECISION=13` gave
+peak DNL / INL of 0.22940 / 0.44242 ADC LSB at the design switch widths
+(1/2 µm NMOS/PMOS) and 0.00223 / 0.00181 ADC LSB at 10/20 µm. Both
+sampled at 500 ns on the same reset waveform. In the earlier six-digit
+reports, voltage rounding alone allowed ±0.00569 LSB at the widened deck’s
+reported peak DNL transition. Across five offsets from 50 to 500 ns,
+design-width peak INL spanned 0.43418–0.44242 ADC LSB at 125 °C and
+0.06203–0.06447 at 27 °C (ngspice 47, open_pdks `f6eeac7`). Interactions
+with reset and settling remain open. The campaign uses the design widths.
+[Precision replay, raw logs and commands](records/20261206-130142-835b0a09.md)
 
 To repeat the original three-temperature request, run this from the repository
 root with the pinned PDK and ngspice installed.

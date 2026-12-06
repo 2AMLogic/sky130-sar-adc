@@ -687,9 +687,6 @@ def write_evidence(
     return record_path, overall_ok
 
 
-ANALYTIC_GAIN_3SIGMA_LSB = 1.4191  # DR-003 Item 3 as updated by DR-019: 3*32*sigma_u
-
-
 def write_gain_error_evidence(result: McResult, supersedes: str = "", note: str = "") -> tuple[Path, bool]:
     """Mint a two-array endpoint-span diagnostic from a McResult, normally a
     `reanalyze_from_logs()` one. Informational: no spec row is touched."""
@@ -777,10 +774,10 @@ def write_gain_error_evidence(result: McResult, supersedes: str = "", note: str 
         f"At `{result.corner}`/{TEMP_C}C/{NOMINAL_SUPPLY_V}V, N={g['n_used']}, seed={result.seed}, the span "
         f"between the code-0 and code-511 levels, each taken from a separately sampled capacitor array, "
         f"has stdev {g['stdev_lsb']:.4f} LSB (3-sigma {g['three_sigma_lsb']:.4f} LSB). "
-        "This is a diagnostic of two independent arrays, not of one physical array's gain error: the "
-        "endpoint covariance of a single array is not measured, so this record issues NO verdict on DR-003 "
-        f"Item 3's analytic figure ({ANALYTIC_GAIN_3SIGMA_LSB} LSB at 3-sigma) and states no ratio to it. "
-        "Grading gain error needs both endpoints measured on one array per draw. "
+        "This record issues NO verdict on single-array gain error. Measuring endpoint covariance requires "
+        "both endpoints on one array per draw. DR-019 quoted 1.4191 LSB for the mismatch term. "
+        "Using its drawn-side unit mismatch in DR-003 Item 3 gives 3 × 32 × 0.014737 = 1.4148 LSB "
+        "at 3σ. DR-022 selected 1.42 LSB for the systematic gain-error allocation. "
         "Resolution caveat: ngspice prints each `.meas` level to 6 significant digits, so the spans are quantized "
         "at 10 uV = 0.0028 LSB and the last digits of the stdev are resolution-limited."
     )
