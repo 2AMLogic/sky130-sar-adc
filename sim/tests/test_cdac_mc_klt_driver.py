@@ -198,6 +198,32 @@ class TestCampaignRecord(unittest.TestCase):
                 self.write_logs()
                 self.assert_refused(f"{stem}.*zero measurable")
 
+    def test_entirely_ambiguous_legacy_control_preserves_nominal_series_and_logs(self):
+        self.make_reports(n=3)
+        volts = TestRoundingAwareDecisions.plate_voltages()
+        corners = self.reports["mc_mf"]["corners"]
+        for corner in corners:
+            corner["measurements"] = [{"name": name, "value": v} for name, v in volts.items()]
+            self.write_log("mc_mf", corner, ".5e")
+
+        self.assertEqual(self.record(), 0)
+        grade = self.grade()
+        self.assert_inconclusive(grade)
+        samples = json.loads((self.yields / "test-run.samples.json").read_text())
+        for point in samples["measurements"]:
+            self.assertEqual(len(point["samples"]), 3)
+            self.assertNotIn(None, point["samples"])
+            if "negative_control" in point:
+                self.assertEqual(point["negative_control"]["samples"], [None] * 3)
+        for row in grade["measurements"]:
+            if row["name"].endswith("_27c"):
+                self.assertEqual(row["negative_control"], {"verdict": "inconclusive", "n": 0})
+        self.assertEqual(grade["mismatch_controls"]["legacy_control_draws"], {"requested": 3, "measurable": 0})
+        with zipfile.ZipFile(self.run / "mc_mf" / "execution.zip") as archive:
+            for corner in corners:
+                idx = corner["monte_carlo"]["sample_index"]
+                self.assertEqual(archive.read(f"27C/mc{idx}.log"), Path(corner["artifacts"]["log"]).read_bytes())
+
     def test_report_must_match_run_seed_and_sample_grid(self):
         nominal = self.reports["mc_fixed"]
         with patch.dict(nominal["environment"]["monte_carlo"], seed=1):

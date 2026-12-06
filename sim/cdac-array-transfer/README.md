@@ -280,6 +280,9 @@ The recorder archives all nine sample series. A row with zero or one usable
 nominal draw reports its count, an unavailable interval and
 `insufficient_evidence`. The native grader evaluates the remaining rows.
 A legacy control with fewer than two usable draws has an unavailable comparison.
+If every measured draw in a member straddles its limit at the logged precision,
+the recorder still archives the logs and reports the available intervals for
+other rows. A member with no complete plate-voltage measurements prevents publication.
 When the grader uses a subset, the run directory retains its exact input in
 `grader-input.json`.
 If the grader itself fails, correct the inputs or tool and retry the same run ID.

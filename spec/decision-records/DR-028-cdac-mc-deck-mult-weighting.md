@@ -307,9 +307,12 @@ statistic and the evidence available for a sizing decision.
 
 1. **Code coverage.** It grades the per-draw maximum over 22 of 512 codes.
    The reason is cost: a 512-code transient per draw multiplies the fleet
-   campaign several-fold. A 22-code peak can only under-report the
-   full-ramp peak. Its yields are **sampled-code** yields, labelled as such
-   everywhere, and are not comparable to the sibling's figure. Adopting the
+   campaign several-fold. The peaks and **sampled-code** yields describe the
+   executed 22-code schedule. Subsampling one fixed trace can only retain or
+   reduce its peak over the same code errors and adjacent transitions. Running
+   a 512-code ramp changes the preceding stimulus and can change the settled
+   voltage at a shared code. The relative peaks of the two schedules remain
+   unmeasured, as does yield on the full ramp. Adopting the
    full 512-code ramp per single-array draw is an open item below.
 2. **Yield statistic.** The sibling extrapolates a fitted tail at
    `N = 5000`. This campaign counts empirical passes at `N = 368` and lets

@@ -473,9 +473,7 @@ def execution_archive(report: dict, report_path: Path, body: str, deck: str, set
             draws.append(parse_draw(corner, logged, limit_lsb))
             for suffix, contents in (("cir", raw), ("log", log)):
                 decks.writestr(zipfile.ZipInfo(f"{point}.{suffix}"), contents, compress_type=zipfile.ZIP_DEFLATED)
-    if not any(any(s["decided"].values()) for s in draws):
-        if any(s["ambiguous"] for s in draws):
-            raise ValueError("zero measurable draws: repeat with higher measurement print precision")
+    if not any(s["measured"] for s in draws):
         raise ValueError("zero measurable draws")
     return archive.getvalue(), draws
 
@@ -616,7 +614,7 @@ def qualify_mismatch_grade(report: dict, samples: dict, runs: dict, bounds: dict
     complete = all(complete_by_metric.values())
     if not complete:
         if len(set(control_decided.values())) == 1:
-            reasons.append(f"Only {measurable}/{len(control)} legacy-deck control draws were measurable at 27 °C.")
+            reasons.append(f"Only {measurable}/{len(control)} legacy-deck control draws had both marginals decided at 27 °C.")
         else:
             incomplete_parts = [f"{m.upper()} {control_decided[m]}/{len(control)}"
                                 for m in ("dnl", "inl", "joint") if not complete_by_metric[m]]
@@ -853,8 +851,9 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
 
     def stats(vals):
         if not vals:
-            return (float("nan"), float("nan"), float("nan"), float("nan"))
-        return (statistics.fmean(vals), statistics.stdev(vals) if len(vals) > 1 else float("nan"), min(vals), max(vals))
+            return ("n/a",) * 4
+        sd = f"{statistics.stdev(vals):.4f}" if len(vals) > 1 else "n/a"
+        return f"{statistics.fmean(vals):.4f}", sd, f"{min(vals):.4f}", f"{max(vals):.4f}"
 
     d_all = [s["dnl"] for s in fixed if s["decided"]["dnl"]]
     i_all = [s["inl"] for s in fixed if s["decided"]["inl"]]
@@ -947,7 +946,7 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
     a("|---|---|---|---|---|---|---|")
     for name, vals in (("sampled max\\|DNL\\|", d_all), ("sampled max\\|INL\\|", i_all)):
         m, sd, lo, hi = stats(vals)
-        a(f"| {name} | {len(vals)} / {n_total} | {m:.4f} | {sd:.4f} | {lo:.4f} | {hi:.4f} | {sum(1 for v in vals if v > TARGET_LIMIT_LSB)} |")
+        a(f"| {name} | {len(vals)} / {n_total} | {m} | {sd} | {lo} | {hi} | {sum(1 for v in vals if v > TARGET_LIMIT_LSB)} |")
     a("")
     a("## Negative control (as-built MF= deck, same N and seed at the nominal point)")
     a("")
@@ -955,7 +954,7 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
     a("|---|---|---|---|---|---|---|")
     for name, vals in (("sampled max\\|DNL\\|", d_ctl), ("sampled max\\|INL\\|", i_ctl)):
         m, sd, lo, hi = stats(vals)
-        a(f"| {name} | {len(vals)} / {len(control)} | {m:.4f} | {sd:.4f} | {lo:.4f} | {hi:.4f} | {sum(1 for v in vals if v > TARGET_LIMIT_LSB)} |")
+        a(f"| {name} | {len(vals)} / {len(control)} | {m} | {sd} | {lo} | {hi} | {sum(1 for v in vals if v > TARGET_LIMIT_LSB)} |")
     a("")
     a("## Sampled peaks at each PVT point (nominal deck)")
     a("")
@@ -967,8 +966,7 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
         for metric in ("dnl", "inl"):
             vals = [s[metric] for s in sub if s["decided"][metric]]
             mean, stdev, _, _ = stats(vals)
-            cells.extend([f"{len(vals)} / {len(sub)}", f"{mean:.4f}" if vals else "n/a",
-                          f"{stdev:.4f}" if len(vals) > 1 else "n/a"])
+            cells.extend([f"{len(vals)} / {len(sub)}", mean, stdev])
         a("| " + " | ".join(cells) + " |")
     a("")
     a("## Sampled-code yield (`klt yield`)")
@@ -1024,31 +1022,26 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
     a("")
     a("## Interpretation (checked against the tables above)")
     a("")
-    dm, ds, _, dhi = stats(d_all)
-    im, is_, _, ihi = stats(i_all)
-    cdm, cds, _, cdhi = stats(d_ctl)
-    cim, cis, _, cihi = stats(i_ctl)
-    a(
-        f"1. On the `mult=`-weighted deck at the as-built 1.9000 um plate, pooled over {nominal_corners}, sampled max|DNL| is "
-        f"{dm:.4f} +- {ds:.4f} LSB (mean +- stdev, worst draw {dhi:.4f}) and sampled max|INL| {im:.4f} +- {is_:.4f} LSB (worst {ihi:.4f}); "
-        f"{sum(1 for v in d_all if v > TARGET_LIMIT_LSB)} of {len(d_all)} draws exceed +-{TARGET_LIMIT_LSB:g} LSB on DNL and "
-        f"{sum(1 for v in i_all if v > TARGET_LIMIT_LSB)} on INL."
-    )
-    a(
-        f"2. The as-built `MF=` deck under the same N and seed at {control_corners} gives "
-        f"sampled max|DNL| {cdm:.4f} +- {cds:.4f} LSB (worst {cdhi:.4f}) and sampled max|INL| {cim:.4f} +- {cis:.4f} LSB (worst {cihi:.4f}); "
-        f"{sum(1 for v in d_ctl if v > TARGET_LIMIT_LSB)} of {len(d_ctl)} and {sum(1 for v in i_ctl if v > TARGET_LIMIT_LSB)} of {len(i_ctl)} "
-        "draws exceed the limit. The control keeps the `MF=` spelling the earlier records used but in the single-array form, so "
-        "it differs from them in the array form too; the `mult=`-vs-`MF=` contrast above is within one array form."
-    )
+    for label, points, dnl, inl in (
+        ("Nominal `mult=` deck", nominal_corners, d_all, i_all),
+        ("Legacy `MF=` control", control_corners, d_ctl, i_ctl),
+    ):
+        a(f"- {label}, pooled over {points}:")
+        for metric, values in (("DNL", dnl), ("INL", inl)):
+            if values:
+                above = sum(v > TARGET_LIMIT_LSB for v in values)
+                a(f"  - {metric}: {above} of {len(values)} decided draws exceed the sampled limit. "
+                  f"The largest decided peak is {max(values):.4f} LSB.")
+            else:
+                a(f"  - {metric}: zero decided draws at the logged precision.")
     vs = [(m.get("name"), (m.get("negative_control") or {}).get("verdict"), (m.get("sample_size") or {}).get("verdict"))
           for m in yield_report["measurements"]]
     a(
-        f"3. Sample-size verdicts are {[(n, v) for n, _, v in vs]}. Negative-control verdicts are "
+        f"- Sample-size verdicts are {[(n, v) for n, _, v in vs]}. Negative-control verdicts are "
         f"{[(n, v) for n, v, _ in vs if v]} (matched PVT point)."
     )
     a(
-        "4. Scope: array-only, 9-bit sub-array, DNL/INL in ratified ADC LSB (run_mc.py UNITS note); process axis at the typical "
+        "- Scope: array-only, 9-bit sub-array, DNL/INL in ratified ADC LSB (run_mc.py UNITS note); process axis at the typical "
         "corner only; the per-draw metric and code set are run_mc.py's, but this deck holds one P/N array per draw (codes in "
         "time slots) where the local-campaign records used a separate array per code, so the two differ in that respect "
         "as well as in the `mult=`/`MF=` spelling and are not a like-for-like comparison."

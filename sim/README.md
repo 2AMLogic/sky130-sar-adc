@@ -504,29 +504,22 @@ corner evidence rather than substituting for it, per each record's own
   in target-spec.md, so this stays a distribution-only characterization
   (no `klt yield` step — see that record for why a limit-less measurement
   cannot feed one).
-- **`sim/enob-estimate/run_enob.py`** — a new experiment directory. A
-  `behavioral-accelerated` ENOB estimate (sim/README.md's own Linearity/
-  Dynamic-test methodology vocabulary) composing quantization noise
-  (analytic), comparator input-referred noise (issue #28's ratified corner
-  campaign, NOT re-simulated), CDAC-mismatch nonlinearity (this issue's own
-  `cdac-array-transfer` Monte Carlo campaign), and kT/C sampling noise
-  (analytic) in quadrature via the same `SNR = 6.02·ENOB + 1.76 dB`
-  relationship `spec/dr-003-support/calc.py` already uses in the forward
-  direction. Explicitly NOT a dynamic-test (FFT) measurement — see the
-  script's module docstring for why a full-chip transient FFT campaign
-  (needing a top-level testbench that does not exist yet) is out of scope,
-  and the record's own "LIMITATIONS" field for what this estimate excludes.
+- **`sim/enob-estimate/run_enob.py`** replays the historical analytical
+  ENOB diagnostic. It combines quantization, comparator and kT/C noise
+  with peak INL from the per-code CDAC deck treated as RMS noise. Each
+  code sampled a separate capacitor array. DR-028 withdrew this input
+  from converter grading. New records retain the estimates and draw
+  provenance. Converter ENOB and yield await converter measurements (#1201).
 
 ### `klt yield` — machine-checkable yield evidence
 
 Per `klayout-tools/docs/design-evidence-tiers.md` item 6, a statistical
 row's machine-checkable evidence is a `klt yield` JSON report: yield
 estimate + confidence interval + sample-size verdict + Cpk/sigma-to-spec
-against the row's own limits. The records above invoke it directly
+against the row's own limits. The historical ENOB and INL/DNL records invoked it directly
 (`klt yield <sample-set.json> --format json`), writing the raw JSON report
 under `sim/<experiment>/yield-reports/<record-id>.json` alongside a summary
-table in the `.md` record. Because ENOB and INL/DNL are still DRAFT (not
-ratified) target-spec.md rows, these `klt yield` invocations use the DRAFT
+table in the `.md` record. Those `klt yield` invocations used the then-draft
 target values as an **informational** limit — explicitly labeled DRAFT
 throughout, never presented as a pass/fail against a ratified line, per
 `CLAUDE.md`'s "do not invent settled numbers to replace the drafts" rule.
