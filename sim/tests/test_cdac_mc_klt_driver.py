@@ -335,19 +335,64 @@ class TestCampaignRecord(unittest.TestCase):
             if row["negative_control"]:
                 self.assertEqual(row["negative_control"], {"verdict": "inconclusive", "klt_verdict": "detected"})
 
-    @unittest.skipUnless(os.environ.get("CDAC_KLT_YIELD_BIN"), "requires the pinned native yield tool")
-    def test_two_failed_controls_with_366_missing_or_within_limit(self):
+    def passing_nominal_with_native_grader(self, n):
         self.grader.stop()
-        klt = Path(os.environ["CDAC_KLT_YIELD_BIN"]).resolve()
         env = run_mc_klt.evidence
         self.enterContext(patch.object(env, "git_info", return_value=env.git_info()))
         self.enterContext(patch.object(env, "REPO_ROOT", self.root))
-        self.make_reports(n=368)
+        self.make_reports(n=n)
         for corner in self.reports["mc_fixed"]["corners"] + self.reports["mc_mf"]["corners"]:
             index = corner["monte_carlo"]["sample_index"]
             error_lsb = 0.1 + 0.0001 * index
             peak = next(m for m in corner["measurements"] if m["name"] == "vtop_p_1")
             peak["value"] = run_mc_klt.run_mc.ARRAY_IDEAL_STEP_V + error_lsb * run_mc_klt.run_mc.RATIFIED_LSB_V
+        return Path(os.environ["CDAC_KLT_YIELD_BIN"]).resolve()
+
+    @unittest.skipUnless(os.environ.get("CDAC_KLT_YIELD_BIN"), "requires the pinned native yield tool")
+    def test_missing_nominal_draws_cannot_qualify_a_conditional_pass(self):
+        klt = self.passing_nominal_with_native_grader(n=400)
+        for corner in self.reports["mc_mf"]["corners"]:
+            peak = next(m for m in corner["measurements"] if m["name"] == "vtop_p_1")
+            peak["value"] += 2 * run_mc_klt.run_mc.RATIFIED_LSB_V
+        for corner in self.reports["mc_fixed"]["corners"]:
+            if corner["temperature_c"] == 27 and corner["monte_carlo"]["sample_index"] >= 368:
+                corner["status"] = "error"
+        self.write_logs()
+        self.assertEqual(self.record(klt_bin=klt), 0)
+        grade = self.grade()
+        self.assertEqual(grade["klt_status"], "pass")
+        self.assertEqual(grade["status"], "insufficient_evidence")
+        controls = grade["mismatch_controls"]
+        self.assertEqual(controls["nominal_draws_by_temp_c"], {
+            "-40": {"measurable": 400, "requested": 400},
+            "27": {"measurable": 368, "requested": 400},
+            "125": {"measurable": 400, "requested": 400},
+        })
+        self.assertEqual(len(controls["reasons"]), 1)
+        md = (self.root / "records/test-run.md").read_text()
+        self.assertIn(controls["reasons"][0], md)
+        for row in grade["measurements"]:
+            if row["name"].endswith("_27c"):
+                self.assertEqual(row["klt_status"], "pass")
+                self.assertEqual(row["status"], "insufficient_evidence")
+                empirical = row["yield"]["empirical"]
+                self.assertEqual((empirical["n"], empirical["estimate"]), (368, 1.0))
+                self.assertGreaterEqual(empirical["confidence_interval"]["low"], run_mc_klt.TARGET_YIELD)
+                self.assertEqual(row["negative_control"]["verdict"], "detected")
+                bounds = row["requested_draw_yield_bounds"]
+                worst, best = bounds["missing_fail"], bounds["missing_pass"]
+                self.assertEqual((worst["n"], worst["estimate"]), (400, 0.92))
+                self.assertEqual((best["n"], best["estimate"]), (400, 1.0))
+                self.assertLess(worst["confidence_interval"]["low"], run_mc_klt.TARGET_YIELD)
+                self.assertGreaterEqual(best["confidence_interval"]["low"], run_mc_klt.TARGET_YIELD)
+            else:
+                self.assertEqual(row["status"], "pass")
+                self.assertNotIn("requested_draw_yield_bounds", row)
+            self.assertIn(f"| `{row['name']}` | {row['status']} |", md)
+
+    @unittest.skipUnless(os.environ.get("CDAC_KLT_YIELD_BIN"), "requires the pinned native yield tool")
+    def test_two_failed_controls_with_366_missing_or_within_limit(self):
+        klt = self.passing_nominal_with_native_grader(n=368)
         controls = self.reports["mc_mf"]["corners"]
         for corner in controls[:2]:
             peak = next(m for m in corner["measurements"] if m["name"] == "vtop_p_1")

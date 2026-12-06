@@ -282,6 +282,12 @@ either marginal comparison is undetected, or any member or shard lacks a verifie
 revision (`f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`). An image stamp for a staged model cannot
 identify that revision. The `mismatch_controls` field records the reasons,
 worker revisions, control draw counts and disabled peaks alongside the measured yields.
+Its `nominal_draws_by_temp_c` gives the requested and measurable nominal draw counts
+at each temperature. The native yield estimates and intervals use the measurable draws.
+For each incomplete DNL, INL or joint row, `requested_draw_yield_bounds` reports the
+empirical yield and 95% interval over all requested draws with every missing outcome
+counted first as a failure and then as a pass. If only the latter case supports
+99% yield at 95% confidence, the row and campaign read `insufficient_evidence`.
 A failed disabled baseline or flat enabled series at −40 or 125 °C makes the affected metric, its joint yield
 at that temperature, and the overall campaign grade inconclusive.
 

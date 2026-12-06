@@ -226,8 +226,8 @@ declare -- inert at plain corners, wrong at `_mm` corners.
   encounter the near-full-scale saturation documented in DR-021. With noise
   and mismatch disabled, 32 samples at 1 MS/s and 218.75 kHz input at
   tt/27 °C/1.8 V gave 52.00 dB SNDR and 8.345 tone-referred bits. The ideal
-  quantizer on the same short plan gave 50.89 dB and 8.161 bits. The
-  +0.184-bit gap is within the limitations of that short record. Its
+  quantizer on the same short plan gave 50.89 dB and 8.161 bits. This
+  32-sample comparison cannot resolve a converter advantage of +0.184 bit. Its
   10.330-bit full-scale normalization is an extrapolation. Yield and
   full-range performance remain open. The operator decision on the DR-007 performance
   targets is tracked in [issue #1201](https://github.com/2AMLogic/sky130-sar-adc/issues/1201).
@@ -327,8 +327,11 @@ statistic and the evidence available for a sizing decision.
   match to the Step 0 open_pdks revision (`f6eeac7`) on every executing
   worker for the three requests. A failed 27 °C control or a worker model mismatch makes
   all grades `insufficient_evidence`. A flat enabled series or a failed disabled baseline at −40 or 125 °C makes
-  the affected metric, its joint yield at that temperature and the campaign inconclusive. The statistical yields and
-  measured peaks remain available for diagnosis.
+  the affected metric, its joint yield at that temperature and the campaign inconclusive.
+  When nominal draws are missing, the recorder checks the 95% lower yield limit with every missing
+  outcome counted as a failure and again as a pass. If the two cases disagree on the 99% target,
+  the affected yield and the campaign are inconclusive. The measured peaks and conditional
+  yield statistics remain available for diagnosis.
   Corrections use a fresh ID and cite the earlier record in `Supersedes`.
   Ratifying a row across the process and supply range requires additional
   evidence.

@@ -52,6 +52,7 @@ import shutil
 import statistics
 import subprocess
 import sys
+import tempfile
 import zipfile
 from collections.abc import Callable
 from contextlib import ExitStack
@@ -454,7 +455,35 @@ def run_yield(doc: dict, sample_path: Path, klt_bin: Path | None) -> dict:
     return report
 
 
-def qualify_mismatch_grade(report: dict, samples: dict, runs: dict) -> None:
+def nominal_yield_bounds(doc: dict, directory: Path, klt_bin: Path | None) -> dict:
+    """Grade binary limit outcomes over *all* requested draws at incomplete points."""
+    scenarios = []
+    for point in doc["measurements"]:
+        values = point["samples"]
+        missing = values.count(None)
+        if not missing:
+            continue
+        name = point["name"]
+        limits = point["limits"]
+        observed = [int(limits["min"] <= v <= limits["max"]) for v in values if v is not None]
+        for case, outcome in (("missing_fail", 0), ("missing_pass", 1)):
+            scenarios.append({"name": f"{name}.{case}", "unit": "within limit",
+                              "limits": {"min": 1, "target_yield": limits["target_yield"]},
+                              "samples": observed + [outcome] * missing})
+    if not scenarios:
+        return {}
+    # These are hypothetical limit outcomes. Keep the archived voltage-derived
+    # samples and their native grade intact, including the missing entries.
+    with tempfile.TemporaryDirectory(dir=directory) as tmp:
+        report = run_yield({"measurements": scenarios}, Path(tmp) / "bounds.json", klt_bin)
+    bounds = {}
+    for row in report["measurements"]:
+        name, case = row["name"].rsplit(".", 1)
+        bounds.setdefault(name, {})[case] = row["yield"]["empirical"]
+    return bounds
+
+
+def qualify_mismatch_grade(report: dict, samples: dict, runs: dict, bounds: dict) -> None:
     """Apply the campaign controls before publishing any statistical grade."""
     reasons = []
     models = {name: info["executed_pdk"] for name, info in runs.items()}
@@ -468,6 +497,7 @@ def qualify_mismatch_grade(report: dict, samples: dict, runs: dict) -> None:
     if not complete:
         reasons.append(f"Only {measurable}/{len(control)} legacy-deck control draws were measurable at 27 °C.")
 
+    nominal_by_temp = {t: [s for s in samples["mc_fixed"] if s["temp_c"] == t] for t in NOMINAL_TEMP_C}
     activity = {}
     by_name = {m["name"]: m for m in report["measurements"]}
     invalid_rows = set()
@@ -479,7 +509,7 @@ def qualify_mismatch_grade(report: dict, samples: dict, runs: dict) -> None:
         by_temp = {}
         for temp in NOMINAL_TEMP_C:
             disabled = [s[metric] if s["ok"] else None for s in samples["mc_zero"] if s["temp_c"] == temp]
-            distinct = len({s[metric] for s in samples["mc_fixed"] if s["ok"] and s["temp_c"] == temp})
+            distinct = len({s[metric] for s in nominal_by_temp[temp] if s["ok"]})
             confirmed = (len(disabled) == ZERO_DRAWS and None not in disabled and len(set(disabled)) == 1
                          and max(disabled) <= ZERO_PEAK_LIMIT_LSB and distinct > 1)
             by_temp[f"{temp:g}"] = {"disabled_peaks_lsb": disabled, "distinct_enabled_peaks": distinct,
@@ -494,7 +524,29 @@ def qualify_mismatch_grade(report: dict, samples: dict, runs: dict) -> None:
         invalid_rows.update(by_name)
     reasons.extend(invalid_points)
 
+    nominal_draws = {}
+    for temp, draws in nominal_by_temp.items():
+        count = sum(s["ok"] for s in draws)
+        nominal_draws[f"{temp:g}"] = {"requested": len(draws), "measurable": count}
+        uncertain = []
+        for metric in ("dnl", "inl", "joint"):
+            name = f"sampled_{metric}_max_lsb_{temp:g}c"
+            if name not in bounds:
+                continue
+            cases = bounds[name]
+            by_name[name]["requested_draw_yield_bounds"] = cases
+            worst = cases["missing_fail"]["confidence_interval"]["low"]
+            best = cases["missing_pass"]["confidence_interval"]["low"]
+            if worst < TARGET_YIELD <= best:
+                invalid_rows.add(name)
+                uncertain.append(metric.upper())
+        if uncertain:
+            reasons.append(f"Only {count}/{len(draws)} nominal draws were measurable at {temp:g} °C. "
+                           f"The missing outcomes determine whether {', '.join(uncertain)} can meet "
+                           f"the {TARGET_YIELD:.0%} yield target at 95% confidence.")
+
     report["mismatch_controls"] = {"executed_pdks": models, "disabled_peak_limit_lsb": ZERO_PEAK_LIMIT_LSB,
+                                   "nominal_draws_by_temp_c": nominal_draws,
                                    "legacy_control_draws": {"requested": len(control), "measurable": measurable},
                                    "activity": activity, "reasons": reasons}
     report["klt_status"] = report["status"]
@@ -619,7 +671,8 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
                 }
             doc["measurements"].append(point)
     yield_report = run_yield(doc, yield_json.with_suffix(".samples.json"), klt_bin)
-    qualify_mismatch_grade(yield_report, samples, runs)
+    bounds = nominal_yield_bounds(doc, YIELD_DIR, klt_bin)
+    qualify_mismatch_grade(yield_report, samples, runs, bounds)
     yield_json.write_text(json.dumps(yield_report, indent=2))
     controls = yield_report["mismatch_controls"]
 
@@ -718,7 +771,7 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
     a("")
     a("## Sampled peaks at each PVT point (nominal deck)")
     a("")
-    a("| PVT point | N used / N | max\\|DNL\\| mean (LSB) | max\\|DNL\\| stdev | max\\|INL\\| mean (LSB) | max\\|INL\\| stdev |")
+    a("| PVT point | nominal draws measurable / requested | max\\|DNL\\| mean (LSB) | max\\|DNL\\| stdev | max\\|INL\\| mean (LSB) | max\\|INL\\| stdev |")
     a("|---|---|---|---|---|---|")
     for pt in nominal_corners:
         sub = [s for s in fixed if f"{s['process']}/{s['temp_c']}C/vdd={SUPPLY_V}" == pt]
@@ -742,7 +795,7 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
     a("")
     a("The joint measurement grades the larger absolute peak for each individual draw across the sampled codes and transitions.")
     a("")
-    a("| measurement | qualified status | n | yield (empirical, 95% CI) | Cpk | sigma-to-spec | sample-size verdict | negative control (yield, CI, verdict) |")
+    a("| measurement | qualified status | n | yield on measurable draws (empirical, 95% CI) | Cpk | sigma-to-spec | sample-size verdict | negative control (yield, CI, verdict) |")
     a("|---|---|---|---|---|---|---|---|")
     for m in yield_report.get("measurements", []):
         emp = (m.get("yield") or {}).get("empirical") or {}
@@ -761,6 +814,16 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
             f"{comparison} |"
         )
     a("")
+    if bounds:
+        a("The following 95% lower confidence limits use every requested nominal draw. "
+          "The two cases assign all missing outcomes outside or inside the sampled limit.")
+        a("")
+        a("| measurement | all missing fail | all missing pass |")
+        a("|---|---:|---:|")
+        for name, cases in bounds.items():
+            a(f"| `{name}` | {cases['missing_fail']['confidence_interval']['low']:.6f} | "
+              f"{cases['missing_pass']['confidence_interval']['low']:.6f} |")
+        a("")
     for w in yield_report.get("warnings", []):
         a(f"- klt yield warning: {w}")
     for m in yield_report.get("measurements", []):
