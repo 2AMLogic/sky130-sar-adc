@@ -2584,9 +2584,10 @@ domain, per §2.1 and
   actual low and high levels and instantaneous rails throughout switching.
   With ideal rails at TT/27 °C/1.80 V, five of 60 `SAMPLE_INT` samples fell
   below 0 V and five exceeded 1.80 V. Midscale samples reached −98.2145 µV
-  and 1.80004 V, so the largest excursions are about 98 µV below 0 V and 40 µV
-  above 1.80 V (about 0.005 % and 0.002 % of the rail). Their physical
-  significance awaits a convergence check.
+  and 1.80004 V. Across all 60 samples, the largest excursions were
+  98.4 µV below ground and 40 µV above supply. At each crossing one
+  inverter gate–source voltage changes polarity. The largest sampled
+  gate–source magnitude was about 1.80010 V, below 1.95 V.
   [Archived samples](../../sim/supply-impedance-sensitivity/corners/20261106-200009-13a2d50/ideal__tt_27c_1.80v.log#L3045-L3163)
 - **`VPWR` (digital supply)** — 0 to `1.95 V` above `VGND` for rail-to-rail
   clock drive at the flip-flop. During reset and evaluation each comparator
@@ -2624,21 +2625,22 @@ domain, per §2.1 and
   differentials in the assembled converter remain open.
 - **Operating range, model-validity span and stress rating.** These are
   three different things (operator ruling on PR #842, 2026-12-06; DR-026
-  Decision). The limits above are model-validity spans applied to pins. No
-  operating range is published: the grid's `1.62`, `1.80` and `1.98 V` points
+  Decision). The limits above include device model spans and proposed external
+  drive windows. The qualified operating range is open. The grid's `1.62`, `1.80` and `1.98 V` points
   are verification points, and the top one is 30 mV above the `1.95 V` span
   (DR-026 Open item 5). Every stress rating (undershoot, storage
   temperature, ESD and latch-up current, output back-drive) is open.
-- **Integration drive rule.** The clock, reference and reset excursions
-  below are a drive-scheme requirement, not a relaxation of any window. Each
-  pin bounded by a die rail or return must stay inside its window with
-  strictly positive margin against the instantaneous die rails. An ideal
-  board-referenced drive has 0.000 mV margin by construction, so further
-  corners of it cannot show compliance; a series resistance, an on-die clamp
-  or a measured excursion allowance for the chosen pad and package supplies
-  the margin, whose value is open (#836). At TT/27 °C/1.80 V it must exceed
-  the measured excursions below, a lower bound at one corner and not a
-  sufficient margin (DR-026 Decision).
+- **Integration drive rule.** Qualify the clock, reset, reference and analog
+  input drives against both instantaneous die-pin bounds with positive
+  margin at the ratified corners. Verify the logic levels, reference span
+  and input range with the selected pad and package (#836). A full 1.80 V
+  reference span leaves zero total headroom on 1.80 V die rails. A smaller
+  span would change full scale and needs conversion evidence. A series
+  resistor can damp a clock edge. Crediting it with a settled level shift
+  requires current. Crediting a clamp with millivolt margin requires its
+  measured I–V response. The ideal-rail clock had 0.000 mV margin.
+  The TT deficits below describe the tested board drives. The integrated
+  drive margins and pad stress ratings remain open.
 - **Die-return offset.** The limit for the current design with compliant pin
   drives is **open**. DR-026 item 7 records an informational historical
   allocation of **±15 mV** for `VGND − GND` with separate bonds and on-die
@@ -2663,8 +2665,9 @@ domain, per §2.1 and
   ESD (HBM/CDM) plus latch-up current; the internal bootstrap nodes
   (in the isolated front end at TT/27 °C/1.80 V, `XSd_p` has drain at
   `G_P` and source at `GND`. Its 409 ns sample gives `V_DS = 3.2878 V` at
-  `VINP/VINN = 1.6/0.2 V`, above the 1.95 V model ceiling. The same sample
-  gives `XSa_p` a drawn `V_GS = +1.4878 V`. Under normal well bias the
+  `VINP/VINN = 1.6/0.2 V`, above the 1.95 V model ceiling. With an ideal low
+  `SAMPLEB = 0 V`, the drawn `XSd_p` gate-to-drain voltage would be
+  −3.2878 V. The same sample gives `XSa_p` a drawn `V_GS = +1.4878 V`. Under normal well bias the
   electrical gate–source voltage of `XSe_p` is `SAMPLEB − max(G_P, BOOST_P)`.
   The archive lacks simultaneous `SAMPLEB` and `BOOST_P` samples.
   [Front-end record](../../sim/sampling-frontend/records/20261106-193500-8d6bce2.md),
