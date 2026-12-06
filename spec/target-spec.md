@@ -238,7 +238,7 @@ of die-return motion and the pin windows on the current design is **open**.
 
 | Pin / quantity | Limit | Kind of limit |
 |---|---|---|
-| `VDD` (analog supply) | 0 to `1.95 V` above `GND`. Both `CLKN` and `SAMPLE_INT` must satisfy `max(GND, VDD − 1.95 V) ≤ signal ≤ min(VDD, GND + 1.95 V)` at either level and through transitions. | Gate–source checks at the comparator and front-end inverter. In the ideal-rail TT/27 °C/1.80 V simulation, the 60 `SAMPLE_INT` samples ranged from −98.3766 µV to 1.80004 V. Five fell below 0 V and five exceeded 1.80 V. Physical significance awaits a convergence check (DR-026). |
+| `VDD` (analog supply) | 0 to `1.95 V` above `GND`. Both `CLKN` and `SAMPLE_INT` must satisfy `max(GND, VDD − 1.95 V) ≤ signal ≤ min(VDD, GND + 1.95 V)` at either level and through transitions. | Gate–source checks at the comparator and front-end inverter. In the ideal-rail TT/27 °C/1.80 V simulation, the 60 `SAMPLE_INT` samples ranged from −98.3766 µV to 1.80004 V. Five fell below 0 V and five exceeded 1.80 V. The largest excursions are 98.4 µV below 0 V and 40 µV above 1.80 V (about 0.005 % and 0.002 % of the rail). Physical significance awaits a convergence check (DR-026). |
 | `VPWR` (digital supply) | 0 to `1.95 V` above `VGND`. Each comparator output `Q` (`COMP_OUT`, `OUTN_NC`) must satisfy `max(VGND, VPWR − 1.95 V) ≤ Q ≤ min(VPWR, VGND + 1.95 V)` during reset and evaluation. | Rail-to-rail clock-drive ceiling and gate–source checks for X3/X7 in each XNOR. XNOR X0/X8 and mux X4/X5 require internal switching waveforms for both outputs. PVT qualification and model coverage for the 84 special NFETs remain open (DR-026). |
 | 3a. `VINP`, `VINN` (analog inputs) | 0 to `1.95 V` above `GND`, never above `VDD` | Chosen body–source window. At midscale in hold, the drawn gate-to-input differences are −0.90/+0.90 V for 0/1.80 V clocks. Qualification also requires the internal switch voltages during sampling and hold. |
 | 3b. `VCM` (common-mode input) | 0 to `1.95 V` above `GND`, never above `VDD` | Chosen body–source window. A 0.90 V common-mode drive meets this window at nominal supply. Full-cycle qualification requires `BOT_OFF_P` (gates `VGND`/`VPWR`), `BOT_OFF_N` (`HALF_LSB_EN`/`HALF_LSB_ENN`) and `BPREF_P`/`BPREF_N` (`SAMPLE`/`SAMPLEB`) through acquisition and hold. |
@@ -252,9 +252,33 @@ of die-return motion and the pin windows on the current design is **open**.
 | ESD (HBM / CDM) and latch-up current | **open — no PDK-published rating** | — |
 | `res_generic_po` terminal voltage | **open — the PDK publishes no bound** | — |
 | Internal bootstrap nodes (`G_P`/`G_N` and the devices on them) | **open** — the isolated front end gives 3.2878 V across drain and source of `XSd_p` at TT/27 °C/1.80 V | — |
-| `VGND` − `GND` at the die pins | **open** for the current design with compliant pin drives | Informational historical allocation of **±15 mV** from the [earlier nine-corner run](../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md) with separate bonds and on-die decoupling during the 12 MHz midscale conversion (3.2–4.2 µs). The [current-design repeat](../sim/supply-impedance-sensitivity/records/20261106-200009-13a2d50.md) covers TT/27 °C/1.80 V only. The [TT clock-margin record](../sim/supply-impedance-sensitivity/records/20261204-090452-2b960af0.md) measures simultaneous `min(CLK − VGND)` = −3.771 mV and `min(VPWR − CLK)` = −4.566 mV, so the clock crosses both die-pin bounds in that run. Nine-corner coverage and tolerance to imposed offsets remain open (DR-026, item 7). |
+| `VGND` − `GND` at the die pins | **open** for the current design with compliant pin drives | Informational historical allocation of **±15 mV** from the [earlier nine-corner run](../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md), which used a different PDK pin (open_pdks `c6d73a35`, not `f6eeac7d`), netlist (`6a0be472…`, not `3a519b41…`) and CDAC unit side (1.8988 µm, not 1.9000 µm) from the current design, with separate bonds and on-die decoupling during the 12 MHz midscale conversion (3.2–4.2 µs). The [current-design repeat](../sim/supply-impedance-sensitivity/records/20261106-200009-13a2d50.md) covers TT/27 °C/1.80 V only. The [TT clock-margin record](../sim/supply-impedance-sensitivity/records/20261204-090452-2b960af0.md) measures simultaneous `min(CLK − VGND)` = −3.771 mV and `min(VPWR − CLK)` = −4.566 mV, so the clock crosses both die-pin bounds in that run. Nine-corner coverage and tolerance to imposed offsets remain open (DR-026, item 7). |
 | `sky130_fd_pr__special_nfet_01v8` (84 devices in `dfrtp_1` on `VPWR`) | **open — bound not carried by DR-026** | — |
 | `TOP_P` / `TOP_N` (internal summing nodes) | **open — no bound stated** | — |
+
+**Operating range, model-validity span and stress rating are three
+different things** (operator ruling on PR #842, 2026-12-06; DR-026
+Decision). Every `Limit` cell above is a *model-validity span* applied to a
+pin. The *operating range* is not published here: the ratified grid's
+`1.62`, `1.80` and `1.98 V` supply points are verification points, and the
+top one is **30 mV** above the `1.95 V` span (Open item 5). The *stress
+ratings* (undershoot, storage temperature, ESD and latch-up current, output
+back-drive) are open, because the PDK publishes none. A model-validity span
+is not a stress rating.
+
+**Integration drive rule** (operator ruling on PR #842, 2026-12-06; DR-026
+Decision). The measured clock, reference and reset excursions outside the
+die-pin windows are a drive-scheme requirement, not a relaxation of any
+window. Each pin bounded by a die rail or return must stay inside its window
+with strictly positive margin at both bounds, against the instantaneous die
+rails. An ideal board-referenced drive has `0.000 mV` margin by construction
+(the `ideal` arm of the December clock-margin record), so more corners of an
+ideal drive cannot show compliance; a series resistance, an on-die clamp or a
+measured excursion allowance for the chosen pad and package must supply the
+margin. The margin value is **open** (padframe, #836). At TT/27 °C/1.80 V it
+must exceed 3.771 mV (`CLK` below `VGND`), 4.566 mV (`CLK` above `VPWR`),
+5.19 mV (`VREFP`), 4.51 mV (`VREFN`) and 5.34 mV (`RST_B`); that is a lower
+bound at one corner, not a sufficient margin.
 
 **What kind of limit `1.95 V` is, because it is not a damage threshold.**
 It is the ceiling of the span SkyWater's own device documentation publishes

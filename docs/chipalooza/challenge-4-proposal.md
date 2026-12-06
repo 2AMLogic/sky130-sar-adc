@@ -2584,7 +2584,9 @@ domain, per §2.1 and
   actual low and high levels and instantaneous rails throughout switching.
   With ideal rails at TT/27 °C/1.80 V, five of 60 `SAMPLE_INT` samples fell
   below 0 V and five exceeded 1.80 V. Midscale samples reached −98.2145 µV
-  and 1.80004 V. Their physical significance awaits a convergence check.
+  and 1.80004 V, so the largest excursions are about 98 µV below 0 V and 40 µV
+  above 1.80 V (about 0.005 % and 0.002 % of the rail). Their physical
+  significance awaits a convergence check.
   [Archived samples](../../sim/supply-impedance-sensitivity/corners/20261106-200009-13a2d50/ideal__tt_27c_1.80v.log#L3045-L3163)
 - **`VPWR` (digital supply)** — 0 to `1.95 V` above `VGND` for rail-to-rail
   clock drive at the flip-flop. During reset and evaluation each comparator
@@ -2620,6 +2622,23 @@ domain, per §2.1 and
   compare its `BOOST` and `BSBOT` nodes on the same half at the same instant.
   DR-026 item 9 gives an isolated CDAC termination result. Worst-case
   differentials in the assembled converter remain open.
+- **Operating range, model-validity span and stress rating.** These are
+  three different things (operator ruling on PR #842, 2026-12-06; DR-026
+  Decision). The limits above are model-validity spans applied to pins. No
+  operating range is published: the grid's `1.62`, `1.80` and `1.98 V` points
+  are verification points, and the top one is 30 mV above the `1.95 V` span
+  (DR-026 Open item 5). Every stress rating (undershoot, storage
+  temperature, ESD and latch-up current, output back-drive) is open.
+- **Integration drive rule.** The clock, reference and reset excursions
+  below are a drive-scheme requirement, not a relaxation of any window. Each
+  pin bounded by a die rail or return must stay inside its window with
+  strictly positive margin against the instantaneous die rails. An ideal
+  board-referenced drive has 0.000 mV margin by construction, so further
+  corners of it cannot show compliance; a series resistance, an on-die clamp
+  or a measured excursion allowance for the chosen pad and package supplies
+  the margin, whose value is open (#836). At TT/27 °C/1.80 V it must exceed
+  the measured excursions below, a lower bound at one corner and not a
+  sufficient margin (DR-026 Decision).
 - **Die-return offset.** The limit for the current design with compliant pin
   drives is **open**. DR-026 item 7 records an informational historical
   allocation of **±15 mV** for `VGND − GND` with separate bonds and on-die

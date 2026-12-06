@@ -362,6 +362,66 @@ pin. Open item 6 gives the operating conditions and results.
 At that supply the isolated front-end bench already shows a terminal pair
 outside its published model span (Open item 6).
 
+**Operating range and stress ratings are separate quantities (operator
+ruling on PR #842, 2026-12-06).** Three different things are easy to read
+into one number, and this record keeps them apart:
+
+1. **Model-validity span.** The PDK's published *Operating Voltages where
+   SPICE models are valid* span, **1.95 V** for the core FETs and **5.0 V**
+   for the MiM capacitors. Every `Limit` cell above is this span applied to
+   a pin or terminal pair. It is neither of the next two.
+2. **Operating range.** The supply and pin range over which the block is
+   *intended to meet its target rows*. This record publishes none. The only
+   operating statement in the repo is the ratified verification grid
+   (±10 % of 1.80 V, DR-003: `1.62`, `1.80` and `1.98 V`), which is a set
+   of verification points, not a published range. The grid's top point is
+   **30 mV** (1.95 → 1.98 V) above the model-validity span, so that part of
+   any operating range would rest on simulation outside the span SkyWater
+   warrants its models over. Whether to publish `1.98 V` as the top of the
+   operating range, narrow the range to `1.95 V`, or separate the
+   electrical from the modelling limit is Open item 5. Until it is settled
+   the operating range is **open** and every `1.98 V` result carries the
+   caveat.
+3. **Stress rating.** A level that must not be exceeded even briefly,
+   because damage or latch-up may follow. The PDK publishes none, so every
+   stress-rating row (undershoot, storage temperature, ESD and latch-up
+   current, output back-drive) is **open**. A model-validity span is not
+   promoted to a stress rating, and no `Limit` cell above should be read as
+   one.
+
+**Integration drive rule (operator ruling on PR #842, 2026-12-06).** The
+excursions of `CLK`, `RST_B`, `VREFP` and `VREFN` outside their die-pin
+windows (Open item 7) are a **drive-scheme requirement, not a relaxation of
+any window**. The windows stay as stated. An integration of this block must
+therefore meet the following rule:
+
+- **Margin at every instant.** Each pin whose window is bounded by a die
+  rail or die return (`CLK`, `RST_B`, `VREFP`, `VREFN`, and the analog
+  inputs) must stay inside its window with a strictly positive margin at
+  both bounds, against the instantaneous die rails, including the rail
+  motion that package parasitics cause during conversion.
+- **An ideal board-referenced drive cannot meet it.** In the December
+  record's `ideal` arm both clock margins are exactly **0.000 mV**, because a
+  rail-to-rail clock referenced to the same rails as the die pins has zero
+  margin by construction. Further corners of an ideal drive cannot show
+  compliance; the evidence that does is a run of the *drive scheme*.
+- **The scheme supplies the margin.** Either a series resistance in the
+  drive path of each such pin, or an on-die clamp (protection structure) that
+  bounds the excursion, or a measured excursion allowance for the chosen pad
+  and package. Which, and the margin it must provide, belong to the padframe
+  selected under #836 and are **open**. This record names no margin value.
+- **Lower bound on the margin, not a sufficient one.** At TT/27 °C/1.80 V
+  the margin must exceed the measured excursions: 3.771 mV (`CLK` below
+  `VGND`), 4.566 mV (`CLK` above `VPWR`), and, from the earlier TT run,
+  5.19 mV (`VREFP`), 4.51 mV (`VREFN`) and 5.34 mV (`RST_B`). Those are
+  single-corner measurements of an ideal drive; other corners are unmeasured,
+  so they bound the margin from below only at that corner.
+- **Evidence required.** A transient of the integrated drive scheme at the
+  ratified corners, measuring each pin against the die rails as
+  simultaneous expressions (the method of the December record). This record
+  does not claim that a series resistance or clamp would meet the window; it
+  states what a compliant integration must show.
+
 ## Alternatives considered
 
 - **Use the ratified ±10 % grid's top point, 1.98 V, as the absolute
@@ -416,8 +476,9 @@ outside its published model span (Open item 6).
   conflict with it; it does not resolve it, and this record does not relax
   it.
 - **New section** in `spec/target-spec.md`: "Absolute limits — PROPOSED
-  (DR-026)", carrying the table above and a sentence distinguishing it from
-  the PVT verification grid.
+  (DR-026)", carrying the table above, a sentence distinguishing it from
+  the PVT verification grid, the split of model-validity span, operating
+  range and stress rating, and the integration drive rule.
 - **New subsection** in `docs/chipalooza/challenge-4-proposal.md` §4,
   "Absolute limits", reporting the same bounds and the same open rows,
   for `rules-4.html` item 4.
@@ -482,7 +543,9 @@ outside its published model span (Open item 6).
    difference over 3.2–4.2 µs. On ideal rails both minima were 0 V. With
    the package network, `min(CLK − VGND)` was −3.77095 mV and
    `min(VPWR − CLK)` was −4.56561 mV. This adds one corner of evidence
-   for the proposed pin window. The measured 46 s and 178 s run times
+   for the proposed pin window, and shows the clock crossing both bounds with
+   an ideal board drive. The integration drive rule in the Decision section
+   asks for a drive scheme with margin, not for more corners of an ideal drive. The measured 46 s and 178 s run times
    describe computational cost only. We withdraw the record's attribution
    of the difference to ringing and solver timestep selection. Both decks
    include die decoupling, and this run omitted the resistance-only control.
@@ -603,7 +666,10 @@ outside its published model span (Open item 6).
    narrowing the supply axis to the model-validity span, or (c) a record
    that separates the *electrical* limit from the *modelling* limit on
    evidence this repo does not yet have. Until then, every result at the
-   1.98 V point carries this caveat.
+   1.98 V point carries this caveat. The Decision section separates the
+   model-validity span, the operating range and the stress ratings; the
+   30 mV between 1.95 V and 1.98 V is the uncovered top of the operating
+   range, not a stress margin.
 
 6. **Bootstrap excursion in the isolated sampling front end.** At
    TT/27 °C/1.80 V the [bench driver](../../sim/sampling-frontend/run_transient.py)
@@ -647,7 +713,8 @@ outside its published model span (Open item 6).
    from the [September
    nine-corner run](../../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md).
    It used open_pdks `c6d73a35` and netlist SHA-256 `6a0be472…` with
-   1.8988 µm CDAC unit sides. The `package` arm models separate bonds to
+   1.8988 µm CDAC unit sides, not the current design's open_pdks `f6eeac7d`,
+   netlist `3a519b41…` and 1.9000 µm sides. The `package` arm models separate bonds to
    the off-die star (102.2 mΩ and 1.914 nH per terminal, DR-015), a 30 Ω
    substrate link and DR-017 on-die decoupling. Each of its nine logs gives
    separate extrema for the digital return (`vgnd_die`) and the analog
@@ -701,7 +768,9 @@ outside its published model span (Open item 6).
    demonstrated. For the padframe selected under #836, qualification requires
    either a drive scheme that stays inside the instantaneous die-pin windows
    or a measured excursion allowance for the chosen pad and package. The measured excursions give
-   no allowance for either clock overshoot or imposed ground offset.
+   no allowance for either clock overshoot or imposed ground offset. The
+   Decision section's integration drive rule states what a compliant
+   drive must show; it does not relax these windows.
 
    A reference drive that tracks die `VDD` and `GND` at the reference pins
    satisfies row 4's analog-rail window. Also check the fixed gate
