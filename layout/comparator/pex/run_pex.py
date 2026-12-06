@@ -362,8 +362,6 @@ def write_record(
     worst_mv = abs(worst_offset["parasitic_offset_mv"])
     ratio_of_mean = worst_mv / OFFSET_MISMATCH_MEAN_MV * 100
     ratio_of_stdev = worst_mv / OFFSET_MISMATCH_STDEV_MV * 100
-    mean_multiple = OFFSET_MISMATCH_MEAN_MV / worst_mv
-    stdev_multiple = OFFSET_MISMATCH_STDEV_MV / worst_mv
     a(
         f"**Worst-case input-referred parasitic-driven offset across the ratified "
         f"grid: {worst_offset['parasitic_offset_mv']:+.5f} mV** (Vindiff=0 pick-off "
@@ -380,35 +378,10 @@ def write_record(
     a("")
     a(
         f"- The worst-case magnitude {worst_mv:.5f} mV is {ratio_of_mean:.3f}% of the "
-        f"mismatch record's mean and {ratio_of_stdev:.3f}% of its stdev "
-        f"(i.e. the mean is {mean_multiple:.0f}x larger, the stdev "
-        f"{stdev_multiple:.0f}x larger)."
-    )
-    # Worded from the actual multiples rather than a fixed order-of-magnitude
-    # claim: this pick-off-differential quantity sits close to the
-    # simulator's own noise floor (both legs' Vindiff=0 diffs are single- to
-    # low-triple-digit microvolts), so a `klt`/ngspice version bump alone
-    # measurably moves it run to run (issue #146 saw the extracted-side diff
-    # move ~7x between pins, within this same regime).
-    smallest_multiple = min(mean_multiple, stdev_multiple)
-    if smallest_multiple >= 100:
-        magnitude_phrase = "over two orders of magnitude smaller"
-    elif smallest_multiple >= 10:
-        magnitude_phrase = "over an order of magnitude smaller"
-    else:
-        magnitude_phrase = f"{smallest_multiple:.0f}x smaller"
-    a(
-        "- **Conclusion at the ratified grid: the routing-driven component is "
-        "noise against the device-mismatch term, not material at this block's "
-        f"offset budget.** Even the grid's worst corner is {magnitude_phrase} "
-        "than either the mean or the stdev of the device-mismatch-only offset "
-        "distribution -- device mismatch, not routing/parasitic imbalance, is "
-        "what would need to shrink to move this comparator's offset budget. No "
-        "floorplan change is warranted on offset grounds (per the wire-area "
-        "record's own note)."
+        f"mismatch record's mean and {ratio_of_stdev:.3f}% of its stdev."
     )
     a(
-        "- This conclusion is about **offset** specifically. It does not "
+        "- This comparison is about **offset** specifically. It does not "
         "re-open regeneration-time/speed symmetry (a second-order, non-offset "
         "contributor `layout/comparator/README.md` already scopes out of this "
         "issue's acceptance criteria) or noise."
