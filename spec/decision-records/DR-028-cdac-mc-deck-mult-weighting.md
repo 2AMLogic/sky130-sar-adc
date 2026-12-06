@@ -91,7 +91,18 @@ items.
    `MF=` deck. The original #29 and #498 snapshots instantiate a separate
    array per code. Their logs therefore cannot establish the linearity yield
    of one physical plate. Both original simulations used open_pdks `c6d73a3`
-   and ngspice 46. The per-bit scaling on that revision is unverified.
+   and ngspice 46. The archived `c6d73a3` combined library for `.lib tt_mm`
+   includes the same `continuous/models_capacitors.spice` as `f6eeac7`
+   (SHA-256 `c31dc25abbb8948f2cbc0173e2dcd6eeaabb621d8d3aa7f017c15a89486293df`).
+   The sole definition of `cap_mim_m3_1` declares `mult=1`. Its mismatch
+   denominator is `sqrt(wc*lc*mult)`, so the archived `MF=` spelling leaves
+   the model's averaging weight at one. The library entry point, nominal
+   capacitor parameters and global mismatch coefficient also match byte for
+   byte. Step 0 measured the resulting per-bit spread on ngspice 47. The
+   historical ngspice 46 runs recorded code voltages, and used separate
+   arrays for adjacent codes and endpoints. The resulting covariance leaves
+   the direction of bias in peak DNL, INL, yield and composite ENOB unknown.
+   [Historical PDK release, `common.tar.zst`](https://github.com/efabless/volare/releases/tag/sky130-c6d73a35f524070e85faff4a6a9eef49553ebc2b).
    The Step 0 combined-library card at open_pdks `f6eeac7` has
    `sw_mm_cmim = 0.47 %·um` (unit sigma 0.2293 % predicted, 0.2366 %
    measured). The fleet requests select the same library path. Applying
@@ -150,11 +161,11 @@ minimum drawn side of **1.925 µm** under this model (1.4737 % at 1.900 µm
 effective). Physical sizing awaits reconciliation with the combined card
 and the differential DNL budget. The combined card's nominal
 capacitance is 0.61 % below this edge-corrected value.
-The ratified plate row's miss is conditional on the criterion. DR-019's
-1.4746 % ceiling comes from the former `<= +-1 LSB` (DR-003 Item 3). Scaled
-to DR-007's live `<= +-2.0 LSB` candidate it is 2.9492 %, which the
-edge-corrected 1.4933 % meets with about 2x margin; it is unmet under the
-former criterion. Issue #1201 asks the operator to select DR-007's converter
+DR-019's 1.4746 % ceiling comes from the former `<= +-1 LSB` criterion
+(DR-003 Item 3). Scaling the same allocation to `<= +-2.0 LSB` gives a
+conditional ceiling of 2.9492 %. DR-007 derived that candidate from the
+per-code draws. The calculation therefore cannot establish plate margin
+or select a converter target. Issue #1201 asks the operator to select DR-007's converter
 ENOB and linearity targets. The operator owns the DR-027 plate decision
 on PR #1036. The mismatch-model reconciliation it needs is tracked under
 “DR-007 linearity and unit mismatch” in [Open items](#open-items).
@@ -179,6 +190,8 @@ declare -- inert at plain corners, wrong at `_mm` corners.
   measured the weighting law on `f6eeac7`. The historical deck topology
   alone prevents a plate-yield inference. A fleet record on one array
   per draw can supersede these results for the sampled-code comparison.
+  The Step 0 records and their reanalyses identify dirty working trees.
+  Their saved decks, sample CSVs and hashes identify the inputs to the fits.
   Step 0 pairs the two generated decks by seed (1–4) and replica. The
   literal controls and unit bank repeat exactly across the two records.
   Count each literal form once (256 draws per weight) and the unit bank
@@ -209,12 +222,13 @@ declare -- inert at plain corners, wrong at `_mm` corners.
   code widths under the claimed conditions. A comparable ENOB claim
   requires full-converter SINAD with input amplitude, frequency, supply
   and sampling rate reported. The [whole-converter coherent-sine record](../../sim/full-conversion-transient/records/20261106-193045-7bdf8c4.md)
-  (`20261106-193045-7bdf8c4`) does not grade the ENOB row. With device noise
-  and mismatch both disabled it gives 52.00 dB SNDR and 8.345 bits for 32
-  samples at 0.25 V_REF peak differential, 218.75 kHz input, 1 MS/s,
-  tt/27 °C/1.8 V, against 50.89 dB and 8.161 bits for an ideal 10-bit
-  quantizer on the identical plan. The record itself says to read the gap to
-  the ideal control, not the absolute ENOB. Yield and
+  used 0.25 V_REF peak differential (−12.04 dBFS) because larger tones
+  encounter the near-full-scale saturation documented in DR-021. With noise
+  and mismatch disabled, 32 samples at 1 MS/s and 218.75 kHz input at
+  tt/27 °C/1.8 V gave 52.00 dB SNDR and 8.345 tone-referred bits. The ideal
+  quantizer on the same short plan gave 50.89 dB and 8.161 bits. The
+  +0.184-bit gap is within the limitations of that short record. Its
+  10.330-bit full-scale normalization is an extrapolation. Yield and
   full-range performance remain open. The operator decision on the DR-007 performance
   targets is tracked in [issue #1201](https://github.com/2AMLogic/sky130-sar-adc/issues/1201).
   [TI ADC101S101 electrical characteristics, p. 4](https://www.ti.com/lit/ds/symlink/adc101s101.pdf)
@@ -337,20 +351,23 @@ statistic and the evidence available for a sizing decision.
 - **Deterministic residual versus mismatch budget.** DNL references the
   fixed ideal step `2*V_DD/512`, so deterministic step error consumes part
   of the ±1 ADC LSB limit. Reset release ends at 1.1 ns in each slot.
-  Selection starts at 3.9 ns, and the sample stays at 500 ns. At `tt_mm`, 1.8 V, ngspice 47 and
-  open_pdks `f6eeac7`, the mismatch-disabled complementary two-array bench
-  gave 0.2052 / 0.1751 ADC LSB peak DNL / INL at 27 °C with overlapping
-  edges. At the same temperature the shipped separated-edge bench gave
-  0.0366 / 0.0618 ADC LSB on both seeds.
+  Selection starts at 3.9 ns, and the sample stays at 500 ns. The historical
+  disabled-control CSV for the complementary two-array bench gives 0.0366 /
+  0.0618 ADC LSB peak DNL / INL at 27 °C on both seeds. Its simulator and PDK
+  versions are unverified. A separate design-width replay at `tt_mm`, 1.8 V,
+  seed 1 with ngspice 47 and open_pdks `f6eeac7` reproduced those peaks.
   Both disabled seeds exceeded the 0.25-LSB INL control at 125 °C
   (0.4395 ADC LSB). A matching fleet result makes hot INL, hot joint
   yield and the overall mismatch grade inconclusive. The shipped inputs keep
   the design's bottom-plate switch widths and are expected to return that
-  inconclusive 125 °C grade. A 125 °C probe with 10x wider switches gave
-  0.0032 / 0.0025 ADC LSB peak DNL / INL (record
-  [`20261205-084000-125941c5`](../../sim/cdac-array-transfer/records/20261205-084000-125941c5.md)),
-  so the residual belongs to the switch devices; the mechanism and the
-  other temperatures were not measured. See the
+  inconclusive 125 °C grade. At 500 ns, widening the switches 10× reduced
+  the hot peak DNL / INL from 0.2272 / 0.4395 to 0.0032 / 0.0025 ADC LSB.
+  With the design widths, hot peak INL ranged from 0.4338 to 0.4423 ADC LSB
+  at the five sample offsets from 50 to 500 ns. The width comparison held
+  the reset waveform fixed. Interactions of switch width with settling and
+  reset remain unresolved. The shipped grid also leaves switch process-corner
+  dependence unmeasured. [Width comparison and timing replay](../../sim/cdac-array-transfer/records/20261206-095303-f6ae2b9d.md).
+  See the
   [disabled-control measurements and reproduction command](../../sim/cdac-array-transfer/README.md#disabled-control-baseline)
   and the [record of the disabled control](../../sim/cdac-array-transfer/records/20261204-115447-f0dfb80e.md).
 - **Unit sigma in ADC LSB.** On the ideal complementary arrays, the

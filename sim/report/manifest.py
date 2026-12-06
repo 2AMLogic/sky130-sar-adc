@@ -424,7 +424,8 @@ ROWS: tuple[Row, ...] = (
         conditions=(
             "Whole-converter coherent sine on the schematic, tt/27 °C/1.8 V, "
             "32 samples at 1 MS/s, 218.75 kHz input, 0.25 V_REF peak differential "
-            "amplitude (−12.04 dBFS), with device noise and mismatch disabled."
+            "amplitude (−12.04 dBFS), with device noise and mismatch disabled. "
+            "Larger tones encounter the near-full-scale saturation recorded in DR-021."
         ),
         verdict=(
             "ENOB is not established and the row is not graded by the cited record. "
@@ -434,8 +435,10 @@ ROWS: tuple[Row, ...] = (
             "yield remain open (#1201)."
         ),
         notes=(
-            "The ideal quantizer gives 8.161 bits on the same short, reduced-amplitude "
-            "sample plan. The historical pre-DR-019 composite estimated 8.506/7.755 "
+            "At the tone amplitude, the converter gives 8.345 bits and the ideal "
+            "quantizer 8.161 bits (+0.184 bit on this 32-sample plan). The 10.330-bit "
+            "full-scale normalization is an extrapolation. The historical pre-DR-019 "
+            "composite estimated 8.506/7.755 "
             "bits (mean-/worst-case CDAC mismatch). It treated INL from separately "
             "sampled arrays at each code as RMS noise. DR-028 withdrew that evidence "
             "from the ENOB grade. DR-007's >7.5-bit baseline and >8.0-bit stretch are draft."
@@ -460,7 +463,8 @@ ROWS: tuple[Row, ...] = (
         ),
         notes=(
             "The 9-point deterministic transfer record checks polarity and monotonicity "
-            "at five codes. The DR-007 draft ±2 LSB candidate permits a zero-width code. "
+            "at five codes. The DR-007 draft ±2 LSB candidate admits DNL at or below "
+            "−1 LSB, so it cannot guarantee positive code widths or monotonicity. "
             "Converter-wide peak errors and positive widths require measurements across "
             "all 1,024 converter codes at the claimed conditions."
         ),
@@ -502,20 +506,22 @@ ROWS: tuple[Row, ...] = (
         spec_row="Sampling cap (CDAC unit × array)",
         status="RATIFIED",
         conditions=(
-            "sim: structural check (unit-cap geometry + per-side weight totals) "
-            "at every corner of the ratified sim record. layout: drawn/extracted "
-            "physical geometry, DRC + LVS against design/cdac/cdac_array.sch, "
-            "plus `klt precheck` on BOTH the 1 nm database grid and sky130's "
-            "5 nm manufacturing grid (gating since DR-019), single-point (no "
-            "corner sweep -- DRC/LVS/precheck are corner-invariant structural "
-            "checks, not PVT-dependent measurements)."
+            "The cited transfer record checked unit-cap geometry and per-side weight "
+            "totals once, then checked polarity and monotonicity at nine PVT points. "
+            "The current fragment check verifies both `m` and `mult` against "
+            "each bit index and the unit termination on both sides at all five codes. "
+            "Layout DRC, LVS against design/cdac/cdac_array.sch and grid prechecks "
+            "are corner-independent."
         ),
         verdict=(
-            "PASS (sim structural check, 9/9 corners) + PASS (layout: DRC clean, "
-            "LVS match, unit-cap count 1024 = 512/side x 2, common-centroid "
-            "checks all pass, precheck passes on both the 1 nm database grid "
-            "and sky130's 5 nm manufacturing grid). Drawn unit cap 8.6640 fF "
-            "vs. ratified C_u ~= 8.66 fF."
+            "PASS for drawn geometry and array population (1.9000 µm square unit, "
+            "512 units per side). Layout checks passed for DRC, "
+            "LVS, the count of 1,024 unit capacitors, common-centroid placement "
+            "and alignment to the 1 nm database and 5 nm manufacturing grids. "
+            "The 8.6640 fF sizing estimate "
+            "comes from drawn geometry. The [Step 0 plain-tt control]"
+            "(../sim/cdac-array-transfer/diagnostics/20261130-222103-8c4420e3/summary.json) "
+            "measured 8.4050 fF per unit on the nominal `f6eeac7` combined card."
         ),
         notes=(
             "Layout evidence is independent, physical confirmation of the "
@@ -899,7 +905,9 @@ BLIND_SPOTS = (
         "The historical N=40 CDAC sample used separate arrays per code. Even for "
         "Gaussian samples, the relative standard error approximation for the estimated "
         "standard deviation is 11.3% at N=40. Its applicability to per-draw absolute "
-        "peaks is unverified. The comparator offset N=24 run reports a distribution only."
+        "peaks is unverified. The historical yield report estimates 5,547 DNL and "
+        "2,666 INL samples for its requested ±0.01 precision. That campaign and the "
+        "N=24 comparator-offset distribution both lack a mismatch-activity negative control."
     ),
     (
         "`dnl_max_lsb`'s N=40 sample set fails an Anderson-Darling "

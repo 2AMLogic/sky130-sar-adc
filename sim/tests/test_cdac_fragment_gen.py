@@ -11,9 +11,12 @@ every downstream Monte Carlo draw."""
 
 from __future__ import annotations
 
+import re
 import sys
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 SIM_DIR = Path(__file__).resolve().parent.parent
 CDAC_DIR = SIM_DIR / "cdac-array-transfer"
@@ -168,14 +171,30 @@ class TestSequentialSingleArray(unittest.TestCase):
 
 class TestRunTransferStructuralSizing(unittest.TestCase):
     def test_hand_authored_fragment_parses_to_the_ratified_512_units_per_side(self):
-        """run_transfer.check_structural_sizing() reads the per-instance
-        weight token off the hand-authored fragment; it must agree with the
-        fragment's own parameter name (mult=, issue #1118) or every side
-        silently sums to 0 and the ratified-record structural check fails."""
         import run_transfer
 
         ok, problems = run_transfer.check_structural_sizing()
         self.assertTrue(ok, f"check_structural_sizing failed on the committed fragment: {problems}")
+
+    def test_rejects_incorrect_weights_at_their_bit_positions(self):
+        import run_transfer
+
+        fragment = run_transfer.FRAGMENT.read_text()
+        pairs = {"mult=128 m=128": "mult=256 m=256", "mult=256 m=256": "mult=128 m=128"}
+        swapped = re.sub(r"mult=128 m=128|mult=256 m=256", lambda m: pairs[m[0]], fragment)
+        cases = [
+            (fragment.replace("mult=256 m=256", "mult=256 m=1"), "xc_0p8: expected m=256"),
+            (swapped, "xc_0p7: expected mult=128"),
+            (re.sub(r"(Xterm_0p .* mult=1) m=1", r"\1 m=2", fragment), "xterm_0p: expected m=1"),
+        ]
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "fragment.spice"
+            for changed, problem in cases:
+                with self.subTest(problem=problem), patch.object(run_transfer, "FRAGMENT", path):
+                    path.write_text(changed)
+                    ok, problems = run_transfer.check_structural_sizing()
+                    self.assertFalse(ok)
+                    self.assertTrue(any(problem in message for message in problems), problems)
 
 
 if __name__ == "__main__":

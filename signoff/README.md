@@ -122,10 +122,12 @@ for both DRAFT rows under `spec_rows."6.analog"`. It also records the
 comparator offset/dead-band gap from DR-020. The pinned grader renders
 `unmet` / `no_evidence` for item 6 analog. The block still meets 13 of 22 items.
 
-**Evidence needed for signoff.** Issue #1118 tracks the single-array
-sampled-code campaign. Full-converter linearity and positive code widths
-require all 1,024 codes. End-to-end ENOB requires converter SINAD under
-stated input and operating conditions. Issue #1201 tracks both targets.
+**Evidence needed for signoff.** Issue #1118 tracks the sampled-code bench
+with complementary P/N banks. Both banks switch at its MSB carry. Grading
+converter linearity requires sign-gated bank drive, the sign transition,
+and positive widths across all 1,024 codes. End-to-end ENOB requires
+converter SINAD under stated input and operating conditions. Issue #1201
+tracks both targets.
 
 #### Historical grading before DR-028
 

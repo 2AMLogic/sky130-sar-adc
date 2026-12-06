@@ -180,7 +180,9 @@ card (`libs.tech/combined/continuous/models_capacitors.spice`) declares
 The corrected `mult={wt} m={wt}` gave `wt^0.500` (record
 `20261130-222103-8c4420e3`). The original #29 and #498 simulations used
 `c6d73a3` and ngspice 46. Their snapshots establish the per-code topology
-and `MF=` spelling. The scaling on that older revision remains unverified.
+and `MF=` spelling. The archived `c6d73a3` combined card has the same
+`mult=1` default and mismatch equation. The measured exponents above are
+from the ngspice 47 probe. [Card comparison in DR-028](../../spec/decision-records/DR-028-cdac-mc-deck-mult-weighting.md#decision)
 
 #### Recomputing the Step 0 exponents
 
@@ -293,11 +295,12 @@ the archived decks and logs and saves the verified evidence under the new ID.
 
 ### Disabled-control baseline
 
-On ngspice 47 with the `f6eeac7` sky130A combined library, the
-`mc_zero.request.json` local run used `tt_mm`, 1.8 V and
-`MC_MM_SWITCH=0`. Both seeds (1 and 2) gave the same sampled peaks at each
-temperature. Reset opens by 1.1 ns and selection starts at 3.9 ns in
-each slot. The top plates are sampled at 500 ns.
+The historical voltage CSV identifies `tt_mm`, 1.8 V and seeds 1 and 2.
+It is the only surviving output of the original disabled-mismatch run.
+Its simulator, PDK revision and wrapper version are unverified. Both
+seeds gave the same sampled peaks at each temperature. In the shipped
+deck, reset opens by 1.1 ns, selection starts at 3.9 ns and the top
+plates are sampled at 500 ns in each slot.
 
 | Temperature | Peak DNL (ADC LSB) | Peak INL (ADC LSB) |
 |---:|---:|---:|
@@ -315,15 +318,17 @@ That record's raw output is the CSV alone, and it states which provenance fields
 Because the campaign inputs are known to fail this control at 125 °C, the
 shipped `run_mc_klt.py --run` is expected to return an inconclusive hot INL
 and joint-yield grade; the inputs are not claimed to give a 125 °C grade.
-[`20261205-084000-125941c5`](records/20261205-084000-125941c5.md) re-ran
-the 125 °C point (same peaks, `klt 0.10.1.dev344`) and widened the bottom-plate
-switches 10x. That removed the residual (INL 0.4395 to 0.0025 LSB), so it is
-a property of the design-width switches (`nfet_01v8` W=1, `pfet_01v8` W=2).
-The mechanism and the other temperatures were not measured. The decks keep the
-design's widths; whether to widen the bench drivers is a design decision.
+At 125 °C and seed 1, widening the bottom-plate switches from 1/2 µm
+(NMOS/PMOS) to 10/20 µm reduced peak INL from 0.4395 to 0.0025 ADC LSB
+at 500 ns. Both decks used the same reset waveform. A design-width replay
+with ngspice 47 and open_pdks `f6eeac7` found 0.4338–0.4423 ADC LSB peak
+INL at five offsets from 50 to 500 ns. At 27 °C it reproduced the CSV's
+500 ns DNL/INL values. These measurements establish width sensitivity
+under the tested timing. Interactions with reset and settling remain open.
+The campaign keeps the design widths. [Requests, logs and width comparison](records/20261206-095303-f6ae2b9d.md)
 
-Reproduce from the repository root with the pinned PDK and ngspice installed.
-The wrapper used for this run was `klt 0.9.2.dev111+g978f7464fae1`.
+To repeat the original three-temperature request, run this from the repository
+root with the pinned PDK and ngspice installed.
 
 ```sh
 source sim/env.sh
