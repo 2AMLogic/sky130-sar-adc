@@ -33,7 +33,13 @@ Challenge #4's harness is developed from. The six pages are byte-unchanged
 and no §4 verdict moves. In both predecessors the padframe fixes the slot's pin
 count and the wrapper exposes one switched supply per rail. `VINP`, `VINN` and
 `VCM` use three dedicated pins. If both references also need dedicated pins,
-the ADC needs five, above the published ceiling of three.**
+the ADC needs five, above the published ceiling of three. Update
+2026-12-06: §2.2.7 re-fetches all twelve pages. `rules-4.html` is
+byte-unchanged; five other pages were republished on 2026-12-05, after the
+proposal period closed, and the new Design Status page counts 44 accepted
+proposals against up to 18 places on the harness chip. Every passage the
+earlier passes quoted is still on its page, no §2 figure moves and no §4
+verdict moves.**
 
 **Source repository**: `2AMLogic/sky130-sar-adc` (`visibility: public`,
 flipped 2026-08-25 per Epic #542 Phase 4A — confirmed via `gh repo view`
@@ -699,6 +705,154 @@ Challenge #2's 18 of 38 is one outcome, not a forecast.
 §2.2.5's finding that of the pages fetched only the FAQ carries a "voltage
 reference specification" still holds: none of the six pages above carries
 one.
+
+### 2.2.7 Sixth reconciliation pass (2026-12-06): five pages republished after the proposal period closed
+
+Issue #121 acceptance criterion 4, sixth pass. The fifth pass re-fetched the
+twelve pages on 2026-12-04 and found each unchanged. All twelve were fetched
+again on 2026-12-06 from `https://opencircuitdesign.com/chipalooza/`, and one
+page more: `challenge-4.html` now links a Design Status page from its third
+card. The server's `Last-Modified` for five of the twelve reads 2026-12-05,
+so they were republished between the two passes. `rules-4.html` is not one of
+them. They are third-party and mutable; the figures below are what they said
+on 2026-12-06, not a pinned record.
+
+| Page | Reached from | HTTP | Bytes | SHA-256 prefix | Server `Last-Modified` (GMT) |
+|---|---|---|---:|---|---|
+| `rules-4.html` | §2.2.1 | 200 | 13 704 | `120db18a` | Mon, 09 Nov 2026 18:49:58 |
+| `challenge-4.html` | §2.2.4 | 200 | 4 826 | `fefa820a` | Sat, 05 Dec 2026 19:59:40 |
+| `get-involved.html` | §2.2.3 | 200 | 4 147 | `13bef146` | Sat, 05 Dec 2026 19:59:13 |
+| `index.html` | §2.2.4 | 200 | 8 194 | `89bc92d3` | Sat, 05 Dec 2026 19:59:13 |
+| `schedule-4.html` | `challenge-4.html`, "Timeline" card | 200 | 3 118 | `2bb42584` | Sat, 05 Dec 2026 19:59:13 |
+| `faq.html` | `index.html`, site navigation | 200 | 15 787 | `296a19f4` | Sun, 23 Aug 2026 22:09:26 |
+| `challenge-2.html` | `challenge-4.html`, `get-involved.html`, `index.html`, `faq.html` | 200 | 4 698 | `5d3dcfcd` | Mon, 09 Nov 2026 18:11:30 |
+| `challenge-1.html` | `rules-4.html`, `challenge-4.html`, `index.html` | 200 | 10 276 | `446b6f10` | Mon, 09 Nov 2026 18:13:28 |
+| `challenge-3.html` | `index.html` | 200 | 3 551 | `a8f59f5b` | Sat, 05 Dec 2026 19:59:13 |
+| `challenge-5.html` | `index.html` | 200 | 1 437 | `d4cdf585` | Mon, 09 Nov 2026 18:14:22 |
+| `challenge-6.html` | `index.html` | 200 | 1 439 | `f42c2eba` | Mon, 09 Nov 2026 18:14:22 |
+| `rules-2.html` | `challenge-2.html` | 200 | 9 276 | `045fedd5` | Sun, 23 Aug 2026 21:44:38 |
+| `leaderboard-4.html` | `challenge-4.html`, "Design Status" card | 200 | 11 455 | `bdac9e2a` | Sat, 05 Dec 2026 20:14:53 |
+
+**Seven pages are unchanged**, each in bytes, in digest and in
+`Last-Modified`: `rules-4.html`, `faq.html`, `challenge-2.html`,
+`challenge-1.html`, `challenge-5.html`, `challenge-6.html` and `rules-2.html`.
+Their full digests are still the ones §2.2.2, §2.2.5 and §2.2.6 pinned. The
+governing page is among them, so every §2.2.1 to §2.2.3 figure stands: the
+resource list, the 1–3 dedicated-pin ceiling, the review weeks, and the
+proposal-content, repository and AI clauses.
+
+**Five pages changed**, each against the digest this document had recorded:
+
+| Page | As recorded through 2026-12-04 | As fetched on 2026-12-06 |
+|---|---|---|
+| `challenge-4.html` | 4 770 bytes, `3153de5b`, Mon, 09 Nov 2026 18:12:56 | 4 826 bytes, `fefa820a`, Sat, 05 Dec 2026 19:59:40 |
+| `get-involved.html` | 4 245 bytes, `6cc41a25`, Mon, 09 Nov 2026 18:14:16 | 4 147 bytes, `13bef146`, Sat, 05 Dec 2026 19:59:13 |
+| `index.html` | 8 055 bytes, `241b6b7b`, Mon, 09 Nov 2026 19:10:01 | 8 194 bytes, `89bc92d3`, Sat, 05 Dec 2026 19:59:13 |
+| `schedule-4.html` | 3 066 bytes, `ca642f9a`, Mon, 09 Nov 2026 18:50:02 | 3 118 bytes, `2bb42584`, Sat, 05 Dec 2026 19:59:13 |
+| `challenge-3.html` | 3 648 bytes, `ef4cd69a`, Mon, 09 Nov 2026 19:03:06 | 3 551 bytes, `a8f59f5b`, Sat, 05 Dec 2026 19:59:13 |
+
+Full digests of those five and of the new page, so that the next pass can
+compare byte-exactly: `challenge-4.html` sha256
+`fefa820aa37f6e420bb74b0c4c334937bb7e95cd50cdeecd2947fc495a19e3f5`
+(4 826 bytes), `get-involved.html` sha256
+`13bef146992a2484d492482d5312e7a017d8af82575cea53f0ca5f7f13c22a4b`
+(4 147 bytes), `index.html` sha256
+`89bc92d32d1c94e635f7e293328a644baf01dcbe8f6ced47bd92bda23272f6ca`
+(8 194 bytes), `schedule-4.html` sha256
+`2bb425847875eb85a5fb3cb076a817a01ed4e5db0da3c80396141dc35a168bce`
+(3 118 bytes), `challenge-3.html` sha256
+`a8f59f5be87af93ed7fa5e7b55e94700f77c921c7d195e87ad6bf7317e60c90e`
+(3 551 bytes) and `leaderboard-4.html` sha256
+`bdac9e2a3eb437dac118d5de4088c7f5ed8353f7586f1034528414c31f45f920`
+(11 455 bytes).
+
+**Every passage the earlier passes quoted from the five pages is still on
+its page, word for word.** Each was searched in the new bytes with the markup
+removed. On `challenge-4.html`: the harness paragraph §2.2.6 quotes in full,
+and the "Timeline" card's "Milestone schedule from proposals through design
+reviews and Chip Foundry tapeout". On `get-involved.html`: the two lines
+§2.2.3 grades, "List of I/O, including test ports.  Note any special
+requirements such as low resistance to the pad." and "A target specification
+with all relevant characteristics (average, minimum, maximum values as
+appropriate, and absolute limits)". On `schedule-4.html`: the twelve
+milestones of §2.2.5's table, row for row. On `index.html`: "See each
+challenge's own page above for its full milestone-by-milestone schedule." On
+`challenge-3.html`: its two sentences on the second harness. What §2.2.4 to
+§2.2.6 paraphrases without quoting was read again. With one exception, below,
+it also holds: up to 18 projects, the 1.8 V digital and 3.3 V analog supplies,
+the $1500 award split between tapeout and published measurement results,
+tapeout on May 19, 2027, the interest survey, the fossi-chat.org channel, and
+a foundry date that "may still change".
+
+**What the pages say now that this document did not record.**
+
+- **The proposal period is closed.** `challenge-4.html`: "The proposal
+  period is closed." and "44 proposals have been accepted, and the designers
+  are now working on schematic design and pre-layout verification, ahead of
+  the schematic design review in the week of December 28, 2026." This is the
+  one exception above. §2.2.4 recorded that the landing page and
+  `get-involved.html` direct applicants to email a proposal; the landing
+  page now gives that address only in its footer, for questions. §2.2.5
+  recorded the deadline as passed and left submission as an operator
+  decision. The organiser has since published the outcome of that period.
+- **More proposals were accepted than there are slots.** `leaderboard-4.html`:
+  "As noted in the rules, more proposals have been accepted than there are
+  slots on the harness chip (up to 18, with some small designs sharing a
+  slot), and slot assignments will be made at the layout design review in the
+  week of February 1, 2027." That puts numbers on the exposure §2.2.6
+  recorded without them: 44 accepted against up to 18 places. The page does
+  not say how designs will be ranked. **Status for this block: exposure
+  noted, as in §2.2.6, and not a verdict.**
+- **The accepted list.** "These are the 44 proposals accepted for Challenge
+  #4, listed alphabetically by designer." Every row carries the status
+  "Schematic design", and the repository cell of every row reads
+  "(repository link coming soon)". Six of the circuit types name an ADC. The
+  list names designers and no repository, so whether this block's proposal
+  is among the 44 cannot be read from it, and this repository records no
+  submission either way, as on 2026-12-03.
+- **Where this design stands on 2026-12-06.** Inside the "Schematic design &
+  pre-layout verification" window, which closes December 28, and 22 days
+  before the schematic design review's week. §4's "Post-layout PVT
+  simulation, full ADC" is UNMET and "DRC/LVS-clean GDS, full ADC" is
+  PARTIAL, as on 2026-12-03. The review weeks did not move.
+- **The harness repositories.** Read with `git ls-remote` on 2026-12-06:
+  `sky130_ocd_chipalooza` `main` at `408929052ca2`, the commit §2.2.6 read,
+  and `sg13cmos5l_ocd_chipalooza` `tapeout_nov_2026` at `2ef5a86964b4`, also
+  the commit §2.2.6 read. `gf180mcu_ocd_chipalooza` `main` is at
+  `64299a0d8c8c`, not the `76eea2f5be3c` §2.2.6 read; none of its files was
+  re-read this pass. The Sky130 slot wrapper, pad map and supply wiring are
+  therefore still unpublished, and §2.2.6's "What this pass does not
+  establish" stands.
+- **State of the other challenges**, now on `index.html`, `schedule-4.html`
+  and `get-involved.html`: Challenge #2 "Taped out November 9, 2026, with 18
+  analog IP blocks on the harness chip", Challenge #3 with a layout freeze on
+  December 13 and tapeout on December 14, 2026, and Challenge #5 "launching
+  January 4, 2027, with proposals due January 18, 2027". None of it bears on
+  this block's figures. `index.html` also says of the series "two more
+  rounds each for Sky130, GF180MCU, and IHP SG13CMOS5L", while its schedule
+  table lists, after Challenge #4, a GF180MCU round and an IHP round and no
+  Sky130 round. §2.2.6 stated its exposure of that table and is left as
+  stated.
+- **One inconsistency on the organiser's own site, recorded and not
+  resolved.** `get-involved.html` still closes its proposal section with
+  "Challenge #4, currently accepting proposals", and its callout says
+  Challenge #4 "is in the design phase". `challenge-4.html` says the period
+  is closed, and `challenge-3.html` says "The proposal periods for Challenge
+  #3 and Challenge #4 (Sky130) are closed". The proposal-content list §2.2.3
+  grades is unchanged.
+- **Pages not fetched.** Six more are one link away, each a page of
+  Challenge #2 or #3: `leaderboard-2.html`, `leaderboard-3.html`,
+  `projects-2.html`, `rules-3.html`, `schedule-2.html` and `schedule-3.html`.
+  A predecessor's rules are evidence for Challenge #4's mechanism and not for
+  its budget, as §2.2.6 says of `rules-2.html`.
+
+**What this pass does not establish.** No §4 verdict moves and no spec row
+is relaxed. Nothing on the five pages changes a §2.2.1 to §2.2.3 figure. The
+earlier passes pinned digests, not copies, so what the old pages said is
+known here only through what this document quoted from them; the changes
+above are therefore stated as what a page says now that this document did
+not record. The Sky130 harness is still unpublished, and the pad decision of
+§7 item 11 remains the operator's (#836).
 
 ### 2.3 What this repo's own port list is, verbatim
 
@@ -5808,6 +5962,10 @@ tracker already owns.
    November 9, 2026 as the launch date (§2.2.4). This settles the discrepancy
    in the October stub and confirms the date used in §2.
 
+    **2026-12-06 re-check.** `rules-4.html` is byte-unchanged (§2.2.7). Five
+    other pages of the set were republished on 2026-12-05, after the proposal
+    period closed. What they say is in §2.2.7, and no §2 figure moves.
+
 8. **Whole-ADC (end-to-end) code correctness is not yet demonstrated — a
    campaign exists, found real defects, several are already fixed, and the two
    remaining circuit defects (#267, #269, both issues now closed) await
@@ -8428,6 +8586,150 @@ tracker already owns.
     the day pull request #1121 merges, the citation gate fails on them and
     on item 19's fourteen until both items are rewritten to what the tree
     then holds.
+
+22. **Pull request #1219 merged, so `DR-029` and its record are now on
+    `main` (added 2026-12-06, issue #121).** Item 15 records
+    [#1219](https://github.com/2AMLogic/sky130-sar-adc/pull/1219) as an open,
+    held pull request whose files are absent from this tree. Item 21 records
+    it at `eeb85115`, with the market key at `adequate-for-catalog` (06:43Z,
+    [comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7433584573))
+    and the EE key at `request-changes` (06:54Z,
+    [comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7433719197))
+    — so only EE approval was still outstanding — and says this
+    tree's `spec/decision-records/` holds no `DR-029` file. Each was true
+    when written. The pull request merged at 11:17:13Z on 2026-12-05. All
+    times below are UTC on 2026-12-05 unless a date is given.
+
+    - **From `eeb85115` to the merge, read from the pull request's thread.**
+      At 09:56:18Z the Judge requested changes on `eeb85115`, finding that
+      "`NOISE_FSTOP_HZ = 1 GHz` therefore truncates the noise integral
+      mid-passband, well below the sub-model's own 3-dB pole"
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7436063383)).
+      The Doctor pushed `8224bd55` at 09:58:56Z and a merge of `main`, head
+      `5e286b03`
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7436117041)),
+      and the Judge approved that head at 10:09:57Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7436246819)).
+      At `5e286b03` the EE key returned `request-changes` three times
+      ([first](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7436294809))
+      and the market key `adequate-for-catalog`
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7436295081)),
+      and a second Judge review requested changes at 10:47:52Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7436710205)).
+      The Doctor pushed `baeeee20` at 10:51:42Z and a merge of `main`, head
+      `145d26f5`
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7436768992)).
+      At `145d26f5` the Judge approved twice, on two runtimes
+      ([second](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7437032813)),
+      the EE key changed to `approve`
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7436977436))
+      and the market key stayed `adequate-for-catalog`
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7436977641)).
+      At 11:16:46Z Champion wrote "Both reviewer keys approve
+      `145d26f5e8f9002bfce2ea4915990830151cf162`, so this ratification needs
+      no operator sign-off (#16708)"
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7437063075)),
+      `loom:blocked` left the pull request at 11:16:48Z, and the merge
+      followed: merge commit `4acf219f`, 74 files, 7,610 additions and 55
+      deletions.
+    - **What the merge put on `main`.** The record
+      `spec/decision-records/DR-029-comparator-ac-noise-balanced-drive-and-referral.md`
+      and its evidence,
+      `sim/comparator-decision/records/20261204-100428-0cb59e70.md`, the two
+      paths item 15 named as absent. Both are ordinary citations now, and
+      item 15's two absence markers went with the merge: 34 remain, in items
+      9 and 16 to 21. The pull request carried its own edits to this
+      document, so Section 4 moved on `main` with it. The *Comparator
+      input-referred noise* row gained a balanced-drive passage that ends
+      "**MET** baseline / **UNMET** stretch is unchanged" and a fourth
+      citation, the December record. The "Reproducing this table" note under
+      the table now reads the unscaled figures beside the legacy ones. Item
+      4's readout gained a `DR-029` line reading **proposed**. Four counts
+      moved with the new record: 57 citation pairs, 20
+      `sim/comparator-decision` records, 262 SPICE decks, and 126 of 131
+      records naming both an `ngspice` version and the `open_pdks` commit.
+    - **The `sqrt(2)` step itself did not move.** It is where item 15 lists
+      it: `differential = single_ended * (2 ** 0.5)` in
+      `sim/comparator-decision/comparator_campaigns/noise.py`, the "1000 × √2"
+      instruction for the September run in the note under §4's table, and the
+      "differential figure sqrt(2) x inoise_total" that
+      `signoff/block-manifest.json` grades. `sim/enob-estimate/run_enob.py`
+      still sets `COMPARATOR_NOISE_DIFF_V = 0.8643e-3`. `DR-029` Decision 3
+      held those citations conservative until ratification, and its
+      Consequences and Open items still gate any follow-up re-mint of the
+      published noise figures on the #350 regeneration-inclusive transient
+      noise measurement (or a recorded bound on regenerative-phase noise),
+      bounding `f_stop` (`10`/`100 GHz`) and choosing the estimator:
+      "Ratifying this record changes the measurement convention; it does not
+      by itself authorize the re-mint."
+    - **The caveat item 15 does not carry.** Item 15 reports `0.8643` becoming
+      `0.6111 mV rms` and `0.9051` becoming `0.6400 mV rms` at
+      `tt_125c_1.80v`, and "Eight of nine corners would then meet" the
+      stretch. The second Judge review at `145d26f5` noted that a reader of
+      item 15 alone "gets the margin-widening half of the story without the
+      countervailing truncation caveat", and the Doctor did not refresh the
+      item. The merged record does carry it, in a bullet headed
+      "**Band-limit caveat (1e+09 Hz upper edge)**": the archived band-edge
+      gains "fit a single pole at 2.87..4.98 GHz, so 1e+09 Hz truncates the
+      output-noise integral mid-passband", and "A single-pole extrapolation
+      of `onoise/gain_1kHz` to convergence gives 1.0192..1.4435 mV rms,
+      above the ratified `<= 1.0148 mV rms` baseline at 9/9 corners". The
+      same bullet calls that "an ESTIMATE from archived band-edge gains, not
+      a measurement". `DR-029` says the truncation error is one-signed, its
+      Decision 1 states "**This decision does not ratify the estimator or
+      the band.**", and its Open items carry the `10`/`100 GHz` re-run and
+      the estimator choice. So item 15's figures are properties of the `1 GHz`
+      integral, and its `8/9` stretch count is not a converged result.
+    - **Where ratification stands.** Under the 2026-12-03 operator ruling
+      ([`2AMLogic/loom#16708`](https://github.com/2AMLogic/loom/issues/16708),
+      item 2), "the existing reviewer keys (EE + market) are enough to ratify
+      by merge, without operator sign-off. The operator keeps a veto window
+      after the merge (revert or reopen), not a gate before it." Champion
+      recorded both reviewer key approvals at `145d26f5` at 11:16:46Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7437063075)),
+      and #1219 merged at `4acf219f` at 11:17:13Z on 2026-12-05. Ratification
+      of `DR-029` therefore took effect at that merge, subject to the
+      post-merge operator veto Champion's notice names: "within 24 hours of
+      the merge, revert it or reopen the decision". Alongside that outcome,
+      the committed `DR-029` file on `main` at `76fb5d34` still literally
+      reads `proposed` in its Status field ("Ratification is via the
+      operator's approval of the PR resolving #1213"). At this item's 10:32Z snapshot on
+      2026-12-06 (~23 hours after the merge), ratification had taken effect
+      and the 24-hour veto window was still open; no commit on `main` after
+      `4acf219f` touched `DR-029`, its evidence or
+      `signoff/block-manifest.json`, and none reverted the merge. Even with
+      ratification in effect, changing the published noise figures in
+      `signoff/block-manifest.json`, `sim/enob-estimate/run_enob.py` or §4
+      remains gated on the measurement work in `DR-029`'s Consequences and
+      Open items (#350 regeneration-inclusive transient noise measurement or
+      a recorded regenerative-phase bound, `10`/`100 GHz` `f_stop` sweep and
+      estimator choice), so this document keeps the §4 row as the merge left
+      it. Issue #1213 closed with the merge at 11:17:16Z and was reopened at
+      18:05:50Z by post-merge bookkeeping, which read the criterion
+      "Out-of-band: none; all criteria are CI-checkable." as an out-of-band
+      step and labeled the issue `loom:operator`
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/issues/1213#issuecomment-7442819989)).
+    - **The four pull requests of items 16 to 19 that are still open, heads
+      only, read live at 10:32Z on 2026-12-06.** #842 is at `8fdb2e3a`,
+      committed 2026-12-06T07:01:28Z and labeled `loom:review-requested`;
+      items 16 and 20 name `b52ec136`. #1049 is at `8cece854`, committed
+      2026-12-05T11:37:32Z and labeled `loom:pr` and `loom:blocked`; items
+      18 and 20 name `c0643d5d`. #1121 is at `7ab92e29`, committed
+      2026-12-06T10:01:21Z and labeled `loom:review-requested`; item 21
+      names `f4466291`. GitHub reports all three `MERGEABLE` / `CLEAN`.
+      #1036 is unchanged at `51de0d87`, labeled `loom:operator`, and GitHub
+      reports it `CONFLICTING`. Their review trails are not chronicled here;
+      each gets an item when it merges. None of `DR-026`, `DR-027` or
+      `DR-028` is on `main`.
+    - **Why no verdict in this document moves.** The merge restated §4's
+      noise row and kept its verdicts, and this item edits nothing outside
+      Section 7. §4 keeps **MET** baseline and **UNMET** stretch on the
+      November and September runs it cites, `signoff/block-manifest.json`
+      keeps its conservative citation, and no spec row is relaxed. The
+      record's single-pole estimate is the record's; it is not a measurement
+      and this document does not grade against it. Acceptance criterion 3
+      remains unmet, held on #103, which is open, labeled `loom:operator`
+      and was last updated 2026-11-04.
 
 
 None of the above is treated as blocking the *existence* of this document —
