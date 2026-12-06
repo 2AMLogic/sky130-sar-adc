@@ -104,6 +104,14 @@ ruling is DR-003's recommendation without modification:
   that plate gives 1.4933 % unit mismatch, above DR-019's 1.4746 % ceiling.
   The smallest drawn side meeting that ceiling under this model at zero tolerance offset (`tol_m3 = 0`) is 1.925 µm.
   Physical sizing awaits reconciliation of the mismatch models (DR-028).
+  That 1.4746 % ceiling is DR-003 Item 3's, derived for the former
+  `≤ ±1 LSB` criterion. Under DR-007's live `≤ ±2.0 LSB` candidate the same
+  derivation scales to `2 × 1.4746 % = 2.9492 %`, which the edge-corrected
+  1.4933 % meets with about 2× margin; under the former criterion it misses.
+  Which applies depends on ratification of the DR-007 candidate (#1201), so
+  the miss is conditional, not a retired or resolved finding. The disposition
+  of the ratified plate row is owned by #1201 together with the model
+  reconciliation named in DR-028's Open items.
   The old value could not satisfy sky130's 5 nm manufacturing grid (measured
   by `layout/halflsb-offset/`'s `klt precheck --grid-um 0.005` census, #495);
   [DR-019](decision-records/DR-019-cdac-unit-cap-grid-legal-plate-resize.md)
@@ -181,8 +189,12 @@ guessed:**
   yielded `0.825` for DNL and `0.925` for INL (N=40) against the former
   `≤ ±1 LSB` target at `0.99` yield. The composite ENOB estimate, which
   uses that deck’s INL, gave `8.491` bits mean-case and `7.749` bits
-  worst-case against the former `> 9.0` bit baseline. These are historical estimates. Current evidence does not establish either
-  draft target across its claimed conditions.
+  worst-case against the former `> 9.0` bit baseline. These are historical estimates from a deck whose `c6d73a3` weighting
+  DR-028 calls unverified: if that card behaved like the Step 0 card,
+  `MF=` inflated the bit sigma and the estimates were pessimistic. They
+  neither establish nor refute either draft target, and the shortfall is
+  not retired; the single-array campaign (#1118) and the converter-level
+  decision (#1201) are the open paths.
 
   **Update (2026-08-28, DR-007 via #129):** that future decision record now
   exists. [DR-007](decision-records/DR-007-revised-enob-inl-dnl-targets.md)
@@ -218,7 +230,7 @@ and the device-level evidence each number is read from:
 | Sampling cap (CDAC unit × array) | `C_u ≈ 8.66 fF` (`1.9000 µm` square plate, 5 nm-grid-legal), `2^9 = 512` positions/side | **RATIFIED** (DR-003 via #27; plate resized to a grid-legal side by DR-019 via #496) | matching-limited; kT/C floor is `≈ 415×` looser. Evidence update (DR-028): DR-019 uses drawn dimensions for 8.6640 fF and 1.4737 % unit mismatch. The nominal `libs.ref` card includes `m3_dw = −0.025 µm`, giving a 1.875 µm effective side, 8.45625 fF and 1.4933 % mismatch, above DR-019's 1.4746 % ceiling. Meeting that ceiling requires at least 1.925 µm drawn on the 5 nm grid under this model at zero tolerance offset (`tol_m3 = 0`; a negative `tol_m3` tolerance shrinks the effective side further). In the DR-028 two-array bench, where both banks switch at the MSB carry, the 1.4737 % drawn-side assumption gives a 3σ DNL of 1.41 ADC LSB. That figure is specific to the bench. In the converter the sign bit gates the banks, so one bank switches at a fixed sign and the first-order 3σ MSB-carry DNL is 0.999 ADC LSB under DR-019's drawn-side 1.4737 % assumption (1.013 ADC LSB at the edge-corrected `libs.ref` as-built 1.4933 %); converter sizing uses the sign-gated transfer and the sign boundary is evaluated separately (DR-028). At the same geometry the Step 0 combined card (`f6eeac7`) predicts 8.4050 fF and 0.2293 % at the nominal capacitor corner (`parameters_cap_nom`, the `tt`/`tt_mm` sections Step 0 loaded). The `parameters_cap_low` / `parameters_cap_high` sections shift `sw_cap_mim_ca` by about −11 % / +11.5 % and `sw_cap_mim_dw` by ∓95 nm, giving `C_u` of 6.80 fF / 10.26 fF (−19 % / +22 % against 8.4050 fF) at the same drawn plate, so the nominal combined-card gaps of 3.0 % against DR-019 and 0.61 % against `libs.ref` depend on corner. Physical sizing awaits model reconciliation. |
 | Comparator input-referred noise | `≤ 1.0148 mV rms` (baseline) / `≤ 0.5859 mV rms` (stretch) | **RATIFIED** (DR-003 via #27) | `28.86 %` / `16.67 %` of LSB; one-third of the total non-quant budget |
 | Kickback | `≤ 5 mV` peak pin disturbance into a `1 kΩ` series source impedance, single decision edge (target); stretch `≤ 2 mV` | DRAFT (new row, DR-011 candidate) | new row proposed (DR-011 via #361) against #346's baseline (`sim/comparator-decision/records/20260924-041815-afcb1b5.md`: `73.3673 mV`, `tt`/27 °C only — `≈ 14.7×` the target, `≈ 36.7×` the stretch); bound **adopted verbatim** from sibling `2AMLogic/sky130-comparator`'s DR-002-ratified row as a stated interim choice, not derived from this block's own budget; stated at the ratified corner set, evidenced at one point; ratification still open. Mitigation evaluated by [DR-014](decision-records/DR-014-comparator-kickback-mitigation-no-static-preamp.md) (#349): static preamp **not adopted** (DR-004 §1 stands) and no mitigation adopted yet. Row unchanged and still unmet, and the next gate is the common-mode / differential split (#390) |
-| Gain error, systematic | `<= 1.42 LSB` span-referred (`<= 0.139 %` of full scale), untrimmed, excluding `V_REF` error | DRAFT (new row, DR-022 candidate) | proposed by [DR-022](decision-records/DR-022-cdac-gain-error-specified-not-sized.md) via #269; method ported from gf180-sar-adc DR-0012 (equal share with the mismatch term), value re-derived from DR-003 Item 3's `1.42 LSB`. Binding condition: the full ratified PVT corner set plus the MiM r+c corners, zero mismatch. Measured `8.2–8.3 LSB` at `tt`/27 °C at `1.80 V` and `1.62 V` (`sim/full-conversion-transient/records/20260912-011519-9aaf1ca.md`, schematic; the other corners and the r+c corners are unmeasured), about `5.8×` over. Recorded, not relaxed; closure is a later DR (DR-022 Open item 2). Ratification still open |
+| Gain error, systematic | `<= 1.42 LSB` span-referred (`<= 0.139 %` of full scale), untrimmed, excluding `V_REF` error | DRAFT (new row, DR-022 candidate) | DR-028 edge-correction effect: the candidate is `3 × 32 × σ_u` at DR-019's drawn-side `σ_u = 1.4737 %` (1.42 LSB); at the edge-corrected `libs.ref` `σ_u = 1.4933 %` the same expression gives `1.4336 LSB`. The row value is unchanged and not relaxed, and its status is still DRAFT; the sizing disposition is #1201's. Proposed by [DR-022](decision-records/DR-022-cdac-gain-error-specified-not-sized.md) via #269; method ported from gf180-sar-adc DR-0012 (equal share with the mismatch term), value re-derived from DR-003 Item 3's `1.42 LSB`. Binding condition: the full ratified PVT corner set plus the MiM r+c corners, zero mismatch. Measured `8.2–8.3 LSB` at `tt`/27 °C at `1.80 V` and `1.62 V` (`sim/full-conversion-transient/records/20260912-011519-9aaf1ca.md`, schematic; the other corners and the r+c corners are unmeasured), about `5.8×` over. Recorded, not relaxed; closure is a later DR (DR-022 Open item 2). Ratification still open |
 | Power | provisional, minimise at rate | DRAFT | report, don't pre-commit |
 | Corners | −40/27/125 °C, ±10 % supply, sky130 process corners | **RATIFIED** (DR-003 via #27) | held as drafted; see the Liberty/STA scope note above |
 

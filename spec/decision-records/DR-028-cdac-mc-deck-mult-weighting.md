@@ -150,6 +150,14 @@ minimum drawn side of **1.925 µm** under this model (1.4737 % at 1.900 µm
 effective). Physical sizing awaits reconciliation with the combined card
 and the differential DNL budget. The combined card's nominal
 capacitance is 0.61 % below this edge-corrected value.
+The ratified plate row's miss is conditional on the criterion. DR-019's
+1.4746 % ceiling comes from the former `<= +-1 LSB` (DR-003 Item 3). Scaled
+to DR-007's live `<= +-2.0 LSB` candidate it is 2.9492 %, which the
+edge-corrected 1.4933 % meets with about 2x margin; it is unmet under the
+former criterion. The disposition is owned by #1201 (see the DR-007
+open item). The Gain-error row (DR-022 candidate `3 * 32 * sigma_u =
+1.42 LSB`) moves to 1.4336 LSB at 1.4933 %; the row value is unchanged and
+not relaxed.
 The INL/DNL row stays DRAFT at
 DR-007's `<= +-2.0 LSB` candidate (the former value was `<= +-1 LSB`),
 pending the operator. The campaign this record's open item describes keeps
@@ -248,9 +256,25 @@ in two stated ways:
    `klt yield` grade a lower bound. That statistic carries a 0.99 claim only
    with 368 passes out of 368 at a given temperature (see Open items).
    Adopting the sibling's fit-and-extrapolate form is also an open item.
+3. **Margin and disposition.** The sibling met its ratified `< 1 LSB`
+   row with margin (extracted worst |DNL| 0.6812 LSB) and proposed its own
+   unit-cap resize in-record (its DR-0019). This record quotes a first-order
+   3-sigma sign-gated DNL of 0.999 ADC LSB at one code of 511, at essentially
+   zero margin to the former 1 LSB criterion, before the 0.205 ADC LSB
+   deterministic residual, and defers the resize to #1201 rather than
+   proposing one.
 
 ## Open items
 
+- **Status of the first fleet run.** The shipped inputs are expected to fail
+  the 125 C disabled control (0.4395 vs 0.25 ADC LSB INL; #1230), which
+  makes hot INL, hot joint yield and the whole campaign inconclusive, and
+  the grid covers only `tt_mm` at 1.8 V. At N = 368 only 368/368 passes
+  clear the 0.99 lower bound, and at a true yield of 0.99 the design has a
+  2.48 % chance of success. Until #1230 is resolved (or 125 C is dropped)
+  and N is sized from an assumed yield with margin (720 tolerates one
+  failure), a run of these inputs is **diagnostic**: it can show the
+  `mult=` versus `MF=` effect and activity, not ratification-grade yield.
 - **Confirming campaign** (AC of #1118): `run_mc_klt.py` runs the
   `mult=` deck at `tt_mm`, -40/27/125 C, 1.8 V, n = 368 per point (1,104 temperature/draw observations) with the as-built `MF=` deck as `klt yield`'s negative control
   (n = 368). A third request repeats the fixed deck on two seeds at each temperature
