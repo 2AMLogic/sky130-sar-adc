@@ -92,6 +92,7 @@ TARGET_LIMIT_LSB = run_mc.CAMPAIGN_LIMIT_LSB
 # Allow up to one quarter of the campaign's 1 LSB limit for deterministic error.
 ZERO_PEAK_LIMIT_LSB = 0.25
 TARGET_YIELD = 0.99
+MIN_YIELD_SAMPLES = 2  # hard floor for nominal and control intervals in klt 0.8.0
 KLT_YIELD = shutil.which("klt") and Path(shutil.which("klt"))
 
 
@@ -515,20 +516,64 @@ def run_yield(doc: dict, sample_path: Path, klt_bin: Path | None) -> dict:
     return report
 
 
+def usable_samples(point: dict) -> int:
+    return len(point["samples"]) - point["samples"].count(None)
+
+
+def grade_campaign_rows(doc: dict, sample_path: Path, grader_input: Path, klt_bin: Path | None) -> dict:
+    """Submit only estimable distributions to klt and archive every observed outcome."""
+    eligible = []
+    rows = {}
+    unavailable_controls = {}
+    points = doc["measurements"]
+    for point in points:
+        name = point["name"]
+        n = usable_samples(point)
+        control = point.get("negative_control")
+        if control and (n < MIN_YIELD_SAMPLES or usable_samples(control) < MIN_YIELD_SAMPLES):
+            unavailable_controls[name] = {"verdict": "inconclusive", "n": usable_samples(control)}
+        if n < MIN_YIELD_SAMPLES:
+            rows[name] = {
+                "name": name, "unit": point["unit"], "limits": point["limits"],
+                "source_corners": point["source_corners"], "n": n, "errored": point["samples"].count(None),
+                "yield": {"empirical": {"n": n, "confidence_interval": None}},
+                "status": "insufficient_evidence", "klt_status": None,
+            }
+        elif name in unavailable_controls:
+            eligible.append({k: v for k, v in point.items() if k != "negative_control"})
+        else:
+            eligible.append(point)
+
+    if not rows and not unavailable_controls:
+        return run_yield(doc, sample_path, klt_bin)
+    sample_path.write_text(json.dumps(doc, indent=2))
+    if eligible:
+        report = run_yield({"measurements": eligible}, grader_input, klt_bin)
+        rows.update((row["name"], row) for row in report["measurements"])
+    else:
+        report = {"samples": str(sample_path.resolve().relative_to(evidence.REPO_ROOT)), "status": None}
+    for name, comparison in unavailable_controls.items():
+        rows[name]["negative_control"] = comparison
+    report["measurements"] = [rows[point["name"]] for point in points]
+    report["measurement_count"] = len(points)
+    report["klt_measurement_count"] = len(eligible)
+    return report
+
+
 def nominal_yield_bounds(doc: dict, directory: Path, klt_bin: Path | None) -> dict:
     """Grade binary limit outcomes over *all* requested draws at incomplete points."""
     scenarios = []
     for point in doc["measurements"]:
         values = point["samples"]
         missing = values.count(None)
-        if not missing:
+        if not missing or len(values) < MIN_YIELD_SAMPLES:
             continue
         name = point["name"]
         limits = point["limits"]
         observed = [int(limits["min"] <= v <= limits["max"]) for v in values if v is not None]
         ctl = point.get("negative_control")
         ctl_bin = None
-        if ctl:
+        if ctl and usable_samples(ctl) >= MIN_YIELD_SAMPLES:
             ctl_bin = {
                 "samples": [int(limits["min"] <= v <= limits["max"]) if v is not None else None for v in ctl["samples"]],
                 "description": ctl["description"],
@@ -613,7 +658,9 @@ def qualify_mismatch_grade(report: dict, samples: dict, runs: dict, bounds: dict
         )
     for metric in ("dnl", "inl"):
         comparison = by_name[f"sampled_{metric}_max_lsb_27c"].get("negative_control") or {}
-        if comparison.get("verdict") != "detected":
+        if comparison.get("verdict") == "inconclusive":
+            reasons.append(f"The 27 °C {metric.upper()} legacy-deck comparison lacks enough usable draws for an interval.")
+        elif comparison.get("verdict") != "detected":
             reasons.append(f"The 27 °C {metric.upper()} legacy-deck comparison did not detect the control.")
         by_temp = {}
         for temp in NOMINAL_TEMP_C:
@@ -651,6 +698,10 @@ def qualify_mismatch_grade(report: dict, samples: dict, runs: dict, bounds: dict
         uncertain = []
         for metric in ("dnl", "inl", "joint"):
             name = f"sampled_{metric}_max_lsb_{temp:g}c"
+            if decided_counts[metric] < MIN_YIELD_SAMPLES:
+                invalid_rows.add(name)
+                reasons.append(f"{metric.upper()} at {temp:g} °C has {decided_counts[metric]} usable draws. "
+                               f"A yield interval requires at least {MIN_YIELD_SAMPLES}.")
             if name not in bounds:
                 continue
             cases = bounds[name]
@@ -678,13 +729,13 @@ def qualify_mismatch_grade(report: dict, samples: dict, runs: dict, bounds: dict
     if reasons:
         for name in invalid_rows:
             row = by_name[name]
-            row["klt_status"] = row["status"]
+            row.setdefault("klt_status", row["status"])
             row["status"] = "insufficient_evidence"
         report["status"] = "fail" if any(row["status"] == "fail" for row in by_name.values()) else "insufficient_evidence"
     for name, row in by_name.items():
         comparison = row.get("negative_control")
         metric = name.split("_")[1]
-        if comparison and (not comparable or not complete_by_metric[metric] or name in inconclusive_controls):
+        if comparison and comparison["verdict"] != "inconclusive" and (not comparable or not complete_by_metric[metric] or name in inconclusive_controls):
             comparison["klt_verdict"] = comparison["verdict"]
             comparison["verdict"] = "inconclusive"
 
@@ -759,9 +810,6 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
     except (ValueError, KeyError, OSError) as err:
         raise SystemExit(f"refusing to record: {err}") from err
     fixed, control = samples["mc_fixed"], samples["mc_mf"]
-    matched = [s for s in fixed if s["temp_c"] in CONTROL_TEMP_C]
-    if not any(any(s["decided"].values()) for s in matched):
-        raise SystemExit("refusing to record: mc_fixed has zero measurable draws at the control PVT point")
     for dest, raw in attachments.items():
         dest.parent.mkdir(parents=True, exist_ok=True)
         if dest.exists():
@@ -797,7 +845,7 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
                     "samples": [s[metric] if s["decided"][metric] else None for s in control], "description": desc,
                 }
             doc["measurements"].append(point)
-    yield_report = run_yield(doc, yield_json.with_suffix(".samples.json"), klt_bin)
+    yield_report = grade_campaign_rows(doc, yield_json.with_suffix(".samples.json"), run_dir / "grader-input.json", klt_bin)
     bounds = nominal_yield_bounds(doc, YIELD_DIR, klt_bin)
     qualify_mismatch_grade(yield_report, samples, runs, bounds)
     yield_json.write_text(json.dumps(yield_report, indent=2))
@@ -869,8 +917,10 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
             peaks = ", ".join(f"{v:.6g}" if v is not None else "unmeasurable" for v in point["disabled_peaks_lsb"])
             a(f"  - {temp} °C {metric.upper()}: {point['verdict']} "
               f"(disabled peaks [{peaks}] LSB, {point['distinct_enabled_peaks']} distinct enabled peaks).")
+    native_grade = yield_report["klt_status"] or "unavailable"
+    native_count = yield_report.get("klt_measurement_count", len(yield_report["measurements"]))
     a(f"- **Mismatch yield grade** is `{yield_report['status']}`. "
-      f"The statistical grade from `klt yield` is `{yield_report['klt_status']}`.")
+      f"The statistical grade from `klt yield` is `{native_grade}` ({native_count} of 9 rows graded).")
     for reason in controls["reasons"]:
         a(f"  - {reason}")
     for member, model in controls["executed_pdks"].items():
@@ -943,14 +993,16 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
         nc = m.get("negative_control") or {}
         ncy = ((nc.get("yield") or {}).get("empirical") or {})
         ncci = ncy.get("confidence_interval") or {}
-        comparison = (f"{ncy.get('estimate', float('nan')):.4f} [{ncci.get('low', float('nan')):.4f}, "
-                      f"{ncci.get('high', float('nan')):.4f}] **{nc.get('verdict')}**" if nc else "—")
-        a(
-            f"| `{m['name']}` | {m['status']} | {m.get('n')} | {emp.get('estimate', float('nan')):.4f} [{ci.get('low', float('nan')):.4f}, "
-            f"{ci.get('high', float('nan')):.4f}] | {cap.get('cpk')} | {cap.get('sigma_to_spec')} | {ss.get('verdict')} "
-            f"(required_n={ss.get('required_n')}, required_n_for_target={ss.get('required_n_for_target')}, method={ss.get('method')}) | "
-            f"{comparison} |"
-        )
+        comparison = "—"
+        if nc:
+            comparison = (f"{ncy['estimate']:.4f} [{ncci['low']:.4f}, {ncci['high']:.4f}]"
+                          if ncci else "unavailable")
+            comparison += f" **{nc['verdict']}**"
+        interval = f"{emp['estimate']:.4f} [{ci['low']:.4f}, {ci['high']:.4f}]" if ci else "unavailable"
+        size = (f"{ss['verdict']} (required_n={ss.get('required_n')}, required_n_for_target={ss.get('required_n_for_target')}, "
+                f"method={ss.get('method')})" if ss else "—")
+        a(f"| `{m['name']}` | {m['status']} | {m.get('n')} | {interval} | {cap.get('cpk', '—')} | "
+          f"{cap.get('sigma_to_spec', '—')} | {size} | {comparison} |")
     a("")
     if bounds:
         a("The following 95% lower confidence limits use every requested nominal draw. "

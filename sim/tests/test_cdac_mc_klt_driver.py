@@ -425,7 +425,7 @@ class TestCampaignRecord(unittest.TestCase):
         self.assertEqual(grade["mismatch_controls"]["legacy_control_draws"], {"measurable": 1, "requested": 2})
         for row in grade["measurements"]:
             if row["negative_control"]:
-                self.assertEqual(row["negative_control"], {"verdict": "inconclusive", "klt_verdict": "detected"})
+                self.assertEqual(row["negative_control"], {"verdict": "inconclusive", "n": 1})
 
     def passing_nominal_with_native_grader(self, n):
         self.grader.stop()
@@ -636,33 +636,105 @@ class TestCampaignRecord(unittest.TestCase):
         self.assertFalse((self.root / "netlist-snapshots/test-run.spice").exists())
         self.assertTrue((self.inputs / run_mc_klt.FIXED_REQUEST).exists())
 
-    @unittest.skipUnless(os.environ.get("CDAC_KLT_YIELD_BIN"), "set CDAC_KLT_YIELD_BIN to the sim/yield-requirements.txt binary")
-    def test_native_yield_error_at_one_temperature_rolls_back_and_can_retry(self):
-        self.grader.stop()
-        klt = Path(os.environ["CDAC_KLT_YIELD_BIN"]).resolve()
-        env = run_mc_klt.evidence
-        self.enterContext(patch.object(env, "git_info", return_value=env.git_info()))
-        self.enterContext(patch.object(env, "REPO_ROOT", self.root))
-        corners = self.reports["mc_fixed"]["corners"]
-        for temp in (-40, 125):
-            with self.subTest(temp=temp):
-                for c in corners:
-                    c["status"] = "error" if c["temperature_c"] == temp else "pass"
-                with self.assertRaisesRegex(SystemExit, "(?s)klt yield failed.*0 usable sample"):
-                    self.record(klt_bin=klt)
-                self.assertTrue(self.inputs.is_dir())
-                self.assertTrue((self.root / "mc_fixed.json").is_file())
-                for directory in ("records", "netlist-snapshots", "yield-reports"):
-                    self.assertFalse(any((self.root / directory).glob("test-run.*")))
-        for c in corners:
-            c["status"] = "pass"
+    @unittest.skipUnless(os.environ.get("CDAC_KLT_YIELD_BIN"), "requires the pinned native yield tool")
+    def test_sparse_nominal_rows_preserve_observations_and_qualified_failures(self):
+        klt = self.passing_nominal_with_native_grader(n=368)
+        cold = self.reports["mc_fixed"]["corners"][0]
+        self.assertEqual(cold["temperature_c"], -40)
+        for corner in [cold, *self.reports["mc_mf"]["corners"]]:
+            next(m for m in corner["measurements"] if m["name"] == "vtop_p_1")["value"] += 0.010
+        self.write_logs()
+        for temp, usable in ((125, 0), (125, 1), (27, 0)):
+            with self.subTest(temp=temp, usable=usable):
+                for corner in self.reports["mc_fixed"]["corners"]:
+                    missing = corner["temperature_c"] == temp and corner["monte_carlo"]["sample_index"] >= usable
+                    corner["status"] = "error" if missing else "pass"
+                run = self.run.with_name(f"sparse-{temp}-{usable}")
+                shutil.copytree(self.inputs, run / "inputs")
+                self.assertEqual(self.record(run, klt_bin=klt), 0)
+                report = self.grade(run.name)
+                rows = {m["name"]: m for m in report["measurements"]}
+                samples = json.loads((self.yields / f"{run.name}.samples.json").read_text())
+                archive = {m["name"]: m["samples"] for m in samples["measurements"]}
+                md = (self.root / "records" / f"{run.name}.md").read_text()
+                self.assertEqual(len(rows), 9)
+                self.assertEqual(rows.keys(), archive.keys())
+                self.assertEqual(self.root / report["samples"], run / "grader-input.json")
+                submitted = json.loads((run / "grader-input.json").read_text())
+                self.assertEqual(len(submitted["measurements"]), 6)
+                self.assertTrue(all(not m["name"].endswith(f"_{temp}c") for m in submitted["measurements"]))
+                for metric in ("dnl", "inl", "joint"):
+                    name = f"sampled_{metric}_max_lsb_{temp}c"
+                    row = rows[name]
+                    self.assertEqual(len(archive[name]), 368)
+                    self.assertEqual(archive[name].count(None), 368 - usable)
+                    self.assertEqual(row["status"], "insufficient_evidence")
+                    self.assertEqual(row["n"], usable)
+                    self.assertIsNone(row["yield"]["empirical"]["confidence_interval"])
+                    self.assertIsNone(row["klt_status"])
+                    self.assertIn(f"| `{name}` | insufficient_evidence | {usable} | unavailable", md)
+                cold_row = rows["sampled_dnl_max_lsb_-40c"]
+                self.assertLess(cold_row["yield"]["empirical"]["confidence_interval"]["low"], 0.99)
+                if temp == 27:
+                    self.assertEqual(cold_row["klt_status"], "fail")
+                    self.assertEqual(report["status"], "insufficient_evidence")
+                    self.assertEqual(rows["sampled_dnl_max_lsb_27c"]["negative_control"]["verdict"], "inconclusive")
+                else:
+                    self.assertEqual(cold_row["status"], "fail")
+                    self.assertEqual(report["status"], "fail")
+
+    @unittest.skipUnless(os.environ.get("CDAC_KLT_YIELD_BIN"), "requires the pinned native yield tool")
+    def test_sparse_control_and_mixed_metric_counts_keep_available_intervals(self):
+        klt = self.passing_nominal_with_native_grader(n=3)
+        self.write_logs()
+        # One hot draw has an ambiguous DNL and a definite INL failure. Joint is decided.
+        hot = [c for c in self.reports["mc_fixed"]["corners"] if c["temperature_c"] == 125]
+        volts = TestRoundingAwareDecisions.plate_voltages(extra_inl_lsb=1.2)
+        hot[0]["measurements"] = [{"name": name, "value": value} for name, value in volts.items()]
+        self.write_log("mc_fixed", hot[0], ".5e")
+        hot[2]["status"] = "error"
+        for corner in self.reports["mc_mf"]["corners"][1:]:
+            corner["status"] = "error"
         self.assertEqual(self.record(klt_bin=klt), 0)
-        report = json.loads((self.yields / "test-run.json").read_text())
+        report = self.grade()
+        rows = {m["name"]: m for m in report["measurements"]}
+        self.assertEqual(report["status"], "insufficient_evidence")
+        self.assertEqual(report["klt_measurement_count"], 8)
+        for metric, n in (("dnl", 1), ("inl", 2), ("joint", 2)):
+            row = rows[f"sampled_{metric}_max_lsb_125c"]
+            self.assertEqual(row["n"], n)
+            self.assertEqual(row["yield"]["empirical"]["confidence_interval"] is None, n == 1)
+            matched = rows[f"sampled_{metric}_max_lsb_27c"]
+            self.assertIsNotNone(matched["yield"]["empirical"]["confidence_interval"])
+            self.assertEqual(matched["negative_control"], {"verdict": "inconclusive", "n": 1})
+
+    @unittest.skipUnless(os.environ.get("CDAC_KLT_YIELD_BIN"), "requires the pinned native yield tool")
+    def test_one_requested_draw_preserves_all_rows_without_a_native_grade(self):
+        klt = self.passing_nominal_with_native_grader(n=1)
+        self.write_logs()
+        self.assertEqual(self.record(klt_bin=klt), 0)
+        report = self.grade()
+        self.assertEqual(report["status"], "insufficient_evidence")
+        self.assertIsNone(report["klt_status"])
+        self.assertEqual(report["klt_measurement_count"], 0)
         self.assertEqual(len(report["measurements"]), 9)
-        self.assertEqual(report["klt_status"], "fail")  # the empirical yield misses the target
-        self.assertEqual(report["status"], "insufficient_evidence")  # legacy control is indistinguishable
-        self.assertTrue(any("legacy-deck comparison" in r for r in report["mismatch_controls"]["reasons"]))
-        self.assertTrue((self.root / "records/test-run.md").is_file())
+        self.assertTrue(all(row["n"] == 1 and row["klt_status"] is None for row in report["measurements"]))
+        self.assertFalse((self.run / "grader-input.json").exists())
+
+    @unittest.skipUnless(os.environ.get("CDAC_KLT_YIELD_BIN"), "requires the pinned native yield tool")
+    def test_grader_execution_error_rolls_back_and_can_retry(self):
+        klt = self.passing_nominal_with_native_grader(n=2)
+        self.write_logs()
+        self.reports["mc_fixed"]["corners"][0]["status"] = "error"
+        with self.assertRaisesRegex(SystemExit, "klt yield failed"):
+            self.record(klt_bin=Path(shutil.which("false")))
+        self.assertFalse((self.run / "grader-input.json").exists())
+        self.assertTrue(self.inputs.is_dir())
+        self.assertTrue((self.root / "mc_fixed.json").is_file())
+        for directory in ("records", "netlist-snapshots", "yield-reports"):
+            self.assertFalse(any((self.root / directory).glob("test-run.*")))
+        self.assertEqual(self.record(klt_bin=klt), 0)
+        self.assertEqual(len(self.grade()["measurements"]), 9)
 
     def test_sampled_inl_can_miss_full_code_peak(self):
         mc = run_mc_klt.run_mc

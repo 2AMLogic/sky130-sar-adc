@@ -105,11 +105,14 @@ items.
    unit sigma of 0.2366 %, the first-order fixed-sign model predicts 0.0535
    ADC LSB for signed DNL at the 255→256 carry. These statistics cover
    different code populations and bank switching patterns. Without within-bit
-   averaging, high weights have excess variance. Drawing a new array at
-   each code also removes the cancellation between positively correlated
-   code errors in a step or endpoint residual. These effects favor larger
-   mismatch peaks in the legacy bench. Measuring the converter bias in peak errors, yield and composite ENOB requires the single-array
-   transfer and its covariance across codes.
+   averaging, high weights have excess variance. Redrawing the array at
+   each code also removes the covariance term in the variance of a step,
+   `Var(V₂ − V₁) = Var(V₂) + Var(V₁) − 2 Cov(V₂,V₁)`. At fixed unit
+   mismatch in an ideal unloaded bank, 255→256 selects disjoint capacitor
+   sets, so independent arrays reduce the step variance. At 384→385 the
+   selections overlap and independent arrays increase it. The direction
+   of the bias in sampled peaks remains open. Quantifying the effects on
+   peaks, yield and composite ENOB requires a controlled comparison.
    [Legacy peak statistics](../../sim/cdac-array-transfer/records/20261001-124049-5207381.md).
    [Historical PDK release, `common.tar.zst`](https://github.com/efabless/volare/releases/tag/sky130-c6d73a35f524070e85faff4a6a9eef49553ebc2b).
    The Step 0 combined-library card at open_pdks `f6eeac7` has
@@ -384,6 +387,10 @@ statistic and the evidence available for a sizing decision.
   the affected metric and its joint yield at that temperature inconclusive. The campaign grade is
   `insufficient_evidence` unless another row fails on qualified evidence, in which case the
   qualified `fail` is preserved and both row outcomes are reported.
+  A metric with fewer than two usable nominal draws has no empirical yield
+  interval. The recorder archives its count and any observed peaks alongside
+  the other rows. An unavailable marginal comparison at 27 °C leaves the
+  whole campaign inconclusive.
   When nominal draws are missing, the recorder checks the 95% lower yield limit with every missing
   outcome counted as a failure and again as a pass. If the two cases disagree on the 99% target,
   the affected yield is inconclusive and the campaign follows the same precedence

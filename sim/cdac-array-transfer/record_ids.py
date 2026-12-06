@@ -19,6 +19,8 @@ def reserve_record(experiment: Path, record_id: str, *, run_dir: Path | None = N
         experiment / "yield-reports" / f"{record_id}.json",
         experiment / "yield-reports" / f"{record_id}.samples.json",
     ]
+    if run_dir is not None:
+        publication_files.append(run_dir / "grader-input.json")
     artifact_dirs = [experiment / folder / record_id for folder in ("diagnostics", "mc-draws", "corners")]
     submitted = experiment / "klt-sim" / record_id
     if submitted.resolve() != run_dir:

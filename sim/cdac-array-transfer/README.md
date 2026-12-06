@@ -276,9 +276,15 @@ the ngspice log and saves the verified decks and logs in the member's
 the Step 0 PDK revision. The Environment section reports worker provenance
 for the fleet data when available.
 
-Recording requires a completed `klt yield` grade for all nine measurements.
-If grading fails, correct the inputs or tool and retry the same run ID.
-The campaign JSON retains the statistical result in `klt_status`. Its
+The recorder archives all nine sample series. A row with zero or one usable
+nominal draw reports its count, an unavailable interval and
+`insufficient_evidence`. The native grader evaluates the remaining rows.
+A legacy control with fewer than two usable draws has an unavailable comparison.
+When the grader uses a subset, the run directory retains its exact input in
+`grader-input.json`.
+If the grader itself fails, correct the inputs or tool and retry the same run ID.
+The campaign JSON retains the native grade over the submitted rows in
+`klt_status` (null when none could be graded). Its
 `status` and all nine measurement statuses read `insufficient_evidence`
 if the 27 °C activity check fails, the legacy control has missing draws,
 either marginal comparison is undetected, or any member or shard lacks a verified match to the executed Step 0 sky130A
@@ -289,7 +295,7 @@ In `nominal_draws_by_temp_c` and `legacy_control_draws`, a draw is measurable wh
 both its DNL and its INL are decided. Each yield estimate and interval uses its own
 decided draws, counted in `decided_by_metric`. A definite failure of either marginal
 decides the joint outcome even when the other marginal is ambiguous.
-For each incomplete DNL, INL or joint row, `requested_draw_yield_bounds` reports the
+For each incomplete DNL, INL or joint row with at least two requested draws, `requested_draw_yield_bounds` reports the
 empirical yield and 95% interval over all requested draws with every missing outcome
 counted first as a failure and then as a pass. If only the latter case supports
 99% yield at 95% confidence, that row reads `insufficient_evidence`. For example,
