@@ -385,10 +385,105 @@ class TestCampaignRecord(unittest.TestCase):
                 self.assertEqual((best["n"], best["estimate"]), (400, 1.0))
                 self.assertLess(worst["confidence_interval"]["low"], run_mc_klt.TARGET_YIELD)
                 self.assertGreaterEqual(best["confidence_interval"]["low"], run_mc_klt.TARGET_YIELD)
+                self.assertEqual(worst["negative_control_verdict"], "detected")
             else:
                 self.assertEqual(row["status"], "pass")
                 self.assertNotIn("requested_draw_yield_bounds", row)
             self.assertIn(f"| `{row['name']}` | {row['status']} |", md)
+
+    @unittest.skipUnless(os.environ.get("CDAC_KLT_YIELD_BIN"), "requires the pinned native yield tool")
+    def test_one_missing_nominal_draw_cannot_qualify_an_inconclusive_control(self):
+        klt = self.passing_nominal_with_native_grader(n=600)
+        for corner in self.reports["mc_mf"]["corners"][:9]:
+            peak = next(m for m in corner["measurements"] if m["name"] == "vtop_p_1")
+            peak["value"] += 2 * run_mc_klt.run_mc.RATIFIED_LSB_V
+        last_27 = next(c for c in self.reports["mc_fixed"]["corners"]
+                       if c["temperature_c"] == 27 and c["monte_carlo"]["sample_index"] == 599)
+        orig_peak = next(m for m in last_27["measurements"] if m["name"] == "vtop_p_1")["value"]
+        for label, status, extra_lsb, raw_ctl, pub_ctl, raw_grade in (
+            ("missing", "error", 0.0, "detected", "inconclusive", "pass"),
+            ("outside_limit", "pass", 2.0, "not_detected", "not_detected", "pass"),
+        ):
+            with self.subTest(label=label):
+                run = self.run.with_name(f"control-nom-{label}")
+                shutil.copytree(self.inputs, run / "inputs")
+                last_27["status"] = status
+                next(m for m in last_27["measurements"] if m["name"] == "vtop_p_1")["value"] = (
+                    orig_peak + extra_lsb * run_mc_klt.run_mc.RATIFIED_LSB_V
+                )
+                self.write_logs()
+                self.assertEqual(self.record(run, klt_bin=klt), 0)
+                grade = self.grade(run.name)
+                self.assertEqual(grade["klt_status"], raw_grade)
+                self.assertEqual(grade["status"], "insufficient_evidence")
+                for row in grade["measurements"]:
+                    self.assertEqual(row["status"], "insufficient_evidence")
+                    if row["name"].endswith("_27c"):
+                        ctl = row["negative_control"]
+                        self.assertEqual(ctl.get("klt_verdict", ctl["verdict"]), raw_ctl)
+                        self.assertEqual(ctl["verdict"], pub_ctl)
+                        if label == "missing":
+                            bounds = row["requested_draw_yield_bounds"]
+                            self.assertGreaterEqual(bounds["missing_fail"]["confidence_interval"]["low"],
+                                                    run_mc_klt.TARGET_YIELD)
+                            self.assertGreaterEqual(bounds["missing_pass"]["confidence_interval"]["low"],
+                                                    run_mc_klt.TARGET_YIELD)
+                            self.assertEqual(bounds["missing_fail"]["negative_control_verdict"], "not_detected")
+                            self.assertEqual(bounds["missing_pass"]["negative_control_verdict"], "detected")
+
+    def test_missing_nominal_draw_invalidates_ambiguous_control_without_native_tool(self):
+        self.make_reports(n=3)
+        last_27 = next(c for c in self.reports["mc_fixed"]["corners"]
+                       if c["temperature_c"] == 27 and c["monte_carlo"]["sample_index"] == 2)
+        last_27["status"] = "error"
+        self.write_logs()
+
+        def scripted_yield(doc, sample_path, klt_bin):
+            sample_path.write_text(json.dumps(doc))
+            rows = []
+            for m in doc["measurements"]:
+                name = m["name"]
+                if name.endswith(".missing_fail"):
+                    rows.append({
+                        "name": name, "status": "pass",
+                        "yield": {"empirical": {"n": 600, "estimate": 599 / 600,
+                                                "confidence_interval": {"low": 0.990749, "high": 0.999958}}},
+                        "negative_control": {"verdict": "not_detected"} if "negative_control" in m else None,
+                    })
+                elif name.endswith(".missing_pass"):
+                    rows.append({
+                        "name": name, "status": "pass",
+                        "yield": {"empirical": {"n": 600, "estimate": 1.0,
+                                                "confidence_interval": {"low": 0.993871, "high": 1.0}}},
+                        "negative_control": {"verdict": "detected"} if "negative_control" in m else None,
+                    })
+                else:
+                    rows.append({
+                        "name": name, "status": "pass",
+                        "yield": {"empirical": {"n": 599 if name.endswith("_27c") else 600, "estimate": 1.0,
+                                                "confidence_interval": {"low": 0.993861, "high": 1.0}}},
+                        "negative_control": ({
+                            "verdict": "detected",
+                            "yield": {"empirical": {"n": 600, "estimate": 591 / 600,
+                                                    "confidence_interval": {"low": 0.971717, "high": 0.993119}}},
+                        } if "negative_control" in m else None),
+                    })
+            return {"status": "pass", "measurements": rows}
+
+        self.grader.stop()
+        with patch.object(run_mc_klt, "run_yield", side_effect=scripted_yield):
+            self.assertEqual(self.record(), 0)
+        grade = self.grade()
+        self.assert_inconclusive(grade)
+        for row in grade["measurements"]:
+            if row["name"].endswith("_27c"):
+                self.assertEqual(row["negative_control"]["klt_verdict"], "detected")
+                self.assertEqual(row["negative_control"]["verdict"], "inconclusive")
+                self.assertEqual(row["requested_draw_yield_bounds"]["missing_fail"]["negative_control_verdict"],
+                                 "not_detected")
+        md = (self.root / "records/test-run.md").read_text()
+        self.assertIn("legacy-deck control comparison inconclusive", md)
+        self.assertIn("not_detected", md)
 
     @unittest.skipUnless(os.environ.get("CDAC_KLT_YIELD_BIN"), "requires the pinned native yield tool")
     def test_two_failed_controls_with_366_missing_or_within_limit(self):

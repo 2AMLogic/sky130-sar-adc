@@ -466,10 +466,20 @@ def nominal_yield_bounds(doc: dict, directory: Path, klt_bin: Path | None) -> di
         name = point["name"]
         limits = point["limits"]
         observed = [int(limits["min"] <= v <= limits["max"]) for v in values if v is not None]
+        ctl = point.get("negative_control")
+        ctl_bin = None
+        if ctl:
+            ctl_bin = {
+                "samples": [int(limits["min"] <= v <= limits["max"]) if v is not None else None for v in ctl["samples"]],
+                "description": ctl["description"],
+            }
         for case, outcome in (("missing_fail", 0), ("missing_pass", 1)):
-            scenarios.append({"name": f"{name}.{case}", "unit": "within limit",
-                              "limits": {"min": 1, "target_yield": limits["target_yield"]},
-                              "samples": observed + [outcome] * missing})
+            scenario = {"name": f"{name}.{case}", "unit": "within limit",
+                        "limits": {"min": 1, "target_yield": limits["target_yield"]},
+                        "samples": observed + [outcome] * missing}
+            if ctl_bin is not None:
+                scenario["negative_control"] = ctl_bin
+            scenarios.append(scenario)
     if not scenarios:
         return {}
     # These are hypothetical limit outcomes. Keep the archived voltage-derived
@@ -479,7 +489,10 @@ def nominal_yield_bounds(doc: dict, directory: Path, klt_bin: Path | None) -> di
     bounds = {}
     for row in report["measurements"]:
         name, case = row["name"].rsplit(".", 1)
-        bounds.setdefault(name, {})[case] = row["yield"]["empirical"]
+        entry = dict(row["yield"]["empirical"])
+        if row.get("negative_control") is not None:
+            entry["negative_control_verdict"] = row["negative_control"]["verdict"]
+        bounds.setdefault(name, {})[case] = entry
     return bounds
 
 
@@ -502,6 +515,32 @@ def qualify_mismatch_grade(report: dict, samples: dict, runs: dict, bounds: dict
     by_name = {m["name"]: m for m in report["measurements"]}
     invalid_rows = set()
     invalid_points = []
+    inconclusive_controls = set()
+    uncertain_marginal_controls = []
+    for metric in ("dnl", "inl", "joint"):
+        name = f"sampled_{metric}_max_lsb_27c"
+        comparison = by_name[name].get("negative_control") or {}
+        if comparison.get("verdict") == "detected" and name in bounds:
+            worst_case = bounds[name]["missing_fail"]
+            worst_ctl = worst_case.get("negative_control_verdict")
+            if worst_ctl is None:
+                ctl_high = (((comparison.get("yield") or {}).get("empirical") or {})
+                            .get("confidence_interval") or {}).get("high")
+                worst_low = (worst_case.get("confidence_interval") or {}).get("low")
+                if ctl_high is not None and worst_low is not None:
+                    worst_ctl = "detected" if worst_low > ctl_high else "not_detected"
+            if worst_ctl is not None and worst_ctl != "detected":
+                inconclusive_controls.add(name)
+                if metric in ("dnl", "inl"):
+                    uncertain_marginal_controls.append(metric.upper())
+    if uncertain_marginal_controls:
+        draws_27 = nominal_by_temp[27]
+        count_27 = sum(s["ok"] for s in draws_27)
+        reasons.append(
+            f"Only {count_27}/{len(draws_27)} nominal draws were measurable at 27 °C. "
+            f"Assigning missing outcomes as failures leaves the 27 °C {', '.join(uncertain_marginal_controls)} "
+            "legacy-deck control comparison inconclusive."
+        )
     for metric in ("dnl", "inl"):
         comparison = by_name[f"sampled_{metric}_max_lsb_27c"].get("negative_control") or {}
         if comparison.get("verdict") != "detected":
@@ -556,10 +595,11 @@ def qualify_mismatch_grade(report: dict, samples: dict, runs: dict, bounds: dict
             row = by_name[name]
             row["klt_status"] = row["status"]
             row["status"] = "insufficient_evidence"
-            comparison = row.get("negative_control")
-            if comparison and (not comparable or not complete):
-                comparison["klt_verdict"] = comparison["verdict"]
-                comparison["verdict"] = "inconclusive"
+    for name, row in by_name.items():
+        comparison = row.get("negative_control")
+        if comparison and (not comparable or not complete or name in inconclusive_controls):
+            comparison["klt_verdict"] = comparison["verdict"]
+            comparison["verdict"] = "inconclusive"
 
 
 def provenance_for(record_id: str, netlist_text: str, submitter: dict) -> evidence.ProvenanceInfo:
@@ -816,13 +856,15 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
     a("")
     if bounds:
         a("The following 95% lower confidence limits use every requested nominal draw. "
-          "The two cases assign all missing outcomes outside or inside the sampled limit.")
+          "The two cases assign all missing outcomes outside or inside the sampled limit; "
+          "the conservative case also qualifies the 27 °C legacy-deck control comparisons.")
         a("")
-        a("| measurement | all missing fail | all missing pass |")
-        a("|---|---:|---:|")
+        a("| measurement | all missing fail | all missing pass | control under all missing fail |")
+        a("|---|---:|---:|---|")
         for name, cases in bounds.items():
+            ctl_v = cases["missing_fail"].get("negative_control_verdict") or "—"
             a(f"| `{name}` | {cases['missing_fail']['confidence_interval']['low']:.6f} | "
-              f"{cases['missing_pass']['confidence_interval']['low']:.6f} |")
+              f"{cases['missing_pass']['confidence_interval']['low']:.6f} | {ctl_v} |")
         a("")
     for w in yield_report.get("warnings", []):
         a(f"- klt yield warning: {w}")

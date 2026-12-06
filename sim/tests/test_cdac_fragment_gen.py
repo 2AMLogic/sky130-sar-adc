@@ -70,6 +70,79 @@ class TestGenFragmentStructural(unittest.TestCase):
             self.assertAlmostEqual(fit["alpha_two_point"], 0.5)
             self.assertAlmostEqual(fit["alpha_fit"], 0.5)
 
+    def test_probe_distinguishes_shared_per_parse_draws_from_independent_draws(self):
+        import random
+        from types import SimpleNamespace
+        import probe_bit_weight_scaling as probe
+
+        replicas = 4
+        seeds = [1, 2, 3, 4]
+        insts = probe.instances(replicas)
+        c_u = 8.405e-15
+        nominal = {i: i.wt * c_u for i in insts}
+        card = {"sw_cap_mim_ca": 2e-15, "sw_cap_mim_dw": 1.5e-7, "sw_mm_cmim": 4.7e-3}
+
+        def make_runs(shared: bool) -> list:
+            rng = random.Random(20261206)
+            seed_devs = [-0.003, -0.001, 0.001, 0.003]
+            mm_runs = []
+            for seed, sdev in zip(seeds, seed_devs):
+                vals = {}
+                for i in insts:
+                    dev = sdev if shared else rng.gauss(0.0, 0.0023)
+                    scale = (1.0 / (i.wt ** 0.5)) if i.form in ("deck", "mult") else 1.0
+                    vals[i] = nominal[i] * (1.0 + dev * scale)
+                mm_runs.append(probe.Run(probe.MISMATCH_CORNER, seed, f"mm_seed{seed}", "* deck", "", vals))
+            runs = list(mm_runs)
+            runs.append(probe.Run(probe.MISMATCH_CORNER, seeds[0], f"mm_seed{seeds[0]}_repeat", "* deck", "", dict(mm_runs[0].values)))
+            for seed in seeds[:2]:
+                runs.append(probe.Run(probe.PLAIN_CORNER, seed, f"plain_seed{seed}", "* plain", "", dict(nominal)))
+            return runs
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            vroot = root / "pdk"
+            model_file = vroot / "models_capacitors.spice"
+            model_file.parent.mkdir(parents=True)
+            info = SimpleNamespace(variant_dir=vroot)
+            card_defs = [(model_file, 101, ".subckt sky130_fd_pr__cap_mim_m3_1 c0 c1 mult=1")]
+
+            with (patch.object(probe, "EXPERIMENT_DIR", root),
+                  patch.object(probe.evidence, "new_record_id", side_effect=["shared-run", "indep-run"])):
+                shared_runs = make_runs(shared=True)
+                an_shared = probe.analyze(shared_runs, replicas)
+                self.assertAlmostEqual(an_shared.fits["deck"]["alpha_fit"], 0.5, places=6)
+                self.assertAlmostEqual(an_shared.fits["mult"]["alpha_fit"], 0.5, places=6)
+                self.assertAlmostEqual(an_shared.fits["mf"]["alpha_fit"], 1.0, places=6)
+                self.assertFalse(an_shared.independence["within_seed_positive"])
+                self.assertFalse(an_shared.independence["uncorrelated_deck_vs_mult"])
+                self.assertFalse(an_shared.independence["pass"])
+                self.assertFalse(an_shared.overall_pass)
+                md_shared = probe.write_record(
+                    shared_runs, "", "", an_shared, card_defs, card, info, replicas, seeds, "", ""
+                ).read_text()
+                self.assertIn("per-instance independence FAIL", md_shared)
+                self.assertIn("Per-instance draw independence NOT confirmed", md_shared)
+                self.assertIn("independence NOT confirmed", md_shared)
+                self.assertNotIn("never 0", md_shared)
+                self.assertNotIn("consistent with independent draws", md_shared)
+                self.assertNotIn("two independent populations", md_shared)
+
+                indep_runs = make_runs(shared=False)
+                an_indep = probe.analyze(indep_runs, replicas)
+                self.assertTrue(an_indep.independence["within_seed_positive"])
+                self.assertTrue(an_indep.independence["uncorrelated_deck_vs_mult"])
+                self.assertTrue(an_indep.independence["pass"])
+                self.assertTrue(an_indep.overall_pass)
+                md_indep = probe.write_record(
+                    indep_runs, "", "", an_indep, card_defs, card, info, replicas, seeds, "", ""
+                ).read_text()
+                self.assertIn("per-instance independence PASS", md_indep)
+                self.assertIn("Draws are per instance, not per parse", md_indep)
+                self.assertIn("two independent populations", md_indep)
+                self.assertIn("never 0", md_indep)
+                self.assertIn("consistent with independent draws", md_indep)
+
     def test_weight_parameter_matches_the_installed_mismatch_corner(self):
         import probe_bit_weight_scaling as probe
 

@@ -157,10 +157,13 @@ zero tolerance offset, its 1.875 µm effective side gives
 `2.8 / 1.875 = 1.4933 %` unit mismatch, above DR-019's 1.4746 % ceiling.
 The effective side must be at least `2.8 / 1.4746 ≈ 1.8988 µm`.
 Adding the 0.025 µm edge loss and rounding up to the 5 nm grid gives a
-minimum drawn side of **1.925 µm** under this model (1.4737 % at 1.900 µm
-effective). Physical sizing awaits reconciliation with the combined card
+minimum drawn side of **1.925 µm** under this model at zero tolerance offset (`tol_m3 = 0`, 1.4737 % at 1.900 µm
+effective). At the pinned `res_high__cap_low` r+c corner (`tol_m3 = −0.065 µm`),
+the effective side of the 1.9000 µm plate shrinks to 1.810 µm (`2.8 / 1.810 = 1.5470 %`
+unit mismatch), and meeting 1.4746 % requires a minimum drawn side of **1.990 µm**
+on the 5 nm grid (1.900 µm effective, 1.4737 %). Physical sizing awaits reconciliation with the combined card
 and the differential DNL budget. The combined card's nominal
-capacitance is 0.61 % below this edge-corrected value.
+capacitance is 0.61 % below the nominal edge-corrected value.
 DR-019's 1.4746 % ceiling comes from the former `<= +-1 LSB` criterion
 (DR-003 Item 3). Scaling the same allocation to `<= +-2.0 LSB` gives a
 conditional ceiling of 2.9492 %. DR-007 derived that candidate from the
@@ -169,9 +172,13 @@ or select a converter target. Issue #1201 asks the operator to select DR-007's c
 ENOB and linearity targets. The operator owns the DR-027 plate decision
 on PR #1036. The mismatch-model reconciliation it needs is tracked under
 “DR-007 linearity and unit mismatch” in [Open items](#open-items).
-The Gain-error row (DR-022 candidate `3 * 32 * sigma_u =
-1.42 LSB`) moves to 1.4336 LSB at 1.4933 %; the row value is unchanged and
-not relaxed.
+For the Gain-error row, DR-022 selected a `1.42 LSB` allocation; evaluating
+the sensitivity expression `3 * 32 * sigma_u` gives `1.4148 LSB` (`1.41 LSB`
+rounded) at DR-019's drawn-side `1.4737 %`, `1.4336 LSB` at nominal
+edge-corrected `libs.ref` (`tol_m3 = 0`, `1.4933 %`), and `1.4851 LSB` at
+`res_high__cap_low` (`tol_m3 = −0.065 µm`, `1.5470 %`). These are model
+calculations; the row value remains `1.42 LSB` and is not relaxed, and the
+physical plate decision stays on PR #1036.
 The INL/DNL row stays DRAFT at
 DR-007's `<= +-2.0 LSB` candidate (the former value was `<= +-1 LSB`),
 pending the operator. The campaign this record's open item describes keeps
@@ -228,7 +235,9 @@ declare -- inert at plain corners, wrong at `_mm` corners.
   tt/27 °C/1.8 V gave 52.00 dB SNDR and 8.345 tone-referred bits. The ideal
   quantizer on the same short plan gave 50.89 dB and 8.161 bits. This
   32-sample comparison cannot resolve a converter advantage of +0.184 bit. Its
-  10.330-bit full-scale normalization is an extrapolation. Yield and
+  10.330-bit full-scale normalization exceeds an ideal 10-bit quantizer's
+  10.0-bit ceiling, confirming it is a short-sample extrapolation rather than
+  a converter ENOB result. Yield and
   full-range performance remain open. The operator decision on the DR-007 performance
   targets is tracked in [issue #1201](https://github.com/2AMLogic/sky130-sar-adc/issues/1201).
   [TI ADC101S101 electrical characteristics, p. 4](https://www.ti.com/lit/ds/symlink/adc101s101.pdf)
@@ -276,10 +285,15 @@ statistic and the evidence available for a sizing decision.
 3. **Margin and disposition.** The sibling met its ratified `< 1 LSB`
    row with margin (extracted worst |DNL| 0.6812 LSB) and proposed its own
    unit-cap resize in-record (its DR-0019). For sky130, DR-019's drawn-side
-   mismatch assumption gives a first-order 3σ DNL of 0.999 ADC LSB at the
-   fixed-sign 255→256 carry. Mismatch alone nearly consumes the former
-   1 LSB criterion. Deterministic DNL at that carry in the sign-gated
-   converter remains unmeasured. The operator's plate decision is on PR #1036.
+   mismatch assumption gives an ideal unloaded (`C_total = 512 C_u`) first-order
+   3σ DNL of 0.999 ADC LSB at the fixed-sign 255→256 carry (1.013 ADC LSB at
+   nominal edge-corrected `libs.ref` 1.4933 %; ideal unloaded 3σ INL at code 256
+   is 0.500 / 0.507 ADC LSB via `3 × (√512/2) × σ_u`). Mismatch alone nearly consumes the former
+   1 LSB criterion. Converter margin also depends on measured top-plate
+   parasitic loading (`sim/top-plate-cpar/records/20261101-183325-60421e38.md`,
+   `3.962 C_u`/side at nominal, step attenuation `512/515.962`) and deterministic
+   DNL at that carry in the sign-gated converter, which remains unmeasured.
+   The operator's plate decision is on PR #1036.
 
 ## Open items
 
@@ -330,8 +344,12 @@ statistic and the evidence available for a sizing decision.
   the affected metric, its joint yield at that temperature and the campaign inconclusive.
   When nominal draws are missing, the recorder checks the 95% lower yield limit with every missing
   outcome counted as a failure and again as a pass. If the two cases disagree on the 99% target,
-  the affected yield and the campaign are inconclusive. The measured peaks and conditional
-  yield statistics remain available for diagnosis.
+  the affected yield and the campaign are inconclusive. At 27 °C, the conservative all-missing-fail
+  case also qualifies the legacy-deck control comparisons (both required marginal controls and the
+  displayed joint control): if assigning missing nominal draws as failures stops the comparison
+  from detecting the control, the raw verdict is retained, the published control verdict becomes
+  `inconclusive`, and an inconclusive marginal control makes the campaign `insufficient_evidence`.
+  The measured peaks and conditional yield statistics remain available for diagnosis.
   Corrections use a fresh ID and cite the earlier record in `Supersedes`.
   Ratifying a row across the process and supply range requires additional
   evidence.
@@ -386,10 +404,15 @@ statistic and the evidence available for a sizing decision.
   `DOUT9` and `DOUT9N` gate the two banks of bit selects
   (`design/sar_adc_top.spice`, `xand_selp*` / `xand_seln*`), so at a fixed
   sign only one bank switches at the 255→256 carry. Under DR-019's
-  unit-mismatch assumption its first-order 3σ DNL is
-  `3 × √511 × 0.014737 ≈ 0.999 ADC LSB`. This is at the original
-  ±1 ADC LSB criterion before deterministic residuals, and it is not a
-  converter yield result. The 1.41 ADC LSB figure is not evidence about
+  unit-mismatch assumption its ideal unloaded (`C_total = 512 C_u`) first-order 3σ DNL is
+  `3 × √511 × 0.014737 ≈ 0.999 ADC LSB` (1.013 ADC LSB at nominal edge-corrected
+  `libs.ref` 1.4933 %, and 0.160 ADC LSB at Step 0's 0.2366 %); the corresponding
+  ideal unloaded sign-gated code-256 INL (`σ(INL@256) = (√512/2) × σ_u`, matching
+  gf180's MC memo §2.5) gives 3σ values of 0.500 / 0.507 / 0.080 ADC LSB.
+  These are unloaded mismatch estimates at the original ±1 ADC LSB criterion
+  before measured top-plate loading (`sim/top-plate-cpar/records/20261101-183325-60421e38.md`,
+  `3.962 C_u`/side at nominal, step attenuation `512/515.962`) and deterministic
+  residuals, and they are not a converter yield result. The 1.41 ADC LSB figure is not evidence about
   converter plate sizing. Sizing uses the sign-gated transfer, and the sign
   boundary (code 511→512) is evaluated separately. Establishing plate yield
   requires reconciling the model coefficients and a sign-gated converter

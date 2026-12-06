@@ -370,7 +370,26 @@ def analyze(runs: list[Run], replicas: int) -> Analysis:
         b = [v / per_form["mult"][wt]["mean_f"] - 1 for v in group("mult", wt, mm)]
         rs.append(pearson(a, b))
         ns.append(len(a))
-    independence = {"pearson_r_deck_vs_mult_by_weight": rs, "n_pairs_per_weight": ns}
+    all_within = [s for form in FORMS for wt in WEIGHTS for s in per_form[form][wt]["within_seed_stdev_f"]]
+    unit_within = [stdev(group("unit", 1, [r])) for r in mm]
+    deck_ratios = [
+        s / per_form["deck"][wt]["stdev_f"] if per_form["deck"][wt]["stdev_f"] > 0 else 0.0
+        for wt in WEIGHTS for s in per_form["deck"][wt]["within_seed_stdev_f"]
+    ]
+    within_seed_positive = bool(all_within) and all(s > 0.0 for s in all_within) and all(s > 0.0 for s in unit_within)
+    all_r_finite = bool(rs) and all(math.isfinite(r) for r in rs)
+    n_over_2se = sum(1 for r, n in zip(rs, ns) if math.isfinite(r) and abs(r) > 2 / math.sqrt(n))
+    uncorrelated = all_r_finite and n_over_2se <= 2 and all(abs(r) < 0.8 for r in rs)
+    independence = {
+        "pearson_r_deck_vs_mult_by_weight": rs,
+        "n_pairs_per_weight": ns,
+        "n_exceeding_2se": n_over_2se,
+        "within_seed_positive": within_seed_positive,
+        "deck_within_to_pooled_ratio_min": min(deck_ratios) if deck_ratios else 0.0,
+        "deck_within_to_pooled_ratio_max": max(deck_ratios) if deck_ratios else 0.0,
+        "uncorrelated_deck_vs_mult": uncorrelated,
+        "pass": within_seed_positive and uncorrelated,
+    }
 
     # Negative control, referenced to the plain corner's OWN unit value: with
     # mismatch disabled every unit must read one identical value, every
@@ -399,7 +418,7 @@ def analyze(runs: list[Run], replicas: int) -> Analysis:
         f"-- {dk['class']} -- while the literal `mult={{wt}} m={{wt}}` form gives wt^{fits['mult']['alpha_fit']:.3f} "
         f"({fits['mult']['class']})."
     )
-    overall = negctrl["pass"] and determinism["bit_identical"] and all(r == r for r in rs)
+    overall = negctrl["pass"] and determinism["bit_identical"] and independence["pass"]
     return Analysis(per_form, fits, unit, negctrl, determinism, independence, verdict, overall)
 
 
@@ -462,7 +481,8 @@ def write_record(
     )
     a(
         f"- **Overall**: at `{MISMATCH_CORNER}`/{TEMP_C}C with the pinned card, {an.verdict} Negative control "
-        f"{'PASS' if an.negctrl['pass'] else 'FAIL'}; determinism {'PASS' if an.determinism['bit_identical'] else 'FAIL'}. "
+        f"{'PASS' if an.negctrl['pass'] else 'FAIL'}; determinism {'PASS' if an.determinism['bit_identical'] else 'FAIL'}; "
+        f"per-instance independence {'PASS' if an.independence['pass'] else 'FAIL'}. "
         "Harness/controls only -- the scaling figure is a measurement, not a pass/fail."
     )
     a("")
@@ -508,6 +528,13 @@ def write_record(
     a(
         f"- **Determinism**: seed {seeds[0]} re-run ({', '.join(an.determinism['repeat_labels'])}): "
         f"{'bit-identical on all ' + str(len(base.values)) + ' instances' if an.determinism['bit_identical'] else 'DIFFERS'}."
+    )
+    a(
+        f"- **Per-instance independence**: within-seed stdev strictly positive across all forms, weights and unit bank "
+        f"({'yes' if an.independence['within_seed_positive'] else 'NO'}, deck within/pooled ratio "
+        f"{an.independence['deck_within_to_pooled_ratio_min']:.2f}..{an.independence['deck_within_to_pooled_ratio_max']:.2f}x); "
+        f"deck-vs-mult Pearson r finite and uncorrelated ({an.independence['n_exceeding_2se']} of {len(WEIGHTS)} exceed 2 SE) "
+        f"-- {'PASS' if an.independence['pass'] else 'FAIL'}."
     )
     a("")
     a("## Nominal scaling (mean effective C at tt_mm, fF)")
@@ -573,10 +600,15 @@ def write_record(
     )
     gen_is_mult = " mult=" in gen_fragment.cap_params(1)
     if gen_is_mult:
+        pop_note = (
+            "two independent populations of the same form"
+            if an.independence["pass"]
+            else "two populations of the same form (independence NOT confirmed; see item 4)"
+        )
         a(
             f"2. **The parameter the card honours**: the generator's emission IS the `mult={{wt}} m={{wt}}` form, and the deck "
-            f"(alpha_fit {dk['alpha_fit']:.3f}) and mult ({ml['alpha_fit']:.3f}) columns agree -- two independent populations of "
-            f"the same form, both {ml['class']}. The literal `MF={{wt}} m={{wt}}` form, the as-built emission kept here as the "
+            f"(alpha_fit {dk['alpha_fit']:.3f}) and mult ({ml['alpha_fit']:.3f}) columns agree -- {pop_note}, "
+            f"both {ml['class']}. The literal `MF={{wt}} m={{wt}}` form, the as-built emission kept here as the "
             f"contrast, gives {mfl['alpha_fit']:.3f} ({mfl['class']})."
         )
     else:
@@ -590,17 +622,32 @@ def write_record(
         f"on N = {an.per_form['deck'][256]['n']} samples with sigma/C ~ 0.2 %, so a per-weight mean is good to ~0.02 %), so "
         "`m={wt}` scales the capacitance; only the mismatch averaging depends on which parameter name is passed."
     )
-    ratios = [s / an.per_form["deck"][wt]["stdev_f"] for wt in WEIGHTS for s in an.per_form["deck"][wt]["within_seed_stdev_f"]]
+    ratios = [
+        s / an.per_form["deck"][wt]["stdev_f"] if an.per_form["deck"][wt]["stdev_f"] > 0 else 0.0
+        for wt in WEIGHTS for s in an.per_form["deck"][wt]["within_seed_stdev_f"]
+    ]
+    n_zero = sum(1 for wt in WEIGHTS for s in an.per_form["deck"][wt]["within_seed_stdev_f"] if s == 0.0)
     r_all = an.independence["pearson_r_deck_vs_mult_by_weight"]
-    n_over = sum(1 for r_ in r_all if abs(r_) > 2 / math.sqrt(n_pair))
-    a(
-        f"4. **Draws are per instance, not per parse**: for the generator's form the within-seed stdev over the {replicas} "
-        f"replicas of one process is {min(ratios):.2f}..{max(ratios):.2f}x the pooled stdev across the nine weights and "
-        f"four seeds (each within-seed estimate rests on {replicas} samples, relative SE ~ {100 / math.sqrt(2 * (replicas - 1)):.0f} %), "
-        f"never 0; and the deck-vs-mult Pearson r at equal weight ranges {min(r_all):+.2f}..{max(r_all):+.2f} over the nine "
-        f"weights (N = {n_pair} pairs each, SE ~ {1 / math.sqrt(n_pair):.2f}; {n_over} of 9 exceed 2 SE, consistent with "
-        "independent draws). A once-per-parse AGAUSS draw would give within-seed stdev exactly 0 and r = 1 at every weight."
-    )
+    n_over = an.independence["n_exceeding_2se"]
+    r_range = f"{min(r_all):+.2f}..{max(r_all):+.2f}" if all(math.isfinite(r_) for r_ in r_all) else "undefined (NaN)"
+    if an.independence["pass"]:
+        a(
+            f"4. **Draws are per instance, not per parse**: for the generator's form the within-seed stdev over the {replicas} "
+            f"replicas of one process is {min(ratios):.2f}..{max(ratios):.2f}x the pooled stdev across the {len(WEIGHTS)} weights and "
+            f"{len(seeds)} seeds (each within-seed estimate rests on {replicas} samples, relative SE ~ {100 / math.sqrt(2 * (replicas - 1)):.0f} %), "
+            f"never 0; and the deck-vs-mult Pearson r at equal weight ranges {r_range} over the {len(WEIGHTS)} "
+            f"weights (N = {n_pair} pairs each, SE ~ {1 / math.sqrt(n_pair):.2f}; {n_over} of {len(WEIGHTS)} exceed 2 SE, consistent with "
+            "independent draws). A once-per-parse AGAUSS draw would give within-seed stdev exactly 0 and r = 1 at every weight."
+        )
+    else:
+        a(
+            f"4. **Per-instance draw independence NOT confirmed**: for the generator's form the within-seed stdev over the {replicas} "
+            f"replicas of one process is {min(ratios):.2f}..{max(ratios):.2f}x the pooled stdev across the {len(WEIGHTS)} weights and "
+            f"{len(seeds)} seeds ({n_zero} of {len(ratios)} within-seed estimates are 0); and the deck-vs-mult Pearson r at equal weight "
+            f"ranges {r_range} over the {len(WEIGHTS)} weights (N = {n_pair} pairs each, SE ~ {1 / math.sqrt(n_pair):.2f}; "
+            f"{n_over} of {len(WEIGHTS)} exceed 2 SE). This is inconsistent with independent per-instance draws "
+            "(a once-per-parse AGAUSS draw gives within-seed stdev 0 and r = 1 at every weight)."
+        )
     if note:
         a(f"- **Note**: {note}")
     a("")
@@ -676,7 +723,8 @@ def main() -> int:
         print(f"  unit  : C_u={an.unit['mean_f'] * 1e15:.4f} fF sigma_u/C={an.unit['frac_sigma_pct']:.4f}% (N={an.unit['n']})")
         print(f"  negctrl {'PASS' if an.negctrl['pass'] else 'FAIL'} (C_u={an.negctrl['c_unit_f'] * 1e15:.4f} fF, "
               f"max dev {an.negctrl['max_abs_dev_from_wt_times_unit_f']:.1e} F); "
-              f"determinism {'PASS' if an.determinism['bit_identical'] else 'FAIL'}")
+              f"determinism {'PASS' if an.determinism['bit_identical'] else 'FAIL'}; "
+              f"independence {'PASS' if an.independence['pass'] else 'FAIL'}")
         print(f"  deck-vs-mult |r| max = {max(abs(r) for r in an.independence['pearson_r_deck_vs_mult_by_weight']):.3f}")
     if args.record:
         path = write_record(runs, listing_log, listing_deck, an, card_defs, card, info,
