@@ -464,6 +464,39 @@ class TestCampaignRecord(unittest.TestCase):
         self.assertIn("**Supersedes**: test-run", (self.root / "records/corrected.md").read_text())
         self.assertEqual({p: p.read_bytes() for p in first}, first)
 
+    def test_correction_replays_published_reports_without_worker_files(self):
+        self.assertEqual(self.record(), 0)
+        correction = self.run.with_name("corrected")
+        shutil.copytree(self.inputs, correction / "inputs")
+        reports = [self.run / stem / "report.json" for stem in self.reports]
+        for stem in self.reports:
+            shutil.rmtree(self.root / stem)
+
+        self.assertEqual(run_mc_klt.cmd_record(correction, "", self.run.name, None, *reports), 0)
+        self.assertEqual(self.grade(correction.name), self.grade())
+        self.assertIn("**Supersedes**: test-run", (self.root / "records/corrected.md").read_text())
+        for stem in self.reports:
+            for name in ("report.json", "execution.zip"):
+                self.assertEqual((correction / stem / name).read_bytes(), (self.run / stem / name).read_bytes())
+
+    def test_correction_rechecks_archived_measurements_before_publication(self):
+        self.assertEqual(self.record(), 0)
+        correction = self.run.with_name("corrected")
+        shutil.copytree(self.inputs, correction / "inputs")
+        reports = [self.run / stem / "report.json" for stem in self.reports]
+        copied_member = self.root / "copied-zero"
+        shutil.copytree(reports[-1].parent, copied_member)
+        reports[-1] = copied_member / "report.json"
+        report = json.loads(reports[-1].read_bytes())
+        report["corners"][-1]["measurements"][0]["value"] += 0.5
+        reports[-1].write_text(json.dumps(report))
+        shutil.rmtree(self.root / "mc_zero")
+
+        with self.assertRaisesRegex(SystemExit, "mc_zero.*reported measurements differ"):
+            run_mc_klt.cmd_record(correction, "", self.run.name, None, *reports)
+        self.assertEqual(list(correction.iterdir()), [correction / "inputs"])
+        self.assertFalse((self.root / "records/corrected.md").exists())
+
     def test_interrupted_record_can_retry_and_preserves_collected_report(self):
         dest = self.run / "mc_fixed/report.json"
         dest.parent.mkdir()

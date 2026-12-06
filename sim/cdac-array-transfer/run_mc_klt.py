@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """CDAC DNL/INL Monte Carlo campaign through `klt sim` on the batch fleet --
-issue #1118's confirming campaign for the `mult=`-weighted deck.
+issue #1118's single-array experiment for the `mult=`-weighted deck.
+The shipped inputs are diagnostic. At 125 °C the disabled control exceeds
+the INL budget. See #1230 and the README before planning a confirming run.
 
     python3 sim/cdac-array-transfer/run_mc_klt.py --build
     python3 sim/cdac-array-transfer/run_mc_klt.py --dry-run
@@ -276,7 +278,7 @@ def load_campaign_body(inputs: Path, name: str, body: str, temps: list[float],
     expected = member_request(name, body, temps, n, seed)
     for key in ("netlist", "models", "engine", "analysis", "corners", "monte_carlo", "measurements"):
         if req.get(key) != expected[key]:
-            raise ValueError(f"{name}: saved {key} differs from the confirming campaign")
+            raise ValueError(f"{name}: saved {key} differs from the single-array campaign")
     deck = (inputs / body).read_bytes().decode("utf-8")
     # An older header can describe the same circuit. The report must still
     # match the hash of the exact submitted bytes, including that header.
@@ -369,8 +371,9 @@ def verify_corner_deck(text: str, corner: dict, body: str, settings: dict,
     return Path(inc[1])
 
 
-def execution_archive(report: dict, report_dir: Path, body: str, deck: str, settings: dict) -> bytes:
-    """Verify the worker's corner decks and keep them with the collected report."""
+def execution_archive(report: dict, report_path: Path, body: str, deck: str, settings: dict,
+                      *, correction: bool) -> bytes:
+    """Verify each passing draw from its worker files or a published member archive."""
     marker = next(line.split()[2] for line in deck.splitlines() if line.startswith(".meas tran cdac_body_"))
     specs = measurements()
     names = [m["name"] for m in specs]
@@ -378,20 +381,31 @@ def execution_archive(report: dict, report_dir: Path, body: str, deck: str, sett
     expected_control = [".control", f"alterparam vdd_val={SUPPLY_V:g}", "reset", "save all",
                         f"tran {run_mc.TRAN_STEP} {STOP_T}", "quit", ".endc", ".end"]
     archive = io.BytesIO()
-    with zipfile.ZipFile(archive, "w") as decks:
+    with ExitStack() as stack:
+        decks = stack.enter_context(zipfile.ZipFile(archive, "w"))
+        published = None
+        source = report_path.with_name("execution.zip")
+        if correction and report_path.name == "report.json" and source.is_file():
+            published = stack.enter_context(zipfile.ZipFile(source))
         for corner in report["corners"]:
             if corner["status"] != "pass":
                 continue  # No values from an errored draw enter the yield calculation.
             mc = corner["monte_carlo"]
             point = f'{corner["temperature_c"]:g}C/mc{mc["sample_index"]}'
-            artifacts = corner.get("artifacts") or {}
             try:
-                raw = (report_dir / artifacts["deck"]).read_bytes()
-                log = (report_dir / artifacts["log"]).read_bytes()
+                if published is None:
+                    artifacts = corner.get("artifacts") or {}
+                    raw = (report_path.parent / artifacts["deck"]).read_bytes()
+                    log = (report_path.parent / artifacts["log"]).read_bytes()
+                else:
+                    raw = published.read(f"{point}.cir")
+                    log = published.read(f"{point}.log")
             except (KeyError, OSError, TypeError) as err:
                 raise ValueError(f"{point}: cannot read executed corner deck and log: {err}") from err
             included = verify_corner_deck(raw.decode(), corner, body, settings, expected_cards, expected_control)
-            if included.is_absolute() and included.is_file() and included.read_bytes() != deck.encode("utf-8"):
+            # The absolute include in a published deck belongs to the original worker.
+            if (published is None and included.is_absolute() and included.is_file()
+                    and included.read_bytes() != deck.encode("utf-8")):
                 raise ValueError(f"{point}: executed CDAC body differs from the saved deck")
             logged = measure.parse(log.decode(errors="replace"), [*names, marker])
             if logged.get(marker) != SUPPLY_V:
@@ -551,8 +565,9 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
             report = json.loads(raw)
             try:
                 samples[stem] = checked_draws(report, evidence.sha256_text(decks[stem]), temps, settings)
-                attachments[run_dir / stem / "execution.zip"] = execution_archive(report, path.parent, body, decks[stem], settings)
-            except ValueError as err:
+                attachments[run_dir / stem / "execution.zip"] = execution_archive(
+                    report, path, body, decks[stem], settings, correction=bool(supersedes))
+            except (ValueError, zipfile.BadZipFile) as err:
                 raise ValueError(f"{stem}: {err}") from err
             runs[stem] = klt_sim.run_info(report)
             # The Environment block must name the models used by the simulation.
@@ -824,7 +839,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="CDAC DNL/INL Monte Carlo via klt sim on the batch fleet (issue #1118)")
     ap.add_argument("--build", action="store_true", help="write the request bodies and request JSON files")
     ap.add_argument("--dry-run", action="store_true", help="klt sim --dry-run on all three requests and check unit_count")
-    ap.add_argument("--run", action="store_true", help="submit all three requests to the batch fleet and collect")
+    ap.add_argument("--run", action="store_true", help="submit the three diagnostic requests to the batch fleet and collect")
     ap.add_argument("--record", action="store_true", help="mint the record from a collected run")
     ap.add_argument("--run-dir", type=Path, default=None)
     ap.add_argument("--nominal-report", type=Path, default=None,

@@ -226,13 +226,23 @@ has one sampled value across all codes of a draw. `run_mc.py`'s local deck
 so samples separate devices per code; its records are evidence about that
 deck form only.
 
+**The submission below is diagnostic.** At 125 °C both mismatch-disabled
+seeds gave 0.4395 ADC LSB peak INL, above the 0.25 ADC LSB budget. A repeat
+on the fleet leaves hot INL, hot joint yield and the overall grade inconclusive.
+The confirming run stays open under #1118. Before submitting it, resolve the
+hot control in #1230 or document why a revised temperature grid answers the
+claim. Choose the draw count for the assumed yield and required confidence.
+
 ```sh
-python3 sim/cdac-array-transfer/run_mc_klt.py --build [--n 368 --seed 1]   # bodies + requests under testbench/klt/
-python3 sim/cdac-array-transfer/run_mc_klt.py --dry-run [--n 368 --seed 1]  # unit_count + n/seed check, no simulation
-python3 sim/cdac-array-transfer/run_mc_klt.py --run [--n 368 --seed 1] --wait-for-capacity 600 # refuses if the saved requests differ from --n/--seed; klt sim --batch-set, three requests
-python3 sim/cdac-array-transfer/run_mc_klt.py --record --run-dir sim/cdac-array-transfer/klt-sim/<id> \
-    [--klt-yield-bin <klt with the native yield extension, pin sim/yield-requirements.txt>]
+python3 sim/cdac-array-transfer/run_mc_klt.py --build --n 368 --seed 1   # bodies + requests under testbench/klt/
+python3 sim/cdac-array-transfer/run_mc_klt.py --dry-run --n 368 --seed 1  # unit_count + n/seed check, no simulation
+python3 sim/cdac-array-transfer/run_mc_klt.py --run --n 368 --seed 1 --wait-for-capacity 600  # submit the three diagnostic requests
+python3 sim/cdac-array-transfer/run_mc_klt.py --record --run-dir "$run_dir" \
+    --klt-yield-bin "$klt_yield_bin"
 ```
+
+For recording, set `run_dir` to the directory printed by `--run` and
+`klt_yield_bin` to the `klt` executable installed from `sim/yield-requirements.txt`.
 
 The nominal request uses the corrected deck (`mult=`, `tt_mm` at three temperatures) and the control uses
 the AS-BUILT `MF=` deck as `klt yield`'s known-bad negative control
@@ -274,9 +284,12 @@ A failed disabled baseline or flat enabled series at −40 or 125 °C makes the 
 at that temperature, and the overall campaign grade inconclusive.
 
 A completed record ID is immutable. To correct a record using the same
-simulation, copy the original `inputs/` into a fresh run directory, pass
-the collected reports and `--supersedes <old-id>` to `--record`, and keep
-the original run intact. New simulations get a fresh ID from `--run`.
+simulation, copy its `inputs/` to a fresh run directory. Pass that directory,
+`--supersedes <old-id>`, and the original `mc_fixed/report.json`,
+`mc_mf/report.json` and `mc_zero/report.json` to `--record` using
+`--nominal-report`, `--control-report` and `--zero-report`, respectively.
+Keep each published report beside its `execution.zip`. The recorder rechecks
+the archived decks and logs and saves the verified evidence under the new ID.
 
 ### Disabled-control baseline
 

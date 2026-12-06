@@ -154,8 +154,11 @@ The ratified plate row's miss is conditional on the criterion. DR-019's
 1.4746 % ceiling comes from the former `<= +-1 LSB` (DR-003 Item 3). Scaled
 to DR-007's live `<= +-2.0 LSB` candidate it is 2.9492 %, which the
 edge-corrected 1.4933 % meets with about 2x margin; it is unmet under the
-former criterion. The disposition is owned by #1201 (see the DR-007
-open item). The Gain-error row (DR-022 candidate `3 * 32 * sigma_u =
+former criterion. Issue #1201 asks the operator to select DR-007's converter
+ENOB and linearity targets. The operator owns the DR-027 plate decision
+on PR #1036. The mismatch-model reconciliation it needs is tracked under
+“DR-007 linearity and unit mismatch” in [Open items](#open-items).
+The Gain-error row (DR-022 candidate `3 * 32 * sigma_u =
 1.42 LSB`) moves to 1.4336 LSB at 1.4933 %; the row value is unchanged and
 not relaxed.
 The INL/DNL row stays DRAFT at
@@ -242,8 +245,8 @@ Gaussian and extrapolating the 3-sigma tail analytically (`N = 5000`, with a
 Shapiro-Wilk gate). It rejects a per-trial maximum over *all* codes as the
 primary statistic, because that maximum is an extreme-value quantity and not
 Gaussian (§2.6), and reports it only as a secondary, more conservative
-empirical bound. This record's confirming campaign differs from the sibling
-in two stated ways:
+empirical bound. The sky130 diagnostic differs in code coverage, yield
+statistic and the evidence available for a sizing decision.
 
 1. **Code coverage.** It grades the per-draw maximum over 22 of 512 codes.
    The reason is cost: a 512-code transient per draw multiplies the fleet
@@ -258,11 +261,11 @@ in two stated ways:
    Adopting the sibling's fit-and-extrapolate form is also an open item.
 3. **Margin and disposition.** The sibling met its ratified `< 1 LSB`
    row with margin (extracted worst |DNL| 0.6812 LSB) and proposed its own
-   unit-cap resize in-record (its DR-0019). This record quotes a first-order
-   3-sigma sign-gated DNL of 0.999 ADC LSB at one code of 511, at essentially
-   zero margin to the former 1 LSB criterion, before the 0.205 ADC LSB
-   deterministic residual, and defers the resize to #1201 rather than
-   proposing one.
+   unit-cap resize in-record (its DR-0019). For sky130, DR-019's drawn-side
+   mismatch assumption gives a first-order 3σ DNL of 0.999 ADC LSB at the
+   fixed-sign 255→256 carry. Mismatch alone nearly consumes the former
+   1 LSB criterion. Deterministic DNL at that carry in the sign-gated
+   converter remains unmeasured. The operator's plate decision is on PR #1036.
 
 ## Open items
 
@@ -270,12 +273,13 @@ in two stated ways:
   the 125 C disabled control (0.4395 vs 0.25 ADC LSB INL; #1230), which
   makes hot INL, hot joint yield and the whole campaign inconclusive, and
   the grid covers only `tt_mm` at 1.8 V. At N = 368 only 368/368 passes
-  clear the 0.99 lower bound, and at a true yield of 0.99 the design has a
-  2.48 % chance of success. Until #1230 is resolved (or 125 C is dropped)
-  and N is sized from an assumed yield with margin (720 tolerates one
-  failure), a run of these inputs is **diagnostic**: it can show the
-  `mult=` versus `MF=` effect and activity, not ratification-grade yield.
-- **Confirming campaign** (AC of #1118): `run_mc_klt.py` runs the
+  clear the 0.99 lower bound. At a true yield of 0.99, the chance of
+  passing at one temperature is 2.48 %. The current requests are
+  **diagnostic** and can measure mismatch activity and the effect of
+  `mult=` versus `MF=`. Before the confirming run under #1118, resolve
+  the hot control in #1230 or justify a revised graded temperature grid,
+  and size N for an assumed yield with margin (720 tolerates one failure).
+- **Campaign inputs and grading.** The shipped `run_mc_klt.py` runs the
   `mult=` deck at `tt_mm`, -40/27/125 C, 1.8 V, n = 368 per point (1,104 temperature/draw observations) with the as-built `MF=` deck as `klt yield`'s negative control
   (n = 368). A third request repeats the fixed deck on two seeds at each temperature
   with `mismatch_scale=0`. Verifying activity requires identical sampled
@@ -297,7 +301,7 @@ in two stated ways:
   criterion or establish no missing codes.
   Jobs queued before the single-array change supply historical per-code
   evidence only.
-  Submit all three requests with `run_mc_klt.py --run`. Keep its `inputs/`
+  For a diagnostic run, submit all three requests with `run_mc_klt.py --run`. Keep its `inputs/`
   directory together with the reports. `--record` verifies each member's
   netlist hash against its submitted body. For passing draws it verifies
   the executed circuit fingerprint, model section, temperature, mismatch
@@ -334,8 +338,10 @@ in two stated ways:
   fixed ideal step `2*V_DD/512`, so deterministic step error consumes part
   of the ±1 ADC LSB limit. Reset release ends at 1.1 ns in each slot.
   Selection starts at 3.9 ns, and the sample stays at 500 ns. At `tt_mm`, 1.8 V, ngspice 47 and
-  open_pdks `f6eeac7`, the overlapping edges gave 0.2052 / 0.1751 ADC LSB
-  peak DNL / INL at 27 °C. The separated edges gave 0.0366 / 0.0618.
+  open_pdks `f6eeac7`, the mismatch-disabled complementary two-array bench
+  gave 0.2052 / 0.1751 ADC LSB peak DNL / INL at 27 °C with overlapping
+  edges. At the same temperature the shipped separated-edge bench gave
+  0.0366 / 0.0618 ADC LSB on both seeds.
   Both disabled seeds exceeded the 0.25-LSB INL control at 125 °C
   (0.4395 ADC LSB). A matching fleet result makes hot INL, hot joint
   yield and the overall mismatch grade inconclusive. The shipped inputs keep
