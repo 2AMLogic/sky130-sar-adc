@@ -292,6 +292,74 @@ class TestCampaignRecord(unittest.TestCase):
             for peak in grade["mismatch_controls"]["activity"][metric.lower()]["disabled_peaks_lsb"]:
                 self.assertAlmostEqual(peak, 0.30)
 
+    def write_alternating_precision(self, enabled_pairs=(".13e", ".5e"), zero_pairs=(".13e", ".5e")):
+        """Print the same plate voltages at two precisions across draws of each member."""
+        for stem, report in self.reports.items():
+            formats = zero_pairs if stem == "mc_zero" else enabled_pairs
+            for corner in report["corners"]:
+                self.write_log(stem, corner, formats[corner["monte_carlo"]["sample_index"] % 2])
+
+    def test_print_precision_alone_does_not_certify_mismatch_activity(self):
+        # Every enabled draw is the same trace; only the printed digits differ.
+        zero = self.reports["mc_zero"]["corners"][0]["measurements"]
+        for corner in self.reports["mc_fixed"]["corners"]:
+            corner["measurements"] = [dict(m) for m in zero]
+        self.write_alternating_precision()
+        self.assertEqual(self.record(), 0)
+        controls = self.grade()["mismatch_controls"]["activity"]
+        for metric in ("dnl", "inl"):
+            for temp, check in controls[metric]["by_temp_c"].items():
+                self.assertFalse(check["enabled_variation_resolved"], (metric, temp))
+                self.assertEqual(check["verdict"], "unconfirmed", (metric, temp))
+        self.assert_inconclusive(self.grade())
+
+    def test_disabled_repeats_printed_at_different_precision_are_consistent(self):
+        self.write_alternating_precision()
+        self.assertEqual(self.record(), 0)
+        grade = self.grade()
+        for metric in ("dnl", "inl"):
+            for temp, check in grade["mismatch_controls"]["activity"][metric]["by_temp_c"].items():
+                self.assertTrue(check["disabled_repeats_agree"], (metric, temp))
+                self.assertTrue(check["enabled_variation_resolved"], (metric, temp))
+                self.assertEqual(check["verdict"], "detected", (metric, temp))
+        self.assertEqual(grade["status"], "pass")
+
+    def test_disabled_repeats_that_differ_beyond_their_rounding_are_unconfirmed(self):
+        corner = next(c for c in self.reports["mc_zero"]["corners"]
+                      if c["temperature_c"] == 27 and c["monte_carlo"]["sample_index"] == 1)
+        next(m for m in corner["measurements"] if m["name"] == "vtop_p_1")["value"] += 0.05 * run_mc_klt.GRADING_LSB_V
+        self.write_alternating_precision()
+        self.assertEqual(self.record(), 0)
+        for metric in ("dnl", "inl"):
+            check = self.grade()["mismatch_controls"]["activity"][metric]["by_temp_c"]["27"]
+            self.assertFalse(check["disabled_repeats_agree"])
+            self.assertEqual(check["verdict"], "unconfirmed")
+
+    def test_qualified_failure_is_kept_when_a_hot_control_is_inconclusive(self):
+        # A cold DNL failure with confirmed controls stays a failure beside an
+        # inconclusive hot INL row; the campaign grade is `fail`, not inconclusive.
+        def graded(doc, sample_path, klt_bin):
+            report = self.fixture_yield(doc, sample_path, klt_bin)
+            for row in report["measurements"]:
+                if row["name"] == "sampled_dnl_max_lsb_-40c":
+                    row["status"] = "fail"
+            report["status"] = "fail"
+            return report
+
+        for corner in self.reports["mc_zero"]["corners"]:
+            if corner["temperature_c"] == 125:
+                for m in corner["measurements"]:
+                    if m["name"] in ("vtop_p_127", "vtop_p_128"):
+                        m["value"] += 0.44 * run_mc_klt.GRADING_LSB_V
+        self.write_logs()
+        with patch.object(run_mc_klt, "run_yield", side_effect=graded):
+            self.assertEqual(self.record(), 0)
+        rows = {row["name"]: row["status"] for row in self.grade()["measurements"]}
+        self.assertEqual(self.grade()["status"], "fail")
+        self.assertEqual(rows["sampled_dnl_max_lsb_-40c"], "fail")
+        self.assertEqual(rows["sampled_inl_max_lsb_125c"], "insufficient_evidence")
+        self.assertEqual(rows["sampled_joint_max_lsb_125c"], "insufficient_evidence")
+
     def test_hot_disabled_inl_over_budget_invalidates_only_hot_inl_and_joint(self):
         # Equal shifts at an isolated adjacent pair leave its DNL unchanged.
         for corner in self.reports["mc_zero"]["corners"]:

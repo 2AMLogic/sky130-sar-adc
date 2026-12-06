@@ -321,6 +321,11 @@ def _metric_decision(value: float, uncertainty: float, limit_lsb: float) -> str:
     return "ambiguous"
 
 
+def peaks_resolved_apart(peaks: list[tuple[float, float]]) -> bool:
+    """True when some two (value, rounding half-width) peaks differ by more than their intervals allow."""
+    return len(peaks) > 1 and max(v - u for v, u in peaks) > min(v + u for v, u in peaks)
+
+
 def parse_draw(c: dict, logged: dict[str, str], limit_lsb: float = TARGET_LIMIT_LSB) -> dict:
     """Grade each metric using the precision of this draw's verified plate voltages."""
     vals = {m["name"]: m.get("value") for m in c.get("measurements", [])}
@@ -344,17 +349,21 @@ def parse_draw(c: dict, logged: dict[str, str], limit_lsb: float = TARGET_LIMIT_
             d_joint = "pass"
         else:
             d_joint = "ambiguous"
+        uncertainty = {"dnl": u_dnl, "inl": u_inl}
         decisions = {"dnl": d_dnl, "inl": d_inl, "joint": d_joint}
         decided = {m: decisions[m] != "ambiguous" for m in ("dnl", "inl", "joint")}
         ambiguous_by_metric = {m: decisions[m] == "ambiguous" for m in ("dnl", "inl", "joint")}
     else:
         dnl, inl = float("nan"), float("nan")
+        uncertainty = {"dnl": float("nan"), "inl": float("nan")}
         decided = {"dnl": False, "inl": False, "joint": False}
         ambiguous_by_metric = {"dnl": False, "inl": False, "joint": False}
     return {"process": c.get("process"), "temp_c": c.get("temperature_c"),
             "vdd": (c.get("params") or {}).get("vdd_val"),
             "index": (c.get("monte_carlo") or {}).get("sample_index"),
             "dnl": dnl, "inl": inl, "joint": max(dnl, inl),
+            # Worst-case print-rounding half-width of each peak (ADC LSB).
+            "u_dnl": uncertainty["dnl"], "u_inl": uncertainty["inl"],
             "measured": measured, "decided": decided,
             "ambiguous_by_metric": ambiguous_by_metric,
             "ok": all(decided.values()), "ambiguous": any(ambiguous_by_metric.values())}
@@ -613,11 +622,19 @@ def qualify_mismatch_grade(report: dict, samples: dict, runs: dict, bounds: dict
             reasons.append(f"The 27 °C {metric.upper()} legacy-deck comparison did not detect the control.")
         by_temp = {}
         for temp in NOMINAL_TEMP_C:
-            disabled = [s[metric] if s["decided"][metric] else None for s in samples["mc_zero"] if s["temp_c"] == temp]
-            distinct = len({s[metric] for s in nominal_by_temp[temp] if s["decided"][metric]})
-            confirmed = (len(disabled) == ZERO_DRAWS and None not in disabled and len(set(disabled)) == 1
-                         and max(disabled) <= ZERO_PEAK_LIMIT_LSB and distinct > 1)
+            zero_draws = [s for s in samples["mc_zero"] if s["temp_c"] == temp]
+            disabled = [s[metric] if s["decided"][metric] else None for s in zero_draws]
+            enabled = [(s[metric], s[f"u_{metric}"]) for s in nominal_by_temp[temp] if s["decided"][metric]]
+            distinct = len({v for v, _ in enabled})
+            # Peaks differing only within their print-rounding intervals neither
+            # show mismatch activity nor contradict a repeat of the same trace.
+            resolved = peaks_resolved_apart(enabled)
+            repeats_agree = not peaks_resolved_apart(
+                [(s[metric], s[f"u_{metric}"]) for s in zero_draws if s["decided"][metric]])
+            confirmed = (len(disabled) == ZERO_DRAWS and None not in disabled and repeats_agree
+                         and max(disabled) <= ZERO_PEAK_LIMIT_LSB and resolved)
             by_temp[f"{temp:g}"] = {"disabled_peaks_lsb": disabled, "distinct_enabled_peaks": distinct,
+                                    "enabled_variation_resolved": resolved, "disabled_repeats_agree": repeats_agree,
                                     "verdict": "detected" if confirmed else "unconfirmed"}
             if not confirmed:
                 invalid_points.append(f"{metric.upper()} mismatch activity or disabled baseline is unconfirmed at {temp:g} °C.")
@@ -853,7 +870,8 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
     )
     a(f"- **Mismatch activity**: {ZERO_DRAWS} fixed-deck draws per temperature at mismatch_scale=0, "
       "compared with the enabled fixed deck at the same PVT point. All disabled draws must be measurable "
-      "and identical, and the enabled draws must vary across seeds. "
+      "and agree within their print rounding, and the enabled draws must differ across seeds by more than "
+      "their print rounding. "
       f"Each disabled peak must be ≤ {ZERO_PEAK_LIMIT_LSB:g} LSB (one quarter of the sampled limit). "
       "An unconfirmed control precludes using the yields as mismatch evidence.")
     for metric, check in controls["activity"].items():
@@ -867,10 +885,13 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
         a(f"  - {reason}")
     for member, model in controls["executed_pdks"].items():
         a(f"  - The executing PDK for `{member}` is `{model or 'unconfirmed'}`.")
-    a("- **Pooled fractions** across repeated seeds and three temperatures (descriptive only):")
+    a("- **Pooled fractions** across repeated seeds and three temperatures (descriptive only; "
+      "the confirmed-pass count is a lower bound, and unresolved draws could still be passes):")
     for metric in ("dnl", "inl", "joint"):
         passed = sum(s["decided"][metric] and s[metric] <= TARGET_LIMIT_LSB for s in fixed)
-        a(f"  - {metric.upper()}: {passed}/{len(fixed)} ({passed/len(fixed):.2%}) within the sampled limit.")
+        unresolved = sum(not s["decided"][metric] for s in fixed)
+        a(f"  - {metric.upper()}: {passed}/{len(fixed)} ({passed/len(fixed):.2%}) confirmed within the sampled limit; "
+          f"{unresolved} unresolved ({(passed + unresolved)/len(fixed):.2%} if all unresolved passed).")
     if note:
         a(f"- **Note**: {note}")
     a("- **Bit-weight cross-check** (Step 0 record `20261130-222103-8c4420e3`, tt_mm/27 °C): "

@@ -7,7 +7,9 @@ rate and the statistical rows (ENOB, INL/DNL — target values only) remain
 DRAFT; the ENOB/INL-DNL target *values* now cite
 [DR-007](decision-records/DR-007-revised-enob-inl-dnl-targets.md)'s
 evidence-derived candidates (2026-08-28, proposed via #129) in place of the
-original, un-evidenced draft numbers, still pending operator ratification. A
+original, un-evidenced draft numbers, still pending operator ratification
+(DR-007's headroom and margin figures were qualified 2026-12-06: they describe
+the legacy per-code-array campaign, not one converter; see DR-028 and #1201). A
 Kickback row is added DRAFT (2026-09-24, proposed via #361) citing
 [DR-011](decision-records/DR-011-comparator-kickback-target-row.md), whose
 bound is adopted from a sibling canary as an explicit interim choice rather
@@ -217,6 +219,9 @@ guessed:**
   separate array per code and `MF=` weighting. Its reported linearity yields
   describe that deck. The composite ENOB estimate inherits its INL term.
   The sampled single-array campaign for the as-built plate is pending (#1118).
+  DR-007's headroom (`0.028` LSB DNL) and ENOB margins (`0.249` / `0.491` bit)
+  are historical arithmetic on that legacy deck, not evidence that the
+  candidates are met (qualified 2026-12-06); converter margin remains open (#1201).
 
 Full derivation, reproducible arithmetic (`spec/dr-003-support/calc.py`),
 and the device-level evidence each number is read from:

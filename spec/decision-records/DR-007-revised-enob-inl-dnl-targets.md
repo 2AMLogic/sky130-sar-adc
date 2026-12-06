@@ -190,12 +190,24 @@ No other row is touched. `V_REF`, LSB, `N`, the CDAC unit-cap/array size,
 the comparator noise budget, and the corner set stay exactly as DR-003
 ratified them (via #27) — this record does not reopen any of those.
 
+  > **Qualification (2026-12-06, DR-028).** The `0.028` LSB DNL headroom and
+  > the `0.249` / `0.491` bit ENOB margins above are historical arithmetic on
+  > #29's legacy campaign. That campaign drew an independent array at each
+  > code, so its carry errors do not describe one converter's transfer, and
+  > the composite ENOB estimate inherits its peak-INL term. They are not
+  > evidence that the revised targets are met. Converter margin and target
+  > selection remain open under #1201.
+
 ## Consequences
 
 1. **A revised, evidence-anchored target now exists for both statistical
    rows**, closing the "DRAFT target with zero supporting evidence" gap
    DR-003 Item 6 explicitly left open — the numbers above are the FIRST
    version of this row any real Monte Carlo campaign has actually cleared.
+   **Qualified 2026-12-06 (DR-028):** the legacy campaign no longer supports
+   "cleared". It used an independent array at each code, so its yields do not
+   describe one converter, and the composite ENOB inherits its peak-INL term.
+   The targets stay candidates; converter margin is open under #1201.
 2. **The original DRAFT `<= +-1 LSB` / `> 9.0`/`> 9.5` values are
    superseded as target-spec.md rows, not erased as evidence.** #29's own
    records (`20260828-005006-0c70212.md`, `20260828-005033-0c70212.md`)

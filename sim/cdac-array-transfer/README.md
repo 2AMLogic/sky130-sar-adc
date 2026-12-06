@@ -230,7 +230,8 @@ deck form only.
 
 **The submission below is diagnostic.** At 125 °C both mismatch-disabled
 seeds gave 0.4395 ADC LSB peak INL, above the 0.25 ADC LSB budget. A repeat
-on the fleet leaves hot INL, hot joint yield and the overall grade inconclusive.
+on the fleet leaves hot INL and hot joint yield inconclusive. The overall grade is
+`insufficient_evidence` unless another row fails on qualified evidence, which keeps it `fail`.
 The confirming run stays open under #1118. Before submitting it, resolve the
 hot control in #1230 on the ratified grid, which includes 125 °C. A narrower
 diagnostic supports only its sampled temperatures. Changing the ratified grid
@@ -290,7 +291,8 @@ empirical yield and 95% interval over all requested draws with every missing out
 counted first as a failure and then as a pass. If only the latter case supports
 99% yield at 95% confidence, the row and campaign read `insufficient_evidence`.
 A failed disabled baseline or flat enabled series at −40 or 125 °C makes the affected metric, its joint yield
-at that temperature, and the overall campaign grade inconclusive.
+at that temperature inconclusive. The overall campaign grade is `insufficient_evidence`
+unless another row fails on qualified evidence; a qualified `fail` is preserved.
 
 A completed record ID is immutable. To correct a record using the same
 simulation, copy its `inputs/` to a fresh run directory. Pass that directory,

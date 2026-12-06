@@ -8143,8 +8143,9 @@ tracker already owns.
       DNL/INL at −40 °C, `0.0366 / 0.0618` at 27 °C, and `0.2272 / 0.4395` at
       125 °C (both seeds 1 and 2) — the 125 °C INL (`0.4395 ADC LSB`) exceeds
       the campaign's `0.25`-LSB disabled-control limit, which would mark hot
-      INL, hot joint yield and the overall mismatch grade inconclusive if
-      reproduced on fleet workers.
+      INL and hot joint yield inconclusive if reproduced on fleet workers. The
+      overall mismatch grade is then `insufficient_evidence` unless another row
+      fails on qualified evidence, which keeps it `fail`.
     - **Why no verdict in this document moves.** The record is `proposed`, its
       pull request is held, and at `7fdeaaf2` both review keys withhold
       approval. The Champion placed ratification holds at three earlier heads:

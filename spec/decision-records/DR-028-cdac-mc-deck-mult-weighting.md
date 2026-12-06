@@ -328,8 +328,9 @@ statistic and the evidence available for a sizing decision.
 - **Status of the first fleet run.** The shipped inputs are expected to fail
   the 125 C disabled control (0.4424 ADC LSB INL at design width and seed 1,
   against a 0.25 ADC LSB budget, #1230), which
-  makes hot INL, hot joint yield and the whole campaign inconclusive, and
-  the grid covers only `tt_mm` at 1.8 V. At N = 368 only 368/368 passes
+  makes hot INL and hot joint yield inconclusive. The campaign grade is
+  `insufficient_evidence` unless another row fails on qualified evidence, in which case it stays
+  `fail`. The grid covers only `tt_mm` at 1.8 V. At N = 368 only 368/368 passes
   clear the 0.99 lower bound. At a true yield of 0.99, the chance of
   passing at one temperature is 2.48 %. The current requests are
   **diagnostic** and can measure mismatch activity and the effect of
@@ -372,10 +373,13 @@ statistic and the evidence available for a sizing decision.
   match to the Step 0 open_pdks revision (`f6eeac7`) on every executing
   worker for the three requests. A failed 27 °C control or a worker model mismatch makes
   all grades `insufficient_evidence`. A flat enabled series or a failed disabled baseline at −40 or 125 °C makes
-  the affected metric, its joint yield at that temperature and the campaign inconclusive.
+  the affected metric and its joint yield at that temperature inconclusive. The campaign grade is
+  `insufficient_evidence` unless another row fails on qualified evidence, in which case the
+  qualified `fail` is preserved and both row outcomes are reported.
   When nominal draws are missing, the recorder checks the 95% lower yield limit with every missing
   outcome counted as a failure and again as a pass. If the two cases disagree on the 99% target,
-  the affected yield and the campaign are inconclusive. At 27 °C, the conservative all-missing-fail
+  the affected yield is inconclusive and the campaign follows the same precedence
+  (a qualified failing row keeps it `fail`). At 27 °C, the conservative all-missing-fail
   case also qualifies the legacy-deck control comparisons (both required marginal controls and the
   displayed joint control): if assigning missing nominal draws as failures stops the comparison
   from detecting the control, the raw verdict is retained, the published control verdict becomes
@@ -407,8 +411,9 @@ statistic and the evidence available for a sizing decision.
   disabled-control CSV for the complementary two-array bench gives 0.0366 /
   0.0618 ADC LSB peak DNL / INL at 27 °C on both seeds. Its simulator and PDK
   versions are unverified. In the historical CSV both disabled seeds exceeded the 0.25-LSB INL control at 125 °C
-  (0.4395 ADC LSB). A matching fleet result makes hot INL, hot joint
-  yield and the overall mismatch grade inconclusive. The shipped inputs keep
+  (0.4395 ADC LSB). A matching fleet result makes hot INL and hot joint
+  yield inconclusive; the overall mismatch grade is then `insufficient_evidence`
+  unless another row fails on qualified evidence, which keeps it `fail`. The shipped inputs keep
   the design's bottom-plate switch widths and are expected to return that
   inconclusive 125 °C grade. At `tt_mm`, 1.8 V, seed 1, ngspice 47 and
   open_pdks `f6eeac7`, a precision replay at 500 ns gave 0.2294 / 0.4424
