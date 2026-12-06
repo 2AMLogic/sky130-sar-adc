@@ -201,7 +201,6 @@ def write_regen_corners_evidence(
     supplies_run = sorted({p.supply_v for p in points})
     n_corner_points = len({(p.corner, p.temp_c, p.supply_v) for p in points})
     n_corners = len(controls)
-    clean_corner_ids = sorted({p.corner_id for p in controls if p.classify() == "CONTROL-OK"})
 
     a(
         "- **Claim**: pending #1/#27 -- attempts to characterize "
@@ -270,11 +269,13 @@ def write_regen_corners_evidence(
     if decided:
         binding = max(decided, key=lambda p: p.regen_time_ns or 0.0)
         a(
-            f"- **Binding corner (among the {len(clean_corner_ids)} corner points "
-            f"whose reset control held)**: `{binding.corner_id}` at Vindiff = "
+            f"- **Binding corner (slowest of the {len(decided)} decided "
+            f"input-driven points)**: `{binding.corner_id}` at Vindiff = "
             f"{binding.vindiff_mv:+.4f} mV, decision delay "
             f"{binding.regen_time_ns:.4f} ns -- recorded regardless of pass/fail, "
-            "per sim/README.md's per-row binding-corner convention. This is a "
+            "per sim/README.md's per-row binding-corner convention. Each of "
+            "those points passed its own pre-edge reset check; the zero-input "
+            "reset-integrity control is reported separately below. This is a "
             "worst case over a SUBSET of the ratified grid, not over the grid, "
             "and must not be quoted as a PVT-complete number."
         )
