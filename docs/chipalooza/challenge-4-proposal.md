@@ -8717,6 +8717,57 @@ tracker already owns.
       reports it `CONFLICTING`. Their review trails are not chronicled here;
       each gets an item when it merges. None of `DR-026`, `DR-027` or
       `DR-028` is on `main`.
+    - **Re-checked between 13:48Z and 14:04Z on 2026-12-06: the veto window
+      on #1219 has closed with no veto on `main` or on the pull request, and
+      two of the four heads have moved.** Times in this bullet are UTC on
+      2026-12-06. The ratification-lane guide Champion's notice cites (its
+      section "The post-merge veto", read on this worker's installed Loom
+      copy, which is not a file of this repository) sets the window at "24
+      hours from the forge's merge timestamp (`mergedAt`)" and says "After 24
+      hours the ratification stands; changing it is an ordinary new decision,
+      not a veto." #1219 merged at 11:17:13Z on 2026-12-05, so its window
+      closed at 11:17:13Z on 2026-12-06. The five commits on `main` after
+      `4acf219f`, as of `bab7321b`, are #1234's (`59af9c55`, `76fb5d34`) and
+      this document's own #1236 (`554333a9`, `3e9e4c02`, `bab7321b`). None
+      touches `DR-029`, its evidence, `signoff/block-manifest.json` or
+      `sim/enob-estimate/run_enob.py`, whose blobs at `bab7321b` are the ones
+      at `4acf219f` (`633704ef`, `d388858f`, `7f89eba2`, `16fc28f9`). The
+      three pull requests opened since the merge are #1234, #1235 and #1236,
+      none a revert, and #1219 has no comment, review or review comment after
+      the merge. The record's own text did not move with the window. Its
+      Status field still reads `proposed`, Decision 3 is worded "While
+      `DR-029` is `proposed`", and its Open items still list "Operator
+      ratification of `DR-029`." The Status line names the act as
+      "Ratification is via the operator's approval of the PR resolving
+      #1213". Item 4's readout restates that field and so keeps `proposed`.
+      This document settles nothing between the lane's outcome and the
+      record's wording, and edits neither; #1213, the record's own issue, is
+      open, labeled `loom:operator` and was last updated
+      2026-12-05T18:05:57Z. Closing the window authorizes nothing by itself:
+      in the record's Consequences, the follow-up pull request begins "Once
+      ratified", and that passage still ends "Ratifying this record changes
+      the measurement convention; it does not by itself authorize the
+      re-mint."
+
+      The four heads, read at 14:04Z and moving: #842 has three commits after
+      `8fdb2e3a` and is at `fd591f8d` (committed 13:13:22Z), labeled
+      `loom:pr`, `MERGEABLE` / `CLEAN`. #1121 has six commits after
+      `7ab92e29` and is at `a0368648` (committed 13:50:56Z), labeled
+      `loom:treating`, `loom:changes-requested` and `loom:ci-failure`,
+      `MERGEABLE` / `BLOCKED`. Each label set differs from the one the 10:32Z
+      reading recorded. #1049 is unchanged at `8cece854` (`loom:pr`,
+      `loom:blocked`), `MERGEABLE` / `CLEAN`, and #1036 at `51de0d87`
+      (`loom:operator`), `CONFLICTING`. None of `DR-026`, `DR-027` or
+      `DR-028` is on `main`.
+
+      Read in the same pass and found unchanged: all thirteen pages of
+      §2.2.7's table, fetched at 13:48Z, match it in bytes, SHA-256 prefix
+      and `Last-Modified`, so what §2.2.7 records is still what they say; the
+      three harness commits §2.2.7 records, `408929052ca2`, `2ef5a86964b4`
+      and `64299a0d8c8c` (`git ls-remote` at 13:58Z); and #103, open,
+      labeled `loom:operator` and last updated 2026-11-04. This bullet adds
+      itself and edits nothing else, so no verdict moves, for the reasons the
+      next bullet gives.
     - **Why no verdict in this document moves.** The merge restated §4's
       noise row and kept its verdicts, and this item edits nothing outside
       Section 7. §4 keeps **MET** baseline and **UNMET** stretch on the
