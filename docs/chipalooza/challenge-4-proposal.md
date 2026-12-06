@@ -8954,8 +8954,9 @@ tracker already owns.
     - **Champion's digest no longer lists #842, nor #1121.** Four
       versions of the digest were read this pass, stamped 16:02:28Z,
       16:31:22Z, 16:42:12Z and 16:43:34Z in its own "Last updated"
-      field (GitHub records the matching edits one second later,
-      at 16:02:34Z, 16:31:23Z, 16:42:13Z and 16:43:35Z). The
+      field (GitHub records the matching edits at 16:02:34Z,
+      16:31:23Z, 16:42:13Z and 16:43:35Z: six seconds after the
+      first stamp, one second after each of the other three). The
       [Champion’s hold digest (#94)](https://github.com/2AMLogic/sky130-sar-adc/issues/94)
       has two rows each time, #1049 and #1235, and its aggregate line
       reads "Merge-risk holds: 2 open PR(s)". Its wording is not stable:
