@@ -11,6 +11,8 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 
 ### 2026-12-06
 
+- **PR #1241**: docs: record #1121's four later heads, the EE key's two approvals and the digest's later edits
+- **PR #1242**: docs: correct digest edit intervals in the Challenge 4 proposal
 - **PR #1238**: docs: record the operator ruling on #842 and the open reference-span decision
 - **PR #1237**: docs: record the lapsed DR-029 veto window and two moved PR heads
 - **PR #1236**: docs: record the merged DR-029 pull request and the republished Chipalooza pages
