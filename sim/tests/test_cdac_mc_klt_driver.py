@@ -335,6 +335,22 @@ class TestCampaignRecord(unittest.TestCase):
             self.assertFalse(check["disabled_repeats_agree"])
             self.assertEqual(check["verdict"], "unconfirmed")
 
+    def test_disabled_peak_whose_rounding_interval_crosses_the_limit_is_unconfirmed(self):
+        # One 27 °C disabled draw has a central peak (0.246 LSB) under 0.25, but printed at
+        # six digits its rounding interval (±0.0057 LSB) reaches past the limit: the draw is
+        # undecided, so the disabled baseline cannot qualify the control at that temperature.
+        corner = next(c for c in self.reports["mc_zero"]["corners"]
+                      if c["temperature_c"] == 27 and c["monte_carlo"]["sample_index"] == 1)
+        next(m for m in corner["measurements"] if m["name"] == "vtop_p_1")["value"] += (
+            0.246 * run_mc_klt.GRADING_LSB_V)
+        self.write_alternating_precision(zero_pairs=(".5e", ".5e"))
+        self.assertEqual(self.record(), 0)
+        for metric in ("dnl", "inl"):
+            check = self.grade()["mismatch_controls"]["activity"][metric]["by_temp_c"]["27"]
+            self.assertIn(None, check["disabled_peaks_lsb"], metric)
+            self.assertEqual(check["verdict"], "unconfirmed", metric)
+        self.assert_inconclusive(self.grade())
+
     def test_qualified_failure_is_kept_when_a_hot_control_is_inconclusive(self):
         # A cold DNL failure with confirmed controls stays a failure beside an
         # inconclusive hot INL row; the campaign grade is `fail`, not inconclusive.
