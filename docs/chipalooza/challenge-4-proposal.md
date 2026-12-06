@@ -1879,7 +1879,7 @@ the [citation gate](check_proposal_citations.py), whose rationale is in
 [`docs/citation-gate.md`](../citation-gate.md) — is what replaces the
 blanket claim:
 
-> of the **57** (spec row, `sim/` record) citation pairs in Section 4's table, **26** name a record that declares the full **9**-point grid, **23** name one that declares a smaller PVT point set, and **8** name one that declares no PVT point set of its own: `sim/cdac-array-transfer/records/20260828-005006-0c70212.md` (**1** point), `sim/cdac-array-transfer/records/20260828-022618-f36913e.md` (**1** point), `sim/cdac-array-transfer/records/20261001-124049-5207381.md` (**1** point), `sim/cdac-array-transfer/records/20261115-014818-7adcfe77.md` (**1** point), `sim/cdac-bit-trial-settling/records/20260905-220919-bbf06dd.md` (**1** point), `sim/comparator-decision/records/20260924-041815-afcb1b5.md` (**1** point), `sim/comparator-decision/records/20260925-050027-0259924.md` (**1** point), `sim/comparator-decision/records/20260925-182138-23ad4d8.md` (**1** point), `sim/digital-functional/records/20261029-185640-5bb0e1e-sdf.md` (**4** points), `sim/digital-sta/records/20261029-185629-5bb0e1e-sdf.md` (**4** points), `sim/enob-estimate/records/20260906-082749-7724af3.md` (no PVT point set), `sim/enob-estimate/records/20261001-141249-7487784.md` (no PVT point set), `sim/enob-estimate/records/20261008-233032-8bc3d1f.md` (no PVT point set), `sim/full-conversion-transient/records/20261010-070734-f968286.md` (**1** point), `sim/full-conversion-transient/records/20261010-204225-57a55c1.md` (**1** point), `sim/full-conversion-transient/records/20261011-021527-8d0c19a.md` (**1** point), `sim/full-conversion-transient/records/20261011-022915-877794b.md` (**1** point), `sim/full-conversion-transient/records/20261011-023419-877794b.md` (**1** point), `sim/full-conversion-transient/records/20261011-110009-320dbc6.md` (**1** point), `sim/mc-smoke/records/20260814-021002-98d9186.md` (**1** point), `sim/sampling-acquisition-settling/records/20260906-202424-cb7e7aa.md` (**1** point), `sim/sampling-cdac-handoff/records/20260824-231304-144edeb.md` (no PVT point set), `sim/sampling-frontend/records/20260821-072657-433a294.md` (no PVT point set), `sim/sar-sequencer-behavioral/records/20261106-193256-8d6bce2.md` (no PVT point set), `sim/sar-sequencer-behavioral/records/20261123-004316-7795dae0.md` (no PVT point set), `sim/sequencer-logic-delay/records/20260906-192230-1b5c996.md` (**1** point), `sim/supply-impedance-sensitivity/records/20260925-073912-0e385e5.md` (**1** point), `sim/supply-impedance-sensitivity/records/20260925-204633-7339971.md` (**1** point), `sim/supply-impedance-sensitivity/records/20261106-200009-13a2d50.md` (**1** point), `sim/supply-impedance-sensitivity/records/20261106-205217-9c9a7c9.md` (**1** point), `sim/top-plate-cpar/records/20261101-183325-60421e38.md` (no PVT point set).
+> of the **58** (spec row, `sim/` record) citation pairs in Section 4's table, **27** name a record that declares the full **9**-point grid, **23** name one that declares a smaller PVT point set, and **8** name one that declares no PVT point set of its own: `sim/cdac-array-transfer/records/20260828-005006-0c70212.md` (**1** point), `sim/cdac-array-transfer/records/20260828-022618-f36913e.md` (**1** point), `sim/cdac-array-transfer/records/20261001-124049-5207381.md` (**1** point), `sim/cdac-array-transfer/records/20261115-014818-7adcfe77.md` (**1** point), `sim/cdac-bit-trial-settling/records/20260905-220919-bbf06dd.md` (**1** point), `sim/comparator-decision/records/20260924-041815-afcb1b5.md` (**1** point), `sim/comparator-decision/records/20260925-050027-0259924.md` (**1** point), `sim/comparator-decision/records/20260925-182138-23ad4d8.md` (**1** point), `sim/digital-functional/records/20261029-185640-5bb0e1e-sdf.md` (**4** points), `sim/digital-sta/records/20261029-185629-5bb0e1e-sdf.md` (**4** points), `sim/enob-estimate/records/20260906-082749-7724af3.md` (no PVT point set), `sim/enob-estimate/records/20261001-141249-7487784.md` (no PVT point set), `sim/enob-estimate/records/20261008-233032-8bc3d1f.md` (no PVT point set), `sim/full-conversion-transient/records/20261010-070734-f968286.md` (**1** point), `sim/full-conversion-transient/records/20261010-204225-57a55c1.md` (**1** point), `sim/full-conversion-transient/records/20261011-021527-8d0c19a.md` (**1** point), `sim/full-conversion-transient/records/20261011-022915-877794b.md` (**1** point), `sim/full-conversion-transient/records/20261011-023419-877794b.md` (**1** point), `sim/full-conversion-transient/records/20261011-110009-320dbc6.md` (**1** point), `sim/mc-smoke/records/20260814-021002-98d9186.md` (**1** point), `sim/sampling-acquisition-settling/records/20260906-202424-cb7e7aa.md` (**1** point), `sim/sampling-cdac-handoff/records/20260824-231304-144edeb.md` (no PVT point set), `sim/sampling-frontend/records/20260821-072657-433a294.md` (no PVT point set), `sim/sar-sequencer-behavioral/records/20261106-193256-8d6bce2.md` (no PVT point set), `sim/sar-sequencer-behavioral/records/20261123-004316-7795dae0.md` (no PVT point set), `sim/sequencer-logic-delay/records/20260906-192230-1b5c996.md` (**1** point), `sim/supply-impedance-sensitivity/records/20260925-073912-0e385e5.md` (**1** point), `sim/supply-impedance-sensitivity/records/20260925-204633-7339971.md` (**1** point), `sim/supply-impedance-sensitivity/records/20261106-200009-13a2d50.md` (**1** point), `sim/supply-impedance-sensitivity/records/20261106-205217-9c9a7c9.md` (**1** point), `sim/top-plate-cpar/records/20261101-183325-60421e38.md` (no PVT point set).
 
 The digital STA and functional records each report four stock Liberty corners,
 `tt_025C_1v80`, `tt_100C_1v80`, `ss_100C_1v60`, and `ff_n40C_1v95`.
@@ -2068,9 +2068,9 @@ audience with an explicit Challenge-brief verdict column.
 |---|---|---|---|---|
 | Architecture | charge-redistribution SAR, differential, top-plate sampling | DRAFT (descriptive) | **MET** — implemented as described: charge-redistribution SAR (`design/cdac/cdac_array.sch`), differential throughout (no single-ended mode exists, §6, [DR-005](../../spec/decision-records/DR-005-cdac-array-design.md)), top-plate sampling (`design/sampling_frontend.sch`). Graded against the descriptive-row form of MET defined above — a topology claim against the schematics, not a bounded number at a corner | `design/sar_adc_top.sch`, `design/cdac/cdac_array.sch`, `design/sampling_frontend.sch`, `design/comparator.sch`, `design/sar_sequencer.sch`; and the bench [`sim/spec-coverage.json`](../../sim/spec-coverage.json) indexes under this row for top-plate sampling, [`sim/sampling-frontend/records/20260821-072657-433a294.md`](../../sim/sampling-frontend/records/20260821-072657-433a294.md) (in-sample settling and the post-edge delta on `TOP_P`/`TOP_N`, issue #52; tt/27C/1.8V only, an isolation check rather than a grade of this row) — cited by path since 2026-10-03, when check 37 found this campaign cited nowhere in this document |
 | Resolution `N` | 10 bit | **RATIFIED** (DR-003 via #27) | **MET** — 9/9 corners, correct MSB-first bit-by-bit capture. **Re-pointed 2026-09-25** (issue #405, which minted this flow's first `records/LATEST` pointer): the cited record is now the flow's most recent, `20260912-004028-9aaf1ca` (issue #263's SAR-trial-perturbation / decision-directed-CDAC-switching fix, PR #266) — a re-run of the same ratified claim against the post-#263 schematic, still 9/9 PASS, binding corner and worst digital margin unchanged (`tt_27c_1.62v`, 0.8099 V); the record this row previously cited, `20260827-211956-e13bc1e`, pre-dates that fix. No verdict changes. **Re-pointed 2026-11-21** (issue #1023): the flow's newest record is its first `klt sim`-executed one, minted as the machine-graded `resolution_n` binding for the digital partition's T1 item-5 row set (cited by `signoff/block-manifest.json` since that issue) — same DUT, same 35 checks, same nine PVT points, still 9/9 PASS, binding corner and worst digital margin unchanged (`tt_27c_1.62v`, 0.8099 V); it supersedes nothing, so the records below remain the per-corner reference chain | [`sim/sar-sequencer-behavioral/records/20261123-004316-7795dae0.md`](../../sim/sar-sequencer-behavioral/records/20261123-004316-7795dae0.md) (current `records/LATEST`; issue #1023's 2026-11-23 append-only correction of the record below — it reuses that run's committed report, repeats no simulation, and corrects the same-DUT reference comparison and margin wording); [`sim/sar-sequencer-behavioral/records/20261121-073156-75b91e85.md`](../../sim/sar-sequencer-behavioral/records/20261121-073156-75b91e85.md) (`records/LATEST` as of 2026-11-21 and the source of the nine measured corners; issue #1023's `klt sim` row-evidence run on the batch fleet, client klt 0.9.3.dev / fleet runner klt 0.9.0, superseded in part by the correction above); [`sim/sar-sequencer-behavioral/records/20261106-193256-8d6bce2.md`](../../sim/sar-sequencer-behavioral/records/20261106-193256-8d6bce2.md) (`records/LATEST` as of 2026-11-06; issue #810's re-run under `open_pdks` `f6eeac7`, superseding `20260823-152752-47640c8` and every check in it still PASS; the record this row cited before, [`20260912-004028-9aaf1ca`](../../sim/sar-sequencer-behavioral/records/20260912-004028-9aaf1ca.md), was the flow's `records/LATEST` as of 2026-09-25 and is still the post-#263 re-run described above); [`sim/sar-sequencer-behavioral/records/20260912-004028-9aaf1ca.md`](../../sim/sar-sequencer-behavioral/records/20260912-004028-9aaf1ca.md) (`records/LATEST` as of 2026-09-25; supersedes `20260827-211956-e13bc1e` in substance, though that record's own `Supersedes` field is not set — a pre-existing gap in its own metadata, not touched by this re-point) |
-| `V_REF` | `1.8 V` (= `V_DD`, at the rail) | **RATIFIED** (DR-003 via #27) | **MET** — structural + functional/monotonicity check, 9/9 corners | [`sim/cdac-array-transfer/records/20260827-213107-e13bc1e.md`](../../sim/cdac-array-transfer/records/20260827-213107-e13bc1e.md) |
-| LSB (differential) | `2·V_REF/2^N = 3.5156 mV` | **RATIFIED** (DR-003 via #27) | **MET** — same record as `V_REF` | same record |
-| Sampling cap (CDAC unit × array) | `C_u ≈ 8.66 fF` (`1.9000 µm` square plate, 5 nm-grid-legal), `2^9 = 512` positions/side | **RATIFIED** (DR-003 via #27; plate resized to a grid-legal side by DR-019 via #496) | **MET** — sim structural check (9/9 corners), against the DR-019 `C_u`; independent layout evidence also exists and is now DRC- and LVS-confirmed (drawn `C_u = 8.6640 fF`, unit-cap count 1024 = 512/side × 2). The original record's LVS "match" did not reproduce against its own committed artefacts (#148); #148's fix compares the array's 1024 drawn unit capacitors 1:1 against the reference (no `combine_devices` folding) and its replacement record's match reproduces on repeat runs. **Re-cited 2026-09-17** (issue #323) onto the flow's `klt 0.5.0` re-run, `reports/LATEST` as of this pass: `drc.json`/`lvs.json` are field-identical to the superseded `klt 0.4.0` record this row previously cited — same DRC-clean, same LVS match (2 mismatches, 0 errors), same 1060/1060/1060 device and 42/42/42 net counts — no verdict change. **Re-cited 2026-09-24** (issue #377) onto the flow's first `klt 0.6.0` run, which also draws this block's new `VSS` p-substrate tap and pin: `drc.json` still clean at 0 violations and `lvs.json` still `match`, with the same 1060/1060/1060 device, 42/42/42 net and 24/24/24 pin counts; the mismatch count goes 2 → 1 because the substrate net now carries a drawn `VSS` label and `device.body_unverified` stops firing — a naming fact about the deck's global tie, not a newly verified body tie. The drawn unit capacitance and unit-cap count are untouched, so this row's own quantity does not move. **2026-09-30 (DR-019 via #496)**: the Target cell's plate side/`C_u` moved to the newly ratified grid-legal value above while every record cited here still measured the OLD `1.8988 µm`/`8.6473 fF` drawn plate — recorded at the time as a known, tracked gap (#498) rather than silently inherited. **Gap closed 2026-10-01 (#498)**: the resize is carried through `design/cdac/cdac_unit_cell.sch`, `design/cdac/cdac_array.sch`, `design/sar_adc_top.sch`'s DR-009 offset caps, `layout/cdac-array/` and `layout/halflsb-offset/`, and every record cited in this cell is re-run against it. The layout side's new `reports/LATEST` `20261001-133221-7487784` — a second run of the same flow at the same resized geometry, minted because the first post-resize record (`20261001-084525-79abbf8`, still committed as the append-only evidence it is) had its `record.md` rendered by a pre-final `render-record.py` and so could no longer be reproduced from its own committed JSON envelopes by the committed renderer; all twelve verdicts are identical in both, only the verdict *numbering* differed — draws `CAPM_SIDE = 1.900` µm for a drawn `C_u = 8.6640 fF` — the resize closes the drawn-vs-schematic rounding gap as well as the grid gap, so drawn and schematic now agree exactly — and is still DRC-clean and LVS-**match** at 1060/1060/1060 devices, 42/42/42 nets, 24/24/24 pins and the same single `topology` mismatch. It also runs `klt precheck --grid-um 0.005` for the first time, as a gating verdict per DR-019's standing policy: **0** off-grid shapes on both top cells, against **1024** (`cdac_array`, one per drawn unit) + **1** (`cdac_unit_cell`) measured directly on the superseded 1.898 µm GDS. On the sim side [`sim/cdac-array-transfer/records/20261001-120402-d24f700.md`](../../sim/cdac-array-transfer/records/20261001-120402-d24f700.md) (supersedes `20260827-213107-e13bc1e`) re-runs the structural + functional check at `W=L=1.9000um`: PASS at 9/9 corners, binding corner unchanged, so this row's MET verdict is now evidence against the current ratified value rather than the pre-resize one | same record; [`layout/cdac-array/reports/20261027-193302-4433671f/record.md`](../../layout/cdac-array/reports/20261027-193302-4433671f/record.md) (current `reports/LATEST`: issue #738's 2026-10-27 met2-pad-widening re-run at `klt 0.6.0` under `open_pdks` `f6eeac7`; its DRC/LVS verdict fields and counts are identical to the record it supersedes below — DRC clean at 0 violations, LVS `match` with 1 `topology` mismatch, 1060/1060/1060 devices, 42/42/42 nets, 24/24/24 pins, both precheck grids 0 failed, 1024 unit capacitors at the same drawn `C_u = 8.664e-15 F` — so this row's verdict does not move; superseding [`layout/cdac-array/reports/20261021-104707-ddc1d72/record.md`](../../layout/cdac-array/reports/20261021-104707-ddc1d72/record.md) (previous `reports/LATEST` (issue #708's 2026-10-21 re-run under `open_pdks` `f6eeac7`: its DRC/LVS verdict fields and counts are identical to [`layout/cdac-array/reports/20261001-133221-7487784/record.md`](../../layout/cdac-array/reports/20261001-133221-7487784/record.md), the previous `reports/LATEST`, which it supersedes; only the PDK-commit, PDK-root and repo-commit lines and the recorded paths and hashes differ, and the rest of this sentence describes that earlier record), issue #498's DR-019 plate resize plus the flow's two new gating `klt precheck` grids; supersedes `reports/20260924-233346-66dca3c/`, issue #377's `VSS` tap, which supersedes `reports/20260917-180543-527ec73/`, the `klt 0.5.0` version-parity re-run, which supersedes `reports/20260906-020815-38cdbd3/`, the `klt 0.4.0`-built record — issue #323's version-parity re-run, no verdict change — which itself supersedes `reports/20260905-220338-9fb9b04/` — issue #165's own tap/landing-pad fix (PR #170) re-ran this flow with an identical extraction/LVS/unit-cap outcome, see §7 Item 1 — which itself supersedes `reports/20260825-132454-51cbdd4/`, see #148) |
+| `V_REF` | `1.8 V` (= `V_DD`, at the rail) | **RATIFIED** (DR-003 via #27) | **UNMEASURED** — the reference delivered under CDAC load has not been measured (#1021). The bench's ideal sources set VREFP, VREFN and VDD independently of the array, so the readbacks (VREFP/VDD ratio of 1, VREFN of 0 V at 9/9 corners) check the applied stimulus, not the delivered reference. The record also reports one structural census and strict transfer monotonicity at all nine corners. | [`sim/cdac-array-transfer/records/20261204-045217-87d8e418.md`](../../sim/cdac-array-transfer/records/20261204-045217-87d8e418.md) |
+| LSB (differential) | `2·V_REF/2^N = 3.5156 mV` | **RATIFIED** (DR-003 via #27) | **UNMEASURED** — adjacent converter code widths have not been measured (#1021). The derived nominal LSB, `2·1.8 V/1024 = 3.5156 mV`, stays as the row's target; it is derived from the applied reference span, not measured. The isolated array's five sampled levels span 256, 256, 256 and 254 ideal ADC LSBs between levels and supply no converter thresholds. Whether to grade the ideal unit by derivation or require measured code widths is proposed in [DR-026](../../spec/decision-records/DR-026-cdac-row-tolerance-decisions.md), not ruled. | [`sim/cdac-array-transfer/records/20261204-045217-87d8e418.md`](../../sim/cdac-array-transfer/records/20261204-045217-87d8e418.md) |
+| Sampling cap (CDAC unit × array) | `C_u ≈ 8.66 fF` (`1.9000 µm` square plate, 5 nm-grid-legal), `2^9 = 512` positions/side | **RATIFIED** (DR-003 via #27; plate resized to a grid-legal side by DR-019 via #496) | **PARTIAL** — structural/geometry **PASS**, electrical **UNMEASURED**. The plate geometry and population are verified: sim structural check at the ratified `1.9000 µm` plate and `512` positions/side (one corner-invariant census), and layout evidence below. The electrical unit capacitance is not graded: no ratified tolerance exists, `cu_elec` is reported informationally, and the grading decision is proposed in [DR-026](../../spec/decision-records/DR-026-cdac-row-tolerance-decisions.md) (#1021). Layout and structural evidence: independent layout evidence also exists and is now DRC- and LVS-confirmed (drawn `C_u = 8.6640 fF`, unit-cap count 1024 = 512/side × 2). The original record's LVS "match" did not reproduce against its own committed artefacts (#148); #148's fix compares the array's 1024 drawn unit capacitors 1:1 against the reference (no `combine_devices` folding) and its replacement record's match reproduces on repeat runs. **Re-cited 2026-09-17** (issue #323) onto the flow's `klt 0.5.0` re-run, `reports/LATEST` as of this pass: `drc.json`/`lvs.json` are field-identical to the superseded `klt 0.4.0` record this row previously cited — same DRC-clean, same LVS match (2 mismatches, 0 errors), same 1060/1060/1060 device and 42/42/42 net counts — no verdict change. **Re-cited 2026-09-24** (issue #377) onto the flow's first `klt 0.6.0` run, which also draws this block's new `VSS` p-substrate tap and pin: `drc.json` still clean at 0 violations and `lvs.json` still `match`, with the same 1060/1060/1060 device, 42/42/42 net and 24/24/24 pin counts; the mismatch count goes 2 → 1 because the substrate net now carries a drawn `VSS` label and `device.body_unverified` stops firing — a naming fact about the deck's global tie, not a newly verified body tie. The drawn unit capacitance and unit-cap count are untouched, so this row's own quantity does not move. **2026-09-30 (DR-019 via #496)**: the Target cell's plate side/`C_u` moved to the newly ratified grid-legal value above while every record cited here still measured the OLD `1.8988 µm`/`8.6473 fF` drawn plate — recorded at the time as a known, tracked gap (#498) rather than silently inherited. **Gap closed 2026-10-01 (#498)**: the resize is carried through `design/cdac/cdac_unit_cell.sch`, `design/cdac/cdac_array.sch`, `design/sar_adc_top.sch`'s DR-009 offset caps, `layout/cdac-array/` and `layout/halflsb-offset/`, and every record cited in this cell is re-run against it. The layout side's new `reports/LATEST` `20261001-133221-7487784` — a second run of the same flow at the same resized geometry, minted because the first post-resize record (`20261001-084525-79abbf8`, still committed as the append-only evidence it is) had its `record.md` rendered by a pre-final `render-record.py` and so could no longer be reproduced from its own committed JSON envelopes by the committed renderer; all twelve verdicts are identical in both, only the verdict *numbering* differed — draws `CAPM_SIDE = 1.900` µm for a drawn `C_u = 8.6640 fF` — the resize closes the drawn-vs-schematic rounding gap as well as the grid gap, so drawn and schematic now agree exactly — and is still DRC-clean and LVS-**match** at 1060/1060/1060 devices, 42/42/42 nets, 24/24/24 pins and the same single `topology` mismatch. It also runs `klt precheck --grid-um 0.005` for the first time, as a gating verdict per DR-019's standing policy: **0** off-grid shapes on both top cells, against **1024** (`cdac_array`, one per drawn unit) + **1** (`cdac_unit_cell`) measured directly on the superseded 1.898 µm GDS. On the sim side [`sim/cdac-array-transfer/records/20261001-120402-d24f700.md`](../../sim/cdac-array-transfer/records/20261001-120402-d24f700.md) (supersedes `20260827-213107-e13bc1e`) re-runs the structural + functional check at `W=L=1.9000um`: the structural census and all nine functional checks pass, binding corner unchanged, so the structural PASS is now evidence against the current ratified value rather than the pre-resize one | same record; [`layout/cdac-array/reports/20261027-193302-4433671f/record.md`](../../layout/cdac-array/reports/20261027-193302-4433671f/record.md) (current `reports/LATEST`: issue #738's 2026-10-27 met2-pad-widening re-run at `klt 0.6.0` under `open_pdks` `f6eeac7`; its DRC/LVS verdict fields and counts are identical to the record it supersedes below — DRC clean at 0 violations, LVS `match` with 1 `topology` mismatch, 1060/1060/1060 devices, 42/42/42 nets, 24/24/24 pins, both precheck grids 0 failed, 1024 unit capacitors at the same drawn `C_u = 8.664e-15 F` — so the layout verdict does not move; superseding [`layout/cdac-array/reports/20261021-104707-ddc1d72/record.md`](../../layout/cdac-array/reports/20261021-104707-ddc1d72/record.md) (previous `reports/LATEST` (issue #708's 2026-10-21 re-run under `open_pdks` `f6eeac7`: its DRC/LVS verdict fields and counts are identical to [`layout/cdac-array/reports/20261001-133221-7487784/record.md`](../../layout/cdac-array/reports/20261001-133221-7487784/record.md), the previous `reports/LATEST`, which it supersedes; only the PDK-commit, PDK-root and repo-commit lines and the recorded paths and hashes differ, and the rest of this sentence describes that earlier record), issue #498's DR-019 plate resize plus the flow's two new gating `klt precheck` grids; supersedes `reports/20260924-233346-66dca3c/`, issue #377's `VSS` tap, which supersedes `reports/20260917-180543-527ec73/`, the `klt 0.5.0` version-parity re-run, which supersedes `reports/20260906-020815-38cdbd3/`, the `klt 0.4.0`-built record — issue #323's version-parity re-run, no verdict change — which itself supersedes `reports/20260905-220338-9fb9b04/` — issue #165's own tap/landing-pad fix (PR #170) re-ran this flow with an identical extraction/LVS/unit-cap outcome, see §7 Item 1 — which itself supersedes `reports/20260825-132454-51cbdd4/`, see #148) |
 | Comparator input-referred noise | `≤ 1.0148 mV rms` (baseline) / `≤ 0.5859 mV rms` (stretch) | **RATIFIED** (DR-003 via #27) | **MET** baseline at 9/9 corners in each pre-layout run. **UNMET** stretch across the grid. The November sign-off run measured **0.6047 / 0.7270 / 0.9051 mV rms** (min / nominal / max, `√2 × inoise_se_rms`), with 0/9 corners meeting stretch. The September campaign measured **0.5563 / 0.6808 / 0.8643 mV rms** (`√2 × inoise_total`), with only the minimum meeting stretch. In both runs these three values occur at TT, 1.80 V, at −40 / 27 / 125 °C respectively. **Balanced-drive reconciliation (2026-12-04, issue #1213, [DR-029](../../spec/decision-records/DR-029-comparator-ac-noise-balanced-drive-and-referral.md) `proposed`):** side-by-side `klt sim` comparison against a coupled `±0.5 V AC` differential drive (`Vdiff` + ideal noiseless VCVS `Evinp`/`Evinn`) measures identical differential gain (`0.0000 %` delta) and identical raw `inoise_total` (**0.3934 / 0.4814 / 0.6111 mV rms**, `inoise_bal / inoise_se = 1.000000` across all 9 corners, a consistency check between drives; **0.4276 / 0.5141 / 0.6400 mV rms** on the November `klt sim` trapezoidal integral); the `× √2` removal rests on the structural argument in DR-029 (`v(dip,din)` already sums both half-circuits), not on that ratio. The `1 kHz`–`1 GHz` band edge sits below the sub-model's own pole (`~2.9–5.0 GHz`), so these figures are band-limited, not converged (DR-029 standing caveat). Both `tt_125c_1.80v` figures (`0.6111` / `0.6400 mV rms`) still exceed the `0.5859 mV rms` stretch limit (8/9 corners below stretch) and DR-004's regenerative-phase omission caveat stands, so **MET** baseline / **UNMET** stretch is unchanged; `signoff/block-manifest.json` retains the conservative November citation pending `DR-029` ratification. | [November batch record](../../sim/comparator-decision/records/20261121-010219-75b91e8.md), [graded per-corner report](../../sim/comparator-decision/klt-sim/20261121-010219-75b91e8/report.json), [September campaign](../../sim/comparator-decision/records/20260906-065109-eedd532.md), [December balanced-drive comparison](../../sim/comparator-decision/records/20261204-100428-0cb59e70.md) |
 | Kickback | `≤ 5 mV` peak pin disturbance into a `1 kΩ` series source impedance, single decision edge (target); stretch `≤ 2 mV` | DRAFT (new row, DR-011 candidate) | **Informational only — no ratified line exists to grade against.** This row is new as of 2026-09-24 ([DR-011](../../spec/decision-records/DR-011-comparator-kickback-target-row.md) via #361), and its bound is **adopted verbatim** from the sibling `2AMLogic/sky130-comparator` canary's own DR-002-ratified row as a stated interim choice — not derived from this block's own system-level budget (DR-011 "Alternatives considered" names the derivation this repo cannot do yet, and why). Against it, informationally: the cited record measures **73.3673 mV** worst-case peak pin disturbance (`Vindiff = +50 mV`, `VINP` at 5.108 ns), i.e. `≈ 14.7×` the `≤ 5 mV` target and `≈ 36.7×` the `≤ 2 mV` stretch. **Single corner only** (`tt`/27 °C/1.8 V, 1 PVT point) — this is a first-pass baseline, not a corner campaign, so the figure is not a worst-case-over-PVT one. Against the record's own `Vindiff = 0 mV` control row (**−70.3419 mV**, `VINP` at 5.108 ns): `≈ 95.9 %` of that peak is already present with no decision to make, and `3.0254 mV` (`≈ 4.1 %`) is what the `+50 mV` point adds on top of it. **That subtraction is not a common-mode/differential split, and this row does not read it as one** — until 2026-09-25 it stated the `≈ 4.1 %` term as "the decision transient itself", which overstates what a per-pin subtraction can separate: both figures above are the extremum over *either* pin independently (`sim/comparator-decision/run.py`'s `run_kickback_sweep` tracks one maximum and one minimum across `VINP` and `VINN` together), so neither bounds the *differential* part of the disturbance. The cited record now measures that split directly, and this row reads it off the measurement instead of inferring it: the record's own `Measured value(s)` table carries **9** columns — `Vindiff (mV)`, `peak+ (mV)`, `pin / time (ns)`, `peak- (mV)`, `pin / time (ns)`, `CM+ (mV) @ t (ns)`, `CM- (mV) @ t (ns)`, `diff+ (mV) @ t (ns)`, `diff- (mV) @ t (ns)` — at least one of them is a common-mode or differential quantity, so restate the split from the record instead of subtracting per-pin peaks. **The measured split** (issue #390, the first gate [DR-014](../../spec/decision-records/DR-014-comparator-kickback-mitigation-no-static-preamp.md) names, record `20260925-050027-0259924` superseding #346's baseline): the common-mode component barely moves with overdrive — `−70.3419 mV` at the `Vindiff = 0 mV` symmetry-control point, `−70.4415 mV` at `+50 mV` — so essentially all of the `73.3673 mV` per-pin figure is common-mode, which a differential top-plate CDAC rejects to first order. The differential component, which it does not reject and which therefore lands on a decision, is `−10.9153 mV` at `+50 mV` (`≈ 2.2×` the `≤ 5 mV` target) and `+4.1918 mV` at the half-LSB overdrive `+1.7578 mV` that a marginal SAR decision actually presents (`≈ 0.84×` the target, `≈ 2.1×` the `≤ 2 mV` stretch). Both components are back below `0.001 mV` by `t = 10 ns`, about 4.9 ns after the CLK ramp ends. So the `≈ 14.7×` above stands as the multiple on the quantity the row bounds, while the decision-relevant component is a far smaller multiple of it — not negligible, and still over the target at the large-overdrive point. DR-011's Context reads the old subtraction as a clock-coupled/decision-coupled split, and its Consequences §3 draws a mitigation direction from it ("clock-edge and reset/tail-switch shaping … matters far more here"); that direction was read off a per-pin quantity, and the measured split above is what any re-derivation of it now has to rest on. **Mitigation selection is no longer open work on #349.** [DR-014](../../spec/decision-records/DR-014-comparator-kickback-mitigation-no-static-preamp.md) (2026-09-25, the record #349 closed on) answers DR-011's "Mitigation selection" open item by adopting **no** mitigation: a static preamp is not adopted and [DR-004](../../spec/decision-records/DR-004-comparator-topology-and-noise-budget.md) Decision §1 stands, on DR-003 Item 1's `876.9 mV` common-mode headroom stack against a continuously biased stage at this rail, and clock-edge shaping is rejected as a gap-closer in the same record. So the `≈ 14.7×` above is a gap left **unmitigated by decision**, not one awaiting a chosen fix. DR-014's own first gate was #390's split rather than a topology change, and that gate is now measured (above); what remains open on this track is DR-014 Consequences §4 — measuring the headroom-neutral mitigation classes it names, now that the differential component is known to exceed the target at large overdrive. That follow-on was filed as #434 (double-tail latch, cross-coupled neutralization, complementary-clock charge compensation, per DR-014 §(c)/Open items), and one of the three is now measured. **Cross-coupled neutralization** — added to the same 11-device latch as an EXPERIMENTAL, non-adopted DUT variant (`sim/comparator-decision/testbench/comparator_core_neutralized.spice`; no `design/comparator.sch` change), sized from the input pair's own BSIM4 `Cgd` overlap term rather than fitted or hand-tuned — moves the worst-case peak differential deviation from `−10.9153 mV` to `−10.8355 mV` at `Vindiff = +50 mV` (`≈ −0.7 %`; `sim/comparator-decision/records/20260925-182138-23ad4d8.md`, informational, not graded against the DRAFT row per `spec/README.md`), and the worst-case peak per-pin disturbance from `73.3673 mV` to `69.9461 mV` (`≈ −4.7 %`). **[DR-016](../../spec/decision-records/DR-016-kickback-headroom-neutral-mitigation-measurement.md)** (2026-09-25, the record #434 closed on) weighs that result: a `0.7 %` differential reduction does not close enough of the gap to reconsider a mitigation, so **DR-014's Decision stands** — no static preamp, no mitigation adopted — and this measured class is why: the input pair's own coupling capacitance is a small fraction of the charge this latch's larger, `CLK`-gated tail and reset devices inject, so neutralizing only that path barely moves the differential figure. The double-tail latch and complementary-clock charge compensation classes remain unmeasured; per #434's own acceptance criteria, landing one class was sufficient to close it, so it is closed on this evidence rather than left open pending the other two. `sim/spec-coverage.json` carries that disposition too — its Kickback row's `tracking` field now names DR-016 alongside DR-014/#390/#434 — and check 22 of the [citation gate](check_proposal_citations.py) fails this row if it falls behind that field again. Ratification would additionally oblige a full-corner kickback campaign (DR-011 Consequences §5) | [`sim/comparator-decision/records/20260924-041815-afcb1b5.md`](../../sim/comparator-decision/records/20260924-041815-afcb1b5.md) (#346's baseline, superseded 2026-09-25); [`sim/comparator-decision/records/20260925-050027-0259924.md`](../../sim/comparator-decision/records/20260925-050027-0259924.md) (#390's decomposition, the record this row's figures are re-derived from) |
 | Corners | −40/27/125 °C, ±10 % supply, sky130 process corners | **RATIFIED** (DR-003 via #27) | **MET** — corner runner switches `.lib` process sections correctly, harness self-test negative control passes | [`sim/harness-corner-smoke/records/20260814-020959-98d9186.md`](../../sim/harness-corner-smoke/records/20260814-020959-98d9186.md), [`sim/mc-smoke/records/20260814-021002-98d9186.md`](../../sim/mc-smoke/records/20260814-021002-98d9186.md) — each campaign's only record, cited by path since 2026-10-03 (this cell named the two `records/` directories until then, which check 37 does not count as a citation) |
@@ -2205,8 +2205,7 @@ campaigns cited in September each contain several independent measurement series
   ... three distinct claims" until then, which undercounted both the records
   and the claim axes: it omitted the offset axis and the neutralized-variant
   kickback record.)
-- `sim/cdac-array-transfer`'s eleven records (re-derived 2026-12-03, matching
-  check 18's count below; this bullet previously stopped at seven) are likewise
+- `sim/cdac-array-transfer`'s sixteen records (check 18 below) are likewise
   not a single supersession chain, just along different claim axes: a
   pre-ratification functional spot-check (`20260821-062504-433a294`, cited by no
   row), a ratified V_REF/LSB/Sampling-cap structural-and-functional check
@@ -2224,16 +2223,17 @@ campaigns cited in September each contain several independent measurement series
   simulation and the pre-resize records. `docs/characterization-report.md`
   also cites that Markdown record. Item `6.analog` in `signoff/block-manifest.json`
   cites its JSON envelope, `sim/cdac-array-transfer/yield-reports/20261115-014818-7adcfe77.json`.
-  The remaining four records cover a CDAC gain-error reanalysis of
+  Four more records cover a CDAC gain-error reanalysis of
   `20261001-124049-5207381`'s committed draws (`20261101-181403-60421e3`, issue
   #756), and three `klt sim` batch-route pilot/diagnostic records (`20261106-180843-15ea2ea`,
   issue #564 NOT RUN on `0.8.0`/`0.9.0` client/runner mismatch;
   `20261106-190301-7bdf8c4`, issue #811 Step 1 route probe, 8/9 corners
   bit-identical and 4/90 pairs over `2e-5 V` at `ff_27c_1.80v`; and
   `20261120-231147-a71fe14a`, issue #1013 diagnostic ruling out the
-  `c6d73a3` → `f6eeac7` PDK bump on `ff_27c_1.80v`). Two of the eleven records
-  (`20261001-120402-d24f700` and `20261115-014818-7adcfe77`) carry a non-empty
-  `Supersedes` field; eight carry `Supersedes: (none)` / `none` and
+  `c6d73a3` → `f6eeac7` PDK bump on `ff_27c_1.80v`). Issue #1021 adds a graded batch record and
+  four corrections, each of which supersedes the preceding record. Six of the
+  sixteen records name a predecessor in `Supersedes` (the DR-019 re-run,
+  the yield re-mint and the four corrections). Nine list `(none)` or `none`, and
   `20261106-180843-15ea2ea` omits the field.
   On 2026-09-25, issue #405 added `records/LATEST` to `sim/enob-estimate`
   and `sim/sar-sequencer-behavioral` and left `sim/cdac-array-transfer`
@@ -2259,7 +2259,7 @@ here rather than argued to be the same one:
 
 Check 18 counts the row/flow pairs and lists the campaigns that lack a pointer.
 
-> of the **37** (spec row, evidence flow) citation pairs in Section 4's table, **26** name a flow that publishes a `LATEST` pointer and are therefore freshness-checked by check 3; the remaining **11** name a flow that publishes none, whose current record nothing grades: `sim/cdac-array-transfer` (**11** records), `sim/comparator-decision` (**20** records), `sim/digital-functional` (**2** records), `sim/digital-sta` (**2** records), `sim/harness-corner-smoke` (**1** record), `sim/mc-smoke` (**1** record), `sim/sampling-frontend` (**4** records).
+> of the **38** (spec row, evidence flow) citation pairs in Section 4's table, **26** name a flow that publishes a `LATEST` pointer and are therefore freshness-checked by check 3; the remaining **12** name a flow that publishes none, whose current record nothing grades: `sim/cdac-array-transfer` (**16** records), `sim/comparator-decision` (**20** records), `sim/digital-functional` (**2** records), `sim/digital-sta` (**2** records), `sim/harness-corner-smoke` (**1** record), `sim/mc-smoke` (**1** record), `sim/sampling-frontend` (**4** records).
 
 (30 → **31** pairs and 21 → **22** freshness-checked on 2026-11-13,
 issue #841: the **Sample rate** row's new `sim/reference-drive-budget`
@@ -2277,16 +2277,25 @@ distinct claim beside the campaign record — that flow still publishes no
 comparator-decision 19 → **20** on 2026-12-04, issue #1213: the balanced
 `±0.5 V` AC noise-drive comparison record
 `sim/comparator-decision/records/20261204-100428-0cb59e70.md` adds one more
-distinct-claim record in the same pointerless flow.)
+distinct-claim record in the same pointerless flow.
+Issue #1021 adds the CDAC batch record
+`sim/cdac-array-transfer/records/20261122-103440-000e61e7.md`, bringing
+the CDAC flow from 11 to **12** records. Its append-only interval-error
+correction, `sim/cdac-array-transfer/records/20261126-040720-de9c8405.md`,
+brings the count to **13**. Record `20261126-070822-ce736573` withdraws the
+V_REF coverage claim and brings the count to **14**. Record `20261204-041150-e1ecaa6b` clarifies the
+CDAC interval units and the unresolved baseline discrepancy, bringing the count to **15**. The reproducible offline replay
+`20261204-045217-87d8e418` verifies the four envelope steps and the plate census, bringing the count to **16**. The flow has no `LATEST` pointer.)
 
 `python3 docs/chipalooza/check_proposal_citations.py --stats` prints that
 sentence live, to be pasted back in when it moves. It is graded in both
 directions: a campaign that starts publishing a pointer must leave the list,
 and a row that starts citing a pointerless campaign must join it — shrinking
 the list is the cheapest way to make this gate's coverage read better than it
-is. `sim/cdac-array-transfer` now has eleven records. Three rows cite this flow.
-**V_REF** cites the original structural and functional check, **Sampling cap**
-cites its DR-019 re-run, and **INL / DNL** cites Monte Carlo records. With no `LATEST` pointer, the
+is. `sim/cdac-array-transfer` now has sixteen records. Four rows cite this flow.
+**V_REF** and **LSB (differential)** cite the offline correction of the graded batch.
+**Sampling cap** cites the DR-019 structural re-run, and **INL / DNL** cites Monte Carlo records.
+With no `LATEST` pointer, the
 checker verifies that those paths resolve. It cannot tell whether a newer
 record supersedes the one cited for a particular measurement.
 
@@ -5205,6 +5214,10 @@ tracker already owns.
    > **DR-025**
    > (`spec/decision-records/DR-025-cdac-gain-error-closure-path.md`) is
    > **proposed**.
+   > **DR-026**
+   > (`spec/decision-records/DR-026-cdac-row-tolerance-decisions.md`) is
+   > **proposed** (added 2026-11-22 by issue #1021: grading options for the derived
+   > ADC LSB and the sampling capacitance. Both decisions remain open).
    > **DR-029**
    > (`spec/decision-records/DR-029-comparator-ac-noise-balanced-drive-and-referral.md`)
    > is **proposed**.
@@ -6916,7 +6929,7 @@ tracker already owns.
      snapshot of the renamed DUT netlist that check 25 *does* see, which is
      why the deck count below still moves by one):
 
-     > across the **262** SPICE decks under `sim/`, **0** carry an inductor
+     > across the **267** SPICE decks under `sim/`, **0** carry an inductor
      > card
 
      (164 → **165** on 2026-10-03: issue #525's PR #533 added
@@ -6974,6 +6987,11 @@ tracker already owns.
      `sim/comparator-decision/netlist-snapshots/20261204-100428-0cb59e70.spice`
      (the same reduced sub-model with ideal supplies and coupled `±0.5 V` VCVS
      AC drive; no inductor card and no ground-return path).
+
+     Issue #1021 brings the deck count from 260 to **261**. Its frozen CDAC
+     netlist snapshot (`sim/cdac-array-transfer/netlist-snapshots/20261122-103440-000e61e7.spice`)
+     contains no inductor card and models no ground-return impedance. The
+     four corrections snapshot the same fragment, bringing the deck count to **265**.
 
      Read this census the way it already reads itself: **a floor on the gap,
      not a proof of it, and it never claimed to be the thing that retires
@@ -7858,78 +7876,59 @@ tracker already owns.
     files until this item is rewritten to what the tree then holds.
 
 18. **§4's three CDAC rows (`V_REF`, `LSB (differential)` and `Sampling cap`)
-    carry `MET` on this tree while an approved pull request would move them to
-    gaps and carries a second proposed `DR-026` (added 2026-12-05, issue
-    #121).** In §4's table, `V_REF`, `LSB (differential)` and *Sampling cap
-    (CDAC unit × array)* are each graded **RATIFIED** and **MET** against
-    `sim/cdac-array-transfer/records/20260827-213107-e13bc1e.md` /
-    `sim/cdac-array-transfer/records/20261001-120402-d24f700.md` (plus
-    `layout/cdac-array/` on *Sampling cap*). On this tree,
-    `sim/spec-coverage.json` indexes all three as `ratified-measured` and
-    `docs/characterization-report.md` renders all three as `PASS`, while
-    `signoff/t1-report.json` already lists `v_ref`, `lsb` and `sampling_cap`
-    under `declared_gaps` for item `5.analog` naming #1021. Until this update
-    no passage of this document named #1021, its pull request or the proposed
-    decision record on that branch. This tree's `spec/decision-records/` holds
-    no `DR-026` file, so item 4's decision-record status readout is complete
-    as it stands.
+    carry the #1021 gap grades on this tree, and `DR-026` is `proposed`
+    (added 2026-12-05, issue #121; rewritten on the merge of #1049).** In §4's
+    table, `V_REF` and `LSB (differential)` are graded **RATIFIED** and
+    **UNMEASURED**, and *Sampling cap (CDAC unit × array)* **RATIFIED** and
+    **PARTIAL**, each citing
+    `sim/cdac-array-transfer/records/20261204-045217-87d8e418.md`.
+    `sim/spec-coverage.json` indexes the three under the `ratified-gap` claim
+    class and `docs/characterization-report.md` renders the first two as `GAP`
+    and the third as structural `PASS` plus electrical `GAP`.
+    `signoff/t1-report.json` lists `v_ref`, `lsb` and `sampling_cap` under
+    `declared_gaps` for item `5.analog`, naming #1021. The grades record what
+    the bench measures; they do not relax a ratified spec line, and
+    #1021 stays open for the delivered-reference `V_REF` evidence.
 
-    - **The issue and its pull request, read live on 2026-12-05.**
+    - **The issue and the merged pull request.**
       [#1021](https://github.com/2AMLogic/sky130-sar-adc/issues/1021), "T1
       item 5 (analog): grade V_REF, LSB and sampling cap as full ratified
       claims, not just top-plate voltages", was filed 2026-11-20T22:17:40Z.
-      It is open, labeled `loom:issue`, `loom:curated`, `loom:important` and
-      `points:5`. Its pull request is
+      Its pull request is
       [#1049](https://github.com/2AMLogic/sky130-sar-adc/pull/1049), "Record
       CDAC stimulus and transfer checks and declare three spec coverage gaps",
       on branch `feature/issue-1021`, with body reference
-      "Part of #1021 (the V_REF evidence gap stays open there)". It was opened
-      2026-11-22T10:48:05Z. It is open, its only label is `loom:pr`, GitHub
-      reports it `MERGEABLE` / `CLEAN`, and its head is `c0643d5d`, committed
-      2026-12-04T06:46:41Z.
-    - **What that branch holds and this tree does not.** The decision record
-      `spec/decision-records/DR-026-cdac-row-tolerance-decisions.md`
-      (not in this tree), dated 2026-11-22, whose Status field reads
-      `proposed`. The graded batch runner
-      `sim/cdac-array-transfer/run_klt_graded.py` (not in this tree), its
-      request
-      `sim/cdac-array-transfer/testbench/klt/request-graded.json`
-      (not in this tree), and its archived batch report
-      `sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/report.json`
-      (not in this tree). Five append-only records under
-      `sim/cdac-array-transfer/records/`: the initial batch record
-      `sim/cdac-array-transfer/records/20261122-103440-000e61e7.md`
-      (not in this tree) and four superseding corrections ending at the
-      indexed offline replay
-      `sim/cdac-array-transfer/records/20261204-045217-87d8e418.md`
-      (not in this tree). Edits to `sim/check_spec_coverage.py` and
-      `sim/spec-coverage.json` (adding the `ratified-gap` claim class and
-      moving `V_REF`, `LSB (differential)` and *Sampling cap (CDAC unit ×
-      array)* from `ratified-measured` to `ratified-gap`),
-      `docs/characterization-report.md` (moving the first two to `GAP` and the
-      third to structural `PASS` plus electrical `GAP`), and
-      `signoff/block-manifest.json` / `signoff/t1-report.json` (updating the
-      three `5.analog` declared-gap texts and re-hashing items `8.analog` and
-      `9`). And edits to this document: changing §4's `V_REF` and
-      `LSB (differential)` verdicts from **MET** to **UNMEASURED** and
-      *Sampling cap (CDAC unit × array)* from **MET** to **PARTIAL**, adding a
-      `DR-026` line to item 4's decision-record status readout, and updating
-      the check-18, check-25, check-26 and check-28 censuses.
-    - **The `DR-026` numbering collision with PR #842 (item 16).** Two open
-      pull requests each carry a different `proposed` record numbered
-      `DR-026`: #842 (item 16) carries
+      "Part of #1021 (the V_REF evidence gap stays open there)".
+    - **What this tree now holds.** The decision record
+      `spec/decision-records/DR-026-cdac-row-tolerance-decisions.md`, dated
+      2026-11-22, whose Status field reads `proposed`. The graded batch runner
+      `sim/cdac-array-transfer/run_klt_graded.py`, its request
+      `sim/cdac-array-transfer/testbench/klt/request-graded.json`, and its
+      archived batch report
+      `sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/report.json`.
+      Five append-only records under `sim/cdac-array-transfer/records/`: the
+      initial batch record
+      `sim/cdac-array-transfer/records/20261122-103440-000e61e7.md` and four
+      superseding corrections ending at the indexed offline replay
+      `sim/cdac-array-transfer/records/20261204-045217-87d8e418.md`. Edits to
+      `sim/check_spec_coverage.py` and `sim/spec-coverage.json` (adding the
+      `ratified-gap` claim class), `docs/characterization-report.md`,
+      `signoff/block-manifest.json` / `signoff/t1-report.json`, and this
+      document's §4 verdicts, item 4's decision-record status readout and the
+      check-18, check-25, check-26 and check-28 censuses.
+    - **The `DR-026` numbering collision with PR #842 (item 16).** Two
+      `proposed` records are numbered `DR-026`: this tree holds
+      `spec/decision-records/DR-026-cdac-row-tolerance-decisions.md` (dated
+      2026-11-22), and open pull request #842 (item 16) carries
       `spec/decision-records/DR-026-absolute-maximum-ratings.md`
-      (not in this tree) (dated 2026-11-13), while #1049 carries
-      `spec/decision-records/DR-026-cdac-row-tolerance-decisions.md`
-      (not in this tree) (dated 2026-11-22). Neither file is on `main`, so the
-      citation gate's check 15 sees neither today. If both merge while still
-      `proposed`, two `DR-026` files sit under `spec/decision-records/`; check
-      15's bare-number rule fires only when same-numbered records disagree
-      about status, so it would not fire while both read `proposed`, and bare
-      `DR-026` references (including item 16's) would read as ambiguous until
-      one record is renumbered or each reference names its file. This document
-      renumbers nothing; it distinguishes the two files by path and records
-      the collision.
+      (not in this tree) (dated 2026-11-13). If #842 merges while both are
+      still `proposed`, two `DR-026` files sit under
+      `spec/decision-records/`; check 15's bare-number rule fires only when
+      same-numbered records disagree about status, so it would not fire while
+      both read `proposed`, and bare `DR-026` references (including item 16's)
+      would read as ambiguous until one record is renumbered or each reference
+      names its file. This document renumbers nothing; it distinguishes the
+      two files by path and records the collision.
     - **What the record and indexed replay claim.** These are their statements
       at `c0643d5d`, recorded with their source and not adopted as findings of
       this document. The record's Decided-by line states "merging the PR that
@@ -7975,51 +7974,29 @@ tracker already owns.
       in `sim/cdac-array-transfer/records/20261106-190301-7bdf8c4.md`), with
       timestep (0.05 ns vs 0.5 ns), PDK (`f6eeac7d` vs `c6d73a35`), host and
       simulator differences unisolated and cause unresolved.
-    - **Why no verdict in this document moves.** The record is `proposed` and
-      #1049 is unmerged. The Champion previously held #1049 for operator
+    - **Why no spec line moves.** The record is `proposed`: its Decided-by
+      line states that merging the pull request that proposes it does not
+      ratify it, and it chooses no option. §4's rows keep their ratified
+      targets (`1.8 V`, `2·V_REF/2^N = 3.5156 mV`, `C_u ≈ 8.66 fF`); what
+      changed is the grade, from **MET** to **UNMEASURED** / **PARTIAL**,
+      because the bench observes neither the delivered reference nor an
+      adjacent converter code width. The Champion held #1049 for operator
       ratification at four earlier heads (`0412cb1b` on 2026-11-22T23:15:56Z,
       `60545844` on 2026-11-26T08:34:55Z, `2d4061d2` on
-      2026-12-01T11:01:13Z, and `305d6208` on
-      2026-12-03T18:51:17Z,
-      [comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1049#issuecomment-7388777683)),
-      flagging `DR-026-cdac-row-tolerance-decisions.md` and an earlier
-      2026-11-22 disclosure flag on the archived batch run's client log, batch
-      receipt and report
-      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1049#issuecomment-7078608578)).
-      On 2026-12-04T04:04:50Z the operator routed `305d6208` to the Doctor to
-      address an EE `request-changes` review and wrote: "The ratification hold
-      then returns to the operator; this comment does **not** release it"
-      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1049#issuecomment-7400800249)).
-      At the current head `c0643d5d`, all on 2026-12-04: the EE key's verdict
-      is `approve` at 06:52:35Z
-      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1049#issuecomment-7403987571));
-      the market key's verdict is `competitive` three times (06:52:36Z,
-      06:54:02Z and 06:56:02Z) and `adequate-for-catalog` once at 07:00:44Z
-      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1049#issuecomment-7404152446),
-      whose F5 notes the 2026-11-22 disclosure flag is byte-identical at this
-      head and "still awaits its non-automated look"); and the Judge approved
-      `c0643d5d` at 06:57:57Z
-      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1049#issuecomment-7404095909))
-      and applied `loom:pr`. As of 2026-12-05 no Champion comment has posted
-      at `c0643d5d`. So §4's `V_REF`, `LSB (differential)` and *Sampling cap
-      (CDAC unit × array)* rows stay as `main` holds them, **RATIFIED** and
-      **MET**, and no spec row moves.
-    - **Where the decision sits.** On the pull request (and, for
-      delivered-reference `V_REF` evidence, on #1021). The Champion’s hold
-      digest (#94), last updated 2026-12-04T22:58:35Z, lists #842, #1121 and
-      #1219 under merge-risk holds and not #1049, which carries no
-      `loom:blocked`. As of 2026-12-05, none of the eleven open issues with
-      `loom:operator` is dedicated to `DR-026-cdac-row-tolerance-decisions.md`
-      or #1049; two reference #1021 in comments: #1014 (whose 2026-11-21
-      comment lists `v_ref`, `lsb` and `sampling_cap` as issue-linked gaps
-      naming #1021) and #23 (the T1 tracker, whose 2026-11-29 comment records
-      that #1021 tracks those three gaps). This document files nothing,
-      renumbers nothing and decides nothing. It records where the question
-      sits.
+      2026-12-01T11:01:13Z and `305d6208` on 2026-12-03T18:51:17Z), flagging
+      `DR-026-cdac-row-tolerance-decisions.md` and a 2026-11-22 disclosure
+      flag on the archived batch run's client log, batch receipt and report;
+      the market key's 2026-12-04 review at `c0643d5d` notes that flag "still
+      awaits its non-automated look". This document does not release either
+      hold.
+    - **Where the decision sits.** On `DR-026` itself (and, for
+      delivered-reference `V_REF` evidence, on #1021). This document files
+      nothing, renumbers nothing and decides nothing. It records where the
+      question sits.
 
-    The eight "(not in this tree)" markers are deliberate. On the day either
-    pull request merges, the citation gate fails on the markers naming its
-    files until this item is rewritten to what the tree then holds.
+    The "(not in this tree)" marker above is deliberate. On the day pull
+    request #842 merges, the citation gate fails on it until this item is
+    rewritten to what the tree then holds.
 
 19. **The CDAC Monte Carlo deck weighting (`MF=` vs. `mult=`) and signoff
     withdrawal of the legacy `6.analog` yield envelopes sit in a proposed
@@ -8770,7 +8747,7 @@ and is not claimed to be met.
   [citation gate](check_proposal_citations.py), whose rationale is in
   [`docs/citation-gate.md`](../citation-gate.md) — is what replaces it:
 
-  > **126** of the **131** records under `sim/*/records/` name both an `ngspice`
+  > **131** of the **136** records under `sim/*/records/` name both an `ngspice`
   > version and a 40-hex `open_pdks` commit, while of the **122** records under
   > `layout/*/reports/` and `layout/*/erc-reports/` **121** name a `klt`
   > version and **84** name the `open_pdks` commit
@@ -8819,6 +8796,14 @@ and is not claimed to be met.
   pinned. Added to `main`'s own **124** of **129**, the totals are restated
   from `--stats` as **125** of **130**. No flow newly pins the commit and no
   earlier record was rewritten.
+
+  **Update (2026-11-26, issue #1021 merged with `main`)** — The CDAC record
+  `sim/cdac-array-transfer/records/20261122-103440-000e61e7.md` reports
+  the applied reference at each corner. It records the batch worker's `ngspice-47`
+  and its `open_pdks` commit `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`,
+  bringing the pinned count from 125 of 130 to **126** of **131**. The three
+  corrections cite the same batch environment, bringing the total to **129**
+  of **134**.
 
   **Update (2026-11-15, merge of issue #912's PR #938):** merging origin/main
   into this branch brings in
