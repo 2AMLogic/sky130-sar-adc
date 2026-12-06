@@ -412,6 +412,26 @@ Disclosures the grader cannot make:
   46, batch worker vs local harness, `.spiceinit` vs in-`.control` solver
   switch) — see the record's own uncontrolled-differences section; no
   attribution is claimed.
+- **Balanced `±0.5 V` drive reconciliation (`DR-029`, `Status: proposed`).**
+  Issue #1213's side-by-side `klt sim` comparison
+  (`sim/comparator-decision/records/20261204-100428-0cb59e70.md`) shows that
+  on this differential `v(dip,din)` bench raw `inoise` is already
+  differential-referred (`inoise_bal / inoise_se = 1.000000` across all 9
+  corners is a consistency check; the structural argument in DR-029, not that
+  ratio, is why) so `sqrt(2) × inoise` double-counts by `sqrt(2)` (without it,
+  binding `tt_125c_1.80v` is `0.6400 mV rms` on `klt sim`'s trapezoidal
+  integral, `36.9 %` under baseline, `8/9` below stretch). **Those figures
+  are band-limited at the `1 GHz` upper edge, not converged:** the archived
+  band-edge gains fit a single pole at `~2.9–5.0 GHz`, widening the band can
+  only add noise, and `DR-029`'s single-pole extrapolation (an estimate, not a
+  measurement; no `f_stop` sweep is archived) gives `~1.02–1.44 mV rms`, above
+  the `1.0148 mV rms` baseline at 9/9 corners. The `f_stop` bound, the
+  estimator choice and the #350 regeneration-inclusive measurement are open
+  re-mint gates in `DR-029`. Because dropping
+  `sqrt(2)` widens the graded margin, `signoff/block-manifest.json` keeps the
+  conservative `20261121-010219-75b91e8` citation unchanged until operator
+  ratification of
+  `spec/decision-records/DR-029-comparator-ac-noise-balanced-drive-and-referral.md`.
 - **Minting client ≠ grader pin.** The envelope was minted by a throwaway
   `klt 0.9.0` client matching its runner (`signoff/requirements.txt`'s 0.8.0
   grader pin is untouched); the 0.8.0 grader already takes this manifest

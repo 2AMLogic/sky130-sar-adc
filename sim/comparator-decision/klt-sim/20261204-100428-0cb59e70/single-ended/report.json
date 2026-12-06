@@ -1,0 +1,1705 @@
+{
+ "schema_version": 3,
+ "netlist": {
+  "path": "sim/.work/noise-drive/single-ended/tb_body.spice",
+  "scope": "repo"
+ },
+ "status": "pass",
+ "corner_count": 9,
+ "passed": 9,
+ "failed": 0,
+ "errored": 0,
+ "inconclusive": 0,
+ "diagnostic_counts": {
+  "by_code": {},
+  "by_severity": {},
+  "corners_with_diagnostics": 0
+ },
+ "metrics": {
+  "sim__corner__count": 9,
+  "sim__corner__passed_count": 9,
+  "sim__corner__failed_count": 0,
+  "sim__corner__errored_count": 0,
+  "sim__corner__inconclusive_count": 0
+ },
+ "environment": {
+  "engine": "ngspice",
+  "engine_version": "47",
+  "ngspice_binary": "/usr/local/bin/ngspice",
+  "engine_build": {
+   "version_banner": "******\n** ngspice-47 : Circuit level simulation program\n** Compiled with KLU Direct Linear Solver\n** The U. C. Berkeley CAD Group\n** Copyright 1985-1994, Regents of the University of California.\n** Copyright 2001-2026, The ngspice team.\n** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html\n** Please file your bug-reports at http://ngspice.sourceforge.net/bugrep.html\n** Creation Date: Fri Nov 13 23:19:32 UTC 2026\n******",
+   "binary_sha256": "39ca1adb826660324c3626f72bd946ec40704f0f3fc8e243c623f76e24b3eee2",
+   "probe": "ok",
+   "reason": null
+  },
+  "models_lib": {
+   "path": null,
+   "scope": "external"
+  },
+  "models_lib_sha256": "48de7c677e2c6e7d09b2559279de9f818be71010a4aa933d728eb4db3b133c84",
+  "models_lib_sha256_scope": "client",
+  "netlist_sha256": "6bfd21b5e2e27c02e903d2a77b9023c862519325b04c6e97f2023a781f22847b",
+  "netlist_closure": [
+   {
+    "path": "sim/.work/noise-drive/single-ended/tb_body.spice",
+    "scope": "repo",
+    "sha256": "6bfd21b5e2e27c02e903d2a77b9023c862519325b04c6e97f2023a781f22847b"
+   }
+  ],
+  "netlist_identity": "sha256:b4dce4b293fe82c915188a1913b7e4274e320e524e2deb8784aed544779a59f9",
+  "remote": {
+   "provider": "aws-batch-fleet",
+   "job_id": "klt-sim-e07edadb8c5a",
+   "region": "us-east-1",
+   "instance_id": "i-0d296c37aa2431a7b",
+   "instance_type": "c7i.4xlarge",
+   "availability_zone": "us-east-1d",
+   "ami_id": "ami-09c14f55df4958cbd",
+   "lifecycle": "spot",
+   "spot": true,
+   "state": "done",
+   "exit_code": "0",
+   "concurrency": "1",
+   "physical_cores": "8",
+   "elapsed_seconds": 14,
+   "client_submitted_at": "2026-12-04T10:01:49.696488Z",
+   "client_launched_at": "2026-12-04T10:02:23.633712Z",
+   "client_status_terminal_at": "2026-12-04T10:02:55.268929Z",
+   "client_collected_at": "2026-12-04T10:02:56.294259Z",
+   "runner_klt_version": "0.9.0",
+   "client_klt_version": "0.9.0",
+   "runner_compatibility": "match",
+   "runner_request_features": {
+    "required": [
+     "analysis_steps",
+     "options.ngspice_init",
+     "corners.params"
+    ],
+    "missing": [],
+    "status": "supported"
+   },
+   "worker_environment": {
+    "capture": "ok",
+    "simulator": {
+     "requested_binary": "ngspice",
+     "binary_source": "PATH",
+     "selected_path": "/usr/local/bin/ngspice",
+     "version_banner": "******\n** ngspice-47 : Circuit level simulation program\n** Compiled with KLU Direct Linear Solver\n** The U. C. Berkeley CAD Group\n** Copyright 1985-1994, Regents of the University of California.\n** Copyright 2001-2026, The ngspice team.\n** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html\n** Please file your bug-reports at http://ngspice.sourceforge.net/bugrep.html\n** Creation Date: Fri Nov 13 23:19:32 UTC 2026\n******\n",
+     "version_probe": "ok"
+    },
+    "pdk": {
+     "variant": "sky130A",
+     "root": "/opt/pdk",
+     "stamp_scheme": "sources-sha256",
+     "stamp_sha256": "4ca10280ae9f293aa1ff69f0060a52e0026929111bda881503717469b429ce67",
+     "stamp_text": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+     "models_staged": false,
+     "stamp_scope": "executed"
+    },
+    "cpu_model": "Intel(R) Xeon(R) Platinum 8488C",
+    "omp_num_threads": null,
+    "image_manifest": null,
+    "model_inputs": null,
+    "diagnostics": [],
+    "pdk_stamp_comparison": {
+     "status": "not_comparable",
+     "reason": "client_stamp_unavailable"
+    },
+    "engine_build_comparison": {
+     "status": "match"
+    }
+   },
+   "runner_model_inputs": null,
+   "job_ceiling": {
+    "basis": "conservative_serial_bound",
+    "unit_count": 9,
+    "per_unit_timeout_s": 300.0,
+    "overhead_s": 120.0,
+    "job_bound_s": 2820.0,
+    "max_job_seconds": 3600.0,
+    "max_job_seconds_source": "fleet_config",
+    "exceeds_ceiling": false,
+    "check": "warn",
+    "max_units_per_job": 11,
+    "recommended_hosts": 1
+   }
+  },
+  "engine_host": "worker",
+  "client_ngspice_binary": "/home/ubuntu/.local/bin/ngspice",
+  "backend": {
+   "resolved": "batch",
+   "source": "flag",
+   "requested": "batch"
+  }
+ },
+ "coverage": {
+  "corners_simulated": 9,
+  "measurements_declared": 9,
+  "measurements_with_limits": 0,
+  "unrecognized_limit_keys": [],
+  "schema_version": 1,
+  "known": true,
+  "checked": [
+   "measurement:[0,\"ff/novdd/27C/params:vdd_val=1.8\",\"ac.gain_fstart\"]/observation",
+   "measurement:[0,\"ff/novdd/27C/params:vdd_val=1.8\",\"ac.gain_fstop\"]/observation",
+   "measurement:[0,\"ff/novdd/27C/params:vdd_val=1.8\",\"nz.inoise\"]/observation",
+   "measurement:[0,\"ff/novdd/27C/params:vdd_val=1.8\",\"nz.onoise\"]/observation",
+   "measurement:[0,\"ff/novdd/27C/params:vdd_val=1.8\",\"op.ref_gain_fstart\"]/observation",
+   "measurement:[0,\"ff/novdd/27C/params:vdd_val=1.8\",\"op.ref_gain_fstop\"]/observation",
+   "measurement:[0,\"ff/novdd/27C/params:vdd_val=1.8\",\"op.v_din\"]/observation",
+   "measurement:[0,\"ff/novdd/27C/params:vdd_val=1.8\",\"op.v_dip\"]/observation",
+   "measurement:[0,\"ff/novdd/27C/params:vdd_val=1.8\",\"op.v_tail\"]/observation",
+   "measurement:[1,\"fs/novdd/27C/params:vdd_val=1.8\",\"ac.gain_fstart\"]/observation",
+   "measurement:[1,\"fs/novdd/27C/params:vdd_val=1.8\",\"ac.gain_fstop\"]/observation",
+   "measurement:[1,\"fs/novdd/27C/params:vdd_val=1.8\",\"nz.inoise\"]/observation",
+   "measurement:[1,\"fs/novdd/27C/params:vdd_val=1.8\",\"nz.onoise\"]/observation",
+   "measurement:[1,\"fs/novdd/27C/params:vdd_val=1.8\",\"op.ref_gain_fstart\"]/observation",
+   "measurement:[1,\"fs/novdd/27C/params:vdd_val=1.8\",\"op.ref_gain_fstop\"]/observation",
+   "measurement:[1,\"fs/novdd/27C/params:vdd_val=1.8\",\"op.v_din\"]/observation",
+   "measurement:[1,\"fs/novdd/27C/params:vdd_val=1.8\",\"op.v_dip\"]/observation",
+   "measurement:[1,\"fs/novdd/27C/params:vdd_val=1.8\",\"op.v_tail\"]/observation",
+   "measurement:[2,\"sf/novdd/27C/params:vdd_val=1.8\",\"ac.gain_fstart\"]/observation",
+   "measurement:[2,\"sf/novdd/27C/params:vdd_val=1.8\",\"ac.gain_fstop\"]/observation",
+   "measurement:[2,\"sf/novdd/27C/params:vdd_val=1.8\",\"nz.inoise\"]/observation",
+   "measurement:[2,\"sf/novdd/27C/params:vdd_val=1.8\",\"nz.onoise\"]/observation",
+   "measurement:[2,\"sf/novdd/27C/params:vdd_val=1.8\",\"op.ref_gain_fstart\"]/observation",
+   "measurement:[2,\"sf/novdd/27C/params:vdd_val=1.8\",\"op.ref_gain_fstop\"]/observation",
+   "measurement:[2,\"sf/novdd/27C/params:vdd_val=1.8\",\"op.v_din\"]/observation",
+   "measurement:[2,\"sf/novdd/27C/params:vdd_val=1.8\",\"op.v_dip\"]/observation",
+   "measurement:[2,\"sf/novdd/27C/params:vdd_val=1.8\",\"op.v_tail\"]/observation",
+   "measurement:[3,\"ss/novdd/27C/params:vdd_val=1.8\",\"ac.gain_fstart\"]/observation",
+   "measurement:[3,\"ss/novdd/27C/params:vdd_val=1.8\",\"ac.gain_fstop\"]/observation",
+   "measurement:[3,\"ss/novdd/27C/params:vdd_val=1.8\",\"nz.inoise\"]/observation",
+   "measurement:[3,\"ss/novdd/27C/params:vdd_val=1.8\",\"nz.onoise\"]/observation",
+   "measurement:[3,\"ss/novdd/27C/params:vdd_val=1.8\",\"op.ref_gain_fstart\"]/observation",
+   "measurement:[3,\"ss/novdd/27C/params:vdd_val=1.8\",\"op.ref_gain_fstop\"]/observation",
+   "measurement:[3,\"ss/novdd/27C/params:vdd_val=1.8\",\"op.v_din\"]/observation",
+   "measurement:[3,\"ss/novdd/27C/params:vdd_val=1.8\",\"op.v_dip\"]/observation",
+   "measurement:[3,\"ss/novdd/27C/params:vdd_val=1.8\",\"op.v_tail\"]/observation",
+   "measurement:[4,\"tt/novdd/-40C/params:vdd_val=1.8\",\"ac.gain_fstart\"]/observation",
+   "measurement:[4,\"tt/novdd/-40C/params:vdd_val=1.8\",\"ac.gain_fstop\"]/observation",
+   "measurement:[4,\"tt/novdd/-40C/params:vdd_val=1.8\",\"nz.inoise\"]/observation",
+   "measurement:[4,\"tt/novdd/-40C/params:vdd_val=1.8\",\"nz.onoise\"]/observation",
+   "measurement:[4,\"tt/novdd/-40C/params:vdd_val=1.8\",\"op.ref_gain_fstart\"]/observation",
+   "measurement:[4,\"tt/novdd/-40C/params:vdd_val=1.8\",\"op.ref_gain_fstop\"]/observation",
+   "measurement:[4,\"tt/novdd/-40C/params:vdd_val=1.8\",\"op.v_din\"]/observation",
+   "measurement:[4,\"tt/novdd/-40C/params:vdd_val=1.8\",\"op.v_dip\"]/observation",
+   "measurement:[4,\"tt/novdd/-40C/params:vdd_val=1.8\",\"op.v_tail\"]/observation",
+   "measurement:[5,\"tt/novdd/27C/params:vdd_val=1.62\",\"ac.gain_fstart\"]/observation",
+   "measurement:[5,\"tt/novdd/27C/params:vdd_val=1.62\",\"ac.gain_fstop\"]/observation",
+   "measurement:[5,\"tt/novdd/27C/params:vdd_val=1.62\",\"nz.inoise\"]/observation",
+   "measurement:[5,\"tt/novdd/27C/params:vdd_val=1.62\",\"nz.onoise\"]/observation",
+   "measurement:[5,\"tt/novdd/27C/params:vdd_val=1.62\",\"op.ref_gain_fstart\"]/observation",
+   "measurement:[5,\"tt/novdd/27C/params:vdd_val=1.62\",\"op.ref_gain_fstop\"]/observation",
+   "measurement:[5,\"tt/novdd/27C/params:vdd_val=1.62\",\"op.v_din\"]/observation",
+   "measurement:[5,\"tt/novdd/27C/params:vdd_val=1.62\",\"op.v_dip\"]/observation",
+   "measurement:[5,\"tt/novdd/27C/params:vdd_val=1.62\",\"op.v_tail\"]/observation",
+   "measurement:[6,\"tt/novdd/27C/params:vdd_val=1.8\",\"ac.gain_fstart\"]/observation",
+   "measurement:[6,\"tt/novdd/27C/params:vdd_val=1.8\",\"ac.gain_fstop\"]/observation",
+   "measurement:[6,\"tt/novdd/27C/params:vdd_val=1.8\",\"nz.inoise\"]/observation",
+   "measurement:[6,\"tt/novdd/27C/params:vdd_val=1.8\",\"nz.onoise\"]/observation",
+   "measurement:[6,\"tt/novdd/27C/params:vdd_val=1.8\",\"op.ref_gain_fstart\"]/observation",
+   "measurement:[6,\"tt/novdd/27C/params:vdd_val=1.8\",\"op.ref_gain_fstop\"]/observation",
+   "measurement:[6,\"tt/novdd/27C/params:vdd_val=1.8\",\"op.v_din\"]/observation",
+   "measurement:[6,\"tt/novdd/27C/params:vdd_val=1.8\",\"op.v_dip\"]/observation",
+   "measurement:[6,\"tt/novdd/27C/params:vdd_val=1.8\",\"op.v_tail\"]/observation",
+   "measurement:[7,\"tt/novdd/27C/params:vdd_val=1.98\",\"ac.gain_fstart\"]/observation",
+   "measurement:[7,\"tt/novdd/27C/params:vdd_val=1.98\",\"ac.gain_fstop\"]/observation",
+   "measurement:[7,\"tt/novdd/27C/params:vdd_val=1.98\",\"nz.inoise\"]/observation",
+   "measurement:[7,\"tt/novdd/27C/params:vdd_val=1.98\",\"nz.onoise\"]/observation",
+   "measurement:[7,\"tt/novdd/27C/params:vdd_val=1.98\",\"op.ref_gain_fstart\"]/observation",
+   "measurement:[7,\"tt/novdd/27C/params:vdd_val=1.98\",\"op.ref_gain_fstop\"]/observation",
+   "measurement:[7,\"tt/novdd/27C/params:vdd_val=1.98\",\"op.v_din\"]/observation",
+   "measurement:[7,\"tt/novdd/27C/params:vdd_val=1.98\",\"op.v_dip\"]/observation",
+   "measurement:[7,\"tt/novdd/27C/params:vdd_val=1.98\",\"op.v_tail\"]/observation",
+   "measurement:[8,\"tt/novdd/125C/params:vdd_val=1.8\",\"ac.gain_fstart\"]/observation",
+   "measurement:[8,\"tt/novdd/125C/params:vdd_val=1.8\",\"ac.gain_fstop\"]/observation",
+   "measurement:[8,\"tt/novdd/125C/params:vdd_val=1.8\",\"nz.inoise\"]/observation",
+   "measurement:[8,\"tt/novdd/125C/params:vdd_val=1.8\",\"nz.onoise\"]/observation",
+   "measurement:[8,\"tt/novdd/125C/params:vdd_val=1.8\",\"op.ref_gain_fstart\"]/observation",
+   "measurement:[8,\"tt/novdd/125C/params:vdd_val=1.8\",\"op.ref_gain_fstop\"]/observation",
+   "measurement:[8,\"tt/novdd/125C/params:vdd_val=1.8\",\"op.v_din\"]/observation",
+   "measurement:[8,\"tt/novdd/125C/params:vdd_val=1.8\",\"op.v_dip\"]/observation",
+   "measurement:[8,\"tt/novdd/125C/params:vdd_val=1.8\",\"op.v_tail\"]/observation"
+  ],
+  "skipped": [],
+  "inapplicable": [
+   {
+    "id": "measurement:[0,\"ff/novdd/27C/params:vdd_val=1.8\",\"ac.gain_fstart\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[0,\"ff/novdd/27C/params:vdd_val=1.8\",\"ac.gain_fstop\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[0,\"ff/novdd/27C/params:vdd_val=1.8\",\"nz.inoise\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[0,\"ff/novdd/27C/params:vdd_val=1.8\",\"nz.onoise\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[0,\"ff/novdd/27C/params:vdd_val=1.8\",\"op.ref_gain_fstart\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[0,\"ff/novdd/27C/params:vdd_val=1.8\",\"op.ref_gain_fstop\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[0,\"ff/novdd/27C/params:vdd_val=1.8\",\"op.v_din\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[0,\"ff/novdd/27C/params:vdd_val=1.8\",\"op.v_dip\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[0,\"ff/novdd/27C/params:vdd_val=1.8\",\"op.v_tail\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[1,\"fs/novdd/27C/params:vdd_val=1.8\",\"ac.gain_fstart\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[1,\"fs/novdd/27C/params:vdd_val=1.8\",\"ac.gain_fstop\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[1,\"fs/novdd/27C/params:vdd_val=1.8\",\"nz.inoise\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[1,\"fs/novdd/27C/params:vdd_val=1.8\",\"nz.onoise\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[1,\"fs/novdd/27C/params:vdd_val=1.8\",\"op.ref_gain_fstart\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[1,\"fs/novdd/27C/params:vdd_val=1.8\",\"op.ref_gain_fstop\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[1,\"fs/novdd/27C/params:vdd_val=1.8\",\"op.v_din\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[1,\"fs/novdd/27C/params:vdd_val=1.8\",\"op.v_dip\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[1,\"fs/novdd/27C/params:vdd_val=1.8\",\"op.v_tail\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[2,\"sf/novdd/27C/params:vdd_val=1.8\",\"ac.gain_fstart\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[2,\"sf/novdd/27C/params:vdd_val=1.8\",\"ac.gain_fstop\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[2,\"sf/novdd/27C/params:vdd_val=1.8\",\"nz.inoise\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[2,\"sf/novdd/27C/params:vdd_val=1.8\",\"nz.onoise\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[2,\"sf/novdd/27C/params:vdd_val=1.8\",\"op.ref_gain_fstart\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[2,\"sf/novdd/27C/params:vdd_val=1.8\",\"op.ref_gain_fstop\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[2,\"sf/novdd/27C/params:vdd_val=1.8\",\"op.v_din\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[2,\"sf/novdd/27C/params:vdd_val=1.8\",\"op.v_dip\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[2,\"sf/novdd/27C/params:vdd_val=1.8\",\"op.v_tail\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[3,\"ss/novdd/27C/params:vdd_val=1.8\",\"ac.gain_fstart\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[3,\"ss/novdd/27C/params:vdd_val=1.8\",\"ac.gain_fstop\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[3,\"ss/novdd/27C/params:vdd_val=1.8\",\"nz.inoise\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[3,\"ss/novdd/27C/params:vdd_val=1.8\",\"nz.onoise\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[3,\"ss/novdd/27C/params:vdd_val=1.8\",\"op.ref_gain_fstart\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[3,\"ss/novdd/27C/params:vdd_val=1.8\",\"op.ref_gain_fstop\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[3,\"ss/novdd/27C/params:vdd_val=1.8\",\"op.v_din\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[3,\"ss/novdd/27C/params:vdd_val=1.8\",\"op.v_dip\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[3,\"ss/novdd/27C/params:vdd_val=1.8\",\"op.v_tail\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[4,\"tt/novdd/-40C/params:vdd_val=1.8\",\"ac.gain_fstart\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[4,\"tt/novdd/-40C/params:vdd_val=1.8\",\"ac.gain_fstop\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[4,\"tt/novdd/-40C/params:vdd_val=1.8\",\"nz.inoise\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[4,\"tt/novdd/-40C/params:vdd_val=1.8\",\"nz.onoise\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[4,\"tt/novdd/-40C/params:vdd_val=1.8\",\"op.ref_gain_fstart\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[4,\"tt/novdd/-40C/params:vdd_val=1.8\",\"op.ref_gain_fstop\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[4,\"tt/novdd/-40C/params:vdd_val=1.8\",\"op.v_din\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[4,\"tt/novdd/-40C/params:vdd_val=1.8\",\"op.v_dip\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[4,\"tt/novdd/-40C/params:vdd_val=1.8\",\"op.v_tail\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[5,\"tt/novdd/27C/params:vdd_val=1.62\",\"ac.gain_fstart\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[5,\"tt/novdd/27C/params:vdd_val=1.62\",\"ac.gain_fstop\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[5,\"tt/novdd/27C/params:vdd_val=1.62\",\"nz.inoise\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[5,\"tt/novdd/27C/params:vdd_val=1.62\",\"nz.onoise\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[5,\"tt/novdd/27C/params:vdd_val=1.62\",\"op.ref_gain_fstart\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[5,\"tt/novdd/27C/params:vdd_val=1.62\",\"op.ref_gain_fstop\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[5,\"tt/novdd/27C/params:vdd_val=1.62\",\"op.v_din\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[5,\"tt/novdd/27C/params:vdd_val=1.62\",\"op.v_dip\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[5,\"tt/novdd/27C/params:vdd_val=1.62\",\"op.v_tail\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[6,\"tt/novdd/27C/params:vdd_val=1.8\",\"ac.gain_fstart\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[6,\"tt/novdd/27C/params:vdd_val=1.8\",\"ac.gain_fstop\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[6,\"tt/novdd/27C/params:vdd_val=1.8\",\"nz.inoise\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[6,\"tt/novdd/27C/params:vdd_val=1.8\",\"nz.onoise\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[6,\"tt/novdd/27C/params:vdd_val=1.8\",\"op.ref_gain_fstart\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[6,\"tt/novdd/27C/params:vdd_val=1.8\",\"op.ref_gain_fstop\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[6,\"tt/novdd/27C/params:vdd_val=1.8\",\"op.v_din\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[6,\"tt/novdd/27C/params:vdd_val=1.8\",\"op.v_dip\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[6,\"tt/novdd/27C/params:vdd_val=1.8\",\"op.v_tail\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[7,\"tt/novdd/27C/params:vdd_val=1.98\",\"ac.gain_fstart\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[7,\"tt/novdd/27C/params:vdd_val=1.98\",\"ac.gain_fstop\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[7,\"tt/novdd/27C/params:vdd_val=1.98\",\"nz.inoise\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[7,\"tt/novdd/27C/params:vdd_val=1.98\",\"nz.onoise\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[7,\"tt/novdd/27C/params:vdd_val=1.98\",\"op.ref_gain_fstart\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[7,\"tt/novdd/27C/params:vdd_val=1.98\",\"op.ref_gain_fstop\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[7,\"tt/novdd/27C/params:vdd_val=1.98\",\"op.v_din\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[7,\"tt/novdd/27C/params:vdd_val=1.98\",\"op.v_dip\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[7,\"tt/novdd/27C/params:vdd_val=1.98\",\"op.v_tail\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[8,\"tt/novdd/125C/params:vdd_val=1.8\",\"ac.gain_fstart\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[8,\"tt/novdd/125C/params:vdd_val=1.8\",\"ac.gain_fstop\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[8,\"tt/novdd/125C/params:vdd_val=1.8\",\"nz.inoise\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[8,\"tt/novdd/125C/params:vdd_val=1.8\",\"nz.onoise\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[8,\"tt/novdd/125C/params:vdd_val=1.8\",\"op.ref_gain_fstart\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[8,\"tt/novdd/125C/params:vdd_val=1.8\",\"op.ref_gain_fstop\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[8,\"tt/novdd/125C/params:vdd_val=1.8\",\"op.v_din\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[8,\"tt/novdd/125C/params:vdd_val=1.8\",\"op.v_dip\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[8,\"tt/novdd/125C/params:vdd_val=1.8\",\"op.v_tail\"]/limits",
+    "reason": "characterization_without_limits"
+   }
+  ],
+  "unknown": [],
+  "nothing_checked": false,
+  "nothing_checked_reasons": []
+ },
+ "provenance": {
+  "klt_version": "0.9.0",
+  "klt_git_commit": "5dbbad05ff42265c92a6f3d2f20d1bbcd2957d49",
+  "klt_reinstall_spec": "klayout-tools==0.9.0",
+  "klayout_version": "0.30.14",
+  "pdk": {
+   "name": "sky130A",
+   "source": "search root: ~/.ciel",
+   "version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"
+  },
+  "deck": {
+   "name": "sky130.lib.spice",
+   "content_hash": "sha256:48de7c677e2c6e7d09b2559279de9f818be71010a4aa933d728eb4db3b133c84",
+   "released": false
+  },
+  "input": {
+   "content_hash": "sha256:6bfd21b5e2e27c02e903d2a77b9023c862519325b04c6e97f2023a781f22847b",
+   "role": "netlist"
+  }
+ },
+ "measurements": [
+  {
+   "name": "ac.gain_fstart",
+   "unit": "V/V",
+   "limits": null,
+   "status": "pass",
+   "worst_case": {
+    "corner_id": "ff/novdd/27C/params:vdd_val=1.8",
+    "value": 1.667846,
+    "margin": null
+   },
+   "step": "ac"
+  },
+  {
+   "name": "ac.gain_fstop",
+   "unit": "V/V",
+   "limits": null,
+   "status": "pass",
+   "worst_case": {
+    "corner_id": "ff/novdd/27C/params:vdd_val=1.8",
+    "value": 1.625524,
+    "margin": null
+   },
+   "step": "ac"
+  },
+  {
+   "name": "nz.inoise",
+   "unit": "V",
+   "limits": null,
+   "status": "pass",
+   "worst_case": {
+    "corner_id": "ff/novdd/27C/params:vdd_val=1.8",
+    "value": 0.0004665845,
+    "margin": null
+   },
+   "step": "nz"
+  },
+  {
+   "name": "nz.onoise",
+   "unit": "V",
+   "limits": null,
+   "status": "pass",
+   "worst_case": {
+    "corner_id": "ff/novdd/27C/params:vdd_val=1.8",
+    "value": 0.0007717474,
+    "margin": null
+   },
+   "step": "nz"
+  },
+  {
+   "name": "op.v_tail",
+   "unit": "V",
+   "limits": null,
+   "status": "pass",
+   "worst_case": {
+    "corner_id": "ff/novdd/27C/params:vdd_val=1.8",
+    "value": 0.03134842,
+    "margin": null
+   },
+   "step": "op"
+  },
+  {
+   "name": "op.v_dip",
+   "unit": "V",
+   "limits": null,
+   "status": "pass",
+   "worst_case": {
+    "corner_id": "ff/novdd/27C/params:vdd_val=1.8",
+    "value": 0.3747819,
+    "margin": null
+   },
+   "step": "op"
+  },
+  {
+   "name": "op.v_din",
+   "unit": "V",
+   "limits": null,
+   "status": "pass",
+   "worst_case": {
+    "corner_id": "ff/novdd/27C/params:vdd_val=1.8",
+    "value": 0.3747819,
+    "margin": null
+   },
+   "step": "op"
+  },
+  {
+   "name": "op.ref_gain_fstart",
+   "unit": "V/V",
+   "limits": null,
+   "status": "pass",
+   "worst_case": {
+    "corner_id": "ff/novdd/27C/params:vdd_val=1.8",
+    "value": 1.667846,
+    "margin": null
+   },
+   "step": "op"
+  },
+  {
+   "name": "op.ref_gain_fstop",
+   "unit": "V/V",
+   "limits": null,
+   "status": "pass",
+   "worst_case": {
+    "corner_id": "ff/novdd/27C/params:vdd_val=1.8",
+    "value": 1.625524,
+    "margin": null
+   },
+   "step": "op"
+  }
+ ],
+ "corners": [
+  {
+   "corner_id": "ff/novdd/27C/params:vdd_val=1.8",
+   "process": "ff",
+   "supply_v": {},
+   "temperature_c": 27.0,
+   "params": {
+    "vdd_val": 1.8
+   },
+   "status": "pass",
+   "runtime_s": 3.434,
+   "peak_rss_bytes": 185126912,
+   "engine_exit_code": 0,
+   "engine_killed_by_signal": null,
+   "measurements": [
+    {
+     "name": "ac.gain_fstart",
+     "value": 1.667846,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "ac"
+    },
+    {
+     "name": "ac.gain_fstop",
+     "value": 1.625524,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "ac"
+    },
+    {
+     "name": "nz.inoise",
+     "value": 0.0004665845,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "nz"
+    },
+    {
+     "name": "nz.onoise",
+     "value": 0.0007717474,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "nz"
+    },
+    {
+     "name": "op.v_tail",
+     "value": 0.03134842,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.v_dip",
+     "value": 0.3747819,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.v_din",
+     "value": 0.3747819,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.ref_gain_fstart",
+     "value": 1.667846,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.ref_gain_fstop",
+     "value": 1.625524,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    }
+   ],
+   "diagnostics": [],
+   "artifacts": {
+    "log": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1213/sim/.work/noise-drive/single-ended/out/ff_novdd_27C_params_201edc86076be37573aa11d2946859a007c24f512187dd05c17b53df726fd3c3/ngspice.log",
+    "raw": null,
+    "waveform": null,
+    "deck": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1213/sim/.work/noise-drive/single-ended/out/ff_novdd_27C_params_201edc86076be37573aa11d2946859a007c24f512187dd05c17b53df726fd3c3/corner.cir"
+   },
+   "monte_carlo": null,
+   "steps": [
+    {
+     "name": "ac",
+     "kind": "ac",
+     "status": "ok"
+    },
+    {
+     "name": "nz",
+     "kind": "noise",
+     "status": "ok"
+    },
+    {
+     "name": "op",
+     "kind": "op",
+     "status": "ok"
+    }
+   ]
+  },
+  {
+   "corner_id": "fs/novdd/27C/params:vdd_val=1.8",
+   "process": "fs",
+   "supply_v": {},
+   "temperature_c": 27.0,
+   "params": {
+    "vdd_val": 1.8
+   },
+   "status": "pass",
+   "runtime_s": 3.42,
+   "peak_rss_bytes": 185102336,
+   "engine_exit_code": 0,
+   "engine_killed_by_signal": null,
+   "measurements": [
+    {
+     "name": "ac.gain_fstart",
+     "value": 1.764102,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "ac"
+    },
+    {
+     "name": "ac.gain_fstop",
+     "value": 1.698736,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "ac"
+    },
+    {
+     "name": "nz.inoise",
+     "value": 0.0005005648,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "nz"
+    },
+    {
+     "name": "nz.onoise",
+     "value": 0.0008721772,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "nz"
+    },
+    {
+     "name": "op.v_tail",
+     "value": 0.02444891,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.v_dip",
+     "value": 0.4784461,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.v_din",
+     "value": 0.4784461,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.ref_gain_fstart",
+     "value": 1.764102,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.ref_gain_fstop",
+     "value": 1.698736,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    }
+   ],
+   "diagnostics": [],
+   "artifacts": {
+    "log": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1213/sim/.work/noise-drive/single-ended/out/fs_novdd_27C_params_9354461271267b5d68bbc6a14e3df556e8e5435a392ec2b56d900094d3ea73ae/ngspice.log",
+    "raw": null,
+    "waveform": null,
+    "deck": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1213/sim/.work/noise-drive/single-ended/out/fs_novdd_27C_params_9354461271267b5d68bbc6a14e3df556e8e5435a392ec2b56d900094d3ea73ae/corner.cir"
+   },
+   "monte_carlo": null,
+   "steps": [
+    {
+     "name": "ac",
+     "kind": "ac",
+     "status": "ok"
+    },
+    {
+     "name": "nz",
+     "kind": "noise",
+     "status": "ok"
+    },
+    {
+     "name": "op",
+     "kind": "op",
+     "status": "ok"
+    }
+   ]
+  },
+  {
+   "corner_id": "sf/novdd/27C/params:vdd_val=1.8",
+   "process": "sf",
+   "supply_v": {},
+   "temperature_c": 27.0,
+   "params": {
+    "vdd_val": 1.8
+   },
+   "status": "pass",
+   "runtime_s": 3.417,
+   "peak_rss_bytes": 185126912,
+   "engine_exit_code": 0,
+   "engine_killed_by_signal": null,
+   "measurements": [
+    {
+     "name": "ac.gain_fstart",
+     "value": 1.421508,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "ac"
+    },
+    {
+     "name": "ac.gain_fstop",
+     "value": 1.387574,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "ac"
+    },
+    {
+     "name": "nz.inoise",
+     "value": 0.0004801365,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "nz"
+    },
+    {
+     "name": "nz.onoise",
+     "value": 0.0006770941,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "nz"
+    },
+    {
+     "name": "op.v_tail",
+     "value": 0.03239476,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.v_dip",
+     "value": 0.2916047,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.v_din",
+     "value": 0.2916047,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.ref_gain_fstart",
+     "value": 1.421508,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.ref_gain_fstop",
+     "value": 1.387574,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    }
+   ],
+   "diagnostics": [],
+   "artifacts": {
+    "log": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1213/sim/.work/noise-drive/single-ended/out/sf_novdd_27C_params_7570d75f5f25912080ea4e0606524d50eb268bb013a3a3f3bc35af83351598f1/ngspice.log",
+    "raw": null,
+    "waveform": null,
+    "deck": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1213/sim/.work/noise-drive/single-ended/out/sf_novdd_27C_params_7570d75f5f25912080ea4e0606524d50eb268bb013a3a3f3bc35af83351598f1/corner.cir"
+   },
+   "monte_carlo": null,
+   "steps": [
+    {
+     "name": "ac",
+     "kind": "ac",
+     "status": "ok"
+    },
+    {
+     "name": "nz",
+     "kind": "noise",
+     "status": "ok"
+    },
+    {
+     "name": "op",
+     "kind": "op",
+     "status": "ok"
+    }
+   ]
+  },
+  {
+   "corner_id": "ss/novdd/27C/params:vdd_val=1.8",
+   "process": "ss",
+   "supply_v": {},
+   "temperature_c": 27.0,
+   "params": {
+    "vdd_val": 1.8
+   },
+   "status": "pass",
+   "runtime_s": 3.427,
+   "peak_rss_bytes": 185126912,
+   "engine_exit_code": 0,
+   "engine_killed_by_signal": null,
+   "measurements": [
+    {
+     "name": "ac.gain_fstart",
+     "value": 1.723553,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "ac"
+    },
+    {
+     "name": "ac.gain_fstop",
+     "value": 1.660478,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "ac"
+    },
+    {
+     "name": "nz.inoise",
+     "value": 0.0004981621,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "nz"
+    },
+    {
+     "name": "nz.onoise",
+     "value": 0.0008481262,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "nz"
+    },
+    {
+     "name": "op.v_tail",
+     "value": 0.02618186,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.v_dip",
+     "value": 0.3904697,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.v_din",
+     "value": 0.3904697,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.ref_gain_fstart",
+     "value": 1.723553,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.ref_gain_fstop",
+     "value": 1.660478,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    }
+   ],
+   "diagnostics": [],
+   "artifacts": {
+    "log": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1213/sim/.work/noise-drive/single-ended/out/ss_novdd_27C_params_9a74945f70f9890a6cadc632245a4abcd67676031cde6ea7f652be5fd253f8d2/ngspice.log",
+    "raw": null,
+    "waveform": null,
+    "deck": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1213/sim/.work/noise-drive/single-ended/out/ss_novdd_27C_params_9a74945f70f9890a6cadc632245a4abcd67676031cde6ea7f652be5fd253f8d2/corner.cir"
+   },
+   "monte_carlo": null,
+   "steps": [
+    {
+     "name": "ac",
+     "kind": "ac",
+     "status": "ok"
+    },
+    {
+     "name": "nz",
+     "kind": "noise",
+     "status": "ok"
+    },
+    {
+     "name": "op",
+     "kind": "op",
+     "status": "ok"
+    }
+   ]
+  },
+  {
+   "corner_id": "tt/novdd/-40C/params:vdd_val=1.8",
+   "process": "tt",
+   "supply_v": {},
+   "temperature_c": -40.0,
+   "params": {
+    "vdd_val": 1.8
+   },
+   "status": "pass",
+   "runtime_s": 3.4,
+   "peak_rss_bytes": 185102336,
+   "engine_exit_code": 0,
+   "engine_killed_by_signal": null,
+   "measurements": [
+    {
+     "name": "ac.gain_fstart",
+     "value": 1.792044,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "ac"
+    },
+    {
+     "name": "ac.gain_fstop",
+     "value": 1.744803,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "ac"
+    },
+    {
+     "name": "nz.inoise",
+     "value": 0.0003933826,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "nz"
+    },
+    {
+     "name": "nz.onoise",
+     "value": 0.0006990928,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "nz"
+    },
+    {
+     "name": "op.v_tail",
+     "value": 0.02008217,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.v_dip",
+     "value": 0.323863,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.v_din",
+     "value": 0.323863,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.ref_gain_fstart",
+     "value": 1.792044,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.ref_gain_fstop",
+     "value": 1.744803,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    }
+   ],
+   "diagnostics": [],
+   "artifacts": {
+    "log": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1213/sim/.work/noise-drive/single-ended/out/tt_novdd_n40C_params_ebf5c875b4b0732fbaaf1fdf0ee32c6836d65c8e23c57eccb79a583a4d13432a/ngspice.log",
+    "raw": null,
+    "waveform": null,
+    "deck": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1213/sim/.work/noise-drive/single-ended/out/tt_novdd_n40C_params_ebf5c875b4b0732fbaaf1fdf0ee32c6836d65c8e23c57eccb79a583a4d13432a/corner.cir"
+   },
+   "monte_carlo": null,
+   "steps": [
+    {
+     "name": "ac",
+     "kind": "ac",
+     "status": "ok"
+    },
+    {
+     "name": "nz",
+     "kind": "noise",
+     "status": "ok"
+    },
+    {
+     "name": "op",
+     "kind": "op",
+     "status": "ok"
+    }
+   ]
+  },
+  {
+   "corner_id": "tt/novdd/27C/params:vdd_val=1.62",
+   "process": "tt",
+   "supply_v": {},
+   "temperature_c": 27.0,
+   "params": {
+    "vdd_val": 1.62
+   },
+   "status": "pass",
+   "runtime_s": 3.409,
+   "peak_rss_bytes": 185102336,
+   "engine_exit_code": 0,
+   "engine_killed_by_signal": null,
+   "measurements": [
+    {
+     "name": "ac.gain_fstart",
+     "value": 1.703317,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "ac"
+    },
+    {
+     "name": "ac.gain_fstop",
+     "value": 1.608497,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "ac"
+    },
+    {
+     "name": "nz.inoise",
+     "value": 0.0005589325,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "nz"
+    },
+    {
+     "name": "nz.onoise",
+     "value": 0.0009336238,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "nz"
+    },
+    {
+     "name": "op.v_tail",
+     "value": 0.01624884,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.v_dip",
+     "value": 0.3391695,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.v_din",
+     "value": 0.3391695,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.ref_gain_fstart",
+     "value": 1.703317,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.ref_gain_fstop",
+     "value": 1.608497,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    }
+   ],
+   "diagnostics": [],
+   "artifacts": {
+    "log": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1213/sim/.work/noise-drive/single-ended/out/tt_novdd_27C_params_771ad6beac72cff85daf86cb1e1dfab5598db52ec8d20e1cd271fa985aafa64d/ngspice.log",
+    "raw": null,
+    "waveform": null,
+    "deck": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1213/sim/.work/noise-drive/single-ended/out/tt_novdd_27C_params_771ad6beac72cff85daf86cb1e1dfab5598db52ec8d20e1cd271fa985aafa64d/corner.cir"
+   },
+   "monte_carlo": null,
+   "steps": [
+    {
+     "name": "ac",
+     "kind": "ac",
+     "status": "ok"
+    },
+    {
+     "name": "nz",
+     "kind": "noise",
+     "status": "ok"
+    },
+    {
+     "name": "op",
+     "kind": "op",
+     "status": "ok"
+    }
+   ]
+  },
+  {
+   "corner_id": "tt/novdd/27C/params:vdd_val=1.8",
+   "process": "tt",
+   "supply_v": {},
+   "temperature_c": 27.0,
+   "params": {
+    "vdd_val": 1.8
+   },
+   "status": "pass",
+   "runtime_s": 3.426,
+   "peak_rss_bytes": 185126912,
+   "engine_exit_code": 0,
+   "engine_killed_by_signal": null,
+   "measurements": [
+    {
+     "name": "ac.gain_fstart",
+     "value": 1.699254,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "ac"
+    },
+    {
+     "name": "ac.gain_fstop",
+     "value": 1.647406,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "ac"
+    },
+    {
+     "name": "nz.inoise",
+     "value": 0.000481433,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "nz"
+    },
+    {
+     "name": "nz.onoise",
+     "value": 0.0008098448,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "nz"
+    },
+    {
+     "name": "op.v_tail",
+     "value": 0.02873874,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.v_dip",
+     "value": 0.3824062,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.v_din",
+     "value": 0.3824062,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.ref_gain_fstart",
+     "value": 1.699254,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.ref_gain_fstop",
+     "value": 1.647406,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    }
+   ],
+   "diagnostics": [],
+   "artifacts": {
+    "log": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1213/sim/.work/noise-drive/single-ended/out/tt_novdd_27C_params_4693f669b3cb8407fd537881bdfc58df3ae9207e558e280261f34e9307a21080/ngspice.log",
+    "raw": null,
+    "waveform": null,
+    "deck": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1213/sim/.work/noise-drive/single-ended/out/tt_novdd_27C_params_4693f669b3cb8407fd537881bdfc58df3ae9207e558e280261f34e9307a21080/corner.cir"
+   },
+   "monte_carlo": null,
+   "steps": [
+    {
+     "name": "ac",
+     "kind": "ac",
+     "status": "ok"
+    },
+    {
+     "name": "nz",
+     "kind": "noise",
+     "status": "ok"
+    },
+    {
+     "name": "op",
+     "kind": "op",
+     "status": "ok"
+    }
+   ]
+  },
+  {
+   "corner_id": "tt/novdd/27C/params:vdd_val=1.98",
+   "process": "tt",
+   "supply_v": {},
+   "temperature_c": 27.0,
+   "params": {
+    "vdd_val": 1.98
+   },
+   "status": "pass",
+   "runtime_s": 3.415,
+   "peak_rss_bytes": 185126912,
+   "engine_exit_code": 0,
+   "engine_killed_by_signal": null,
+   "measurements": [
+    {
+     "name": "ac.gain_fstart",
+     "value": 1.64518,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "ac"
+    },
+    {
+     "name": "ac.gain_fstop",
+     "value": 1.613033,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "ac"
+    },
+    {
+     "name": "nz.inoise",
+     "value": 0.0004424165,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "nz"
+    },
+    {
+     "name": "nz.onoise",
+     "value": 0.0007233331,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "nz"
+    },
+    {
+     "name": "op.v_tail",
+     "value": 0.0432385,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.v_dip",
+     "value": 0.4287801,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.v_din",
+     "value": 0.4287801,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.ref_gain_fstart",
+     "value": 1.64518,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.ref_gain_fstop",
+     "value": 1.613033,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    }
+   ],
+   "diagnostics": [],
+   "artifacts": {
+    "log": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1213/sim/.work/noise-drive/single-ended/out/tt_novdd_27C_params_261fd3bcf1a8f99ef541349b91490b3ab43ac249b9ce9c0a933b1cd5de125a32/ngspice.log",
+    "raw": null,
+    "waveform": null,
+    "deck": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1213/sim/.work/noise-drive/single-ended/out/tt_novdd_27C_params_261fd3bcf1a8f99ef541349b91490b3ab43ac249b9ce9c0a933b1cd5de125a32/corner.cir"
+   },
+   "monte_carlo": null,
+   "steps": [
+    {
+     "name": "ac",
+     "kind": "ac",
+     "status": "ok"
+    },
+    {
+     "name": "nz",
+     "kind": "noise",
+     "status": "ok"
+    },
+    {
+     "name": "op",
+     "kind": "op",
+     "status": "ok"
+    }
+   ]
+  },
+  {
+   "corner_id": "tt/novdd/125C/params:vdd_val=1.8",
+   "process": "tt",
+   "supply_v": {},
+   "temperature_c": 125.0,
+   "params": {
+    "vdd_val": 1.8
+   },
+   "status": "pass",
+   "runtime_s": 2.846,
+   "peak_rss_bytes": 185126912,
+   "engine_exit_code": 0,
+   "engine_killed_by_signal": null,
+   "measurements": [
+    {
+     "name": "ac.gain_fstart",
+     "value": 1.647003,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "ac"
+    },
+    {
+     "name": "ac.gain_fstop",
+     "value": 1.585415,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "ac"
+    },
+    {
+     "name": "nz.inoise",
+     "value": 0.0006111325,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "nz"
+    },
+    {
+     "name": "nz.onoise",
+     "value": 0.0009935531,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "nz"
+    },
+    {
+     "name": "op.v_tail",
+     "value": 0.04207014,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.v_dip",
+     "value": 0.4904063,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.v_din",
+     "value": 0.4904063,
+     "unit": "V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.ref_gain_fstart",
+     "value": 1.647003,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    },
+    {
+     "name": "op.ref_gain_fstop",
+     "value": 1.585415,
+     "unit": "V/V",
+     "status": "pass",
+     "margin": null,
+     "step": "op"
+    }
+   ],
+   "diagnostics": [],
+   "artifacts": {
+    "log": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1213/sim/.work/noise-drive/single-ended/out/tt_novdd_125C_params_d0c092ba092961291e3b6115cb4076baec1c372b043b844282a2db19527e1194/ngspice.log",
+    "raw": null,
+    "waveform": null,
+    "deck": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1213/sim/.work/noise-drive/single-ended/out/tt_novdd_125C_params_d0c092ba092961291e3b6115cb4076baec1c372b043b844282a2db19527e1194/corner.cir"
+   },
+   "monte_carlo": null,
+   "steps": [
+    {
+     "name": "ac",
+     "kind": "ac",
+     "status": "ok"
+    },
+    {
+     "name": "nz",
+     "kind": "noise",
+     "status": "ok"
+    },
+    {
+     "name": "op",
+     "kind": "op",
+     "status": "ok"
+    }
+   ]
+  }
+ ]
+}
