@@ -72,7 +72,8 @@ TEMP_C = 27.0
 SETTLE_T = "500n"
 TRAN_STEP = "0.5n"
 
-RATIFIED_LSB_V = 3.5156e-3  # spec/target-spec.md ratified LSB (2*V_REF/2^N), DR-003 via #27
+RATIFIED_LSB_V = 3.5156e-3  # rounded display value retained for historical #29/#498/#756 replays
+DEFINED_LSB_V = 2 * NOMINAL_SUPPLY_V / (2 ** 10)  # 3.515625 mV exact ratified formula (2*V_REF/2^N), DR-003 via #27
 CAMPAIGN_LIMIT_LSB = 1.0  # Historical #29 criterion, retained by #1118. DR-007 proposes ±2.0 LSB.
 
 # Reduced code set: major-carry PAIRS (worst-case DNL location for a
@@ -138,22 +139,22 @@ class Draw:
     log_text: str
 
 
-def dnl_inl_from_vdiff(vdiff: dict[int, float]) -> tuple[float, float]:
-    """Sampled peaks in ratified ADC LSB on ADJACENT_PAIRS_MC and CODES_MC --
-    the per-draw metric shared by `_parse_draw()` (local ngspice log) and the
-    `klt sim` Monte Carlo report path (run_mc_klt.py), so both report the
-    same quantity from the same code set (issue #1118)."""
+def dnl_inl_from_vdiff(vdiff: dict[int, float], lsb_v: float = RATIFIED_LSB_V) -> tuple[float, float]:
+    """Sampled peaks in ADC LSB on ADJACENT_PAIRS_MC and CODES_MC --
+    the per-draw metric shared by `_parse_draw()` (local ngspice log, using
+    the historical rounded `RATIFIED_LSB_V`) and the `klt sim` Monte Carlo
+    report path (run_mc_klt.py, using the exact `DEFINED_LSB_V = 2*V_REF/2^10`)."""
     if any(not math.isfinite(vdiff.get(code, math.nan)) for code in CODES_MC):
         return math.nan, math.nan
     dnl_lsb = {}
     for c1, c2 in ADJACENT_PAIRS_MC:
         actual_step = vdiff[c2] - vdiff[c1]
-        dnl_lsb[(c1, c2)] = (actual_step - ARRAY_IDEAL_STEP_V) / RATIFIED_LSB_V
+        dnl_lsb[(c1, c2)] = (actual_step - ARRAY_IDEAL_STEP_V) / lsb_v
     v_lo, v_hi = vdiff[ENDPOINT_LO], vdiff[ENDPOINT_HI]
     inl_lsb = {}
     for code in CODES_MC:
         line_v = v_lo + (v_hi - v_lo) * (code - ENDPOINT_LO) / (ENDPOINT_HI - ENDPOINT_LO)
-        inl_lsb[code] = (vdiff[code] - line_v) / RATIFIED_LSB_V
+        inl_lsb[code] = (vdiff[code] - line_v) / lsb_v
     return (
         max((abs(v) for v in dnl_lsb.values()), default=float("nan")),
         max((abs(v) for v in inl_lsb.values()), default=float("nan")),
@@ -775,9 +776,10 @@ def write_gain_error_evidence(result: McResult, supersedes: str = "", note: str 
         f"between the code-0 and code-511 levels, each taken from a separately sampled capacitor array, "
         f"has stdev {g['stdev_lsb']:.4f} LSB (3-sigma {g['three_sigma_lsb']:.4f} LSB). "
         "This record issues NO verdict on single-array gain error. Measuring endpoint covariance requires "
-        "both endpoints on one array per draw. DR-019 quoted 1.4191 LSB for the mismatch term. "
-        "Using its drawn-side unit mismatch in DR-003 Item 3 gives 3 × 32 × 0.014737 = 1.4148 LSB "
-        "at 3σ. DR-022 selected 1.42 LSB for the systematic gain-error allocation. "
+        "both endpoints on one array per draw. DR-019 quoted 1.4191 LSB from DR-003 Item 3's historical "
+        "budget arithmetic. Substituting its drawn-side unit mismatch into that historical budget arithmetic "
+        "gives 3 × 32 × 0.014737 = 1.4148 LSB at 3σ (not a loaded-ratio span sensitivity). "
+        "DR-022 selected 1.42 LSB for the systematic gain-error allocation. "
         "Resolution caveat: ngspice prints each `.meas` level to 6 significant digits, so the spans are quantized "
         "at 10 uV = 0.0028 LSB and the last digits of the stdev are resolution-limited."
     )

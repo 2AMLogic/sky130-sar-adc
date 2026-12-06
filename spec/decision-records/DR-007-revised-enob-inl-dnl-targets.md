@@ -241,9 +241,11 @@ ratified them (via #27) — this record does not reopen any of those.
   Consequences §3) or full corner x mismatch MC campaign; not resolved
   here.
 - **CDAC redesign (larger `C_u`) as a longer-term path back toward the
-  ORIGINAL, more-ambitious DRAFT numbers** — quantified at `~9.9x` `C_u`/
-  area in "Alternatives considered", not sized or executed here; would need
-  its own DR reopening the ratified `C_u` row, its own operator
+  ORIGINAL, more-ambitious DRAFT numbers** — **unsized** (the `~9.9x`
+  `C_u`/area figure in "Alternatives considered" was withdrawn by
+  [DR-028](DR-028-cdac-mc-deck-mult-weighting.md) because peak INL from
+  independent per-code draws cannot supply an RMS distortion term); would
+  need its own DR reopening the ratified `C_u` row, its own operator
   ratification request, and a fresh MC campaign.
 - **Noise-budget re-split (Item 4 rebalancing)** as an alternative or
   complement to a pure `C_u` increase — named, not evaluated.

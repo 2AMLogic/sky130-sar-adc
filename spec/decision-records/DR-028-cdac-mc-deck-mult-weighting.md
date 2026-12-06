@@ -178,15 +178,21 @@ ENOB and linearity targets. The operator owns the DR-027 plate decision
 on PR #1036. The mismatch-model reconciliation it needs is tracked under
 “DR-007 linearity and unit mismatch” in [Open items](#open-items).
 For the Gain-error row, DR-019 quoted `1.4191 LSB` and DR-022 selected
-`1.42 LSB` for the systematic allocation. Evaluating
-the sensitivity expression `3 * 32 * sigma_u` gives `1.4148 LSB` (`1.41 LSB`
-rounded) at DR-019's drawn-side `1.4737 %`, `1.4336 LSB` at nominal
-edge-corrected `libs.ref` (`tol_m3 = 0`, `1.4933 %`), and `1.4851 LSB` when the
-same `libs.ref` equation uses `tol_m3 = −0.065 µm` (`1.5470 %`). Both
-`libs.ref` estimates exceed DR-022’s `1.42 LSB` equal-share allocation at
-the as-built plate. The model-dependent shortfall concerns the mismatch
-basis of that budget. The systematic error itself requires a zero-mismatch
-converter measurement. The physical plate decision stays on PR #1036.
+`1.42 LSB` for the systematic allocation using DR-003 Item 3's historical
+budget arithmetic (`3 * 32 * sigma_u`). Substituting unit mismatch into
+that historical budget arithmetic gives `1.4148 LSB` (`1.41 LSB` rounded)
+at DR-019's drawn-side `1.4737 %`, `1.4336 LSB` at nominal edge-corrected
+`libs.ref` (`tol_m3 = 0`, `1.4933 %`), and `1.4851 LSB` when the same
+`libs.ref` equation uses `tol_m3 = −0.065 µm` (`1.5470 %`). For a bank
+whose endpoint span scales with the divider ratio `S / (S + T + C_par)`
+(switched capacitance `S`, termination `T`, top-plate parasitic `C_par`),
+a change in `S` also shifts the denominator; `3 * 32 * sigma_u` is
+therefore historical budget arithmetic rather than a loaded-ratio span
+sensitivity, and those figures illustrate how DR-022's budget arithmetic
+moves with `sigma_u` rather than establishing physical gain-error margin.
+Assessing physical gain-error margin requires deriving span sensitivity
+from the loaded ratio alongside a zero-mismatch converter measurement of
+the systematic error. The physical plate decision stays on PR #1036.
 The INL/DNL row stays DRAFT at
 DR-007's `<= +-2.0 LSB` candidate (the former value was `<= +-1 LSB`),
 pending the operator. The campaign this record's open item describes keeps
@@ -398,7 +404,7 @@ statistic and the evidence available for a sizing decision.
   the design's bottom-plate switch widths and are expected to return that
   inconclusive 125 °C grade. At `tt_mm`, 1.8 V, seed 1, ngspice 47 and
   open_pdks `f6eeac7`, a precision replay at 500 ns gave 0.2294 / 0.4424
-  ADC LSB peak DNL / INL (four decimals; the replay divides by the rounded 3.5156 mV LSB, and the defined `2×1.8/1024` = 3.515625 mV gives 0.22939 / 0.44241) at design width and 0.00223 / 0.00181 with 10× wider
+  ADC LSB peak DNL / INL (four decimals; the historical replay divides by the rounded 3.5156 mV LSB, and the defined `2×1.8/1024` = 3.515625 mV used by `run_mc_klt.py` for new campaign grades gives 0.22939 / 0.44241) at design width and 0.00223 / 0.00181 with 10× wider
   switches. Six-digit output in both earlier width records allowed ±0.00569 LSB
   of rounding error at the widened deck’s reported peak DNL transition. With
   `NGSPICE_MEAS_PRECISION=13`, hot design-width peak INL ranged from 0.4342

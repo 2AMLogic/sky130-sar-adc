@@ -85,6 +85,7 @@ NOMINAL_PROCESS = ["tt_mm"]
 NOMINAL_TEMP_C = [-40.0, 27.0, 125.0]
 CONTROL_TEMP_C = [27.0]
 SUPPLY_V = run_mc.NOMINAL_SUPPLY_V
+GRADING_LSB_V = 2 * SUPPLY_V / (2 ** 10)  # 3.515625 mV exact ratified formula (2*V_REF/2^10); display rounds to 3.5156 mV
 DEFAULT_N = 368
 DEFAULT_SEED = 1
 TARGET_LIMIT_LSB = run_mc.CAMPAIGN_LIMIT_LSB
@@ -310,7 +311,7 @@ def _half_ulp(value: float) -> float:
     return 0.5 * 10.0 ** min(int(shortest), printed)
 
 
-def rounding_uncertainty_lsb(half: dict[int, float]) -> tuple[float, float]:
+def rounding_uncertainty_lsb(half: dict[int, float], lsb_v: float = GRADING_LSB_V) -> tuple[float, float]:
     """Worst-case DNL and INL peak error (ADC LSB) from voltage print rounding.
 
     `half[code]` is the summed half-step of that code's P and N plate voltages.
@@ -319,37 +320,64 @@ def rounding_uncertainty_lsb(half: dict[int, float]) -> tuple[float, float]:
     dnl = max((half[c1] + half[c2] for c1, c2 in run_mc.ADJACENT_PAIRS_MC), default=0.0)
     inl = max((half[c] + (1 - f) * half[lo] + f * half[hi]
                for c in run_mc.CODES_MC for f in [(c - lo) / (hi - lo)]), default=0.0)
-    return dnl / run_mc.RATIFIED_LSB_V, inl / run_mc.RATIFIED_LSB_V
+    return dnl / lsb_v, inl / lsb_v
+
+
+def _metric_decision(value: float, uncertainty: float, limit_lsb: float) -> str:
+    """Classify a non-negative peak metric against `limit_lsb` using its rounding interval."""
+    if value + uncertainty < limit_lsb:
+        return "pass"
+    if value - uncertainty > limit_lsb:
+        return "fail"
+    return "ambiguous"
 
 
 def parse_report(report: dict, limit_lsb: float = TARGET_LIMIT_LSB) -> list[dict]:
     """Keep the PVT point, draw index and linearity metrics for every sample,
     including errored draws, so yield accounts for missing measurements.
 
-    A draw whose peak lies within the rounding of the logged voltages of
-    `limit_lsb` cannot be decided from this report. It is marked not `ok`
-    (and `ambiguous`) so yield treats it as a missing outcome, never a pass."""
+    Each metric (DNL, INL) is graded against `limit_lsb` using its own voltage
+    print-rounding interval, divided by `GRADING_LSB_V = 2*V_REF/2^10`. Joint
+    definitely fails whenever either DNL or INL definitely fails, definitely
+    passes only when both definitely pass, and is otherwise ambiguous."""
     out = []
     for c in report.get("corners", []):
         vals = {m["name"]: m.get("value") for m in c.get("measurements", [])}
         vdiff, half = {}, {}
-        ok = c.get("status") == "pass"
+        measured = c.get("status") == "pass"
         for code in run_mc.CODES_MC:
             vp, vn = vals.get(f"vtop_p_{code}"), vals.get(f"vtop_n_{code}")
             if not (klt_sim.finite(vp) and klt_sim.finite(vn)):
-                ok = False
+                measured = False
                 vdiff[code] = float("nan")
             else:
                 vdiff[code] = vp - vn
                 half[code] = _half_ulp(vp) + _half_ulp(vn)
-        dnl, inl = run_mc.dnl_inl_from_vdiff(vdiff) if ok else (float("nan"), float("nan"))
-        u_dnl, u_inl = rounding_uncertainty_lsb(half) if ok else (float("nan"), float("nan"))
-        ambiguous = ok and (abs(dnl - limit_lsb) <= u_dnl or abs(inl - limit_lsb) <= u_inl)
+        if measured:
+            dnl, inl = run_mc.dnl_inl_from_vdiff(vdiff, lsb_v=GRADING_LSB_V)
+            u_dnl, u_inl = rounding_uncertainty_lsb(half, lsb_v=GRADING_LSB_V)
+            d_dnl = _metric_decision(dnl, u_dnl, limit_lsb)
+            d_inl = _metric_decision(inl, u_inl, limit_lsb)
+            if d_dnl == "fail" or d_inl == "fail":
+                d_joint = "fail"
+            elif d_dnl == "pass" and d_inl == "pass":
+                d_joint = "pass"
+            else:
+                d_joint = "ambiguous"
+            decisions = {"dnl": d_dnl, "inl": d_inl, "joint": d_joint}
+            decided = {m: decisions[m] != "ambiguous" for m in ("dnl", "inl", "joint")}
+            ambiguous_by_metric = {m: decisions[m] == "ambiguous" for m in ("dnl", "inl", "joint")}
+        else:
+            dnl, inl = float("nan"), float("nan")
+            decided = {"dnl": False, "inl": False, "joint": False}
+            ambiguous_by_metric = {"dnl": False, "inl": False, "joint": False}
         out.append({"process": c.get("process"), "temp_c": c.get("temperature_c"),
                     "vdd": (c.get("params") or {}).get("vdd_val"),
                     "index": (c.get("monte_carlo") or {}).get("sample_index"),
                     "dnl": dnl, "inl": inl, "joint": max(dnl, inl),
-                    "ok": ok and not ambiguous, "ambiguous": ambiguous})
+                    "measured": measured, "decided": decided,
+                    "ambiguous_by_metric": ambiguous_by_metric,
+                    "ok": all(decided.values()), "ambiguous": any(ambiguous_by_metric.values())})
     return out
 
 
@@ -366,7 +394,7 @@ def checked_draws(report: dict, deck_sha: str, temps: list[float], settings: dic
     if reported_settings != {**settings, "mismatch_param": "mc_mm_switch"}:
         raise ValueError("report Monte Carlo settings differ from the saved request")
     draws = parse_report(report, limit_lsb)
-    if not any(s["ok"] for s in draws):
+    if not any(any(s["decided"].values()) for s in draws):
         raise ValueError("zero measurable draws")
     expected = {(p, t, SUPPLY_V, i) for p in NOMINAL_PROCESS for t in temps for i in range(n)}
     observed = {(s["process"], s["temp_c"], s["vdd"], s["index"]) for s in draws}
@@ -545,10 +573,19 @@ def qualify_mismatch_grade(report: dict, samples: dict, runs: dict, bounds: dict
         reasons.append(f"All workers must use the Step 0 model ({STEP_ZERO_PDK}) to confirm this campaign.")
 
     control = samples["mc_mf"]  # checked_draws verified the full requested grid
-    measurable = sum(s["ok"] for s in control)
-    complete = measurable == len(control)
+    control_decided = {m: sum(s["decided"][m] for s in control) for m in ("dnl", "inl", "joint")}
+    measurable = min(control_decided.values())
+    complete_by_metric = {m: control_decided[m] == len(control) for m in ("dnl", "inl", "joint")}
+    complete = all(complete_by_metric.values())
     if not complete:
-        reasons.append(f"Only {measurable}/{len(control)} legacy-deck control draws were measurable at 27 °C.")
+        if len(set(control_decided.values())) == 1:
+            reasons.append(f"Only {measurable}/{len(control)} legacy-deck control draws were measurable at 27 °C.")
+        else:
+            incomplete_parts = [f"{m.upper()} {control_decided[m]}/{len(control)}"
+                                for m in ("dnl", "inl", "joint") if not complete_by_metric[m]]
+            reasons.append(
+                f"Legacy-deck control draws were incomplete at 27 °C ({', '.join(incomplete_parts)} decided)."
+            )
 
     nominal_by_temp = {t: [s for s in samples["mc_fixed"] if s["temp_c"] == t] for t in NOMINAL_TEMP_C}
     activity = {}
@@ -575,9 +612,15 @@ def qualify_mismatch_grade(report: dict, samples: dict, runs: dict, bounds: dict
                     uncertain_marginal_controls.append(metric.upper())
     if uncertain_marginal_controls:
         draws_27 = nominal_by_temp[27]
-        count_27 = sum(s["ok"] for s in draws_27)
+        counts_27 = {m: sum(s["decided"][m] for s in draws_27) for m in ("dnl", "inl")}
+        if len({counts_27[m.lower()] for m in uncertain_marginal_controls}) == 1:
+            count_27 = counts_27[uncertain_marginal_controls[0].lower()]
+            prefix = f"Only {count_27}/{len(draws_27)} nominal draws were measurable at 27 °C."
+        else:
+            parts = ", ".join(f"{m} {counts_27[m.lower()]}/{len(draws_27)}" for m in uncertain_marginal_controls)
+            prefix = f"Nominal draws were incomplete at 27 °C ({parts} decided)."
         reasons.append(
-            f"Only {count_27}/{len(draws_27)} nominal draws were measurable at 27 °C. "
+            f"{prefix} "
             f"Assigning missing outcomes as failures leaves the 27 °C {', '.join(uncertain_marginal_controls)} "
             "legacy-deck control comparison inconclusive."
         )
@@ -587,8 +630,8 @@ def qualify_mismatch_grade(report: dict, samples: dict, runs: dict, bounds: dict
             reasons.append(f"The 27 °C {metric.upper()} legacy-deck comparison did not detect the control.")
         by_temp = {}
         for temp in NOMINAL_TEMP_C:
-            disabled = [s[metric] if s["ok"] else None for s in samples["mc_zero"] if s["temp_c"] == temp]
-            distinct = len({s[metric] for s in nominal_by_temp[temp] if s["ok"]})
+            disabled = [s[metric] if s["decided"][metric] else None for s in samples["mc_zero"] if s["temp_c"] == temp]
+            distinct = len({s[metric] for s in nominal_by_temp[temp] if s["decided"][metric]})
             confirmed = (len(disabled) == ZERO_DRAWS and None not in disabled and len(set(disabled)) == 1
                          and max(disabled) <= ZERO_PEAK_LIMIT_LSB and distinct > 1)
             by_temp[f"{temp:g}"] = {"disabled_peaks_lsb": disabled, "distinct_enabled_peaks": distinct,
@@ -604,8 +647,11 @@ def qualify_mismatch_grade(report: dict, samples: dict, runs: dict, bounds: dict
     reasons.extend(invalid_points)
 
     nominal_draws = {}
+    nominal_decided_by_temp = {}
     for temp, draws in nominal_by_temp.items():
-        count = sum(s["ok"] for s in draws)
+        decided_counts = {m: sum(s["decided"][m] for s in draws) for m in ("dnl", "inl", "joint")}
+        nominal_decided_by_temp[f"{temp:g}"] = decided_counts
+        count = min(decided_counts.values())
         nominal_draws[f"{temp:g}"] = {"requested": len(draws), "measurable": count}
         uncertain = []
         for metric in ("dnl", "inl", "joint"):
@@ -620,24 +666,35 @@ def qualify_mismatch_grade(report: dict, samples: dict, runs: dict, bounds: dict
                 invalid_rows.add(name)
                 uncertain.append(metric.upper())
         if uncertain:
-            reasons.append(f"Only {count}/{len(draws)} nominal draws were measurable at {temp:g} °C. "
+            if len({decided_counts[m.lower()] for m in uncertain}) == 1:
+                u_count = decided_counts[uncertain[0].lower()]
+                prefix = f"Only {u_count}/{len(draws)} nominal draws were measurable at {temp:g} °C."
+            else:
+                parts = ", ".join(f"{m} {decided_counts[m.lower()]}/{len(draws)}" for m in uncertain)
+                prefix = f"Nominal draws were incomplete at {temp:g} °C ({parts} decided)."
+            reasons.append(f"{prefix} "
                            f"The missing outcomes determine whether {', '.join(uncertain)} can meet "
                            f"the {TARGET_YIELD:.0%} yield target at 95% confidence.")
 
     report["mismatch_controls"] = {"executed_pdks": models, "disabled_peak_limit_lsb": ZERO_PEAK_LIMIT_LSB,
                                    "nominal_draws_by_temp_c": nominal_draws,
                                    "legacy_control_draws": {"requested": len(control), "measurable": measurable},
+                                   "decided_by_metric": {
+                                       "nominal_by_temp_c": nominal_decided_by_temp,
+                                       "legacy_control": control_decided,
+                                   },
                                    "activity": activity, "reasons": reasons}
     report["klt_status"] = report["status"]
     if reasons:
-        report["status"] = "insufficient_evidence"
         for name in invalid_rows:
             row = by_name[name]
             row["klt_status"] = row["status"]
             row["status"] = "insufficient_evidence"
+        report["status"] = "fail" if any(row["status"] == "fail" for row in by_name.values()) else "insufficient_evidence"
     for name, row in by_name.items():
         comparison = row.get("negative_control")
-        if comparison and (not comparable or not complete or name in inconclusive_controls):
+        metric = name.split("_")[1]
+        if comparison and (not comparable or not complete_by_metric[metric] or name in inconclusive_controls):
             comparison["klt_verdict"] = comparison["verdict"]
             comparison["verdict"] = "inconclusive"
 
@@ -713,7 +770,7 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
         raise SystemExit(f"refusing to record: {err}") from err
     fixed, control = samples["mc_fixed"], samples["mc_mf"]
     matched = [s for s in fixed if s["temp_c"] in CONTROL_TEMP_C]
-    if not any(s["ok"] for s in matched):
+    if not any(any(s["decided"].values()) for s in matched):
         raise SystemExit("refusing to record: mc_fixed has zero measurable draws at the control PVT point")
     for dest, raw in attachments.items():
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -724,8 +781,6 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
         with dest.open("xb") as out:
             rollback.callback(dest.unlink, missing_ok=True)
             out.write(raw)
-    fixed_ok = [s for s in fixed if s["ok"]]
-    control_ok = [s for s in control if s["ok"]]
     record_id = run_dir.name
     prov = provenance_for(record_id, decks["mc_fixed"], submitter)
     YIELD_DIR.mkdir(parents=True, exist_ok=True)
@@ -745,11 +800,11 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
                 "name": f"sampled_{metric}_max_lsb_{temp:g}c", "unit": "LSB",
                 "limits": {"min": -TARGET_LIMIT_LSB, "max": TARGET_LIMIT_LSB, "target_yield": TARGET_YIELD},
                 "source_corners": [f"{NOMINAL_PROCESS[0]}/{temp}C/vdd={SUPPLY_V}"],
-                "samples": [s[metric] if s["ok"] else None for s in fixed if s["temp_c"] == temp],
+                "samples": [s[metric] if s["decided"][metric] else None for s in fixed if s["temp_c"] == temp],
             }
             if temp in CONTROL_TEMP_C:
                 point["negative_control"] = {
-                    "samples": [s[metric] if s["ok"] else None for s in control], "description": desc,
+                    "samples": [s[metric] if s["decided"][metric] else None for s in control], "description": desc,
                 }
             doc["measurements"].append(point)
     yield_report = run_yield(doc, yield_json.with_suffix(".samples.json"), klt_bin)
@@ -759,12 +814,18 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
     controls = yield_report["mismatch_controls"]
 
     def stats(vals):
+        if not vals:
+            return (float("nan"), float("nan"), float("nan"), float("nan"))
         return (statistics.fmean(vals), statistics.stdev(vals) if len(vals) > 1 else float("nan"), min(vals), max(vals))
 
-    d_all = [s["dnl"] for s in fixed_ok]
-    i_all = [s["inl"] for s in fixed_ok]
-    d_ctl = [s["dnl"] for s in control_ok]
-    i_ctl = [s["inl"] for s in control_ok]
+    d_all = [s["dnl"] for s in fixed if s["decided"]["dnl"]]
+    i_all = [s["inl"] for s in fixed if s["decided"]["inl"]]
+    d_ctl = [s["dnl"] for s in control if s["decided"]["dnl"]]
+    i_ctl = [s["inl"] for s in control if s["decided"]["inl"]]
+    ctl_dec = controls["decided_by_metric"]["legacy_control"]
+    ctl_summary = (f"{controls['legacy_control_draws']['measurable']}/{len(control)}"
+                   if len(set(ctl_dec.values())) == 1
+                   else f"DNL {ctl_dec['dnl']}, INL {ctl_dec['inl']}, joint {ctl_dec['joint']} of {len(control)}")
     n_total = len(fixed)
     executing = klt_sim.executing_environment(prov, runs.values())
 
@@ -785,7 +846,8 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
     a(
         "- **Netlist provenance**: schematic, generated (`sim/cdac-array-transfer/gen_fragment.py` via "
         f"`run_mc_klt.py --build`; saved body `klt-sim/{record_id}/inputs/{FIXED_BODY}`, unit-cap form `{gen_fragment.cap_params(1)}`); "
-        f"per-draw metric `run_mc.dnl_inl_from_vdiff` over codes {run_mc.CODES_MC}"
+        f"per-draw metric `run_mc.dnl_inl_from_vdiff` with exact defined ADC LSB `2*V_REF/2^10 = {GRADING_LSB_V * 1e3:.6f} mV` "
+        f"over codes {run_mc.CODES_MC}"
     )
     a(
         f"- **Statistical convention**: `klt sim` monte_carlo n={n_req} per PVT point, "
@@ -802,7 +864,7 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
         "and the verdict is read, not assumed."
     )
     a(
-        f"- **Negative control**: {len(control_ok)}/{len(control)} requested draws measurable for {desc} at {control_corners}, seed {seed}. `klt yield` verdict "
+        f"- **Negative control**: {ctl_summary} requested draws measurable for {desc} at {control_corners}, seed {seed}. `klt yield` verdict "
         "uses nominal draws at that same PVT point. The DNL and INL comparisons must both read `detected`. "
         "Every requested control draw must be measurable. The joint row also reports its control verdict."
     )
@@ -824,7 +886,7 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
         a(f"  - The executing PDK for `{member}` is `{model or 'unconfirmed'}`.")
     a("- **Pooled fractions** across repeated seeds and three temperatures (descriptive only):")
     for metric in ("dnl", "inl", "joint"):
-        passed = sum(s["ok"] and s[metric] <= TARGET_LIMIT_LSB for s in fixed)
+        passed = sum(s["decided"][metric] and s[metric] <= TARGET_LIMIT_LSB for s in fixed)
         a(f"  - {metric.upper()}: {passed}/{len(fixed)} ({passed/len(fixed):.2%}) within the sampled limit.")
     if note:
         a(f"- **Note**: {note}")
@@ -857,13 +919,13 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
     a("|---|---|---|---|---|---|")
     for pt in nominal_corners:
         sub = [s for s in fixed if f"{s['process']}/{s['temp_c']}C/vdd={SUPPLY_V}" == pt]
-        subok = [s for s in sub if s["ok"]]
-        if len(subok) > 1:
-            dm, ds, _, _ = stats([s["dnl"] for s in subok])
-            im, is_, _, _ = stats([s["inl"] for s in subok])
-            a(f"| {pt} | {len(subok)} / {len(sub)} | {dm:.4f} | {ds:.4f} | {im:.4f} | {is_:.4f} |")
-        else:
-            a(f"| {pt} | {len(subok)} / {len(sub)} | n/a | n/a | n/a | n/a |")
+        sub_d = [s["dnl"] for s in sub if s["decided"]["dnl"]]
+        sub_i = [s["inl"] for s in sub if s["decided"]["inl"]]
+        sub_j = [s["joint"] for s in sub if s["decided"]["joint"]]
+        n_dec = min(len(sub_d), len(sub_i), len(sub_j))
+        d_txt = f"{stats(sub_d)[0]:.4f} | {stats(sub_d)[1]:.4f}" if len(sub_d) > 1 else "n/a | n/a"
+        i_txt = f"{stats(sub_i)[0]:.4f} | {stats(sub_i)[1]:.4f}" if len(sub_i) > 1 else "n/a | n/a"
+        a(f"| {pt} | {n_dec} / {len(sub)} | {d_txt} | {i_txt} |")
     a("")
     a("## Sampled-code yield (`klt yield`)")
     a("")

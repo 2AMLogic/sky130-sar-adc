@@ -271,7 +271,7 @@ class TestCampaignRecord(unittest.TestCase):
     def test_large_repeatable_disabled_error_invalidates_the_control(self):
         for corner in self.reports["mc_zero"]["corners"]:
             level = next(m for m in corner["measurements"] if m["name"] == "vtop_p_1")
-            level["value"] += 0.30 * run_mc_klt.run_mc.RATIFIED_LSB_V
+            level["value"] += 0.30 * run_mc_klt.GRADING_LSB_V
         self.write_logs()
         self.record()
         md = (self.root / "records/test-run.md").read_text()
@@ -290,7 +290,7 @@ class TestCampaignRecord(unittest.TestCase):
             if corner["temperature_c"] == 125:
                 for m in corner["measurements"]:
                     if m["name"] in ("vtop_p_127", "vtop_p_128"):
-                        m["value"] += 0.44 * run_mc_klt.run_mc.RATIFIED_LSB_V
+                        m["value"] += 0.44 * run_mc_klt.GRADING_LSB_V
         self.write_logs()
         self.record()
         grade = self.grade()
@@ -345,7 +345,7 @@ class TestCampaignRecord(unittest.TestCase):
             index = corner["monte_carlo"]["sample_index"]
             error_lsb = 0.1 + 0.0001 * index
             peak = next(m for m in corner["measurements"] if m["name"] == "vtop_p_1")
-            peak["value"] = run_mc_klt.run_mc.ARRAY_IDEAL_STEP_V + error_lsb * run_mc_klt.run_mc.RATIFIED_LSB_V
+            peak["value"] = run_mc_klt.run_mc.ARRAY_IDEAL_STEP_V + error_lsb * run_mc_klt.GRADING_LSB_V
         return Path(os.environ["CDAC_KLT_YIELD_BIN"]).resolve()
 
     @unittest.skipUnless(os.environ.get("CDAC_KLT_YIELD_BIN"), "requires the pinned native yield tool")
@@ -353,7 +353,7 @@ class TestCampaignRecord(unittest.TestCase):
         klt = self.passing_nominal_with_native_grader(n=400)
         for corner in self.reports["mc_mf"]["corners"]:
             peak = next(m for m in corner["measurements"] if m["name"] == "vtop_p_1")
-            peak["value"] += 2 * run_mc_klt.run_mc.RATIFIED_LSB_V
+            peak["value"] += 2 * run_mc_klt.GRADING_LSB_V
         for corner in self.reports["mc_fixed"]["corners"]:
             if corner["temperature_c"] == 27 and corner["monte_carlo"]["sample_index"] >= 368:
                 corner["status"] = "error"
@@ -396,7 +396,7 @@ class TestCampaignRecord(unittest.TestCase):
         klt = self.passing_nominal_with_native_grader(n=600)
         for corner in self.reports["mc_mf"]["corners"][:9]:
             peak = next(m for m in corner["measurements"] if m["name"] == "vtop_p_1")
-            peak["value"] += 2 * run_mc_klt.run_mc.RATIFIED_LSB_V
+            peak["value"] += 2 * run_mc_klt.GRADING_LSB_V
         last_27 = next(c for c in self.reports["mc_fixed"]["corners"]
                        if c["temperature_c"] == 27 and c["monte_carlo"]["sample_index"] == 599)
         orig_peak = next(m for m in last_27["measurements"] if m["name"] == "vtop_p_1")["value"]
@@ -409,7 +409,7 @@ class TestCampaignRecord(unittest.TestCase):
                 shutil.copytree(self.inputs, run / "inputs")
                 last_27["status"] = status
                 next(m for m in last_27["measurements"] if m["name"] == "vtop_p_1")["value"] = (
-                    orig_peak + extra_lsb * run_mc_klt.run_mc.RATIFIED_LSB_V
+                    orig_peak + extra_lsb * run_mc_klt.GRADING_LSB_V
                 )
                 self.write_logs()
                 self.assertEqual(self.record(run, klt_bin=klt), 0)
@@ -491,7 +491,7 @@ class TestCampaignRecord(unittest.TestCase):
         controls = self.reports["mc_mf"]["corners"]
         for corner in controls[:2]:
             peak = next(m for m in corner["measurements"] if m["name"] == "vtop_p_1")
-            peak["value"] += 2 * run_mc_klt.run_mc.RATIFIED_LSB_V
+            peak["value"] += 2 * run_mc_klt.GRADING_LSB_V
         self.write_logs()
         for status, count, raw in (("error", 2, "detected"), ("pass", 368, "not_detected")):
             with self.subTest(status=status):
@@ -556,7 +556,7 @@ class TestCampaignRecord(unittest.TestCase):
             for m in corner["measurements"]:
                 side, code = m["name"].split("_")[1:]
                 code = int(code)
-                m["value"] = (code * mc.ARRAY_IDEAL_STEP_V + errors[code] * mc.RATIFIED_LSB_V
+                m["value"] = (code * mc.ARRAY_IDEAL_STEP_V + errors[code] * run_mc_klt.GRADING_LSB_V
                               if side == "p" else 0)
         self.write_logs()
         self.assertEqual(self.record(), 0)
@@ -578,7 +578,7 @@ class TestCampaignRecord(unittest.TestCase):
                 # A slope error fails DNL only. A broad peak away from
                 # any measured unit step fails INL only.
                 error = (1.1 * code if i == 0 else (1.1 if code in (127, 128) else 0))
-                m["value"] = code * mc.ARRAY_IDEAL_STEP_V + error * mc.RATIFIED_LSB_V if side == "p" else 0
+                m["value"] = code * mc.ARRAY_IDEAL_STEP_V + error * run_mc_klt.GRADING_LSB_V if side == "p" else 0
         self.write_logs()
         self.assertEqual(self.record(), 0)
         doc = json.loads((self.yields / "test-run.samples.json").read_text())
@@ -763,18 +763,129 @@ class TestCampaignRecord(unittest.TestCase):
             self.assertEqual((snapshot / body).read_bytes(), (self.inputs / body).read_bytes())
 
 
+    def test_per_metric_rounding_preserves_definite_inl_and_joint_failures(self):
+        self.make_reports(n=3)
+        # Draw 0 at 27 C: ambiguous DNL (~1.0002 LSB at 6 digits) + definite-fail INL (1.2 LSB).
+        c0 = next(c for c in self.reports["mc_fixed"]["corners"]
+                  if c["temperature_c"] == 27 and c["monte_carlo"]["sample_index"] == 0)
+        for m in c0["measurements"]:
+            side, code = m["name"].split("_")[1:]
+            code = int(code)
+            val = 0.9 + (code if side == "p" else 511 - code) * 1.8 / 512
+            if side == "p" and code == 1:
+                val += 1.0002 * run_mc_klt.GRADING_LSB_V
+            if side == "p" and code in (127, 128):
+                val += 1.2 * run_mc_klt.GRADING_LSB_V
+            m["value"] = float(f"{val:.6g}")
+        self.write_logs()
+
+        def scripted_yield(doc, sample_path, klt_bin):
+            sample_path.write_text(json.dumps(doc))
+            rows = []
+            for m in doc["measurements"]:
+                name = m["name"]
+                if name.endswith(".missing_fail"):
+                    rows.append({
+                        "name": name, "status": "fail",
+                        "yield": {"empirical": {"n": 368, "estimate": 367 / 368,
+                                                "confidence_interval": {"low": 0.984953, "high": 0.999931}}},
+                        "negative_control": {"verdict": "detected"} if "negative_control" in m else None,
+                    })
+                elif name.endswith(".missing_pass"):
+                    rows.append({
+                        "name": name, "status": "pass",
+                        "yield": {"empirical": {"n": 368, "estimate": 1.0,
+                                                "confidence_interval": {"low": 0.990026, "high": 1.0}}},
+                        "negative_control": {"verdict": "detected"} if "negative_control" in m else None,
+                    })
+                else:
+                    has_fail = any(v is not None and v > 1.0 for v in m["samples"])
+                    rows.append({
+                        "name": name, "status": "fail" if has_fail else "pass",
+                        "negative_control": {"verdict": "detected"} if "negative_control" in m else None,
+                    })
+            overall = "fail" if any(r["status"] == "fail" for r in rows) else "pass"
+            return {"status": overall, "measurements": rows}
+
+        self.grader.stop()
+        with patch.object(run_mc_klt, "run_yield", side_effect=scripted_yield):
+            self.assertEqual(self.record(), 0)
+        doc = json.loads((self.yields / "test-run.samples.json").read_text())
+        samples_by_name = {m["name"]: m["samples"] for m in doc["measurements"]}
+        self.assertIsNone(samples_by_name["sampled_dnl_max_lsb_27c"][0])
+        self.assertGreater(samples_by_name["sampled_inl_max_lsb_27c"][0], 1.1)
+        self.assertGreater(samples_by_name["sampled_joint_max_lsb_27c"][0], 1.1)
+        grade = self.grade()
+        by_name = {r["name"]: r for r in grade["measurements"]}
+        self.assertEqual(by_name["sampled_dnl_max_lsb_27c"]["status"], "insufficient_evidence")
+        self.assertIn("requested_draw_yield_bounds", by_name["sampled_dnl_max_lsb_27c"])
+        self.assertEqual(by_name["sampled_inl_max_lsb_27c"]["status"], "fail")
+        self.assertNotIn("requested_draw_yield_bounds", by_name["sampled_inl_max_lsb_27c"])
+        self.assertEqual(by_name["sampled_joint_max_lsb_27c"]["status"], "fail")
+        self.assertNotIn("requested_draw_yield_bounds", by_name["sampled_joint_max_lsb_27c"])
+        self.assertEqual(grade["status"], "fail")
+
+    def test_per_metric_rounding_applies_to_legacy_and_disabled_controls(self):
+        # Legacy control draw 0: ambiguous DNL (~1.0002 LSB at 6 digits) + definite-fail INL (1.2 LSB).
+        ctl0 = self.reports["mc_mf"]["corners"][0]
+        for m in ctl0["measurements"]:
+            side, code = m["name"].split("_")[1:]
+            code = int(code)
+            val = 0.9 + (code if side == "p" else 511 - code) * 1.8 / 512
+            if side == "p" and code == 1:
+                val += 1.0002 * run_mc_klt.GRADING_LSB_V
+            if side == "p" and code in (127, 128):
+                val += 1.2 * run_mc_klt.GRADING_LSB_V
+            m["value"] = float(f"{val:.6g}")
+        # Disabled control at -40 C: ambiguous DNL (~0.2495 LSB at 6 digits) + definite-pass INL (0.06 LSB).
+        for corner in self.reports["mc_zero"]["corners"]:
+            if corner["temperature_c"] == -40:
+                for m in corner["measurements"]:
+                    side, code = m["name"].split("_")[1:]
+                    code = int(code)
+                    val = 0.9 + (code if side == "p" else 511 - code) * 1.8 / 512
+                    if side == "p":
+                        val += code * 0.2495 * run_mc_klt.GRADING_LSB_V
+                        if code in (127, 128):
+                            val += 0.06 * run_mc_klt.GRADING_LSB_V
+                    m["value"] = float(f"{val:.6g}")
+        self.write_logs()
+        self.assertEqual(self.record(), 0)
+        doc = json.loads((self.yields / "test-run.samples.json").read_text())
+        ctl_samples = {m["name"]: m["negative_control"]["samples"]
+                       for m in doc["measurements"] if "negative_control" in m}
+        self.assertIsNone(ctl_samples["sampled_dnl_max_lsb_27c"][0])
+        self.assertGreater(ctl_samples["sampled_inl_max_lsb_27c"][0], 1.1)
+        self.assertGreater(ctl_samples["sampled_joint_max_lsb_27c"][0], 1.1)
+        grade = self.grade()
+        by_name = {r["name"]: r for r in grade["measurements"]}
+        self.assertEqual(by_name["sampled_dnl_max_lsb_27c"]["negative_control"]["verdict"], "inconclusive")
+        self.assertEqual(by_name["sampled_inl_max_lsb_27c"]["negative_control"]["verdict"], "detected")
+        self.assertEqual(by_name["sampled_joint_max_lsb_27c"]["negative_control"]["verdict"], "detected")
+        act = grade["mismatch_controls"]["activity"]
+        self.assertEqual(act["dnl"]["by_temp_c"]["-40"]["verdict"], "unconfirmed")
+        self.assertEqual(act["dnl"]["by_temp_c"]["-40"]["disabled_peaks_lsb"], [None, None])
+        self.assertEqual(act["inl"]["by_temp_c"]["-40"]["verdict"], "detected")
+        for peak in act["inl"]["by_temp_c"]["-40"]["disabled_peaks_lsb"]:
+            self.assertIsNotNone(peak)
+            self.assertAlmostEqual(peak, 0.06, places=2)
+
+
 class TestRoundingAwareDecisions(unittest.TestCase):
     """Printed-voltage rounding must not turn a failing draw into a pass (#1118 review)."""
 
     @staticmethod
-    def report(fmt):
+    def report(fmt, *, extra_inl_lsb: float = 0.0, dnl_error_v: float | None = None):
         mc = run_mc_klt.run_mc
         # A sub-nanovolt offset keeps every value from being a short exact decimal,
         # so full-precision logs really carry their 14 digits.
         jitter = {c: 1e-10 * (1 + (c * 7919) % 997) / 997 for c in mc.CODES_MC}
         vp = {c: 0.9 + c * 1.8 / 512 + jitter[c] for c in mc.CODES_MC}
         vn = {c: 0.9 + (511 - c) * 1.8 / 512 - jitter[c] for c in mc.CODES_MC}
-        vp[1] += 1.0008 * mc.RATIFIED_LSB_V
+        vp[1] += dnl_error_v if dnl_error_v is not None else 1.0008 * run_mc_klt.GRADING_LSB_V
+        if extra_inl_lsb:
+            vp[127] += extra_inl_lsb * run_mc_klt.GRADING_LSB_V
+            vp[128] += extra_inl_lsb * run_mc_klt.GRADING_LSB_V
         meas = [{"name": f"vtop_{s}_{c}", "value": float(fmt(v[c]))}
                 for s, v in (("p", vp), ("n", vn)) for c in mc.CODES_MC]
         return {"corners": [{"status": "pass", "process": "tt_mm", "temperature_c": 27,
@@ -790,6 +901,31 @@ class TestRoundingAwareDecisions(unittest.TestCase):
         (draw,) = run_mc_klt.parse_report(self.report(lambda v: f"{v:.6g}"))
         self.assertTrue(draw["ambiguous"])
         self.assertFalse(draw["ok"])
+
+    def test_ambiguous_dnl_with_definite_inl_failure_decides_inl_and_joint(self):
+        (draw,) = run_mc_klt.parse_report(self.report(lambda v: f"{v:.6g}", extra_inl_lsb=1.2))
+        self.assertEqual(draw["decided"], {"dnl": False, "inl": True, "joint": True})
+        self.assertEqual(draw["ambiguous_by_metric"], {"dnl": True, "inl": False, "joint": False})
+        self.assertGreater(draw["inl"], 1.1)
+        self.assertGreater(draw["joint"], 1.1)
+        self.assertFalse(draw["ok"])
+        self.assertTrue(draw["ambiguous"])
+
+    def test_defined_lsb_divisor_passes_resolved_error_below_exact_lsb(self):
+        self.assertEqual(run_mc_klt.GRADING_LSB_V, 2 * 1.8 / 1024)
+        self.assertEqual(run_mc_klt.GRADING_LSB_V, 3.515625e-3)
+        # 3.515610 mV is strictly inside 3.515625 mV (2*V_REF/1024) but above the rounded 3.5156 mV.
+        (draw,) = run_mc_klt.parse_report(self.report(lambda v: f"{v:.14g}", dnl_error_v=3.51561e-3))
+        self.assertTrue(draw["ok"])
+        self.assertEqual(draw["decided"], {"dnl": True, "inl": True, "joint": True})
+        self.assertLess(draw["dnl"], 1.0)
+        self.assertLess(draw["inl"], 1.0)
+        self.assertLess(draw["joint"], 1.0)
+        # Historical replay path retains the stated rounded 3.5156 mV divisor.
+        mc = run_mc_klt.run_mc
+        vdiff = {c: c * mc.ARRAY_IDEAL_STEP_V + (3.51561e-3 if c == 1 else 0.0) for c in mc.CODES_MC}
+        hist_dnl, _ = mc.dnl_inl_from_vdiff(vdiff)
+        self.assertGreater(hist_dnl, 1.0)
 
     def test_disabled_control_limit_uses_its_own_threshold(self):
         (draw,) = run_mc_klt.parse_report(self.report(lambda v: f"{v:.6g}"), run_mc_klt.ZERO_PEAK_LIMIT_LSB)
