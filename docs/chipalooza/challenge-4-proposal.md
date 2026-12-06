@@ -8951,9 +8951,11 @@ tracker already owns.
       notice's condition, "Automatic ratification requires approving EE
       and market reviews on this commit", was written for `b52ec136`;
       read as a standing condition, it is not met at `fd591f8d` either.
-    - **Champion's digest no longer lists #842, nor #1121.** Read four
-      times this pass, at 16:02:28Z, 16:31:22Z, 16:42:12Z and 16:43:34Z,
-      the
+    - **Champion's digest no longer lists #842, nor #1121.** Four
+      versions of the digest were read this pass, stamped 16:02:28Z,
+      16:31:22Z, 16:42:12Z and 16:43:34Z in its own "Last updated"
+      field (GitHub records the matching edits one second later,
+      at 16:02:34Z, 16:31:23Z, 16:42:13Z and 16:43:35Z). The
       [Champion’s hold digest (#94)](https://github.com/2AMLogic/sky130-sar-adc/issues/94)
       has two rows each time, #1049 and #1235, and its aggregate line
       reads "Merge-risk holds: 2 open PR(s)". Its wording is not stable:
@@ -8964,7 +8966,12 @@ tracker already owns.
       for #842, the one item 19 quotes for #1121, and the one item 21
       found still there at 2026-12-05T05:27:25Z are in neither. The
       digest says of itself that it is "**overwritten in place every
-      pass**", so what it said survives only in those quotations.
+      pass**", so none of the December 6 versions listed above carries
+      those rows. The earlier wording survives in issue #94's edit
+      history: the 2026-12-04T20:18:38Z revision has the #842 row (CLK
+      rail excursions and the 1.98 V verification point) and a #1121
+      row, and the 2026-12-05T05:27:27Z revision has both rows in the
+      wording item 21 quoted.
       Neither version gives a reason for a row's leaving. Of released
       holds, both say "**Released, not yet merged**: none", and one
       adds: "The core REST quota was exhausted. GitHub search returned
