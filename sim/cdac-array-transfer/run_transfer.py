@@ -34,9 +34,11 @@ from pathlib import Path
 SIM_DIR = Path(__file__).resolve().parent.parent
 REPO_ROOT = SIM_DIR.parent
 sys.path.insert(0, str(SIM_DIR))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from harness import corners as corners_mod  # noqa: E402
 from harness import evidence, measure, pdk, toolchain  # noqa: E402
+from record_ids import reserve_record  # noqa: E402
 
 EXPERIMENT_DIR = Path(__file__).resolve().parent
 FRAGMENT = EXPERIMENT_DIR / "testbench" / "tb_cdac_array_transfer.spice"
@@ -152,12 +154,17 @@ def run(process_corners=None, temps_c=None, quiet: bool = False):
     return record_id, corners_out_dir, points, info
 
 
-def write_evidence(record_id, corners_out_dir, points, info, note: str = "", supersedes: str = ""):
-    corners_out_dir.mkdir(parents=True, exist_ok=True)
+def save_transfer_inputs(record_id, corners_out_dir, points):
+    with reserve_record(EXPERIMENT_DIR, record_id):
+        record_path = evidence.write_netlist_snapshot(EXPERIMENT_DIR, record_id, FRAGMENT)
+    corners_out_dir.mkdir(parents=True, exist_ok=False)
     for p in points:
         (corners_out_dir / f"{p['corner_id']}.log").write_text(p["log_text"])
+    return record_path
 
-    record_path = evidence.write_netlist_snapshot(EXPERIMENT_DIR, record_id, FRAGMENT)
+
+def write_evidence(record_id, corners_out_dir, points, info, note: str = "", supersedes: str = ""):
+    record_path = save_transfer_inputs(record_id, corners_out_dir, points)
     netlist_sha = evidence.sha256_file(FRAGMENT)
 
     baseline = next(p for p in points if p["process_corner"] == "tt" and p["temp_c"] == 27
@@ -265,8 +272,10 @@ def write_evidence(record_id, corners_out_dir, points, info, note: str = "", sup
 # 3 as amended by DR-019): C_u realized as a sky130_fd_pr__cap_mim_m3_1 with
 # W=L=1.9000um (was 1.8988um until DR-019 via #496 resized the plate to a
 # 5 nm manufacturing-grid-legal side; carried through here by #498), and a
-# 9-bit binary-weighted sub-array (MF=2^0..2^8) plus one non-switching
-# MF=1 termination unit, summing to 512 unit caps per side.
+# 9-bit binary-weighted sub-array (mult=2^0..2^8) plus one non-switching
+# mult=1 termination unit, summing to 512 unit caps per side. `mult` is the
+# averaging parameter of the combined-library card the decks load (issue
+# #1118); `m` carries the same weight as ngspice's own multiplicity.
 RATIFIED_UNIT_CAP_WL_UM = 1.9000
 RATIFIED_BINARY_WEIGHTS = [1, 2, 4, 8, 16, 32, 64, 128, 256]
 RATIFIED_TERMINATION_WEIGHT = 1
@@ -274,59 +283,38 @@ RATIFIED_ARRAY_SIZE_PER_SIDE = sum(RATIFIED_BINARY_WEIGHTS) + RATIFIED_TERMINATI
 
 
 def check_structural_sizing() -> tuple[bool, list[str]]:
-    """Read the DUT fragment's own device lines (not a separate structural
-    model) and confirm every `cap_mim_m3_1` instance's W/L matches the
-    ratified C_u geometry, and that the per-side weight set sums to the
-    ratified 512-unit-cap array size. This is a corner-INVARIANT check (a
-    netlist's device sizing does not change with process/temp/supply), run
-    once, not per PVT point."""
-    import re
+    """Check plate geometry and both weight parameters at each position in the DUT."""
+    remaining: dict[str, int] = {}
+    for code in CODES:
+        for side in ("p", "n"):
+            for bit, weight in enumerate(RATIFIED_BINARY_WEIGHTS):
+                remaining[f"xc_{code}{side}{bit}"] = weight
+            remaining[f"xterm_{code}{side}"] = RATIFIED_TERMINATION_WEIGHT
 
-    inst_re = re.compile(r"^X(?:c|term)_(\d+)([pn])\d*$")
-
-    text = FRAGMENT.read_text()
     problems: list[str] = []
-    cap_wls: set[tuple[float, float]] = set()
-    weights_by_side: dict[str, list[int]] = {}
-    for line in text.splitlines():
-        s = line.strip()
-        if not s.startswith("X") or "cap_mim_m3_1" not in s:
+    for line in FRAGMENT.read_text().splitlines():
+        parts = line.lower().split("$", 1)[0].split(";", 1)[0].split()
+        if len(parts) < 4 or not parts[0].startswith("x") or parts[3] != "sky130_fd_pr__cap_mim_m3_1":
             continue
-        parts = s.split()
-        inst_name = parts[0]
-        w = l = mf = None
-        for tok in parts:
-            if tok.startswith("W="):
-                w = tok.split("=", 1)[1]
-            elif tok.startswith("L="):
-                l = tok.split("=", 1)[1]
-            elif tok.startswith("MF="):
-                mf = int(tok.split("=", 1)[1])
-        if w is not None and l is not None:
-            # Parsed as floats, NOT compared as netlist text: `W=1.9000` and
-            # `W=1.9` are the same plate, while `f"{1.9000}"` renders `1.9`,
-            # so a string comparison against the ratified constant would fail
-            # on a cosmetically-different-but-numerically-identical netlist.
-            cap_wls.add((float(w), float(l)))
-        # Instance names look like Xc_<code><side><bit> (bit=0..8) or
-        # Xterm_<code><side> (no trailing bit digit) -- group by the shared
-        # <code><side> pair (NOT the full instance name, which is unique per
-        # bit position) so each array copy's own 9-bit-plus-termination
-        # weight set is summed together, independently per code/side.
-        m = inst_re.match(inst_name)
-        key = f"{m.group(1)}{m.group(2)}" if m else inst_name
-        weights_by_side.setdefault(key, []).append(mf or 0)
+        name = parts[0]
+        weight = remaining.pop(name, None)
+        if weight is None:
+            problems.append(f"{name}: unexpected or duplicate unit-cap instance")
+            continue
+        params = dict(token.split("=", 1) for token in parts[4:] if "=" in token)
+        expected_params = {"w": RATIFIED_UNIT_CAP_WL_UM, "l": RATIFIED_UNIT_CAP_WL_UM,
+                           "mult": weight, "m": weight}
+        for key, expected in expected_params.items():
+            value = params.get(key, "")
+            try:
+                matches = float(value) == expected
+            except ValueError:
+                matches = False
+            if not matches:
+                problems.append(f"{name}: expected {key}={expected}, found {value or 'no value'}")
 
-    if cap_wls != {(RATIFIED_UNIT_CAP_WL_UM, RATIFIED_UNIT_CAP_WL_UM)}:
-        problems.append(
-            f"unit-cap W/L geometry {sorted(cap_wls)} != ratified "
-            f"({RATIFIED_UNIT_CAP_WL_UM}, {RATIFIED_UNIT_CAP_WL_UM})"
-        )
-    bad_totals = {k: sum(v) for k, v in weights_by_side.items() if sum(v) != RATIFIED_ARRAY_SIZE_PER_SIDE}
-    if bad_totals:
-        problems.append(
-            f"per-side unit-cap weight totals != ratified {RATIFIED_ARRAY_SIZE_PER_SIDE}: {bad_totals}"
-        )
+    if remaining:
+        problems.append("missing unit-cap instances: " + ", ".join(remaining))
     return (not problems), problems
 
 
@@ -373,7 +361,7 @@ def write_ratified_evidence(
     )
     overall_ok = struct_ok and functional_ok
 
-    record_path = evidence.write_netlist_snapshot(EXPERIMENT_DIR, record_id, FRAGMENT)
+    record_path = save_transfer_inputs(record_id, corners_out_dir, points)
     netlist_sha = evidence.sha256_file(FRAGMENT)
 
     process_corners_run = sorted({p["process_corner"] for p in points})
@@ -413,7 +401,7 @@ def write_ratified_evidence(
         )
     )
     a(
-        "- **Structural check**: unit-cap geometry and per-side weight totals read "
+        "- **Structural check**: unit-cap geometry and both `mult` and `m` at each bit and termination read "
         f"directly from the DUT fragment -- {'PASS' if struct_ok else 'FAIL: ' + '; '.join(struct_problems)} "
         f"(ratified: `cap_mim_m3_1` W=L={RATIFIED_UNIT_CAP_WL_UM:.4f}um, weights "
         f"{RATIFIED_BINARY_WEIGHTS}+{RATIFIED_TERMINATION_WEIGHT}(term)="
@@ -518,9 +506,6 @@ def main():
         # the SAME simulated points (no need to re-run ngspice).
         ratified_record_id = evidence.new_record_id()
         ratified_corners_out_dir = EXPERIMENT_DIR / "corners" / ratified_record_id
-        ratified_corners_out_dir.mkdir(parents=True, exist_ok=True)
-        for p in points:
-            (ratified_corners_out_dir / f"{p['corner_id']}.log").write_text(p["log_text"])
         record_path, ok = write_ratified_evidence(
             ratified_record_id, ratified_corners_out_dir, points, info,
             note=args.note, supersedes=args.supersedes,

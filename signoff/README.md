@@ -70,7 +70,7 @@ saying, because the grader cannot.
 | 3 | DRC clean | **`met`** (both) | `klt drc` on the composed top-level stream: `status: clean`, 0 violations, deck `sky130` @ `sha256:a1d90e06…` (see the cited `drc.json` for the authoritative deck hash and counts). Covers both partitions because the stream it ran on contains both partitions' geometry. **Coverage gaps are disclosed below — read them; a `met` here is not evidence they were disclosed.** |
 | 4 | LVS clean | `unmet` / `check_failed` (both) | Cited deliberately even though it fails. `klt lvs` reports `status: "mismatch"` against the full-block reference; the authoritative mismatch, net, device and pin counts are in the cited `layout/sar-adc-top/reports/20261001-211249-1ca34e6/lvs.json` (`mismatch_count`, `category_counts`, `counts`) — read them there. Summary retained at that record only: 67 mismatches / 66 errors, 519/555 reference nets and 1046/1095 reference devices matched; categories 49 `device.unmatched`, 9 `net.merged`, 8 `net.split`, 1 `topology.flattened`. Pins read 21 layout / 22 reference / 22 matched: the reference carries `GND` and `VGND` as two ports of what the layout extracts as one net — the shared p-substrate (`GND\|VGND\|VSS`) — so one promoted layout pin answers both, which is why `layout < reference` here is not a missing pin; see [DR-012](../spec/decision-records/DR-012-analog-ground-pad.md). *Historical comparison, superseded:* the 2026-09-24 record (`reports/20260924-234053-66dca3c/`) read 88 mismatches / 87 errors, 411/444 nets and 803/869 devices; before issue #355 it read 98/97. Root cause is an upstream extraction-hierarchy gap, not a design defect — filed generically as klayout-tools#1878; see `layout/sar-adc-top/README.md`'s "LVS device/topology blocker". The full-block LVS still does not match. |
 | 5 | Full corner verification | analog: `unmet` / `partial_coverage`; digital: **`met`** (provisional) | Digital: the manifest's `5.digital` cites a `klt sta` report (routed `sar_sequencer`, four stock Liberty corners at 12 MHz, all `constrained`, no setup/hold violations). Under `klt 0.8.0` the row is compound: the manifest cites **five** reports (STA and `klt functional-verification` for each of `sar_sequencer` and `top_glue`, each graded `met`; plus, since issue #1023, the behavioral-sequencer `klt sim` envelope), and declares the ratified Resolution row under `spec_rows."5.digital"` (`resolution_n`, `ratified: true`; the other ratified row the manifest declares is the analog `comparator_noise`; the spec table itself carries six RATIFIED rows), which the grader credits from the sim envelope's limits-bearing, `spec_row`-tagged measurements: `row_coverage.row_sources.resolution_n == "derived"`, `uncovered_rows: []`. Citing the STA alone renders `unmet` / `partial_coverage` (`missing_kinds: functional-verification`); dropping only the sim citation renders `unmet` / `partial_coverage` with `resolution_n` in `uncovered_rows` (the negative control, re-run on the pinned grader). **`met` is the grader's verdict on those five reports; the spec table is DRAFT, 8 of the nine PVT points have no Liberty file, the STA covers the digital partition's own boundary only, and `derived` here measures digital bit capture — not converter ENOB or linearity, which have their own spec rows — see "Item 5, digital" below.** Analog: cited since issue #1014 — the manifest declares `spec_rows."5.analog"` (every analog row of the target table, twelve rows) and cites one `klt sim` envelope: the 2026-11-21 comparator input-referred-noise run, whose `spec_row`-tagged, `limits`-bearing measurement grades `comparator_noise` per corner against the ratified ≤1.0148 mV rms baseline (PASS 9/9, binding `tt_125c_1.80v`). One row of twelve derived-covered ⇒ `unmet` / `partial_coverage`: the three ratified CDAC rows and the Corners methodology row are declared gaps (#1021, klayout-tools#6969), and the seven DRAFT rows are declared `ratified: false` and can never grade `met`. **Read "Item 5, analog" below before quoting any of it.** |
-| 6 | Statistical claims | analog `unmet` / `check_failed`; digital `unmet` / `no_evidence` | Cited since issue #1015: the manifest declares the block's statistical rows under `spec_rows."6.analog"` (ENOB and INL/DNL, both `ratified: false` — their target values are DRAFT; comparator offset/dead-band as a declared `gap` per DR-020) and cites the two freshness-pinnable `klt yield` envelopes, each pinned by `content_hash` to its committed `.samples.json`. Both envelopes report `status: "fail"`, so the grader renders `check_failed` with both under `failed_citations`, `failed_rows: [enob, inl_dnl]`, `unratified_rows: [enob, inl_dnl]` and the DR-020 row under `declared_gaps` — see "Item 6" below for what each envelope says, which limit it was graded against versus what the spec row reads today, and what would turn each row `met`. |
+| 6 | Statistical claims | `unmet` / `no_evidence` (both) | DR-028 withdraws the per-code CDAC yield and the composite ENOB yield that uses its INL term. The manifest identifies the missing measurements for both DRAFT rows and the comparator-offset gap. See Item 6 below. |
 | 7 | Post-layout verification | analog `unmet` / `no_evidence`; digital `met` | **Analog:** no `klt pex` report exists for the composed top level; sub-block `klt pex` records now exist and are **not cited in the manifest** — `layout/cdac-array/reports/20261121-104134-a71fe14a/` and `layout/sampling-frontend/reports/20261121-104527-a71fe14a/` (issue #1017's first PEX records for those blocks) plus the re-minted comparator envelope `layout/comparator/reports/20261121-103712-a71fe14a/` (superseding the three September 2026 envelopes, which described a re-drawn layout at two tt/27C points only) — because they cover the sub-blocks individually and do not prove post-layout behaviour of the composed block. Each record states `extraction.model`, `body_bias.status` (`biased`, zero unbiased PMOS body nets) and per-corner `klt pex` `delta[]` at the ratified 9-point OAT grid, and discloses the floating-substrate extraction artifact (klayout-tools#7066). The analog half is blocked on item 4 (the top-level LVS mismatch, issue #103), mirroring `layout/sar-adc-top/README.md`; the composed-block `klt pex` run that would grade this item `met` waits on the same. Item 7 on the analog partition accepts nothing else: a clean DRC or a pre-layout sim renders `wrong_kind`. Nothing to disclose about `body_bias` on a *citation* — that field is reported on a `pex` citation, and there is still no `pex` citation in the manifest. **Digital:** cited since issue #679 — a `klt functional-verification` report with `options.sdf` set and `environment.sdf.annotated: true` on the routed `sar_sequencer`; see "Item 7, digital" below for what `met` does and does not assert. |
 | 8 | Characterization report | **`met`** (both partitions, by two separate citations) | `8.analog`: `docs/characterization-report.md`; `8.digital`: `docs/characterization-report-digital.md` (frequency bracket, rail power and routed area at the nine ratified corners); each wrapped in its own `generic` envelope (the only kind item 8 accepts). **What `met` asserts is narrow — read "Item 8" below before quoting it.** The digital row is schematic-level and does not borrow the analog row's pass, nor the reverse. |
 | 9 | Testbenches shipped | **`met`** (both) | One bare citation: the inventory of every testbench `sim/spec-coverage.json` indexes, the cold start and the PDK/tool pins. See "What the item 1, 2, 9 and 10 citations assert" for what was and was not executed when the envelope was minted.
@@ -113,7 +113,26 @@ The three lists are also carried verbatim in the report itself
 envelope — but nothing compares them against what this section says, so read
 both.
 
-### Item 6: the declared statistical rows, the two cited envelopes, and what still fails
+### Item 6: statistical evidence gaps
+
+DR-028 withdraws the two yield citations that issue #1015 added to item 6.
+The historical CDAC draws sampled a different array at each code. The
+composite ENOB estimate used those draws' INL. The manifest declares gaps
+for both DRAFT rows under `spec_rows."6.analog"`. It also records the
+comparator offset/dead-band gap from DR-020. The pinned grader renders
+`unmet` / `no_evidence` for item 6 analog. The block still meets 13 of 22 items.
+
+**Evidence needed for signoff.** Issue #1118 tracks the sampled-code bench
+with complementary P/N banks. Both banks switch at its MSB carry. Grading
+converter linearity requires sign-gated bank drive, the sign transition,
+and positive widths across all 1,024 codes. End-to-end ENOB requires
+converter SINAD under stated input and operating conditions. Issue #1201
+tracks both targets.
+
+#### Historical grading before DR-028
+
+The November entry below records the inputs, limits and verdicts when the
+two historical yield envelopes were still cited.
 
 Status as of 2026-11-20 (issues #625, #803, #912, #1015). Item 6 analog is
 **cited**: on the pinned 0.8.0 grader (klayout-tools#2908) the item takes the
@@ -545,22 +564,13 @@ envelope asserts that and nothing more:
 - it is generated (`python3 sim/report/generate.py --write`), not hand-written,
   and its currency is gated on every push by `sim/report/generate.py --check`.
 
-**It does not assert that the ADC meets its spec.** At the pinned revision that
-report records ENOB and INL/DNL as DOES-NOT-MEET, and Sample rate and Power as
-UNMEASURED. Those are items 5 and 6's subject.
-
-Both DOES-NOT-MEET verdicts grade the **original pre-DR-007 DRAFT** values —
-ENOB against the DRAFT baseline `> 9.0 bit` (stretch `> 9.5`), INL/DNL against
-the DRAFT `≤ ±1 LSB` at `target_yield 0.99` — **not** DR-007's revised
-candidates (`> 7.5 bit` / `≤ ±2.0 LSB`). DR-007 (proposed via #129) is still
-unratified, and #505 / PR #508 deliberately left both rows grading their
-pre-DR-007 values rather than moving a verdict onto an unratified line, which
-is why these targets differ from the current `spec/target-spec.md` row text.
-`sim/report/manifest.py`'s `enob` and `inl-dnl` rows are the authority for what
-is actually graded; the long-form statement lives in
-`signoff/evidence/characterization-report.generic.json`'s `_comment`. (#509
-corrected this paragraph, which previously claimed the two verdicts graded
-DR-007's candidates.)
+Item 8 verifies report coverage and freshness. DR-028 withdraws the
+historical per-code CDAC fractions and the composite ENOB derived from
+them as evidence of converter yield. The report cites the 32-sample
+whole-converter sine measurement at its simulated conditions. Full-range
+ENOB and linearity remain open, and the DR-007 targets await the operator
+decision in #1201. See the `enob` and `inl-dnl` rows in
+`sim/report/manifest.py`.
 
 **`8.digital` (issue #619)** is a separate citation, `signoff/evidence/
 digital-characterization.generic.json`, wrapping `docs/characterization-report-

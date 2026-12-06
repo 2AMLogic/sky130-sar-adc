@@ -1,0 +1,140 @@
+
+Note: No compatibility mode selected!
+
+
+Circuit: * klt sim -- generated corner deck, do not edit
+
+Reset re-loads circuit * klt sim -- generated corner deck, do not edit
+
+Circuit: * klt sim -- generated corner deck, do not edit
+
+Doing analysis at TEMP = 125.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vrefp                                      1.8
+vrefn                                        0
+vdd                                        1.8
+vss                                          0
+vcm                                        0.9
+nctrl_reset                                1.8
+sel_p0                                     1.8
+bot_p0                             4.75805e-05
+top_p                                      0.9
+sel_p1                                     1.8
+bot_p1                             4.75805e-05
+sel_p2                                     1.8
+bot_p2                             4.75805e-05
+sel_p3                                     1.8
+bot_p3                             4.75805e-05
+sel_p4                                     1.8
+bot_p4                             4.75805e-05
+sel_p5                                     1.8
+bot_p5                             4.75805e-05
+sel_p6                                     1.8
+bot_p6                             4.75805e-05
+sel_p7                                     1.8
+bot_p7                             4.75805e-05
+sel_p8                                     1.8
+bot_p8                             4.75805e-05
+sel_n0                                     1.8
+bot_n0                             4.75805e-05
+top_n                                      0.9
+sel_n1                                     1.8
+bot_n1                             4.75805e-05
+sel_n2                                     1.8
+bot_n2                             4.75805e-05
+sel_n3                                     1.8
+bot_n3                             4.75805e-05
+sel_n4                                     1.8
+bot_n4                             4.75805e-05
+sel_n5                                     1.8
+bot_n5                             4.75805e-05
+sel_n6                                     1.8
+bot_n6                             4.75805e-05
+sel_n7                                     1.8
+bot_n7                             4.75805e-05
+sel_n8                                     1.8
+bot_n8                             4.75805e-05
+vsel_n8#branch                               0
+vsel_n7#branch                               0
+vsel_n6#branch                               0
+vsel_n5#branch                               0
+vsel_n4#branch                               0
+vsel_n3#branch                               0
+vsel_n2#branch                               0
+vsel_n1#branch                               0
+vsel_n0#branch                               0
+vsel_p8#branch                               0
+vsel_p7#branch                               0
+vsel_p6#branch                               0
+vsel_p5#branch                               0
+vsel_p4#branch                               0
+vsel_p3#branch                               0
+vsel_p2#branch                               0
+vsel_p1#branch                               0
+vsel_p0#branch                               0
+vctrl_reset#branch                           0
+vcm#branch                                   0
+vss#branch                         1.04945e-15
+vdd#branch                        -6.67472e-11
+vrefn#branch                       7.98007e-07
+vrefp#branch                      -7.97941e-07
+
+
+No. of Data Rows : 23911
+
+  Measurements for Transient Analysis
+
+cdac_body_201e0ccd1515ee910981949e4abf7a372c65b5182a187c68123e7c3de9870ad4=  1.8000000000000e+00
+vtop_p_0            =  9.0000000000001e-01
+vtop_n_0            =  2.6964368467350e+00
+vtop_p_1            =  9.0351576313142e-01
+vtop_n_1            =  2.6929172001436e+00
+vtop_p_2            =  9.0703198502190e-01
+vtop_n_2            =  2.6894036264888e+00
+vtop_p_3            =  9.1054554942262e-01
+vtop_n_3            =  2.6858936511447e+00
+vtop_p_4            =  9.1406448295665e-01
+vtop_n_4            =  2.6823701890344e+00
+vtop_p_7            =  9.2460637824052e-01
+vtop_n_7            =  2.6718254839322e+00
+vtop_p_8            =  9.2812767174433e-01
+vtop_n_8            =  2.6683030589785e+00
+vtop_p_15           =  9.5273609222306e-01
+vtop_n_15           =  2.6436938150755e+00
+vtop_p_16           =  9.5625784077351e-01
+vtop_n_16           =  2.6401838226332e+00
+vtop_p_31           =  1.0089891653531e+00
+vtop_n_31           =  2.5874411490262e+00
+vtop_p_32           =  1.0125160909812e+00
+vtop_n_32           =  2.5839226846587e+00
+vtop_p_63           =  1.1215059001180e+00
+vtop_n_63           =  2.4749335431913e+00
+vtop_p_64           =  1.1250394454876e+00
+vtop_n_64           =  2.4713911085131e+00
+vtop_p_127          =  1.3465750011739e+00
+vtop_n_127          =  2.2498925951407e+00
+vtop_p_128          =  1.3501112334054e+00
+vtop_n_128          =  2.2462538933955e+00
+vtop_p_255          =  1.7969015591468e+00
+vtop_n_255          =  1.7996695615864e+00
+vtop_p_256          =  1.8003348685062e+00
+vtop_n_256          =  1.7952651589687e+00
+vtop_p_383          =  2.2452557704491e+00
+vtop_n_383          =  1.3503432956211e+00
+vtop_p_384          =  2.2496548475411e+00
+vtop_n_384          =  1.3469074145221e+00
+vtop_p_385          =  2.2532789653738e+00
+vtop_n_385          =  1.3430807052409e+00
+vtop_p_510          =  2.6927205162865e+00
+vtop_n_510          =  9.0363889335982e-01
+vtop_p_511          =  2.6964352856378e+00
+vtop_n_511          =  9.0000079630543e-01
+
+ngspice-47 done

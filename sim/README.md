@@ -934,8 +934,8 @@ Both are labelled on the figure, so the two conventions cannot be read as one.
 
 | Figure | Spec row | What it shows |
 | --- | --- | --- |
-| `enob-distribution.svg` | ENOB | per-draw achieved ENOB (N=40) against the DRAFT lower limit |
-| `cdac-inl-distribution.svg` | INL / DNL | per-draw worst-case \|INL\| and \|DNL\| (N=40, one panel each) against the DRAFT ±1 LSB target |
+| `enob-distribution.svg` | ENOB | composite ENOB (N=40) using the legacy per-code `MF=` CDAC INL term (DR-028), scored against DR-007's DRAFT 7.5-bit baseline |
+| `cdac-inl-distribution.svg` | INL / DNL | per-draw worst-case \|INL\| and \|DNL\| on the legacy `MF=` deck (N=40, one panel each) against the former ±1 LSB criterion. DR-007’s ±2.0 LSB candidate awaits single-array evidence |
 | `cdac-transfer-spot-check.svg` | Sampling cap | measured differential level at each of 5 codes, all 9 corners, plus the per-corner monotonicity margin |
 | `bit-trial-settling-corners.svg` | Sample rate | worst-case `t_settle_99%` per corner against the DR-006 phase budget |
 | `coherent-sine-spectrum.svg` | ENOB | single-sided spectrum of the captured 32-code record, measured vs ideal quantizer |

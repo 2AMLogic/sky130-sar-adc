@@ -122,6 +122,13 @@ clears).
   DR-003 Item 3 inverted to size the ratified `C_u`), that needs a `~9.9x`
   (`3.14^2`) increase in `C_u`/array area: roughly `8.65 fF -> ~85 fF` per
   unit cap, `C_total ~= 8.86 pF -> ~87 pF` for the full differential array.
+
+  > **Numerical sizing withdrawn (DR-028).** The `~9.9x` factor above, and the
+  > `4.6220 mV` → `1.4713 mV` reduction it came from, treat #29's legacy
+  > peak-INL term as an RMS contribution. DR-028 withdraws that evidence. The
+  > calculation is kept here as DR-007's historical record; do not use `~9.9x`
+  > (or the `~0.45 LSB` gain-error figure scaled from it) as sizing guidance.
+  > The physical resize decision remains with the operator (#1036).
   This is a rough order-of-magnitude estimate (assumes the observed-max
   order statistic scales with the same factor as the underlying mismatch
   sigma, which is only approximately true), not a sized design — but it is
@@ -183,12 +190,24 @@ No other row is touched. `V_REF`, LSB, `N`, the CDAC unit-cap/array size,
 the comparator noise budget, and the corner set stay exactly as DR-003
 ratified them (via #27) — this record does not reopen any of those.
 
+  > **Qualification (2026-12-06, DR-028).** The `0.028` LSB DNL headroom and
+  > the `0.249` / `0.491` bit ENOB margins above are historical arithmetic on
+  > #29's legacy campaign. That campaign drew an independent array at each
+  > code, so its carry errors do not describe one converter's transfer, and
+  > the composite ENOB estimate inherits its peak-INL term. They are not
+  > evidence that the revised targets are met. Converter margin and target
+  > selection remain open under #1201.
+
 ## Consequences
 
 1. **A revised, evidence-anchored target now exists for both statistical
    rows**, closing the "DRAFT target with zero supporting evidence" gap
    DR-003 Item 6 explicitly left open — the numbers above are the FIRST
    version of this row any real Monte Carlo campaign has actually cleared.
+   **Qualified 2026-12-06 (DR-028):** the legacy campaign no longer supports
+   "cleared". It used an independent array at each code, so its yields do not
+   describe one converter, and the composite ENOB inherits its peak-INL term.
+   The targets stay candidates; converter margin is open under #1201.
 2. **The original DRAFT `<= +-1 LSB` / `> 9.0`/`> 9.5` values are
    superseded as target-spec.md rows, not erased as evidence.** #29's own
    records (`20260828-005006-0c70212.md`, `20260828-005033-0c70212.md`)
@@ -234,9 +253,11 @@ ratified them (via #27) — this record does not reopen any of those.
   Consequences §3) or full corner x mismatch MC campaign; not resolved
   here.
 - **CDAC redesign (larger `C_u`) as a longer-term path back toward the
-  ORIGINAL, more-ambitious DRAFT numbers** — quantified at `~9.9x` `C_u`/
-  area in "Alternatives considered", not sized or executed here; would need
-  its own DR reopening the ratified `C_u` row, its own operator
+  ORIGINAL, more-ambitious DRAFT numbers** — **unsized** (the `~9.9x`
+  `C_u`/area figure in "Alternatives considered" was withdrawn by
+  [DR-028](DR-028-cdac-mc-deck-mult-weighting.md) because peak INL from
+  independent per-code draws cannot supply an RMS distortion term); would
+  need its own DR reopening the ratified `C_u` row, its own operator
   ratification request, and a fresh MC campaign.
 - **Noise-budget re-split (Item 4 rebalancing)** as an alternative or
   complement to a pure `C_u` increase — named, not evaluated.

@@ -79,6 +79,12 @@ def resolve() -> PdkInfo:
 _SOURCES_OPEN_PDKS_RE = re.compile(r"^open_pdks\s+([0-9a-f]{40})\s*$", re.MULTILINE)
 
 
+def commit_from_sources_text(text: str) -> str | None:
+    """Read a single identified open_pdks revision from local or worker SOURCES."""
+    commits = set(_SOURCES_OPEN_PDKS_RE.findall(text))
+    return commits.pop() if len(commits) == 1 else None
+
+
 def _commit_from_sources(variant_dir: Path) -> str | None:
     """The open_pdks revision recorded in the SOURCES file at the root of
     the variant tree (a line `open_pdks <40-hex>`), or None if the file is
@@ -90,8 +96,7 @@ def _commit_from_sources(variant_dir: Path) -> str | None:
         text = (variant_dir / "SOURCES").read_text()
     except OSError:
         return None
-    m = _SOURCES_OPEN_PDKS_RE.search(text)
-    return m.group(1) if m else None
+    return commit_from_sources_text(text)
 
 
 def _commit_from_path(variant_dir: Path) -> str | None:
