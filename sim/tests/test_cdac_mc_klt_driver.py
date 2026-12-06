@@ -879,6 +879,41 @@ class TestCampaignRecord(unittest.TestCase):
             self.assertEqual((snapshot / body).read_bytes(), (self.inputs / body).read_bytes())
 
 
+    def test_measurable_draws_require_both_marginals_on_the_same_draw(self):
+        self.make_reports(n=3)
+        # Each draw has one ambiguous marginal and one definite failure.
+        offsets = (
+            {1: 1.0002, 127: 1.2, 128: 1.2},
+            {63: -0.65, 64: 0.65, 127: 1.0002, 128: 1.0002},
+        )
+        for stem in ("mc_fixed", "mc_mf"):
+            for corner in self.reports[stem]["corners"]:
+                index = corner["monte_carlo"]["sample_index"]
+                if corner["temperature_c"] != 27 or index >= len(offsets):
+                    continue
+                for m in corner["measurements"]:
+                    _, side, code = m["name"].split("_")
+                    c = int(code)
+                    m["value"] = 0.9 + (c if side == "p" else 511 - c) * 1.8 / 512
+                    if side == "p":
+                        m["value"] += offsets[index].get(c, 0) * run_mc_klt.GRADING_LSB_V
+                self.write_log(stem, corner, ".5e")
+
+        # The counts come from draw decisions, independently of confidence bounds.
+        with patch.object(run_mc_klt, "nominal_yield_bounds", return_value={}):
+            self.assertEqual(self.record(), 0)
+        controls = self.grade()["mismatch_controls"]
+        counts = controls["decided_by_metric"]
+        for name, totals, decided in (
+            ("nominal", controls["nominal_draws_by_temp_c"]["27"], counts["nominal_by_temp_c"]["27"]),
+            ("legacy", controls["legacy_control_draws"], counts["legacy_control"]),
+        ):
+            with self.subTest(report=name):
+                self.assertEqual(decided, {"dnl": 2, "inl": 2, "joint": 3})
+                self.assertEqual(totals, {"measurable": 1, "requested": 3})
+        record = (self.root / "records/test-run.md").read_text()
+        self.assertIn("1/3 draws with both marginals decided (DNL 2, INL 2, joint 3)", record)
+
     def test_per_metric_rounding_preserves_definite_inl_and_joint_failures(self):
         self.make_reports(n=3)
         # Draw 0 at 27 C: ambiguous DNL (~1.0002 LSB at 6 digits) + definite-fail INL (1.2 LSB).

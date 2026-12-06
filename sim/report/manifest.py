@@ -486,7 +486,10 @@ ROWS: tuple[Row, ...] = (
             "point, not that a reference-generator circuit meets a tolerance "
             "(none is ratified)."
         ),
-        verdict="PASS (structural + functional/monotonicity check, 9/9 corners)",
+        verdict=(
+            "PASS. Geometry and weights checked once. Polarity and monotonicity checked "
+            "at five codes (0, 128, 256, 384, 511) at each of nine corners."
+        ),
         notes="See spec/decision-records/DR-003-numeric-spec-derivation.md for the full derivation.",
         sim_citations=("sim/cdac-array-transfer/records/20261001-120402-d24f700.md",),
     ),
@@ -495,7 +498,10 @@ ROWS: tuple[Row, ...] = (
         spec_row="LSB (differential)",
         status="RATIFIED",
         conditions="Full ratified corner set, 9 OAT points (same record as `V_REF` above).",
-        verdict="PASS (structural + functional/monotonicity check, 9/9 corners)",
+        verdict=(
+            "PASS. Geometry and weights checked once. Polarity and monotonicity checked "
+            "at five codes (0, 128, 256, 384, 511) at each of nine corners."
+        ),
         notes=(
             "3.5156 mV differential; used as the reporting unit for the INL/DNL "
             "row above and the ENOB row's quantization-noise term."
@@ -508,7 +514,7 @@ ROWS: tuple[Row, ...] = (
         status="RATIFIED",
         conditions=(
             "The cited transfer record checked unit-cap geometry and per-side weight "
-            "totals once, then checked polarity and monotonicity at nine PVT points. "
+            "totals once, then checked polarity and monotonicity at five codes at each of nine PVT points. "
             "The current fragment check verifies both `m` and `mult` against "
             "each bit index and the unit termination on both sides at all five codes. "
             "Layout DRC, LVS against design/cdac/cdac_array.sch and grid prechecks "
@@ -521,7 +527,7 @@ ROWS: tuple[Row, ...] = (
             "and alignment to the 1 nm database and 5 nm manufacturing grids. "
             "The 8.6640 fF sizing estimate "
             "comes from drawn geometry. The [Step 0 plain-tt control]"
-            "(../sim/cdac-array-transfer/diagnostics/20261130-222103-8c4420e3/summary.json) "
+            "(../sim/cdac-array-transfer/diagnostics/20261206-171805-e4744edf/summary.json) "
             "measured 8.4050 fF per unit on the nominal `f6eeac7` combined card."
         ),
         notes=(

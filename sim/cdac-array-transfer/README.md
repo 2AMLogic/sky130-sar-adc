@@ -285,15 +285,22 @@ either marginal comparison is undetected, or any member or shard lacks a verifie
 revision (`f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`). An image stamp for a staged model cannot
 identify that revision. The `mismatch_controls` field records the reasons,
 worker revisions, control draw counts and disabled peaks alongside the measured yields.
-Its `nominal_draws_by_temp_c` gives the requested and measurable nominal draw counts
-at each temperature. The native yield estimates and intervals use the measurable draws.
+In `nominal_draws_by_temp_c` and `legacy_control_draws`, a draw is measurable when
+both its DNL and its INL are decided. Each yield estimate and interval uses its own
+decided draws, counted in `decided_by_metric`. A definite failure of either marginal
+decides the joint outcome even when the other marginal is ambiguous.
 For each incomplete DNL, INL or joint row, `requested_draw_yield_bounds` reports the
 empirical yield and 95% interval over all requested draws with every missing outcome
 counted first as a failure and then as a pass. If only the latter case supports
-99% yield at 95% confidence, the row and campaign read `insufficient_evidence`.
-A failed disabled baseline or flat enabled series at −40 or 125 °C makes the affected metric, its joint yield
-at that temperature inconclusive. The overall campaign grade is `insufficient_evidence`
-unless another row fails on qualified evidence; a qualified `fail` is preserved.
+99% yield at 95% confidence, that row reads `insufficient_evidence`. For example,
+with 368 draws per temperature and qualified controls, one missing hot DNL outcome
+among 367 passes puts the 95% lower bound at 0.984953 or 0.990026. The hot DNL
+row is inconclusive. If the cold DNL row has one definite failure among 368 draws,
+its lower bound is 0.984953 and the overall campaign reads `fail`.
+
+A failed disabled baseline or flat enabled series at −40 or 125 °C makes the
+affected metric and its joint yield at that temperature inconclusive. In both
+cases, a qualified failure on another row determines the campaign grade.
 
 A completed record ID is immutable. To correct a record using the same
 simulation, copy its `inputs/` to a fresh run directory. Pass that directory,

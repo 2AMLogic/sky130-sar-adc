@@ -13,8 +13,8 @@ Aggregated, generated artifact tying every `spec/target-spec.md` Target-table ro
 | Sample rate | DRAFT | UNMEASURED as an end-to-end sample-rate figure (four mechanisms probed individually, not combined);… | 10 record(s), see detail below |
 | ENOB | DRAFT (target value) | ENOB is not established and the row is not graded by the cited record. That record is an informatio… | 2 record(s), see detail below |
 | INL / DNL | DRAFT (target value) | Single-array yield and full-converter linearity remain open. The legacy per-code deck gave pass fra… | 2 record(s), see detail below |
-| `V_REF` | RATIFIED | PASS (structural + functional/monotonicity check, 9/9 corners) | 1 record(s), see detail below |
-| LSB (differential) | RATIFIED | PASS (structural + functional/monotonicity check, 9/9 corners) | 1 record(s), see detail below |
+| `V_REF` | RATIFIED | PASS. Geometry and weights checked once. Polarity and monotonicity checked at five codes (0, 128, 2… | 1 record(s), see detail below |
+| LSB (differential) | RATIFIED | PASS. Geometry and weights checked once. Polarity and monotonicity checked at five codes (0, 128, 2… | 1 record(s), see detail below |
 | Sampling cap (CDAC unit × array) | RATIFIED | PASS for drawn geometry and array population (1.9000 µm square unit, 512 units per side). Layout ch… | 2 record(s), see detail below |
 | Comparator input-referred noise | RATIFIED | PASS vs. baseline (<=1.0148 mV rms) at every corner, binding corner `tt_125c_1.80v` = 0.8643 mV rms… | 1 record(s), see detail below |
 | Kickback | DRAFT | INFORMATIONAL (DRAFT row, no ratified line to grade against). Worst-case peak pin disturbance 73.36… | 1 record(s), see detail below |
@@ -131,7 +131,7 @@ Aggregated, generated artifact tying every `spec/target-spec.md` Target-table ro
 
 - **Status**: RATIFIED
 - **Conditions**: Full ratified corner set, 9 OAT points. V_REF is a fixed design constant per DR-003's own scope table, not itself a simulated quantity -- the cited record confirms the CDAC array correctly consumes `VREFP={vdd_val}`/`VREFN=0` at each corner's own supply point, not that a reference-generator circuit meets a tolerance (none is ratified).
-- **Verdict**: PASS (structural + functional/monotonicity check, 9/9 corners)
+- **Verdict**: PASS. Geometry and weights checked once. Polarity and monotonicity checked at five codes (0, 128, 256, 384, 511) at each of nine corners.
 - **Notes**: See spec/decision-records/DR-003-numeric-spec-derivation.md for the full derivation.
 
 **Evidence:**
@@ -145,7 +145,7 @@ Aggregated, generated artifact tying every `spec/target-spec.md` Target-table ro
 
 - **Status**: RATIFIED
 - **Conditions**: Full ratified corner set, 9 OAT points (same record as `V_REF` above).
-- **Verdict**: PASS (structural + functional/monotonicity check, 9/9 corners)
+- **Verdict**: PASS. Geometry and weights checked once. Polarity and monotonicity checked at five codes (0, 128, 256, 384, 511) at each of nine corners.
 - **Notes**: 3.5156 mV differential; used as the reporting unit for the INL/DNL row above and the ENOB row's quantization-noise term.
 
 **Evidence:**
@@ -158,8 +158,8 @@ Aggregated, generated artifact tying every `spec/target-spec.md` Target-table ro
 ### Sampling cap (CDAC unit × array)
 
 - **Status**: RATIFIED
-- **Conditions**: The cited transfer record checked unit-cap geometry and per-side weight totals once, then checked polarity and monotonicity at nine PVT points. The current fragment check verifies both `m` and `mult` against each bit index and the unit termination on both sides at all five codes. Layout DRC, LVS against design/cdac/cdac_array.sch and grid prechecks are corner-independent.
-- **Verdict**: PASS for drawn geometry and array population (1.9000 µm square unit, 512 units per side). Layout checks passed for DRC, LVS, the count of 1,024 unit capacitors, common-centroid placement and alignment to the 1 nm database and 5 nm manufacturing grids. The 8.6640 fF sizing estimate comes from drawn geometry. The [Step 0 plain-tt control](../sim/cdac-array-transfer/diagnostics/20261130-222103-8c4420e3/summary.json) measured 8.4050 fF per unit on the nominal `f6eeac7` combined card.
+- **Conditions**: The cited transfer record checked unit-cap geometry and per-side weight totals once, then checked polarity and monotonicity at five codes at each of nine PVT points. The current fragment check verifies both `m` and `mult` against each bit index and the unit termination on both sides at all five codes. Layout DRC, LVS against design/cdac/cdac_array.sch and grid prechecks are corner-independent.
+- **Verdict**: PASS for drawn geometry and array population (1.9000 µm square unit, 512 units per side). Layout checks passed for DRC, LVS, the count of 1,024 unit capacitors, common-centroid placement and alignment to the 1 nm database and 5 nm manufacturing grids. The 8.6640 fF sizing estimate comes from drawn geometry. The [Step 0 plain-tt control](../sim/cdac-array-transfer/diagnostics/20261206-171805-e4744edf/summary.json) measured 8.4050 fF per unit on the nominal `f6eeac7` combined card.
 - **Notes**: Layout evidence is independent, physical confirmation of the sim-only structural check. Supersedes layout/cdac-array/reports/20260825-132454-51cbdd4/, whose LVS 'match' verdict did not reproduce on its own committed artefacts -- see layout/cdac-array/README.md and issue #148. The layout citation moved off layout/cdac-array/reports/20260905-220338-9fb9b04/ at #498: that record draws the pre-DR-019 1.898 um plate (8.6473 fF, off sky130's 5 nm manufacturing grid), so it no longer evidences the ratified row this table grades -- the cited record is the post-resize re-run, whose 1.9000 um plate is exactly the schematic value and passes the 5 nm grid check.
 
 **Evidence:**

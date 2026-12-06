@@ -104,8 +104,11 @@ items.
    deviation of sampled peak |DNL| was 0.3080 ADC LSB. At Step 0’s measured
    unit sigma of 0.2366 %, the first-order fixed-sign model predicts 0.0535
    ADC LSB for signed DNL at the 255→256 carry. These statistics cover
-   different code populations and bank switching patterns. Measuring the
-   bias in peak errors, yield and composite ENOB requires the single-array
+   different code populations and bank switching patterns. Without within-bit
+   averaging, high weights have excess variance. Drawing a new array at
+   each code also removes the cancellation between positively correlated
+   code errors in a step or endpoint residual. These effects favor larger
+   mismatch peaks in the legacy bench. Measuring the converter bias in peak errors, yield and composite ENOB requires the single-array
    transfer and its covariance across codes.
    [Legacy peak statistics](../../sim/cdac-array-transfer/records/20261001-124049-5207381.md).
    [Historical PDK release, `common.tar.zst`](https://github.com/efabless/volare/releases/tag/sky130-c6d73a35f524070e85faff4a6a9eef49553ebc2b).
@@ -217,8 +220,12 @@ declare -- inert at plain corners, wrong at `_mm` corners.
   measured the weighting law on `f6eeac7`. The historical deck topology
   alone prevents a plate-yield inference. A fleet record on one array
   per draw can supersede these results for the sampled-code comparison.
-  The Step 0 records and their reanalyses identify dirty working trees.
-  Their saved decks, sample CSVs and hashes identify the inputs to the fits.
+  The original Step 0 records and their reanalyses identify dirty working trees.
+  A [clean-tree repeat](../../sim/cdac-array-transfer/records/20261206-171805-e4744edf.md)
+  at ngspice 47, `tt_mm`, 27 °C and zero applied bias reproduced the corrected
+  deck’s sample CSV byte for byte. Its nine-weight fits give 0.4998 for the
+  generator and 1.0006 for the literal legacy control. The plain-`tt` unit
+  capacitance is 8.4050 fF and the mismatch bank gives σ/C = 0.2366 %.
   Step 0 pairs the two generated decks by seed (1–4) and replica. The
   literal controls and unit bank repeat exactly across the two records.
   Count each literal form once (256 draws per weight) and the unit bank

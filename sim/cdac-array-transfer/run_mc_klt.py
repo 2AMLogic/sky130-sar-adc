@@ -566,7 +566,7 @@ def qualify_mismatch_grade(report: dict, samples: dict, runs: dict, bounds: dict
 
     control = samples["mc_mf"]  # verify_report checked the full requested grid
     control_decided = {m: sum(s["decided"][m] for s in control) for m in ("dnl", "inl", "joint")}
-    measurable = min(control_decided.values())
+    measurable = sum(s["ok"] for s in control)
     complete_by_metric = {m: control_decided[m] == len(control) for m in ("dnl", "inl", "joint")}
     complete = all(complete_by_metric.values())
     if not complete:
@@ -605,14 +605,9 @@ def qualify_mismatch_grade(report: dict, samples: dict, runs: dict, bounds: dict
     if uncertain_marginal_controls:
         draws_27 = nominal_by_temp[27]
         counts_27 = {m: sum(s["decided"][m] for s in draws_27) for m in ("dnl", "inl")}
-        if len({counts_27[m.lower()] for m in uncertain_marginal_controls}) == 1:
-            count_27 = counts_27[uncertain_marginal_controls[0].lower()]
-            prefix = f"Only {count_27}/{len(draws_27)} nominal draws were measurable at 27 °C."
-        else:
-            parts = ", ".join(f"{m} {counts_27[m.lower()]}/{len(draws_27)}" for m in uncertain_marginal_controls)
-            prefix = f"Nominal draws were incomplete at 27 °C ({parts} decided)."
+        parts = ", ".join(f"{m} {counts_27[m.lower()]}/{len(draws_27)}" for m in uncertain_marginal_controls)
         reasons.append(
-            f"{prefix} "
+            f"Nominal draws were incomplete at 27 °C ({parts} decided). "
             f"Assigning missing outcomes as failures leaves the 27 °C {', '.join(uncertain_marginal_controls)} "
             "legacy-deck control comparison inconclusive."
         )
@@ -651,7 +646,7 @@ def qualify_mismatch_grade(report: dict, samples: dict, runs: dict, bounds: dict
     for temp, draws in nominal_by_temp.items():
         decided_counts = {m: sum(s["decided"][m] for s in draws) for m in ("dnl", "inl", "joint")}
         nominal_decided_by_temp[f"{temp:g}"] = decided_counts
-        count = min(decided_counts.values())
+        count = sum(s["ok"] for s in draws)
         nominal_draws[f"{temp:g}"] = {"requested": len(draws), "measurable": count}
         uncertain = []
         for metric in ("dnl", "inl", "joint"):
@@ -666,13 +661,8 @@ def qualify_mismatch_grade(report: dict, samples: dict, runs: dict, bounds: dict
                 invalid_rows.add(name)
                 uncertain.append(metric.upper())
         if uncertain:
-            if len({decided_counts[m.lower()] for m in uncertain}) == 1:
-                u_count = decided_counts[uncertain[0].lower()]
-                prefix = f"Only {u_count}/{len(draws)} nominal draws were measurable at {temp:g} °C."
-            else:
-                parts = ", ".join(f"{m} {decided_counts[m.lower()]}/{len(draws)}" for m in uncertain)
-                prefix = f"Nominal draws were incomplete at {temp:g} °C ({parts} decided)."
-            reasons.append(f"{prefix} "
+            parts = ", ".join(f"{m} {decided_counts[m.lower()]}/{len(draws)}" for m in uncertain)
+            reasons.append(f"Nominal draws were incomplete at {temp:g} °C ({parts} decided). "
                            f"The missing outcomes determine whether {', '.join(uncertain)} can meet "
                            f"the {TARGET_YIELD:.0%} yield target at 95% confidence.")
 
@@ -823,9 +813,9 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
     d_ctl = [s["dnl"] for s in control if s["decided"]["dnl"]]
     i_ctl = [s["inl"] for s in control if s["decided"]["inl"]]
     ctl_dec = controls["decided_by_metric"]["legacy_control"]
-    ctl_summary = (f"{controls['legacy_control_draws']['measurable']}/{len(control)}"
-                   if len(set(ctl_dec.values())) == 1
-                   else f"DNL {ctl_dec['dnl']}, INL {ctl_dec['inl']}, joint {ctl_dec['joint']} of {len(control)}")
+    ctl_summary = f"{controls['legacy_control_draws']['measurable']}/{len(control)} draws with both marginals decided"
+    if any(count != controls["legacy_control_draws"]["measurable"] for count in ctl_dec.values()):
+        ctl_summary += f" (DNL {ctl_dec['dnl']}, INL {ctl_dec['inl']}, joint {ctl_dec['joint']})"
     n_total = len(fixed)
     executing = klt_sim.executing_environment(prov, runs.values())
 
@@ -864,7 +854,7 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
         "and the verdict is read, not assumed."
     )
     a(
-        f"- **Negative control**: {ctl_summary} requested draws measurable for {desc} at {control_corners}, seed {seed}. `klt yield` verdict "
+        f"- **Negative control**: {ctl_summary} for {desc} at {control_corners}, seed {seed}. `klt yield` verdict "
         "uses nominal draws at that same PVT point. The DNL and INL comparisons must both read `detected`. "
         "Every requested control draw must be measurable. The joint row also reports its control verdict."
     )
