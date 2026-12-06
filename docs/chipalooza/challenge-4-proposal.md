@@ -236,7 +236,7 @@ and no row of §4 is relaxed or moved by this pass.
 | Proposal states "the type of IP block", and the block "should be … useful within the context of a system-on-chip" | §1 — a 10-bit differential charge-redistribution SAR ADC, a block class an SoC routinely needs; the device inventory behind that description is re-derived from [`design/sar_adc_top.spice`](../../design/sar_adc_top.spice) by check 20 of the [citation gate](check_proposal_citations.py) rather than asserted. The page points participants at the earlier Efabless challenge's designs as a starting point; per `CLAUDE.md`'s clean-room rule this design takes nothing from any of them, which costs nothing here — the page permits reuse, it does not require it | **MET** |
 | "List of I/O, including test ports" | §2.2 pad table (every port categorised against a slot) and §2.3's verbatim `.subckt sar_adc_top` port list; both are machine-checked against `design/sar_adc_top.spice` by check 10 of the [citation gate](check_proposal_citations.py), so a port cannot be added, dropped or re-categorised here without failing CI | **MET** for the port list. For the additional clause in `get-involved.html`, see the per-pad declarations in §2.2.3 and the source comparison in §2.2.4. |
 | "Functional description of the IP block" | §3 | **MET** |
-| "A target specification with all relevant characteristics, including average, minimum, and maximum values (as appropriate), **and absolute limits**" | §4 carries a `Target (min/typ/max)` column and a per-row verdict for every row, traced to [`spec/target-spec.md`](../../spec/target-spec.md) or a dated `sim/` record. §4 and [DR-026](../../spec/decision-records/DR-026-absolute-maximum-ratings.md) apply the 5.0 V model-validity bound across the two plates of every `cap_mim_m3_1` instance (28 netlist lines) and state the external rail-span constraints. The analog gate–source window applies to the comparator clock and sample control. At TT/27 °C/1.80 V the ideal-rail simulation sampled the control outside both limits (§4). For both comparator outputs, the digital window covers X3/X7 in each XNOR. Switching checks for XNOR X0/X8 and mux X4/X5, joint PVT qualification and the model span of the 84 special NFETs remain open. DR-026 gives rail-tracking input drive windows and a body–source check on the outputs. Allowable external back-drive is open. Row 14 records an informational historical allocation of ±15 mV for die-return motion during the 12 MHz midscale conversion (3.2–4.2 µs) in the earlier bonded, decoupled package simulation. The current-design repeat covers TT/27 °C/1.80 V only. Joint qualification with the pin windows remains open (§4). Pin undershoot, operating and storage temperature, ESD/latch-up, internal bootstrap nodes, the special NFETs and the CDAC summing nodes remain open. DR-003 requires verification at 1.62, 1.80 and 1.98 V. The top point exceeds the 1.95 V device model ceiling and awaits operator disposition. | **PARTIAL — min/typ/max MET; DR-026 states device-level model-validity bounds (individual transistor biases, drive conditions proposed for the ADC rows, and the 5.0 V MiM-capacitor plate-to-plate figure); ADC pin absolute-maximum stress ratings remain OPEN; remaining rows still open, DR-026 unratified** (§7 item 12) |
+| "A target specification with all relevant characteristics, including average, minimum, and maximum values (as appropriate), **and absolute limits**" | §4 carries a `Target (min/typ/max)` column and a per-row verdict for every row, traced to [`spec/target-spec.md`](../../spec/target-spec.md) or a dated `sim/` record. §4 and [DR-026](../../spec/decision-records/DR-026-absolute-maximum-ratings.md) apply the 5.0 V model-validity bound across the two plates of every `cap_mim_m3_1` instance (28 netlist lines) and state the external rail-span constraints. The analog gate–source window applies to the comparator clock and sample control. At ideal-rail TT/27 °C/1.80 V with archived ngspice defaults, five of 60 control samples fell below ground and five exceeded supply. Both tighter replays reported all 60 within the inclusive rails at printed precision (§4). For both comparator outputs, the digital window covers X3/X7 in each XNOR. Switching checks for XNOR X0/X8 and mux X4/X5, joint PVT qualification and the model span of the 84 special NFETs remain open. DR-026 gives rail-tracking input drive windows and a body–source check on the outputs. Allowable external back-drive is open. Row 14 records an informational historical allocation of ±15 mV for die-return motion during the 12 MHz midscale conversion (3.2–4.2 µs) in the earlier bonded, decoupled package simulation. The current-design repeat covers TT/27 °C/1.80 V only. Joint qualification with the pin windows remains open (§4). Pin undershoot, operating and storage temperature, ESD/latch-up, internal bootstrap nodes, the special NFETs and the CDAC summing nodes remain open. DR-003 requires verification at 1.62, 1.80 and 1.98 V. The top point exceeds the 1.95 V device model ceiling and awaits operator disposition. | **PARTIAL — min/typ/max MET; DR-026 states device-level model-validity bounds (individual transistor biases, drive conditions proposed for the ADC rows, and the 5.0 V MiM-capacitor plate-to-plate figure); ADC pin absolute-maximum stress ratings remain OPEN; remaining rows still open, DR-026 unratified** (§7 item 12) |
 | "An outline of a test plan for validating the IP block through measurement" | §5, written against the current port list and gated for port parity by the citation gate's test-plan check | **MET** |
 | "List of any equipment available for use in testing" and "CVs of the designers", both "sent separately from the proposal document" | Outside this document by the page's own instruction, and outside what this repository holds: both are operator-held material | **N/A here — operator action** |
 | "personal and institutional details are to be left out of the main proposal document" | This document names no individual. The single institutional string in it is §8's Apache-2.0 attribution line ("Copyright 2026 2AM Logic"), which is a licence fact rather than designer identification — removing it would misstate the licence this repository ships under | **Flagged, not changed** — whether the organisers read a licence copyright line as an institutional detail is theirs to say, not this pass's to assume |
@@ -2582,12 +2582,16 @@ domain, per §2.1 and
   `CLKN` at the comparator or `SAMPLE_INT` at the sampling inverter, require
   `max(GND, VDD − 1.95 V) ≤ signal ≤ min(VDD, GND + 1.95 V)`. Use the
   actual low and high levels and instantaneous rails throughout switching.
-  With ideal rails at TT/27 °C/1.80 V, five of 60 `SAMPLE_INT` samples fell
+  With archived ngspice 47 defaults and ideal rails at TT/27 °C/1.80 V,
+  five of 60 `SAMPLE_INT` samples fell
   below 0 V and five exceeded 1.80 V. Midscale samples reached −98.2145 µV
   and 1.80004 V. Across all 60 samples, the largest excursions were
   98.4 µV below ground and 40 µV above supply. At each crossing one
   inverter gate–source voltage changes polarity. The largest sampled
-  gate–source magnitude was about 1.80010 V, below 1.95 V.
+  gate–source magnitude was about 1.80010 V, below 1.95 V. At the same 60
+  instants, two tighter replays reported zero samples outside [0, 1.80] V
+  at printed precision (maximum 1.80000 V). The continuous-time extrema
+  remain open. [Solver replays](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7453408984) ·
   [Archived samples](../../sim/supply-impedance-sensitivity/corners/20261106-200009-13a2d50/ideal__tt_27c_1.80v.log#L3045-L3163)
 - **`VPWR` (digital supply)** — 0 to `1.95 V` above `VGND` for rail-to-rail
   clock drive at the flip-flop. During reset and evaluation each comparator
@@ -2595,7 +2599,7 @@ domain, per §2.1 and
   `max(VGND, VPWR − 1.95 V) ≤ Q ≤ min(VPWR, VGND + 1.95 V)` at the X3/X7
   pair in its XNOR. XNOR X0/X8 and mux X4/X5 on both paths have internal
   drawn sources and need switching waveforms. Joint PVT qualification and the
-  model span of the 84 special NFETs remain open (DR-026).
+  limiting span for the 84 special NFETs remain open (DR-026, item 8).
 - **`VINP`, `VINN` and `VCM`** — 0 to `1.95 V` above `GND`, never above
   `VDD`. Midscale (0.90 V on 0/1.80 V rails) fits these body–source windows.
   In hold the input switches have drawn gate-to-pin differences of −0.90 V
@@ -2612,10 +2616,11 @@ domain, per §2.1 and
 - **`CLK`, `RST_B`** — between `VGND` and `VPWR`, at most `1.95 V` above
   `VGND`, for the rail-sourced flip-flop input gates. Reset devices X15,
   X22 and X26 have internal drawn sources. The clock inverter
-  also sees opposite logic levels on gate and drawn source (below).
+  meets the electrical gate–source spans in both settled ideal states.
+  Switching levels at its gate, output and rails still need checking (below).
   For **`DOUT9..DOUT0` and `BUSY`**, this rail window satisfies the PFET
-  body–source check. No external drive is qualified during conversion, reset
-  or power-off. Allowable back-drive current and duration remain open.
+  body–source check. Keep host drivers in high impedance during conversion,
+  reset and power-off. Allowable back-drive current and duration remain open.
 - **MiM capacitors.** The PDK model requires `abs(Vplate1 − Vplate2) ≤ 5.0 V`
   on all 28 `sky130_fd_pr__cap_mim_m3_1` instance lines. These comprise 20
   CDAC lines, four front-end bootstrap and sampling capacitors, and four
@@ -2634,9 +2639,13 @@ domain, per §2.1 and
   input drives against both instantaneous die-pin bounds with positive
   margin at the ratified corners. Verify the logic levels, reference span
   and input range with the selected pad and package (#836). A full 1.80 V
-  reference span leaves zero total headroom on 1.80 V die rails. A smaller
-  span would change full scale and needs conversion evidence. A series
-  resistor can damp a clock edge. Crediting it with a settled level shift
+  reference span leaves zero total headroom on 1.80 V die rails. Before
+  drive qualification the operator must resolve the conflict with DR-003's
+  ratified `V_REF = V_DD` and 3.515625 mV differential LSB. A smaller span
+  changes full scale and the LSB. Preserving full scale with positive
+  margin requires wider die rails. [DR-026 Open item 10](../../spec/decision-records/DR-026-absolute-maximum-ratings.md#10-reference-span-and-integration-margin)
+
+  A series resistor can damp a clock edge. Crediting it with a settled level shift
   requires current. Crediting a clamp with millivolt margin requires its
   measured I–V response. The ideal-rail clock had 0.000 mV margin.
   The TT deficits below describe the tested board drives. The integrated
@@ -2652,7 +2661,7 @@ domain, per §2.1 and
   pin window against the receiving domain's rails at the same instant. In the TT repeat,
   board-driven `VREFP`, `VREFN` and `RST_B` cross their chosen die-pin
   windows by 5.19, 4.51 and 5.34 mV respectively. For the switching clock,
-  a [new TT record](../../sim/supply-impedance-sensitivity/records/20261204-090452-2b960af0.md)
+  a [TT record with ngspice defaults](../../sim/supply-impedance-sensitivity/records/20261204-090452-2b960af0.md)
   measures simultaneous clock-to-rail differences over the conversion:
   `min(CLK − VGND)` = −3.771 mV and `min(VPWR − CLK)` = −4.566 mV, so the
   clock crosses both die-pin bounds in that run. Other corners remain
@@ -2707,7 +2716,10 @@ instantaneous `VGND` and `VPWR` satisfies these gate–source checks when
 the digital supply span is at most 1.95 V. The clock also drives
 `xinv_clkcap`, whose X0 and X1 have their drawn sources at `CLKN`. Ideal
 `CLK/CLKN` levels of 0/1.80 V give the NFET −1.80 V gate to drawn source.
-At 1.80/0 V the HVT PFET sees +1.80 V in that order.
+At 1.80/0 V the HVT PFET sees +1.80 V in that order. X0's other diffusion
+is tied to `VGND` and X1's to `VPWR`. Taking the lower diffusion as the
+NFET source and the higher as the PFET source gives settled electrical
+`V_GS` (X0, X1) of (0, −1.80) V at clock low and (+1.80, 0) V at high.
 
 For `DOUT9..DOUT0` and `BUSY` the output PFET has its body at `VPWR`
 and its drawn source on the pin. If the signed drain–source intervals
@@ -7456,8 +7468,10 @@ tracker already owns.
     (**proposed**) applies device model bounds to the supplies and to every
     CDAC, bootstrap, sampling, offset and decoupling MiM capacitor. The two
     supplies also interact at the domain crossings. The comparator clock and sample control must fit the analog gate–source
-    interval. The ideal-rail TT/27 °C/1.80 V simulation sampled `SAMPLE_INT`
-    beyond each rail (§4). During reset and evaluation, `COMP_OUT` and
+    interval. With archived ngspice defaults at ideal-rail TT/27 °C/1.80 V,
+    five of 60 `SAMPLE_INT` samples fell below ground and five exceeded
+    supply. Both tighter replays reported all 60 within the inclusive rails
+    at printed precision (§4). During reset and evaluation, `COMP_OUT` and
     `OUTN_NC` must each fit the digital interval at XNOR X3/X7 using
     instantaneous die rails. Switching checks for XNOR X0/X8 and mux X4/X5,
     joint PVT coverage and the model span of the 84 special NFETs remain open.
@@ -7469,7 +7483,7 @@ tracker already owns.
     run with separate bonds and on-die decoupling during the 12 MHz midscale
     conversion (3.2–4.2 µs). The current-design repeat covers TT/27 °C/1.80 V
     only. Its archived rail extrema show the fixed reference and reset
-    drives crossing their windows. For the switching clock, a new TT record
+    drives crossing their windows. For the switching clock, a TT record with ngspice defaults
     (`20261204-090452-2b960af0`) measures simultaneous
     `min(CLK − VGND)` = −3.771 mV and `min(VPWR − CLK)` = −4.566 mV, a crossing
     of both bounds in that run. Joint PVT qualification remains open. §4's
@@ -7758,7 +7772,7 @@ tracker already owns.
       the ratified grid's top supply point, 1.98 V, above the 1.95 V ceiling
       and says: "This
       record states the conflict and resolves nothing." Its Open item 7 reads
-      the new TT record's package arm as `min(CLK − VGND)` = −3.771 mV and
+      the default-solver TT record's package arm as `min(CLK − VGND)` = −3.771 mV and
       `min(VPWR − CLK)` = −4.566 mV, both negative, so `CLK` crosses below
       `VGND` and above `VPWR` in that simulation. Its Consequence 4 gives both
       minima as 0 V on ideal rails.

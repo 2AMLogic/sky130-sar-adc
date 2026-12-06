@@ -1,10 +1,8 @@
 # DR-026: Proposed ADC pin windows and device model limits
 
-- **Status**: proposed. This record **states limits**; it measures nothing,
-  changes no row of `spec/target-spec.md`'s `## Target table`, and does not
-  move any existing row's Target or Status cell. Ratification is the
-  operator's approval of the PR that carries it, on the same
-  ratification-via-PR route DR-003 took through #27.
+- **Status**: proposed. Ratification is the operator's approval of the PR
+  that carries this record. That approval must explicitly adopt the
+  proposed limits after EE and market review.
 - **Date**: 2026-11-13
 - **Decided by**: Builder agent, issue #834 (scope: state the block's
   absolute limits from PDK-published device bounds, or name the gap)
@@ -175,7 +173,7 @@ pin windows on the current design is **open**.
 | Pin / quantity | Limit | Kind of limit | Sourced from |
 |---|---|---|---|
 | `VDD` (analog supply) | 0 to **1.95 V** above `GND` | External supply span | See the analog receiver checks below for `CLKN` and `SAMPLE_INT`. |
-| `VPWR` (digital supply) | 0 to **1.95 V** above `VGND` | External supply span for rail-to-rail clock drive | Flip-flop X17/X18. See the digital receiver checks below for both comparator outputs. Item 8 covers the 84 special NFETs. |
+| `VPWR` (digital supply) | 0 to **1.95 V** above `VGND` | External supply span for rail-to-rail clock drive | Flip-flop X17/X18. See the digital receiver checks below for both comparator outputs. The limiting span for the 84 special NFETs remains open (item 8). |
 | 3a. `VINP`, `VINN` (analog inputs) | 0 to **1.95 V** above `GND`, never above `VDD` | Chosen body–source drive window. Full-cycle sampling and hold qualification is open. | Pin-connected NFET and PFET switches on each input (below). Open item 6 covers internal bootstrap stress. |
 | 3b. `VCM` (common-mode input) | 0 to **1.95 V** above `GND`, never above `VDD` | Chosen body–source drive window. Full-cycle common-mode qualification is open. | Eight pin-connected FETs in four switch pairs at `BOT_OFF_P`, `BOT_OFF_N`, `BPREF_P` and `BPREF_N` (below). |
 | `VREFP`, `VREFN` (reference inputs) | 0 to **1.95 V** above `GND`, never above `VDD`. At the fixed-gate PFET, keep `0 ≤ VREFP − VGND ≤ 1.95 V`. | Chosen drive window. Check switch bias at both select levels and through transitions (items 6–7). | CDAC switch pairs and offset PFETs (below). The MiM row covers the plate differential for every capacitor. Item 9 gives the isolated CDAC termination result. |
@@ -221,15 +219,26 @@ levels, including return motion.
 [Sampling inverter](../../design/sar_adc_top.spice#L128-L129) · [Clock connections](../../design/sar_adc_top.spice#L45-L49) · [Comparator devices](../../design/sar_adc_top.spice#L226-L236)
 
 In the ideal-supply TT/27 °C/1.80 V deck, the analog rails fix the proposed
-`SAMPLE_INT` interval at [0, 1.80] V. Of the 60 point samples (12 per
-conversion, five conversions), five fall below 0 V and five exceed 1.80 V.
+`SAMPLE_INT` interval at [0, 1.80] V. With the archived ngspice 47 defaults, five of
+60 point samples (12 per conversion, five conversions) fall below 0 V and
+five exceed 1.80 V.
 During the midscale conversion, `smpl_c3_p0` is −98.2145 µV at 3241.6667 ns
 and `smpl_c3_p11` is 1.80004 V at 4158.3333 ns. The largest excursions across all 60 samples are 98.4 µV below
 ground and 40 µV above supply. At each crossing one signed gate–source
 voltage reverses polarity at its 0 V endpoint. The largest gate–source
 magnitude at either inverter device in these samples is about 1.80010 V,
-within 1.95 V. These observations establish neither a damage threshold nor
-the continuous-time peak.
+within 1.95 V. Two replays kept the same circuit, stimulus, 0.5 ns output
+step and sample times. Both printed zero samples outside the interval.
+The maxima below are rounded by ngspice. The counts depend on solver
+settings and leave the continuous-time extrema open.
+
+| ngspice settings (`reltol`, `vntol`, `abstol`, maximum step) | Minimum (µV) | Maximum (V) | Below 0 V / above 1.80 V |
+|---|---:|---:|---:|
+| Archived defaults | −98.3766 | 1.80004 | 5 / 5 |
+| `1e-4`, `1e-7`, `1e-13`, 0.25 ns | +4.69274 | 1.80000 | 0 / 0 |
+| `1e-5`, `1e-8`, `1e-14`, 0.125 ns | +1.32596 | 1.80000 | 0 / 0 |
+
+[Solver replays](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7453408984) · [DR-023 full-conversion solver policy](DR-023-full-conversion-transient-solver-policy.md) ·
 [Sample times](../../sim/supply-impedance-sensitivity/corners/20261106-200009-13a2d50/ideal__tt_27c_1.80v.cir#L471-L590) · [Sample values](../../sim/supply-impedance-sensitivity/corners/20261106-200009-13a2d50/ideal__tt_27c_1.80v.log#L3045-L3163) · [Midscale rail extrema](../../sim/supply-impedance-sensitivity/corners/20261106-200009-13a2d50/ideal__tt_27c_1.80v.log#L3169-L3177)
 
 **Comparator outputs entering the digital domain.** `COMP_OUT` drives A of
@@ -331,10 +340,12 @@ the internal node voltages alongside `RST_B`.
 `CLK` also drives A of `xinv_clkcap`. The pinned `inv_1` has NFET X0 and
 HVT PFET X1, both with gate A and drawn source Y (`CLKN`). At ideal
 `CLK/CLKN = 0/1.80 V`, X0's drawn `V_GS` is −1.80 V. At `1.80/0 V`,
-X1's is +1.80 V. Each misses the corresponding signed span in this
-terminal order even on ideal rails. X0 and X1 have their other diffusions
-on `VGND` and `VPWR`, respectively. The flip-flop input window alone
-therefore cannot qualify the inverter or the package clock waveform.
+X1's is +1.80 V. X0's other diffusion is tied to `VGND` and X1's to
+`VPWR`. Using the lower NFET diffusion and higher PFET diffusion as
+electrical source, the settled `V_GS` pair (X0, X1) is (0, −1.80) V
+at clock low and (+1.80, 0) V at clock high. Both pairs meet the signed
+model spans. During transitions, check `CLK − min(CLKN, VGND)` for X0
+and `CLK − max(CLKN, VPWR)` for X1 with simultaneous die voltages.
 
 **Output back-drive.** The [ADC netlist](../../design/sar_adc_top.spice#L282-L305)
 connects `DOUT9..DOUT0` to `dfrtp_1` outputs and `BUSY` to an `or3_1` output.
@@ -354,8 +365,8 @@ at a rail with no external drive. At 0.90 V between 0/1.80 V rails the
 differences are +0.90 V and −0.90 V. This is a consequence of the drawn
 terminal order. A back-drive rating requires the driven state, load,
 terminal trajectories, permissible contention or injection current, and duration.
-DR-026 qualifies no external drive of these outputs during conversion, reset
-or power-off.
+Until back-drive is qualified, the host must leave its drivers on these
+outputs in high impedance during conversion, reset and power-off.
 
 The isolated sampling-front-end bench measures `V_GS(Msw_p) = G_P − TOP_P`
 between two internal nodes. Its ground-referenced
@@ -414,9 +425,10 @@ a different terminal pair and supplies no pad excursion rating.
   reference span, input range and settling accuracy. Positive margin at
   both references implies `VREFP − VREFN < VDD − GND`. A full 1.80 V
   reference span across 1.80 V die rails leaves zero total headroom.
-  An inset reference pair changes full scale. Its acceptability requires
-  an operating-range decision and conversion evidence.
-- **What the TT records measure.** At TT/27 °C/1.80 V, the board-driven
+  An inset pair changes both the ratified `V_REF` and its differential LSB.
+  [Open item 10](#10-reference-span-and-integration-margin) records the
+  operator decision needed before qualifying the drive.
+- **What the TT records measure.** With ngspice defaults at TT/27 °C/1.80 V, the board-driven
   clock missed the lower and upper bounds by 3.771 and 4.566 mV.
   The fixed drives on `VREFP`, `VREFN` and `RST_B` missed their bounds by
   5.19, 4.51 and 5.34 mV, respectively (item 7). These are deficits of
@@ -471,12 +483,13 @@ a different terminal pair and supplies no pad excursion rating.
 
 ## Spec lines affected
 
-- **No existing row of `spec/target-spec.md`'s `## Target table` changes** —
-  not its Target cell, not its Status cell. In particular the **Corners**
-  row (`−40/27/125 °C, ±10 % supply, sky130 process corners`, RATIFIED,
-  DR-003 via #27) is left exactly as ratified. Open item 5 below records a
-  conflict with it; it does not resolve it, and this record does not relax
-  it.
+- The [Target table](../target-spec.md#target-table) carries three relevant
+  DR-003 ratifications. **Corners** includes the 1.98 V verification point
+  above the 1.95 V core model span (Open item 5). **`V_REF`** equals the
+  nominal 1.80 V rail, and **LSB (differential)** is `2·V_REF/1024`, or
+  3.515625 mV. Positive margin at both reference pins conflicts with that
+  span at nominal supply. The operator decision on these two rows is
+  [Open item 10](#10-reference-span-and-integration-margin).
 - **New section** in `spec/target-spec.md`: "Absolute limits — PROPOSED
   (DR-026)", carrying the table above, a sentence distinguishing it from
   the PVT verification grid, the split of model-validity span, operating
@@ -542,7 +555,7 @@ a different terminal pair and supplies no pad excursion rating.
    selected padframe and package (Open items 1 and 3).
 4. **Clock margins measured at nominal supply (Open item 7).** The
    supply-impedance bench gained two transient measurements. The December
-   rerun at TT/27 °C/1.80 V measured the minimum of each clock-to-rail
+   rerun with ngspice defaults at TT/27 °C/1.80 V measured the minimum of each clock-to-rail
    difference over 3.2–4.2 µs. On ideal rails both minima were 0 V. With
    the package network, `min(CLK − VGND)` was −3.77095 mV and
    `min(VPWR − CLK)` was −4.56561 mV. This adds one corner of evidence
@@ -684,7 +697,11 @@ a different terminal pair and supplies no pad excursion rating.
    by adding `TOP_P` and `Vgs(Msw_p)`: **1.6000 + 1.6878 = 3.2878 V** at
    `VINP/VINN = 1.6/0.2 V`, and **0.9000 + 1.7030 = 2.6030 V** with
    both inputs at 0.9 V. Each sample exceeds the 1.95 V NFET `V_DS` model
-   ceiling. The same NFET's gate is at `SAMPLEB`, so its drawn
+   ceiling. During sampling the bootstrap lifts `G_P` above the input by
+   roughly the supply voltage. The single ground-referenced discharge NFET
+   bears the full boosted-node voltage while off. A corner sweep can bound
+   the extrema, but the nominal samples already exceed the model span.
+   The same NFET's gate is at `SAMPLEB`, so its drawn
    `V_GD = SAMPLEB − G_P`. With an ideal low of 0 V, the high-input case
    would give −3.2878 V, or 1.69 times the 1.95 V gate–source span in
    magnitude. The archive lacks a simultaneous `SAMPLEB` sample, and the
@@ -768,7 +785,9 @@ a different terminal pair and supplies no pad excursion rating.
    over 3.2–4.2 µs. The [package bench](../../sim/supply-impedance-sensitivity/supply_impedance_campaigns/common.py)
    now measures `min(CLK − VGND)` and `min(VPWR − CLK)` as single
    simultaneous expressions over that window. The [new TT/27 °C/1.80 V record](../../sim/supply-impedance-sensitivity/records/20261204-090452-2b960af0.md)
-   (ngspice 47, the repository's pinned PDK) gives, for the `package` arm,
+   uses ngspice 47 defaults and the pinned PDK. Its Environment section
+   records a dirty tree at `2b960af0`. Commit `4aef69a9` contains the
+   clock probes, decks and logs used for this result. For the `package` arm,
    `min(CLK − VGND)` = −3.771 mV (at 3.2431 µs) and `min(VPWR − CLK)` =
    −4.566 mV (at 3.6180 µs). Both are negative, so in this simulation `CLK`
    crosses below `VGND` and above `VPWR` at the board-driven ideal pulse.
@@ -781,7 +800,10 @@ a different terminal pair and supplies no pad excursion rating.
    drive must show; it does not relax these windows.
 
    A reference drive that tracks die `VDD` and `GND` at the reference pins
-   satisfies row 4's analog-rail window. Also check the fixed gate
+   puts each pin exactly on its inclusive row 4 bound, with **0 mV**
+   integration margin at both pins. It fails the positive-margin rule
+   even on ideal rails ([Open item 10](#10-reference-span-and-integration-margin)).
+   Also check the fixed gate
    (`0 ≤ VREFP − VGND ≤ 1.95 V`), the drawn gate-to-reference differences
    at both CDAC select levels, and the PFET driven by `HALF_LSB_EN`. For
    example, assume digital rails of 0/1.80 V and analog rails of 0.015/1.785 V. With `VREFN = GND`
@@ -865,3 +887,21 @@ a different terminal pair and supplies no pad excursion rating.
    across all 28 MiM instance lines remain **open**. Qualification requires
    simultaneous terminal voltages in the assembled converter across the input
    range, conversion phases and ratified corners.
+
+### 10. Reference span and integration margin
+
+At any instant the two outer reference margins sum to
+`(VDD − VREFP) + (VREFN − GND) = (VDD − GND) − (VREFP − VREFN)`.
+With the ratified `V_REF = V_DD = 1.80 V`, the sum is zero at nominal
+supply. For example, on ideal 0/1.80 V rails, moving each reference
+5 mV inward gives a 1.790 V span and a 10-bit differential LSB of
+`2 × 1.790 V / 1024 ≈ 3.496094 mV`, versus the ratified 3.515625 mV.
+
+**Settled by the operator before drive qualification.** Preserving the
+1.80 V reference span and 3.515625 mV LSB requires wider die rails.
+That choice revisits DR-003's nominal rail and rail-equality requirement
+and needs evidence against the supply and device limits (Open items 5
+and 6). Keeping 1.80 V die rails requires a superseding decision on a
+smaller `V_REF` and its derived LSB. Qualify the selected supply and
+reference span, settling and minimum pin margins together across the
+required corners.
