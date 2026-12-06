@@ -32,7 +32,7 @@
         "sim/cdac-array-transfer/records/20261115-014818-7adcfe77.md": "d96e4bf111bed34b9df445d7d947a94622d1d18d3b7a4a939b9268d8506e9a1f",
         "sim/cdac-array-transfer/yield-reports/20261115-014818-7adcfe77.json": "6b18a44e5baf6b57e60d0a91d61b07925c009bedd0ad1da92da1dd8bd9f03468",
         "sim/cdac-array-transfer/run_mc.py": "ab40289fd8463df642c376bfdbf9bf2ab98689083bf26db2fe07c178a1401c07",
-        "sim/harness/measure.py": "0da7201767ff85feda02cb55d77fb0f451cda5182a22b1de0d50eed53965bbe0",
+        "sim/harness/measure.py": "fc21292af30097797d1f1aa7a6bf408130d068c581d84bf41795617c0ad39242",
         "sim/cdac-array-transfer/mc-draws/20261115-014818-7adcfe77/draw_0_seed1.log": "b5dc6a86e5ec82b69502dc33307af9fb6b5416dbe065dd041db08a21a3843db3",
         "sim/cdac-array-transfer/mc-draws/20261115-014818-7adcfe77/draw_1_seed2.log": "0ec2964f363d622e1b0686ead728a1bd706de10af94ff9afed2727ec635d6d35",
         "sim/cdac-array-transfer/mc-draws/20261115-014818-7adcfe77/draw_2_seed3.log": "06c0c7f1889fc35607ac601bc2d8985605f14b734dcb6cdab28b1bb488599672",

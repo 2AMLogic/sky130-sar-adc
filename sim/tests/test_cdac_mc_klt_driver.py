@@ -142,14 +142,21 @@ class TestCampaignRecord(unittest.TestCase):
             self.assertEqual(row["status"], "insufficient_evidence")
             self.assertEqual(row["klt_status"], "pass")
 
-    def write_logs(self):
+    def write_log(self, stem, corner, precision):
+        body = run_mc_klt.CONTROL_BODY if stem == "mc_mf" else run_mc_klt.FIXED_BODY
+        marker = (self.inputs / body).read_text().splitlines()[-1].split()[2]
+        lines = []
+        for m in corner["measurements"]:
+            token = format(m["value"], precision)
+            lines.append(f"{m['name']} = {token}")
+            m["value"] = float(token)
+        lines.append(f"{marker} = 1.8")
+        Path(corner["artifacts"]["log"]).write_text("\n".join(lines) + "\n")
+
+    def write_logs(self, precision=".16e"):
         for stem, report in self.reports.items():
-            body = run_mc_klt.CONTROL_BODY if stem == "mc_mf" else run_mc_klt.FIXED_BODY
-            marker = (self.inputs / body).read_text().splitlines()[-1].split()[2]
             for corner in report["corners"]:
-                log = Path(corner["artifacts"]["log"])
-                log.write_text("\n".join(f"{m['name']} = {m['value']}" for m in corner["measurements"])
-                               + f"\n{marker} = 1.8\n")
+                self.write_log(stem, corner, precision)
 
     def record(self, run=None, supersedes="", klt_bin=None):
         paths = []
@@ -188,6 +195,7 @@ class TestCampaignRecord(unittest.TestCase):
     def test_rejects_unmeasurable_member_before_writing_any_evidence(self):
         for stem, report in self.reports.items():
             with self.subTest(stem=stem), patch.dict(report, corners=[{**c, "measurements": []} for c in report["corners"]]):
+                self.write_logs()
                 self.assert_refused(f"{stem}.*zero measurable")
 
     def test_report_must_match_run_seed_and_sample_grid(self):
@@ -430,6 +438,30 @@ class TestCampaignRecord(unittest.TestCase):
                                                     run_mc_klt.TARGET_YIELD)
                             self.assertEqual(bounds["missing_fail"]["negative_control_verdict"], "not_detected")
                             self.assertEqual(bounds["missing_pass"]["negative_control_verdict"], "detected")
+
+    @unittest.skipUnless(os.environ.get("CDAC_KLT_YIELD_BIN"), "requires the pinned native yield tool")
+    def test_logged_precision_controls_the_published_campaign_grade(self):
+        klt = self.passing_nominal_with_native_grader(n=368)
+        for corner in self.reports["mc_mf"]["corners"]:
+            peak = next(m for m in corner["measurements"] if m["name"] == "vtop_p_1")
+            peak["value"] += 2 * run_mc_klt.GRADING_LSB_V
+        self.write_logs()
+        draw = next(c for c in self.reports["mc_fixed"]["corners"] if c["temperature_c"] == 27)
+        for precision, expected in ((13, "fail"), (3, "insufficient_evidence")):
+            with self.subTest(precision=precision):
+                run = self.run.with_name(f"precision-{precision}")
+                shutil.copytree(self.inputs, run / "inputs")
+                volts = TestRoundingAwareDecisions.plate_voltages(dnl_error_v=1.01 * run_mc_klt.GRADING_LSB_V)
+                draw["measurements"] = [{"name": name, "value": value} for name, value in volts.items()]
+                self.write_log("mc_fixed", draw, f".{precision}e")
+                self.assertEqual(self.record(run, klt_bin=klt), 0)
+                samples = json.loads((self.yields / f"{run.name}.samples.json").read_text())
+                joint = next(m for m in samples["measurements"] if m["name"] == "sampled_joint_max_lsb_27c")
+                if precision == 13:
+                    self.assertAlmostEqual(joint["samples"][0], 1.01, places=5)
+                else:
+                    self.assertIsNone(joint["samples"][0])
+                self.assertEqual(self.grade(run.name)["status"], expected)
 
     def test_missing_nominal_draw_invalidates_ambiguous_control_without_native_tool(self):
         self.make_reports(n=3)
@@ -777,7 +809,7 @@ class TestCampaignRecord(unittest.TestCase):
             if side == "p" and code in (127, 128):
                 val += 1.2 * run_mc_klt.GRADING_LSB_V
             m["value"] = float(f"{val:.6g}")
-        self.write_logs()
+        self.write_logs(".5e")
 
         def scripted_yield(doc, sample_path, klt_bin):
             sample_path.write_text(json.dumps(doc))
@@ -815,6 +847,10 @@ class TestCampaignRecord(unittest.TestCase):
         self.assertIsNone(samples_by_name["sampled_dnl_max_lsb_27c"][0])
         self.assertGreater(samples_by_name["sampled_inl_max_lsb_27c"][0], 1.1)
         self.assertGreater(samples_by_name["sampled_joint_max_lsb_27c"][0], 1.1)
+        md = (self.root / "records" / "test-run.md").read_text()
+        row = next(line for line in md.splitlines() if line.startswith("| tt_mm/27.0C/vdd=1.8 |"))
+        columns = [cell.strip() for cell in row.strip("|").split("|")]
+        self.assertEqual((columns[1], columns[4]), ("2 / 3", "3 / 3"))
         grade = self.grade()
         by_name = {r["name"]: r for r in grade["measurements"]}
         self.assertEqual(by_name["sampled_dnl_max_lsb_27c"]["status"], "insufficient_evidence")
@@ -849,7 +885,7 @@ class TestCampaignRecord(unittest.TestCase):
                         if code in (127, 128):
                             val += 0.06 * run_mc_klt.GRADING_LSB_V
                     m["value"] = float(f"{val:.6g}")
-        self.write_logs()
+        self.write_logs(".5e")
         self.assertEqual(self.record(), 0)
         doc = json.loads((self.yields / "test-run.samples.json").read_text())
         ctl_samples = {m["name"]: m["negative_control"]["samples"]
@@ -875,7 +911,7 @@ class TestRoundingAwareDecisions(unittest.TestCase):
     """Printed-voltage rounding must not turn a failing draw into a pass (#1118 review)."""
 
     @staticmethod
-    def report(fmt, *, extra_inl_lsb: float = 0.0, dnl_error_v: float | None = None):
+    def plate_voltages(*, extra_inl_lsb: float = 0.0, dnl_error_v: float | None = None):
         mc = run_mc_klt.run_mc
         # A sub-nanovolt offset keeps every value from being a short exact decimal,
         # so full-precision logs really carry their 14 digits.
@@ -886,24 +922,31 @@ class TestRoundingAwareDecisions(unittest.TestCase):
         if extra_inl_lsb:
             vp[127] += extra_inl_lsb * run_mc_klt.GRADING_LSB_V
             vp[128] += extra_inl_lsb * run_mc_klt.GRADING_LSB_V
-        meas = [{"name": f"vtop_{s}_{c}", "value": float(fmt(v[c]))}
-                for s, v in (("p", vp), ("n", vn)) for c in mc.CODES_MC]
-        return {"corners": [{"status": "pass", "process": "tt_mm", "temperature_c": 27,
-                             "params": {"vdd_val": 1.8}, "monte_carlo": {"sample_index": 0},
-                             "measurements": meas}]}
+        return {f"vtop_{side}_{c}": plate[c] for side, plate in (("p", vp), ("n", vn)) for c in mc.CODES_MC}
+
+    def draw(self, digits, limit=run_mc_klt.TARGET_LIMIT_LSB, **kwargs):
+        tokens = {name: format(v, f".{digits - 1}e") for name, v in self.plate_voltages(**kwargs).items()}
+        corner = {"status": "pass", "measurements": [{"name": k, "value": float(v)} for k, v in tokens.items()]}
+        return run_mc_klt.parse_draw(corner, tokens, limit)
+
+    def test_rounding_step_retains_trailing_zeros_and_exponent(self):
+        for token, half_step in (("9.0e-1", 0.005), ("9.0000e-1", 0.000005),
+                                 ("-0.000E+2", 0.05), ("0", 0.5)):
+            with self.subTest(token=token):
+                self.assertEqual(run_mc_klt._half_ulp(token), half_step)
 
     def test_full_precision_failure_is_decided(self):
-        (draw,) = run_mc_klt.parse_report(self.report(lambda v: f"{v:.14g}"))
+        draw = self.draw(14)
         self.assertTrue(draw["ok"])
         self.assertGreater(draw["dnl"], 1.0)
 
     def test_six_digit_print_near_limit_is_not_a_pass(self):
-        (draw,) = run_mc_klt.parse_report(self.report(lambda v: f"{v:.6g}"))
+        draw = self.draw(6)
         self.assertTrue(draw["ambiguous"])
         self.assertFalse(draw["ok"])
 
     def test_ambiguous_dnl_with_definite_inl_failure_decides_inl_and_joint(self):
-        (draw,) = run_mc_klt.parse_report(self.report(lambda v: f"{v:.6g}", extra_inl_lsb=1.2))
+        draw = self.draw(6, extra_inl_lsb=1.2)
         self.assertEqual(draw["decided"], {"dnl": False, "inl": True, "joint": True})
         self.assertEqual(draw["ambiguous_by_metric"], {"dnl": True, "inl": False, "joint": False})
         self.assertGreater(draw["inl"], 1.1)
@@ -915,7 +958,7 @@ class TestRoundingAwareDecisions(unittest.TestCase):
         self.assertEqual(run_mc_klt.GRADING_LSB_V, 2 * 1.8 / 1024)
         self.assertEqual(run_mc_klt.GRADING_LSB_V, 3.515625e-3)
         # 3.515610 mV is strictly inside 3.515625 mV (2*V_REF/1024) but above the rounded 3.5156 mV.
-        (draw,) = run_mc_klt.parse_report(self.report(lambda v: f"{v:.14g}", dnl_error_v=3.51561e-3))
+        draw = self.draw(14, dnl_error_v=3.51561e-3)
         self.assertTrue(draw["ok"])
         self.assertEqual(draw["decided"], {"dnl": True, "inl": True, "joint": True})
         self.assertLess(draw["dnl"], 1.0)
@@ -928,7 +971,7 @@ class TestRoundingAwareDecisions(unittest.TestCase):
         self.assertGreater(hist_dnl, 1.0)
 
     def test_disabled_control_limit_uses_its_own_threshold(self):
-        (draw,) = run_mc_klt.parse_report(self.report(lambda v: f"{v:.6g}"), run_mc_klt.ZERO_PEAK_LIMIT_LSB)
+        draw = self.draw(6, run_mc_klt.ZERO_PEAK_LIMIT_LSB)
         self.assertFalse(draw["ambiguous"])
 
 

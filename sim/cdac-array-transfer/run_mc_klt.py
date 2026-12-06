@@ -294,21 +294,10 @@ def load_campaign_body(inputs: Path, name: str, body: str, temps: list[float],
     return deck, req["monte_carlo"]
 
 
-LOGGED_SIGNIFICANT_DIGITS = 6  # ngspice's default `.meas` print precision
-
-
-def _half_ulp(value: float) -> float:
-    """Half the last-printed-digit step of a logged voltage.
-
-    The report carries the printed value, so its shortest decimal form shows
-    the digits that were logged. A short form may hide trailing zeros, so the
-    precision is never taken as coarser than ngspice's six significant digits.
-    """
-    if value == 0:
-        return 0.5 * 10.0 ** -(LOGGED_SIGNIFICANT_DIGITS + 5)
-    shortest = Decimal(repr(float(value))).as_tuple().exponent
-    printed = math.floor(math.log10(abs(value))) - (LOGGED_SIGNIFICANT_DIGITS - 1)
-    return 0.5 * 10.0 ** min(int(shortest), printed)
+def _half_ulp(token: str) -> float:
+    """Half a unit in the last decimal place printed by ngspice."""
+    exponent = Decimal(token).as_tuple().exponent
+    return float(f"5e{exponent - 1}")
 
 
 def rounding_uncertainty_lsb(half: dict[int, float], lsb_v: float = GRADING_LSB_V) -> tuple[float, float]:
@@ -332,57 +321,46 @@ def _metric_decision(value: float, uncertainty: float, limit_lsb: float) -> str:
     return "ambiguous"
 
 
-def parse_report(report: dict, limit_lsb: float = TARGET_LIMIT_LSB) -> list[dict]:
-    """Keep the PVT point, draw index and linearity metrics for every sample,
-    including errored draws, so yield accounts for missing measurements.
-
-    Each metric (DNL, INL) is graded against `limit_lsb` using its own voltage
-    print-rounding interval, divided by `GRADING_LSB_V = 2*V_REF/2^10`. Joint
-    definitely fails whenever either DNL or INL definitely fails, definitely
-    passes only when both definitely pass, and is otherwise ambiguous."""
-    out = []
-    for c in report.get("corners", []):
-        vals = {m["name"]: m.get("value") for m in c.get("measurements", [])}
-        vdiff, half = {}, {}
-        measured = c.get("status") == "pass"
-        for code in run_mc.CODES_MC:
-            vp, vn = vals.get(f"vtop_p_{code}"), vals.get(f"vtop_n_{code}")
-            if not (klt_sim.finite(vp) and klt_sim.finite(vn)):
-                measured = False
-                vdiff[code] = float("nan")
-            else:
-                vdiff[code] = vp - vn
-                half[code] = _half_ulp(vp) + _half_ulp(vn)
-        if measured:
-            dnl, inl = run_mc.dnl_inl_from_vdiff(vdiff, lsb_v=GRADING_LSB_V)
-            u_dnl, u_inl = rounding_uncertainty_lsb(half, lsb_v=GRADING_LSB_V)
-            d_dnl = _metric_decision(dnl, u_dnl, limit_lsb)
-            d_inl = _metric_decision(inl, u_inl, limit_lsb)
-            if d_dnl == "fail" or d_inl == "fail":
-                d_joint = "fail"
-            elif d_dnl == "pass" and d_inl == "pass":
-                d_joint = "pass"
-            else:
-                d_joint = "ambiguous"
-            decisions = {"dnl": d_dnl, "inl": d_inl, "joint": d_joint}
-            decided = {m: decisions[m] != "ambiguous" for m in ("dnl", "inl", "joint")}
-            ambiguous_by_metric = {m: decisions[m] == "ambiguous" for m in ("dnl", "inl", "joint")}
+def parse_draw(c: dict, logged: dict[str, str], limit_lsb: float = TARGET_LIMIT_LSB) -> dict:
+    """Grade each metric using the precision of this draw's verified plate voltages."""
+    vals = {m["name"]: m.get("value") for m in c.get("measurements", [])}
+    vdiff, half = {}, {}
+    measured = c.get("status") == "pass"
+    for code in run_mc.CODES_MC:
+        vp, vn = vals.get(f"vtop_p_{code}"), vals.get(f"vtop_n_{code}")
+        if not measured or not (klt_sim.finite(vp) and klt_sim.finite(vn)):
+            measured = False
+            break
+        vdiff[code] = vp - vn
+        half[code] = _half_ulp(logged[f"vtop_p_{code}"]) + _half_ulp(logged[f"vtop_n_{code}"])
+    if measured:
+        dnl, inl = run_mc.dnl_inl_from_vdiff(vdiff, lsb_v=GRADING_LSB_V)
+        u_dnl, u_inl = rounding_uncertainty_lsb(half, lsb_v=GRADING_LSB_V)
+        d_dnl = _metric_decision(dnl, u_dnl, limit_lsb)
+        d_inl = _metric_decision(inl, u_inl, limit_lsb)
+        if d_dnl == "fail" or d_inl == "fail":
+            d_joint = "fail"
+        elif d_dnl == "pass" and d_inl == "pass":
+            d_joint = "pass"
         else:
-            dnl, inl = float("nan"), float("nan")
-            decided = {"dnl": False, "inl": False, "joint": False}
-            ambiguous_by_metric = {"dnl": False, "inl": False, "joint": False}
-        out.append({"process": c.get("process"), "temp_c": c.get("temperature_c"),
-                    "vdd": (c.get("params") or {}).get("vdd_val"),
-                    "index": (c.get("monte_carlo") or {}).get("sample_index"),
-                    "dnl": dnl, "inl": inl, "joint": max(dnl, inl),
-                    "measured": measured, "decided": decided,
-                    "ambiguous_by_metric": ambiguous_by_metric,
-                    "ok": all(decided.values()), "ambiguous": any(ambiguous_by_metric.values())})
-    return out
+            d_joint = "ambiguous"
+        decisions = {"dnl": d_dnl, "inl": d_inl, "joint": d_joint}
+        decided = {m: decisions[m] != "ambiguous" for m in ("dnl", "inl", "joint")}
+        ambiguous_by_metric = {m: decisions[m] == "ambiguous" for m in ("dnl", "inl", "joint")}
+    else:
+        dnl, inl = float("nan"), float("nan")
+        decided = {"dnl": False, "inl": False, "joint": False}
+        ambiguous_by_metric = {"dnl": False, "inl": False, "joint": False}
+    return {"process": c.get("process"), "temp_c": c.get("temperature_c"),
+            "vdd": (c.get("params") or {}).get("vdd_val"),
+            "index": (c.get("monte_carlo") or {}).get("sample_index"),
+            "dnl": dnl, "inl": inl, "joint": max(dnl, inl),
+            "measured": measured, "decided": decided,
+            "ambiguous_by_metric": ambiguous_by_metric,
+            "ok": all(decided.values()), "ambiguous": any(ambiguous_by_metric.values())}
 
 
-def checked_draws(report: dict, deck_sha: str, temps: list[float], settings: dict,
-                  limit_lsb: float = TARGET_LIMIT_LSB) -> list[dict]:
+def verify_report(report: dict, deck_sha: str, temps: list[float], settings: dict) -> None:
     n = settings["n"]
     env = report.get("environment") or {}
     if env.get("netlist_sha256") != deck_sha:
@@ -393,19 +371,17 @@ def checked_draws(report: dict, deck_sha: str, temps: list[float], settings: dic
     reported_settings = {k: v for k, v in mc.items() if k != "family_mismatch"}
     if reported_settings != {**settings, "mismatch_param": "mc_mm_switch"}:
         raise ValueError("report Monte Carlo settings differ from the saved request")
-    draws = parse_report(report, limit_lsb)
-    if not any(any(s["decided"].values()) for s in draws):
-        raise ValueError("zero measurable draws")
+    corners = report["corners"]
     expected = {(p, t, SUPPLY_V, i) for p in NOMINAL_PROCESS for t in temps for i in range(n)}
-    observed = {(s["process"], s["temp_c"], s["vdd"], s["index"]) for s in draws}
-    if observed != expected or len(draws) != len(expected):
+    observed = {(c.get("process"), c.get("temperature_c"), (c.get("params") or {}).get("vdd_val"),
+                 (c.get("monte_carlo") or {}).get("sample_index")) for c in corners}
+    if observed != expected or len(corners) != len(expected):
         raise ValueError("report draw indices or PVT points differ from the saved request")
-    for c in report["corners"]:
+    for c in corners:
         draw = c["monte_carlo"]
         if (any(draw.get(k) != settings[k] for k in ("seed_scope", "seed_mode", "mismatch_scale"))
                 or draw.get("seed") != settings["seed"] + draw["sample_index"]):
             raise ValueError("draw Monte Carlo settings differ from the saved request")
-    return draws
 
 
 def verify_corner_deck(text: str, corner: dict, body: str, settings: dict,
@@ -441,7 +417,7 @@ def verify_corner_deck(text: str, corner: dict, body: str, settings: dict,
 
 
 def execution_archive(report: dict, report_path: Path, body: str, deck: str, settings: dict,
-                      *, correction: bool) -> bytes:
+                      limit_lsb: float, *, correction: bool) -> tuple[bytes, list[dict]]:
     """Verify each passing draw from its worker files or a published member archive."""
     marker = next(line.split()[2] for line in deck.splitlines() if line.startswith(".meas tran cdac_body_"))
     specs = measurements()
@@ -449,6 +425,7 @@ def execution_archive(report: dict, report_path: Path, body: str, deck: str, set
     expected_cards = [m["spice"].lower() for m in specs]
     expected_control = [".control", f"alterparam vdd_val={SUPPLY_V:g}", "reset", "save all",
                         f"tran {run_mc.TRAN_STEP} {STOP_T}", "quit", ".endc", ".end"]
+    draws = []
     archive = io.BytesIO()
     with ExitStack() as stack:
         decks = stack.enter_context(zipfile.ZipFile(archive, "w"))
@@ -458,7 +435,8 @@ def execution_archive(report: dict, report_path: Path, body: str, deck: str, set
             published = stack.enter_context(zipfile.ZipFile(source))
         for corner in report["corners"]:
             if corner["status"] != "pass":
-                continue  # No values from an errored draw enter the yield calculation.
+                draws.append(parse_draw(corner, {}, limit_lsb))
+                continue
             mc = corner["monte_carlo"]
             point = f'{corner["temperature_c"]:g}C/mc{mc["sample_index"]}'
             try:
@@ -476,15 +454,20 @@ def execution_archive(report: dict, report_path: Path, body: str, deck: str, set
             if (published is None and included.is_absolute() and included.is_file()
                     and included.read_bytes() != deck.encode("utf-8")):
                 raise ValueError(f"{point}: executed CDAC body differs from the saved deck")
-            logged = measure.parse(log.decode(errors="replace"), [*names, marker])
-            if logged.get(marker) != SUPPLY_V:
+            logged = measure.parse_tokens(log.decode(errors="replace"), [*names, marker])
+            if marker not in logged or float(logged[marker]) != SUPPLY_V:
                 raise ValueError(f"{point}: executed log lacks the saved CDAC body's measurement")
             reported = {m["name"]: m.get("value") for m in corner["measurements"]}
-            if any(logged.get(name) != reported.get(name) for name in names):
+            if any((float(logged[name]) if name in logged else None) != reported.get(name) for name in names):
                 raise ValueError(f"{point}: reported measurements differ from the executed corner log")
+            draws.append(parse_draw(corner, logged, limit_lsb))
             for suffix, contents in (("cir", raw), ("log", log)):
                 decks.writestr(zipfile.ZipInfo(f"{point}.{suffix}"), contents, compress_type=zipfile.ZIP_DEFLATED)
-    return archive.getvalue()
+    if not any(any(s["decided"].values()) for s in draws):
+        if any(s["ambiguous"] for s in draws):
+            raise ValueError("zero measurable draws: repeat with higher measurement print precision")
+        raise ValueError("zero measurable draws")
+    return archive.getvalue(), draws
 
 
 def klt_env_prose(klt_bin: Path | None) -> str:
@@ -572,7 +555,7 @@ def qualify_mismatch_grade(report: dict, samples: dict, runs: dict, bounds: dict
     if not comparable:
         reasons.append(f"All workers must use the Step 0 model ({STEP_ZERO_PDK}) to confirm this campaign.")
 
-    control = samples["mc_mf"]  # checked_draws verified the full requested grid
+    control = samples["mc_mf"]  # verify_report checked the full requested grid
     control_decided = {m: sum(s["decided"][m] for s in control) for m in ("dnl", "inl", "joint")}
     measurable = min(control_decided.values())
     complete_by_metric = {m: control_decided[m] == len(control) for m in ("dnl", "inl", "joint")}
@@ -753,11 +736,11 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
             raw = path.read_bytes()
             report = json.loads(raw)
             try:
-                samples[stem] = checked_draws(
-                    report, evidence.sha256_text(decks[stem]), temps, settings,
-                    ZERO_PEAK_LIMIT_LSB if stem == "mc_zero" else TARGET_LIMIT_LSB)
-                attachments[run_dir / stem / "execution.zip"] = execution_archive(
-                    report, path, body, decks[stem], settings, correction=bool(supersedes))
+                verify_report(report, evidence.sha256_text(decks[stem]), temps, settings)
+                limit = ZERO_PEAK_LIMIT_LSB if stem == "mc_zero" else TARGET_LIMIT_LSB
+                archive, samples[stem] = execution_archive(report, path, body, decks[stem], settings,
+                                                           limit, correction=bool(supersedes))
+                attachments[run_dir / stem / "execution.zip"] = archive
             except (ValueError, zipfile.BadZipFile) as err:
                 raise ValueError(f"{stem}: {err}") from err
             runs[stem] = klt_sim.run_info(report)
@@ -915,17 +898,17 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
     a("")
     a("## Sampled peaks at each PVT point (nominal deck)")
     a("")
-    a("| PVT point | nominal draws measurable / requested | max\\|DNL\\| mean (LSB) | max\\|DNL\\| stdev | max\\|INL\\| mean (LSB) | max\\|INL\\| stdev |")
-    a("|---|---|---|---|---|---|")
+    a("| PVT point | DNL draws used / requested | max\\|DNL\\| mean (LSB) | max\\|DNL\\| stdev | INL draws used / requested | max\\|INL\\| mean (LSB) | max\\|INL\\| stdev |")
+    a("|---|---|---|---|---|---|---|")
     for pt in nominal_corners:
         sub = [s for s in fixed if f"{s['process']}/{s['temp_c']}C/vdd={SUPPLY_V}" == pt]
-        sub_d = [s["dnl"] for s in sub if s["decided"]["dnl"]]
-        sub_i = [s["inl"] for s in sub if s["decided"]["inl"]]
-        sub_j = [s["joint"] for s in sub if s["decided"]["joint"]]
-        n_dec = min(len(sub_d), len(sub_i), len(sub_j))
-        d_txt = f"{stats(sub_d)[0]:.4f} | {stats(sub_d)[1]:.4f}" if len(sub_d) > 1 else "n/a | n/a"
-        i_txt = f"{stats(sub_i)[0]:.4f} | {stats(sub_i)[1]:.4f}" if len(sub_i) > 1 else "n/a | n/a"
-        a(f"| {pt} | {n_dec} / {len(sub)} | {d_txt} | {i_txt} |")
+        cells = [pt]
+        for metric in ("dnl", "inl"):
+            vals = [s[metric] for s in sub if s["decided"][metric]]
+            mean, stdev, _, _ = stats(vals)
+            cells.extend([f"{len(vals)} / {len(sub)}", f"{mean:.4f}" if vals else "n/a",
+                          f"{stdev:.4f}" if len(vals) > 1 else "n/a"])
+        a("| " + " | ".join(cells) + " |")
     a("")
     a("## Sampled-code yield (`klt yield`)")
     a("")

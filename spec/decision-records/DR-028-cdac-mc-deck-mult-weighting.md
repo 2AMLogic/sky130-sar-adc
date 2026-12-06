@@ -100,8 +100,14 @@ items.
    capacitor parameters and global mismatch coefficient also match byte for
    byte. Step 0 measured the resulting per-bit spread on ngspice 47. The
    historical ngspice 46 runs recorded code voltages, and used separate
-   arrays for adjacent codes and endpoints. The resulting covariance leaves
-   the direction of bias in peak DNL, INL, yield and composite ENOB unknown.
+   arrays for adjacent codes and endpoints. The legacy 40-draw standard
+   deviation of sampled peak |DNL| was 0.3080 ADC LSB. At Step 0’s measured
+   unit sigma of 0.2366 %, the first-order fixed-sign model predicts 0.0535
+   ADC LSB for signed DNL at the 255→256 carry. These statistics cover
+   different code populations and bank switching patterns. Measuring the
+   bias in peak errors, yield and composite ENOB requires the single-array
+   transfer and its covariance across codes.
+   [Legacy peak statistics](../../sim/cdac-array-transfer/records/20261001-124049-5207381.md).
    [Historical PDK release, `common.tar.zst`](https://github.com/efabless/volare/releases/tag/sky130-c6d73a35f524070e85faff4a6a9eef49553ebc2b).
    The Step 0 combined-library card at open_pdks `f6eeac7` has
    `sw_mm_cmim = 0.47 %·um` (unit sigma 0.2293 % predicted, 0.2366 %
@@ -248,12 +254,10 @@ declare -- inert at plain corners, wrong at `_mm` corners.
   and mismatch disabled, 32 samples at 1 MS/s and 218.75 kHz input at
   tt/27 °C/1.8 V gave 52.00 dB SNDR and 8.345 tone-referred bits. The ideal
   quantizer on the same 32 samples gave 50.89 dB and 8.161 bits. The
-  observed +0.184 bit does not establish a converter advantage. Full-scale
-  normalization gives 10.330 bits for the converter and 10.160 bits for the
-  ideal quantizer. The textbook quantizer estimate assumes error power of
-  Δ²/12, which can differ on a short coherent tone. Normalization holds the
-  measured noise-and-distortion power fixed while extrapolating the signal
-  into the converter’s known saturation region. Yield and
+  observed +0.184 bit does not establish a converter advantage. Extrapolating
+  to full scale assumes fixed noise-and-distortion power, puts the ideal
+  control above 10 bits and takes the converter into its known saturation
+  region. The reported ENOB applies to the measured tone. Yield and
   full-range performance remain open. The operator decision on the DR-007 performance
   targets is tracked in [issue #1201](https://github.com/2AMLogic/sky130-sar-adc/issues/1201).
   [TI ADC101S101 electrical characteristics, p. 4](https://www.ti.com/lit/ds/symlink/adc101s101.pdf)
@@ -284,7 +288,11 @@ Gaussian and extrapolating the 3-sigma tail analytically (`N = 5000`, with a
 Shapiro-Wilk gate). It rejects a per-trial maximum over *all* codes as the
 primary statistic, because that maximum is an extreme-value quantity and not
 Gaussian (§2.6), and reports it only as a secondary, more conservative
-empirical bound. The sky130 diagnostic differs in code coverage, yield
+empirical bound. At N = 5,000 the signed error at the largest absolute
+excursion in each ramp had 3σ of 0.577 LSB for DNL and 0.409 LSB for INL,
+1.15× and 1.62× the corresponding code-256 spreads.
+[gf180 trial summary](https://github.com/2AMLogic/gf180-sar-adc/blob/3970394/sim/mc-cdac-mismatch/runs/20260801-093800-c033611/summary_n5000.json).
+The sky130 diagnostic differs in code coverage, yield
 statistic and the evidence available for a sizing decision.
 
 1. **Code coverage.** It grades the per-draw maximum over 22 of 512 codes.
