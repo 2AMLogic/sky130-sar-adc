@@ -173,7 +173,7 @@ pin windows on the current design is **open**.
 | Pin / quantity | Limit | Kind of limit | Sourced from |
 |---|---|---|---|
 | `VDD` (analog supply) | 0 to **1.95 V** above `GND` | Local supply span. A digital low at `VGND` also requires `VDD − VGND ≤ 1.95 V`. | Apply the [receiver intervals](#cross-domain-receiver-checks) to actual low and high levels in both directions. |
-| `VPWR` (digital supply) | 0 to **1.95 V** above `VGND` | Local span for rail-to-rail clock drive at flip-flop X17/X18. A digital high at `VPWR` also requires `VPWR − GND ≤ 1.95 V` at the analog receiver. | Apply the [receiver intervals](#cross-domain-receiver-checks) to actual low and high levels in both directions. The limiting span for the 84 special NFETs remains open (item 8). |
+| `VPWR` (digital supply) | 0 to **1.95 V** above `VGND` (necessary receiver bound; the maximum supported span of the assembled digital rail is open and may be lower) | Local span for rail-to-rail clock drive at flip-flop X17/X18. A digital high at `VPWR` also requires `VPWR − GND ≤ 1.95 V` at the analog receiver. | Apply the [receiver intervals](#cross-domain-receiver-checks) to actual low and high levels in both directions. The limiting span for the 84 special NFETs remains open (item 8). |
 | 3a. `VINP`, `VINN` (analog inputs) | 0 to **1.95 V** above `GND`, never above `VDD` | Chosen body–source drive window. Full-cycle sampling and hold qualification is open. | Pin-connected NFET and PFET switches on each input (below). Open item 6 covers internal bootstrap stress. |
 | 3b. `VCM` (common-mode input) | 0 to **1.95 V** above `GND`, never above `VDD` | Chosen body–source drive window. Full-cycle common-mode qualification is open. | Eight pin-connected FETs in four switch pairs at `BOT_OFF_P`, `BOT_OFF_N`, `BPREF_P` and `BPREF_N` (below). |
 | `VREFP`, `VREFN` (reference inputs) | 0 to **1.95 V** above `GND`, never above `VDD`. At the fixed-gate PFET, keep `0 ≤ VREFP − VGND ≤ 1.95 V`. | Chosen drive window. Check switch bias at both select levels and through transitions (items 6–7). | CDAC switch pairs and offset PFETs (below). The MiM row covers the plate differential for every capacitor. Item 9 gives the isolated CDAC termination result. |
@@ -414,9 +414,14 @@ a different terminal pair and supplies no pad excursion rating.
   ratified corners. A series resistor can damp an edge, but its settled
   voltage drop requires current. A clamp needs a characterized I–V response
   at the relevant bias before it can be credited with any margin.
-- **References and analog inputs.** Check their analog die-rail margins and
-  row 4's additional `VREFP − VGND` constraint while delivering the required
-  reference span, input range and settling accuracy. Positive margin at
+- **References and analog inputs.** Reference-drive qualification under this
+  rule depends on the operator's decision in
+  [Open item 10](#10-reference-span-and-integration-margin). At nominal
+  supply the two outer margins sum to
+  `(VDD − GND) − (VREFP − VREFN) = 1.80 − 1.80 = 0 V`, so positive margin at
+  both references cannot be shown while delivering the ratified span. Check
+  the analog die-rail margins and row 4's additional `VREFP − VGND`
+  constraint with the input range and settling accuracy. Positive margin at
   both references implies `VREFP − VREFN < VDD − GND`. A full 1.80 V
   reference span across 1.80 V die rails leaves zero total headroom.
   An inset pair changes both the ratified `V_REF` and its differential LSB.
@@ -680,8 +685,9 @@ a different terminal pair and supplies no pad excursion rating.
    evidence this repo does not yet have. Until then, every result at the
    1.98 V point carries this caveat. The Decision section separates the
    model-validity span, the operating range and the stress ratings; the
-   30 mV between 1.95 V and 1.98 V is the uncovered top of the operating
-   range, not a stress margin.
+   30 mV between 1.95 V and 1.98 V is the gap between the model-validity
+   span and the 1.98 V verification point, not a stress margin. The
+   Decision section leaves the operating range open.
 
 6. <a id="bootstrap-stress"></a>**Bootstrap excursion in the isolated sampling front end.** At
    TT/27 °C/1.80 V the [bench driver](../../sim/sampling-frontend/run_transient.py)

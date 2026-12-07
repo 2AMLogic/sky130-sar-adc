@@ -2717,7 +2717,8 @@ content-list reconciliation graded that row PARTIAL on exactly this
 shortfall, and §7 item 12(a) tracked it as #834. The Corners row specifies
 the PVT points required for verification. Each bench reports its coverage.
 For example, the [digital STA record](../../sim/digital-sta/records/20261017-194050-9522693.md)
-lists TT/125 °C as a gap. The grid's top supply point, `1.98 V`, exceeds
+lists eight `declared_gap` rows (including TT/125 °C) and one
+`graded_nearest_stock` row (TT/27 °C/1.80 V mapped to the 25 °C library). The grid's top supply point, `1.98 V`, exceeds
 the published `1.95 V` device model ceiling. A qualified operating supply
 range for the assembled ADC and absolute-maximum stress ratings for the
 packaged pins both remain open.
@@ -2750,7 +2751,9 @@ domain, per §2.1 and
   Physical crossings and continuous-time extrema remain unresolved.
   [Archived samples](../../sim/supply-impedance-sensitivity/corners/20261106-200009-13a2d50/ideal__tt_27c_1.80v.log#L3045-L3163)
 - **`VPWR` (digital supply)** — 0 to `1.95 V` above `VGND` for rail-to-rail
-  clock drive at the flip-flop. A digital high reaching `VPWR` also requires
+  clock drive at the flip-flop. This is a necessary receiver bound; the
+  maximum supported span of the assembled digital rail is open and may be
+  lower. A digital high reaching `VPWR` also requires
   `VPWR − GND ≤ 1.95 V` at the analog receiver. Apply the [receiver checks](../../spec/target-spec.md#internal-receiver-checks)
   at low and high levels in both domains. During reset and evaluation each comparator
   output `Q` (`COMP_OUT` and `OUTN_NC`) must satisfy
@@ -2794,9 +2797,11 @@ domain, per §2.1 and
   are verification points, and the top one is 30 mV above the `1.95 V` span
   (DR-026 Open item 5). Every stress rating (undershoot, storage
   temperature, ESD and latch-up current, output back-drive) is open.
-- **Integration drive rule.** Qualify the clock, reset, reference and analog
-  input drives against both instantaneous die-pin bounds with positive
-  margin at the ratified corners. Verify the logic levels, reference span
+- **Integration drive rule.** Reference-drive qualification depends on the
+  operator's rail and span decision (DR-026 Open item 10). Qualify the clock,
+  reset and analog input drives against both instantaneous die-pin bounds
+  with positive margin at the ratified corners, and the reference drives once
+  that decision is made. Verify the logic levels, reference span
   and input range with the selected pad and package (#836). A full 1.80 V
   reference span leaves zero total headroom on 1.80 V die rails. At nominal
   rail equality the reference PFET has drawn `V_BS = 0 V`, within its model

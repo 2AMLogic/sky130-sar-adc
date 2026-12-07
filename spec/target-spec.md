@@ -118,7 +118,9 @@ ruling is DR-003's recommendation without modification:
 - **Corners: hold `−40/27/125 °C` as drafted (Option A of DR-003 Item 5)**,
   with the scope note DR-003 records: this repo's only committed
   verification methodology is transistor-level ngspice SPICE (no
-  OpenSTA/Liberty-based digital signoff step exists or is scheduled), so the
+  OpenSTA/Liberty-based digital signoff step existed or was scheduled when
+  DR-003 was written; the later [digital STA record](../sim/digital-sta/records/20261017-194050-9522693.md)
+  is a coverage-limited step, see the Corners discussion above), so the
   125 °C ceiling is unaffected today; any *future* Liberty/STA-based signoff
   of the SAR logic inherits a 100 °C ceiling automatically
   (`sky130_fd_sc_hd`'s characterized range) without needing to be
@@ -226,8 +228,9 @@ and the device-level evidence each number is read from:
 The ratified Corners row in the Target table specifies the required PVT
 verification points (DR-003 via #27). Coverage depends on the bench. For
 example, the [digital STA record](../sim/digital-sta/records/20261017-194050-9522693.md)
-lists TT/125 °C as a gap. The 1.98 V upper supply point exceeds the
-published 1.95 V device model ceiling.
+lists eight `declared_gap` rows (including TT/125 °C) and one
+`graded_nearest_stock` row (TT/27 °C/1.80 V mapped to the 25 °C library). The
+1.98 V upper supply point exceeds the published 1.95 V device model ceiling.
 
 [DR-026](decision-records/DR-026-absolute-maximum-ratings.md) proposes the
 limits below. Voltages use the pin's own domain return (`GND` for analog,
@@ -239,7 +242,7 @@ of die-return motion and the pin windows on the current design is **open**.
 | Pin / quantity | Limit | Kind of limit |
 |---|---|---|
 | `VDD` (analog supply) | 0 to `1.95 V` above `GND` | Local supply span. A digital low reaching `VGND` also requires `VDD − VGND ≤ 1.95 V`. Apply the [receiver checks](#internal-receiver-checks) at low and high levels in both domains. |
-| `VPWR` (digital supply) | 0 to `1.95 V` above `VGND` | Local span for rail-to-rail clock drive. A digital high reaching `VPWR` also requires `VPWR − GND ≤ 1.95 V` at the analog receiver. Apply the [receiver checks](#internal-receiver-checks) at low and high levels in both domains. The limiting span for the 84 special NFETs remains open (DR-026, item 8). |
+| `VPWR` (digital supply) | 0 to `1.95 V` above `VGND` (necessary receiver bound; the maximum supported span of the assembled digital rail is open and may be lower) | Local span for rail-to-rail clock drive. A digital high reaching `VPWR` also requires `VPWR − GND ≤ 1.95 V` at the analog receiver. Apply the [receiver checks](#internal-receiver-checks) at low and high levels in both domains. The limiting span for the 84 special NFETs remains open (DR-026, item 8). |
 | 3a. `VINP`, `VINN` (analog inputs) | 0 to `1.95 V` above `GND`, never above `VDD` | Chosen body–source window. At midscale in hold, the drawn gate-to-input differences are −0.90/+0.90 V for 0/1.80 V clocks. Qualification also requires the internal switch voltages during sampling and hold. |
 | 3b. `VCM` (common-mode input) | 0 to `1.95 V` above `GND`, never above `VDD` | Chosen body–source window. A 0.90 V common-mode drive meets this window at nominal supply. Allowable deviation for conversion performance remains open. Full-cycle qualification requires `BOT_OFF_P` (gates `VGND`/`VPWR`), `BOT_OFF_N` (`HALF_LSB_EN`/`HALF_LSB_ENN`) and `BPREF_P`/`BPREF_N` (`SAMPLE`/`SAMPLEB`) through acquisition and hold. |
 | `VREFP`, `VREFN` (reference inputs) | 0 to `1.95 V` above `GND`, never above `VDD`. Keep `0 ≤ VREFP − VGND ≤ 1.95 V` at the fixed-gate PFET. | Chosen external windows. Check gate-to-reference and bottom-plate voltages at both select levels, including `HALF_LSB_EN` at `XMoff_n_refp`. Switching extrema remain open. |
@@ -280,10 +283,15 @@ and proposed drive windows. The ratified supply points are `1.62`, `1.80`
 and `1.98 V`. The last is 30 mV above the published 1.95 V model ceiling.
 A qualified operating range and pad stress ratings remain open (DR-026).
 
-**Integration drive rule.** At every ratified corner, demonstrate positive
-margin from both instantaneous die-pin bounds for the clock, reset, references
-and analog inputs, with valid logic levels and the required reference span.
-With both references strictly inside the analog rails, `VREFP − VREFN` must
+**Integration drive rule.** Reference-drive qualification under this rule
+depends on the operator's rail and span decision (DR-026 Open item 10). For
+the clock, reset and analog inputs, demonstrate positive margin from both
+instantaneous die-pin bounds at every ratified corner, with valid logic
+levels. For the references, positive margin at every ratified corner cannot
+be shown while also delivering the ratified span: at nominal supply the two
+outer margins sum to `(VDD − GND) − (VREFP − VREFN) = 1.80 − 1.80 = 0 V`.
+Moving both references 5 mV inward gives `2 × 1.790 / 1024 = 3.496094 mV`
+per differential LSB against the ratified 3.515625 mV. With both references strictly inside the analog rails, `VREFP − VREFN` must
 be smaller than `VDD − GND`. A full 1.80 V reference span leaves zero
 headroom on 1.80 V die rails. With common returns and `VREFP = VDD = 1.80 V`,
 `XMoff_p_refp` has drawn `V_BS = 0 V`, within its published [−0.1, +1.95] V
@@ -326,6 +334,13 @@ the stress duration and lifetime, or a circuit change brings terminal
 voltages within supported limits, verified in the assembled ADC across
 input levels, phases and ratified corners.
 [Nine-corner PEX results](../layout/sampling-frontend/reports/20261121-104527-a71fe14a/pex.json) · [409 ns front-end record](../sim/sampling-frontend/records/20261106-193500-8d6bce2.md) · [Terminal checks and qualification criteria](decision-records/DR-026-absolute-maximum-ratings.md#bootstrap-stress)
+
+**Bootstrap risk, from device evidence.** At nominal supply the isolated
+schematic gives `XSd_p V_DS = 1.6000 + 1.6878 = 3.2878 V`, 1.3378 V beyond
+the model endpoint. The nine `boost_p_budget` schematic samples range from
+3.11831 to 3.45918 V; those are node readings, and the terminal-stress
+conclusion rests on the device measurement. See also the reference-headroom
+decision (DR-026 Open item 10).
 
 **One conflict this surfaces, recorded and not resolved** (DR-026 Open item
 5): `1.95 V` is `1.5 %` *below* the ratified grid's top supply point of
