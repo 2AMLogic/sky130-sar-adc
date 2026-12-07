@@ -11,6 +11,16 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 
 ### 2026-12-07
 
+- **PR #1254**: chore(loom): resync installed Loom to v0.20.103
+- **PR #1256**: refactor(sim): remove unused locals and imports from sim drivers
+- **PR #1250**: docs: record the #1201 and #103 rulings and #1121's two later heads in the Challenge 4 proposal
+- **PR #1253**: fix(sim): select the digital campaign once per report invocation
+- **Issue #1249** (closed): Remove 4 ruff-flagged dead lines in sim drivers: unread ekey/baseline_id locals in run_handoff.py, unused subprocess and mock imports
+- **Issue #1252** (closed): Read the digital campaign once per report invocation
+- **Issue #1245** (closed): Make the regen-corners binding-corner label match the corners it is chosen from
+- **Issue #1239** (closed): Correct the first digest edit interval in Challenge 4 proposal item 23
+- **Issue #1142** (closed): Remove the fixed floorplan verdict from comparator PEX offset reports
+- **Issue #1083** (closed): Remove the obsolete latch diagnosis from regen-corners reports
 - **PR #1247**: fix(sim): count decided points in the regen-corners binding label
 - **PR #1246**: fix(sim): drop built-in latch diagnosis from regen-corners reports
 
