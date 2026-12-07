@@ -239,15 +239,16 @@ def load_archived_report(raw_run_id: str, request_sha256: str) -> tuple[dict, st
     report = json.loads(raw)
     note = f"Offline replay of batch `{raw_run_id}` (report SHA-256 `{report_sha}`)."
     if raw_run_id == "20261122-103440-000e61e7":
-        # This batch predates request snapshots. Its original record pins the
-        # submitted request. Only the two withdrawn reference tags changed.
-        if (report_sha != "3d0f8da122608eebf62722c7aaa4594fb7ba4154a6c7c606ff4ff8a24cc0dfed"
+        # This batch predates request snapshots. Pin the published report with
+        # normalized path metadata and the request used for interpretation.
+        if (report_sha != "f30f6229638190ec7e7554a28eb3ec0d856e2c9ff8cb772636876a695591f926"
                 or request_sha256 != "c1fff1ed5732f604b920a39a19c753ae505f9b080ed5b080c5253b9fa808ce51"):
             raise ValueError("historical report or interpretation request differs from the archived correction")
         for measurement in report["measurements"]:
             if measurement["name"] in VREF_BOUNDS:
                 del measurement["spec_row"]
-        note += (" The submitted request SHA-256 was "
+        note += (" The published report uses repo-relative artifact paths and omits external "
+                 "install locations and cloud instance identifiers. The submitted request SHA-256 was "
                  "`1e882a41dc72c28b03239694c216ff903629263c46514a6b57f8a178d16a17d6`. "
                  "This interpretation withdraws its two historical `v_ref` tags in memory.")
     elif evidence.sha256_bytes_file(archive / "request-graded.json") != request_sha256:

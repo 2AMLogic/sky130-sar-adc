@@ -25,7 +25,7 @@
  "environment": {
   "engine": "ngspice",
   "engine_version": "47",
-  "ngspice_binary": "/usr/local/bin/ngspice",
+  "ngspice_binary": null,
   "engine_build": {
    "version_banner": "******\n** ngspice-47 : Circuit level simulation program\n** Compiled with KLU Direct Linear Solver\n** The U. C. Berkeley CAD Group\n** Copyright 1985-1994, Regents of the University of California.\n** Copyright 2001-2026, The ngspice team.\n** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html\n** Please file your bug-reports at http://ngspice.sourceforge.net/bugrep.html\n** Creation Date: Fri Nov 13 23:19:32 UTC 2026\n******",
    "binary_sha256": "39ca1adb826660324c3626f72bd946ec40704f0f3fc8e243c623f76e24b3eee2",
@@ -56,10 +56,7 @@
    "provider": "aws-batch-fleet",
    "job_id": "klt-sim-f394dead034d",
    "region": "us-east-1",
-   "instance_id": "i-0b1dd22e94fa1414e",
    "instance_type": "m7i.4xlarge",
-   "availability_zone": "us-east-1c",
-   "ami_id": "ami-09c14f55df4958cbd",
    "lifecycle": "spot",
    "spot": true,
    "state": "done",
@@ -86,13 +83,13 @@
     "simulator": {
      "requested_binary": "ngspice",
      "binary_source": "PATH",
-     "selected_path": "/usr/local/bin/ngspice",
+     "selected_path": null,
      "version_banner": "******\n** ngspice-47 : Circuit level simulation program\n** Compiled with KLU Direct Linear Solver\n** The U. C. Berkeley CAD Group\n** Copyright 1985-1994, Regents of the University of California.\n** Copyright 2001-2026, The ngspice team.\n** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html\n** Please file your bug-reports at http://ngspice.sourceforge.net/bugrep.html\n** Creation Date: Fri Nov 13 23:19:32 UTC 2026\n******\n",
      "version_probe": "ok"
     },
     "pdk": {
      "variant": "sky130A",
-     "root": "/opt/pdk",
+     "root": null,
      "stamp_scheme": "sources-sha256",
      "stamp_sha256": "4ca10280ae9f293aa1ff69f0060a52e0026929111bda881503717469b429ce67",
      "stamp_text": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
@@ -128,7 +125,7 @@
    }
   },
   "engine_host": "worker",
-  "client_ngspice_binary": "/home/ubuntu/.local/bin/ngspice",
+  "client_ngspice_binary": null,
   "backend": {
    "resolved": "batch",
    "source": "env",
@@ -1273,10 +1270,10 @@
    ],
    "diagnostics": [],
    "artifacts": {
-    "log": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1021/sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/tt_novdd_n40C_params_ebf5c875b4b0732fbaaf1fdf0ee32c6836d65c8e23c57eccb79a583a4d13432a/ngspice.log",
+    "log": "sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/tt_novdd_n40C_params_ebf5c875b4b0732fbaaf1fdf0ee32c6836d65c8e23c57eccb79a583a4d13432a/ngspice.log",
     "raw": null,
     "waveform": null,
-    "deck": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1021/sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/tt_novdd_n40C_params_ebf5c875b4b0732fbaaf1fdf0ee32c6836d65c8e23c57eccb79a583a4d13432a/corner.cir"
+    "deck": "sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/tt_novdd_n40C_params_ebf5c875b4b0732fbaaf1fdf0ee32c6836d65c8e23c57eccb79a583a4d13432a/corner.cir"
    },
    "monte_carlo": null
   },
@@ -1437,10 +1434,10 @@
    ],
    "diagnostics": [],
    "artifacts": {
-    "log": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1021/sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/tt_novdd_27C_params_771ad6beac72cff85daf86cb1e1dfab5598db52ec8d20e1cd271fa985aafa64d/ngspice.log",
+    "log": "sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/tt_novdd_27C_params_771ad6beac72cff85daf86cb1e1dfab5598db52ec8d20e1cd271fa985aafa64d/ngspice.log",
     "raw": null,
     "waveform": null,
-    "deck": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1021/sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/tt_novdd_27C_params_771ad6beac72cff85daf86cb1e1dfab5598db52ec8d20e1cd271fa985aafa64d/corner.cir"
+    "deck": "sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/tt_novdd_27C_params_771ad6beac72cff85daf86cb1e1dfab5598db52ec8d20e1cd271fa985aafa64d/corner.cir"
    },
    "monte_carlo": null
   },
@@ -1601,10 +1598,10 @@
    ],
    "diagnostics": [],
    "artifacts": {
-    "log": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1021/sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/tt_novdd_27C_params_4693f669b3cb8407fd537881bdfc58df3ae9207e558e280261f34e9307a21080/ngspice.log",
+    "log": "sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/tt_novdd_27C_params_4693f669b3cb8407fd537881bdfc58df3ae9207e558e280261f34e9307a21080/ngspice.log",
     "raw": null,
     "waveform": null,
-    "deck": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1021/sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/tt_novdd_27C_params_4693f669b3cb8407fd537881bdfc58df3ae9207e558e280261f34e9307a21080/corner.cir"
+    "deck": "sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/tt_novdd_27C_params_4693f669b3cb8407fd537881bdfc58df3ae9207e558e280261f34e9307a21080/corner.cir"
    },
    "monte_carlo": null
   },
@@ -1765,10 +1762,10 @@
    ],
    "diagnostics": [],
    "artifacts": {
-    "log": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1021/sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/tt_novdd_27C_params_261fd3bcf1a8f99ef541349b91490b3ab43ac249b9ce9c0a933b1cd5de125a32/ngspice.log",
+    "log": "sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/tt_novdd_27C_params_261fd3bcf1a8f99ef541349b91490b3ab43ac249b9ce9c0a933b1cd5de125a32/ngspice.log",
     "raw": null,
     "waveform": null,
-    "deck": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1021/sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/tt_novdd_27C_params_261fd3bcf1a8f99ef541349b91490b3ab43ac249b9ce9c0a933b1cd5de125a32/corner.cir"
+    "deck": "sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/tt_novdd_27C_params_261fd3bcf1a8f99ef541349b91490b3ab43ac249b9ce9c0a933b1cd5de125a32/corner.cir"
    },
    "monte_carlo": null
   },
@@ -1929,10 +1926,10 @@
    ],
    "diagnostics": [],
    "artifacts": {
-    "log": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1021/sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/tt_novdd_125C_params_d0c092ba092961291e3b6115cb4076baec1c372b043b844282a2db19527e1194/ngspice.log",
+    "log": "sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/tt_novdd_125C_params_d0c092ba092961291e3b6115cb4076baec1c372b043b844282a2db19527e1194/ngspice.log",
     "raw": null,
     "waveform": null,
-    "deck": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1021/sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/tt_novdd_125C_params_d0c092ba092961291e3b6115cb4076baec1c372b043b844282a2db19527e1194/corner.cir"
+    "deck": "sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/tt_novdd_125C_params_d0c092ba092961291e3b6115cb4076baec1c372b043b844282a2db19527e1194/corner.cir"
    },
    "monte_carlo": null
   },
@@ -2093,10 +2090,10 @@
    ],
    "diagnostics": [],
    "artifacts": {
-    "log": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1021/sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/ss_novdd_27C_params_9a74945f70f9890a6cadc632245a4abcd67676031cde6ea7f652be5fd253f8d2/ngspice.log",
+    "log": "sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/ss_novdd_27C_params_9a74945f70f9890a6cadc632245a4abcd67676031cde6ea7f652be5fd253f8d2/ngspice.log",
     "raw": null,
     "waveform": null,
-    "deck": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1021/sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/ss_novdd_27C_params_9a74945f70f9890a6cadc632245a4abcd67676031cde6ea7f652be5fd253f8d2/corner.cir"
+    "deck": "sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/ss_novdd_27C_params_9a74945f70f9890a6cadc632245a4abcd67676031cde6ea7f652be5fd253f8d2/corner.cir"
    },
    "monte_carlo": null
   },
@@ -2257,10 +2254,10 @@
    ],
    "diagnostics": [],
    "artifacts": {
-    "log": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1021/sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/ff_novdd_27C_params_201edc86076be37573aa11d2946859a007c24f512187dd05c17b53df726fd3c3/ngspice.log",
+    "log": "sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/ff_novdd_27C_params_201edc86076be37573aa11d2946859a007c24f512187dd05c17b53df726fd3c3/ngspice.log",
     "raw": null,
     "waveform": null,
-    "deck": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1021/sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/ff_novdd_27C_params_201edc86076be37573aa11d2946859a007c24f512187dd05c17b53df726fd3c3/corner.cir"
+    "deck": "sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/ff_novdd_27C_params_201edc86076be37573aa11d2946859a007c24f512187dd05c17b53df726fd3c3/corner.cir"
    },
    "monte_carlo": null
   },
@@ -2421,10 +2418,10 @@
    ],
    "diagnostics": [],
    "artifacts": {
-    "log": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1021/sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/sf_novdd_27C_params_7570d75f5f25912080ea4e0606524d50eb268bb013a3a3f3bc35af83351598f1/ngspice.log",
+    "log": "sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/sf_novdd_27C_params_7570d75f5f25912080ea4e0606524d50eb268bb013a3a3f3bc35af83351598f1/ngspice.log",
     "raw": null,
     "waveform": null,
-    "deck": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1021/sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/sf_novdd_27C_params_7570d75f5f25912080ea4e0606524d50eb268bb013a3a3f3bc35af83351598f1/corner.cir"
+    "deck": "sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/sf_novdd_27C_params_7570d75f5f25912080ea4e0606524d50eb268bb013a3a3f3bc35af83351598f1/corner.cir"
    },
    "monte_carlo": null
   },
@@ -2585,10 +2582,10 @@
    ],
    "diagnostics": [],
    "artifacts": {
-    "log": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1021/sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/fs_novdd_27C_params_9354461271267b5d68bbc6a14e3df556e8e5435a392ec2b56d900094d3ea73ae/ngspice.log",
+    "log": "sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/fs_novdd_27C_params_9354461271267b5d68bbc6a14e3df556e8e5435a392ec2b56d900094d3ea73ae/ngspice.log",
     "raw": null,
     "waveform": null,
-    "deck": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1021/sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/fs_novdd_27C_params_9354461271267b5d68bbc6a14e3df556e8e5435a392ec2b56d900094d3ea73ae/corner.cir"
+    "deck": "sim/cdac-array-transfer/klt-sim/20261122-103440-000e61e7/out/fs_novdd_27C_params_9354461271267b5d68bbc6a14e3df556e8e5435a392ec2b56d900094d3ea73ae/corner.cir"
    },
    "monte_carlo": null
   }

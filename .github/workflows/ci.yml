@@ -422,6 +422,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
 
       - uses: actions/setup-python@v5
         with:
@@ -445,6 +447,17 @@ jobs:
           python3 -m venv /tmp/venv-signoff
           /tmp/venv-signoff/bin/pip install --quiet -r signoff/requirements.txt
           /tmp/venv-signoff/bin/klt --version
+
+      # On pull_request, checkout has the trial merge at HEAD and the target
+      # branch at its first parent. Scan the evidence this PR would change.
+      - name: Scan changed simulation records and batch artifacts for home paths
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          git diff --name-only -z --diff-filter=ACMT --no-renames HEAD^1 HEAD -- \
+            ':(glob)sim/*/records/*.md' ':(glob)sim/*/klt-sim/**' \
+            | xargs -0 -r /tmp/venv-signoff/bin/klt env-provenance scan --format json -- \
+            | jq -c '{status, leak_count, files: [.files[]? | select(.leaks | length > 0) | .file]}'
 
       # `klt signoff --check` rather than a byte-diff of a fresh render: the
       # report's `build` block names how an install was provisioned, so two

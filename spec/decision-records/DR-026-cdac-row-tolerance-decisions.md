@@ -53,13 +53,24 @@ Both remain declared gaps in `sim/spec-coverage.json` pending a decision.
   of 8.6640 fF, which is 3.08% above the modeled device value.
   The charge-transfer figure exceeds that model value by 2.23% at
   `tt_-40c_1.80v` to 13.46% at `tt_125c_1.80v`.
+- The 1.9000 µm plate was sized to meet the DR-003 matching budget. DR-019
+  uses the legacy `libs.ref/sky130_fd_pr/spice/sky130_fd_pr__cap_mim_m3_1.model.spice`
+  Pelgrom coefficient `A_C = 2.8 %·µm` and the drawn side to calculate
+  `σ_u = 2.8 / 1.9000 = 1.4737%`. The pinned combined deck uses the
+  continuous `cap_mim_m3_1` model for its `_mm` sections as well. Its
+  local mismatch term is `MC_MM_SWITCH × mismatch_factor × AGAUSS(0,1,1) ×
+  sw_mm_cmim / sqrt(wc × lc × mult)`, with `sw_mm_cmim = 0.0047` in
+  `libs.tech/combined/continuous/models_global.spice`. With mismatch
+  enabled, `mult = 1` and nominal `wc = lc = 2.0500 µm`, this gives a
+  modeled unit `σ_u = 0.2293%`. The nine deterministic corners set
+  `MC_MM_SWITCH = 0` and supply no measured mismatch evidence.
 - Switch channel-charge injection, overlap current and leakage are possible
   contributors to the reference current. Attributing the spread requires a
   control or separate current measurements. In the EE review's TT/1.8 V
   spot check, reducing the transient step from 50 to 25 ps changed
   `cu_elec` from 8.6306 to 8.6279 fF at 27 °C and from 9.5367 to
-  9.5408 fF at 125 °C. The hot excursion persisted and its magnitude
-  depended on the timestep. [EE timestep check](https://github.com/2AMLogic/sky130-sar-adc/pull/1049#issuecomment-7479604937)
+  9.5408 fF at 125 °C (−0.031% and +0.043%, respectively). The hot
+  excursion persisted at both steps. [EE timestep check](https://github.com/2AMLogic/sky130-sar-adc/pull/1049#issuecomment-7479604937)
 - The batch varies FET corner, temperature and supply. The pinned PDK's
   unswept MiM axis uses `libs.tech/combined/continuous/parameters_cap_low.spice`
   at `ll`/`hl` (`sw_cap_mim_ca` = 1.780 fF/µm² and `sw_cap_mim_dw` shift
@@ -79,7 +90,8 @@ declarations name. For each row, the ranked options are:
 
 1. **Grade the ideal scale by derivation.** Check the ratified reference
    span and 10-bit resolution against `2 × V_REF/1024` at each supply.
-   This would establish the nominal voltage unit. Converter accuracy
+   This derivation establishes the nominal voltage unit and cannot by itself
+   satisfy T1 item 5's measured coverage for #1021. Converter accuracy
    remains a separate question for the INL/DNL rows, whose targets are
    still draft. The five CDAC levels remain an untagged transfer diagnostic.
 2. **Require a physical code-width measurement.** Under the implemented
@@ -103,6 +115,9 @@ from them.
    graded record). The charge-transfer figure `cu_elec` stays informational.
    The ratified row quotes the DR-019 drawn-area estimate of 8.6640 fF.
    The pinned deck's 8.4050 fF device value is 2.99% below that estimate.
+   The census verifies the geometry from the ratified matching budget.
+   Adopting the continuous deck's mismatch model for sizing or grading
+   requires a separate decision on the matching basis.
 2. **Characterize the unit device electrically.** Probe a single sky130 MiM
    plate at a stated bias with a 1 MHz small-signal AC current. Derive
    capacitance from the imaginary part of its admittance and sweep the
@@ -134,9 +149,9 @@ notes. Issue #1021 owns the separate `V_REF` evidence gap.
 - Until ratification (or supersession), `sim/spec-coverage.json` keeps both
   rows in the `ratified-gap` claim class naming this record, and the
   signoff manifest's `5.analog` entry lists both as declared gaps.
-- Under LSB option 1, record the span, resolution and derivation as the
-  basis of any future coverage credit. Under option 2, retain the gap
-  until a budget and converter threshold evidence exist. Neither option
+- Under LSB option 1, record the span, resolution and derivation for the
+  nominal scale and retain the measured coverage gap. Under option 2, retain
+  the gap until a budget and converter threshold evidence exist. Neither option
   gives the five-code request an LSB row tag.
 - Under sampling-cap option 1, cite structural and layout evidence. The
   ratified drawn-area estimate sums to about 4.43 pF per side
@@ -156,9 +171,12 @@ notes. Issue #1021 owns the separate `V_REF` evidence gap.
   impedance. Sky130 has its own rail-referenced target and needs its own
   delivery budget. [Sky130 resistance sweep](../../sim/reference-drive-budget/records/20261113-113808-6b72b9f3.md)
   · [GF180 reference requirement](https://github.com/2AMLogic/gf180-sar-adc/blob/3ae167c2/spec/decision-records/DR-0002-reference-source.md)
-- If an electrical grade is pursued, check timestep sensitivity and use a
-  control or separate current measurements to investigate the 125 °C
-  charge-transfer excursion.
+- If an electrical grade is pursued, repeat the 125 °C charge integration
+  with a second INTEG window. Keep the switching edges and timestep fixed
+  and extend the settled hold. Compare the incremental VREFP charge per
+  unit of added hold time to test for a contribution proportional to
+  window duration. Use a control or separate current measurements to
+  attribute that contribution.
 - Whether the `mono_step_*` monotonicity checks should eventually carry
   `spec_row` tags of their own row rather than grading nothing — a spec-taxonomy
   question (there is no "monotonicity" row), settled only if the operator
