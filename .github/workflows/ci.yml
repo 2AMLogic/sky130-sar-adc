@@ -450,7 +450,7 @@ jobs:
 
       # On pull_request, checkout has the trial merge at HEAD and the target
       # branch at its first parent. Scan the evidence this PR would change.
-      - name: Scan changed simulation records and batch artifacts for home paths
+      - name: Check path provenance in changed simulation evidence
         if: github.event_name == 'pull_request'
         run: |
           set -euo pipefail
@@ -458,6 +458,10 @@ jobs:
             ':(glob)sim/*/records/*.md' ':(glob)sim/*/klt-sim/**' \
             | xargs -0 -r /tmp/venv-signoff/bin/klt env-provenance scan --format json -- \
             | jq -c '{status, leak_count, files: [.files[]? | select(.leaks | length > 0) | .file]}'
+          git diff --name-only -z --diff-filter=ACMT --no-renames HEAD^1 HEAD -- \
+            ':(glob)sim/*/klt-sim/**/report.json' \
+            | xargs -0 -r /tmp/venv-signoff/bin/klt env-provenance lint-envelope --format json -- \
+            | jq -c '{status, finding_count, files: [.files[]? | select(.findings | length > 0) | {file, fields: [.findings[].field]}]}'
 
       # `klt signoff --check` rather than a byte-diff of a fresh render: the
       # report's `build` block names how an install was provisioned, so two
