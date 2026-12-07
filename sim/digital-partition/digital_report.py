@@ -7,6 +7,13 @@ The report is rendered from the machine-readable campaign file
 number in the immutable evidence. With no record minted the report says so and
 the `8.digital` signoff row stays uncited.
 
+One selection per invocation (#1252): `latest_record()` is read once by
+`sim/report/generate.py`, which hands that `(record id, campaign)` to the
+freshness check, `render()` and `build_envelope()`. None of them reads
+`records/LATEST` itself, so an evidence re-mint that advances the pointer while
+a report is being written cannot put one campaign in the document and another
+in the envelope.
+
 Freshness (`freshness_problems`): the campaign pins (a) a hash of the digital
 PARTITION's netlist text (the `sar_sequencer` subcircuit plus the top-level
 standard-cell glue instances extracted from `design/sar_adc_top.spice` -- an
@@ -34,6 +41,9 @@ def partition_netlist_sha(top_netlist_text: str) -> str:
 
 
 def latest_record(repo: Path) -> tuple[str, dict] | None:
+    """The campaign `records/LATEST` selects -- its record ID and the parsed
+    `runs/<rid>/campaign.json` -- or None when no record exists. Callers read
+    it once per invocation and pass the result on; see the module docstring."""
     ptr = repo / "sim/digital-partition/records/LATEST"
     if not ptr.is_file():
         return None
@@ -82,7 +92,7 @@ def _f(v) -> str:
     return "n/a" if v is None else f"{v:.2f}"
 
 
-def render(repo: Path) -> str:
+def render(selection: tuple[str, dict] | None) -> str:
     L: list[str] = []
     a = L.append
     a("# sky130-sar-adc — Digital Partition Characterization")
@@ -101,8 +111,7 @@ def render(repo: Path) -> str:
       "CDAC settling and the comparator decision time and remain governed by the analog report "
       "(`docs/characterization-report.md`) and the still-DRAFT sample-rate row.")
     a("")
-    got = latest_record(repo)
-    if got is None:
+    if selection is None:
         a("## Status: no digital characterization record minted")
         a("")
         a("No `sim/digital-partition/records/LATEST` exists. The digital partition's Fmax, power "
@@ -110,7 +119,7 @@ def render(repo: Path) -> str:
           "uncited and renders unmet/no_evidence.")
         a("")
         return "\n".join(L)
-    rid, camp = got
+    rid, camp = selection
     s = camp["summary"]
     a(f"Evidence: [`sim/digital-partition/records/{rid}.md`](../sim/digital-partition/records/{rid}.md) "
       f"(raw reports and decks under `sim/digital-partition/corners/{rid}/`, machine-readable "
@@ -199,14 +208,14 @@ def render(repo: Path) -> str:
     return "\n".join(L)
 
 
-def build_envelope(repo: Path, doc_sha256: str) -> dict:
-    """The generic evidence envelope for `8.digital`. Refuses (ValueError)
-    unless the latest campaign meets the checklist, so a citation can never be
-    minted for an unmet artifact."""
-    got = latest_record(repo)
-    if got is None:
+def build_envelope(selection: tuple[str, dict] | None, doc_sha256: str) -> dict:
+    """The generic evidence envelope for `8.digital`, wrapping the document
+    `render()` drew from `selection` (`doc_sha256` is that document's hash).
+    Refuses (ValueError) unless the selected campaign meets the checklist, so
+    a citation can never be minted for an unmet artifact."""
+    if selection is None:
         raise ValueError("no digital characterization record")
-    rid, camp = got
+    rid, camp = selection
     if not camp["summary"]["checklist"]["meets"]:
         raise ValueError("campaign does not meet the item-8 digital checklist: "
                          + "; ".join(camp["summary"]["checklist"]["reasons"]))
