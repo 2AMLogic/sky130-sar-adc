@@ -18,6 +18,15 @@ Three different numbers, never conflated:
     rectangles are proven disjoint, so no overlapping bounding boxes are ever
     summed; an overlap raises.
 
+Layout reports are named through one table and one rule, shared with the
+freshness check in `digital_report.py` (#1255): `MACRO_LAYOUTS` maps each
+macro to the layout directory whose `reports/LATEST` names its routed record
+and to the DEF that record holds, and `latest_report_dir()` resolves the
+record directory a block's pointer names. The campaign writer and the
+freshness check follow the same pointers by the same rule, so a change to the
+layout report structure is one edit; a pointer that moved between a campaign
+and its check is what the freshness check reports.
+
 Area is geometry-derived and does not vary with the electrical corner.
 """
 
@@ -149,25 +158,44 @@ def compose_footprint(placed: dict[str, Rect]) -> dict:
     }
 
 
+MACRO_LAYOUTS = {
+    "sar_sequencer": ("layout/sar-sequencer", "sar_sequencer.def"),
+    "top_glue": ("layout/top-glue", "top_glue.def"),
+}
+
+
+def latest_report_dir(repo: Path, layout_dir: str) -> Path:
+    """The record directory that `<layout_dir>/reports/LATEST` names. The one
+    rule for every layout report the area writer and the freshness check read;
+    a missing pointer raises FileNotFoundError naming it."""
+    rid = (repo / layout_dir / "reports" / "LATEST").read_text().strip()
+    return repo / layout_dir / "reports" / rid
+
+
+def compose_request_path(repo: Path) -> Path:
+    """The composed top level's `compose.request.json`, in the record its own
+    `reports/LATEST` names."""
+    return latest_report_dir(repo, "layout/sar-adc-top") / "compose.request.json"
+
+
 def derive(repo: Path, *, lef_path: Path | None = None) -> dict:
     """Area derivation from the macros the layout `reports/LATEST` pointers
     name, and the composed top-level's explicit placement. Raises if any
     source artifact is missing."""
     srcs = {}
     defs: dict[str, DefInfo] = {}
-    for macro, d, fname in (("sar_sequencer", "layout/sar-sequencer", "sar_sequencer.def"),
-                            ("top_glue", "layout/top-glue", "top_glue.def")):
-        rid = (repo / d / "reports" / "LATEST").read_text().strip()
-        p = repo / d / "reports" / rid / fname
-        g = repo / d / "reports" / rid / fname.replace(".def", ".gds")
-        srcs[macro] = {"report": f"{d}/reports/{rid}", "def": f"{d}/reports/{rid}/{fname}",
+    for macro, (d, fname) in MACRO_LAYOUTS.items():
+        rdir = latest_report_dir(repo, d)
+        rel = rdir.relative_to(repo).as_posix()
+        p = rdir / fname
+        g = rdir / fname.replace(".def", ".gds")
+        srcs[macro] = {"report": rel, "def": f"{rel}/{fname}",
                        "def_sha256": sha256_prefixed(p),
-                       "gds": f"{d}/reports/{rid}/{g.name}", "gds_sha256": sha256_prefixed(g)}
+                       "gds": f"{rel}/{g.name}", "gds_sha256": sha256_prefixed(g)}
         defs[macro] = parse_def(p.read_text())
 
-    top_rid = (repo / "layout/sar-adc-top/reports/LATEST").read_text().strip()
-    creq = repo / "layout/sar-adc-top/reports" / top_rid / "compose.request.json"
-    srcs["composition"] = {"compose_request": f"layout/sar-adc-top/reports/{top_rid}/compose.request.json",
+    creq = compose_request_path(repo)
+    srcs["composition"] = {"compose_request": creq.relative_to(repo).as_posix(),
                            "compose_request_sha256": sha256_prefixed(creq)}
     origins = json.loads(creq.read_text())["placement"]["origins_um"]
     srcs["composition"]["origins_um"] = {m: origins[m] for m in ("sar_sequencer", "top_glue")}
