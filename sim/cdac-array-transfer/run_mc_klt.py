@@ -664,7 +664,7 @@ def qualify_mismatch_grade(report: dict, samples: dict, runs: dict, bounds: dict
         for temp in NOMINAL_TEMP_C:
             zero_draws = [s for s in samples["mc_zero"] if s["temp_c"] == temp]
             disabled = [s[metric] if s["decided"][metric] else None for s in zero_draws]
-            enabled = [(s[metric], s[f"u_{metric}"]) for s in nominal_by_temp[temp] if s["decided"][metric]]
+            enabled = [(s[metric], s[f"u_{metric}"]) for s in nominal_by_temp[temp] if s["measured"]]
             distinct = len({v for v, _ in enabled})
             # Peaks differing only within their print-rounding intervals neither
             # show mismatch activity nor contradict a repeat of the same trace.

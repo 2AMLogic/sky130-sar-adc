@@ -264,6 +264,28 @@ class TestCampaignRecord(unittest.TestCase):
         self.assertIn("| tt_mm/125.0C/vdd=1.8 | 2 / 2 | 0.5004 | 0.7076 | 0.5002 | 0.7073 |", md)
         self.assertIn("| tt_mm/-40.0C/vdd=1.8 | 1 / 2 | 0.0000 | n/a | 0.0000 | n/a |", md)
 
+    def test_ambiguous_peak_still_shows_mismatch_activity_against_a_failing_peak(self):
+        # At -40 C draw 0's DNL peak rounds just above 1 LSB with an interval
+        # straddling the limit (ambiguous); the other draws fail outright. The
+        # intervals are disjoint, so the seed visibly changes the result even
+        # though the ambiguous draw is not decided.
+        for corner in self.reports["mc_fixed"]["corners"]:
+            if corner["temperature_c"] != -40:
+                continue
+            error = 1.002 if corner["monte_carlo"]["sample_index"] == 0 else 1.3
+            volts = TestRoundingAwareDecisions.plate_voltages(dnl_error_v=error * run_mc_klt.GRADING_LSB_V)
+            corner["measurements"] = [{"name": k, "value": v} for k, v in volts.items()]
+            self.write_log("mc_fixed", corner, ".5e")
+        env = run_mc_klt.evidence
+        with patch.object(env, "git_info", return_value=env.git_info()), \
+                patch.object(env, "REPO_ROOT", self.root), \
+                patch.object(run_mc_klt, "nominal_yield_bounds", return_value={}):
+            self.assertEqual(self.record(), 0)
+        cold = self.grade()["mismatch_controls"]["activity"]["dnl"]["by_temp_c"]["-40"]
+        self.assertTrue(cold["enabled_variation_resolved"])
+        self.assertEqual(cold["distinct_enabled_peaks"], 2)
+        self.assertEqual(cold["verdict"], "detected")
+
     def test_enabled_members_reject_a_report_or_deck_with_disabled_mismatch(self):
         for stem in ("mc_fixed", "mc_mf"):
             report = self.reports[stem]
