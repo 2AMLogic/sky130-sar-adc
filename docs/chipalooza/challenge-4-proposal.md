@@ -9088,9 +9088,10 @@ tracker already owns.
       ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7409276828)),
       and no Champion comment follows the ruling.
     - **Every figure the ruling cites is in the record as `b52ec136`
-      held it.** Item 16 already reports the two clock minima, −3.771 mV
-      and −4.566 mV; the ruling's 3.8 mV and 4.6 mV are those at one
-      decimal place. The "about 5 mV" are the three pin deficits that
+      held it.** Item 16 reports the two clock minima, −3.771 mV and
+      −4.566 mV. The ruling rounds them to 3.8 mV and 4.6 mV. Both
+      come from the default-solver run and lack a convergence check.
+      The "about 5 mV" are the three pin deficits that
       head's Open item 7 tabulates, 5.19, 4.51 and 5.34 mV on `VREFP`,
       `VREFN` and `RST_B`. The 30 mV is Open item 5's conflict, which
       that head left with "This record states the conflict and resolves
