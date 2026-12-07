@@ -247,7 +247,12 @@ class TestCampaignRecord(unittest.TestCase):
                     corner["measurements"] = [{"name": k, "value": v} for k, v in volts.items()]
                     self.write_log(stem, corner, ".5e")
 
-        with patch.object(run_mc_klt, "nominal_yield_bounds", return_value={}):
+        # Samples land under the temp root; make it the evidence root so the
+        # published report cites a repository-relative path.
+        env = run_mc_klt.evidence
+        with patch.object(env, "git_info", return_value=env.git_info()), \
+                patch.object(env, "REPO_ROOT", self.root), \
+                patch.object(run_mc_klt, "nominal_yield_bounds", return_value={}):
             self.assertEqual(self.record(), 0)
         md = (self.root / "records/test-run.md").read_text()
         for metric, peak in (("DNL", 1.000747), ("INL", 1.000325)):
