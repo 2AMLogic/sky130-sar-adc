@@ -9106,6 +9106,126 @@ tracker already owns.
       #1240's two, which touch `WORK_LOG.md` and `WORK_PLAN.md` and not
       this document. This bullet adds itself and edits nothing else, so no
       verdict moves, for the reasons the next bullet gives.
+    - **Re-checked between 01:00Z and 01:07Z on 2026-12-07: the operator
+      has ruled on #1201 and on #103, and #1121 is two heads further on
+      with both keys withholding.** Times in this bullet are UTC. A time
+      without a date is on 2026-12-07; one with a date is as written. Each
+      earlier reading was true when written. `main` was `74cb2d72`.
+
+      #1121's trail since the 19:28Z reading of the bullet above, heads and
+      verdicts only. The Judge requested changes at `4ac76dfc` at 21:54:57Z
+      on 2026-12-06, for three changes to the evidence the pull request
+      records and interprets
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7465667744)).
+      Two commits follow. `4094c7d` was committed at 22:03:08Z on 2026-12-06
+      and `923a618` at 22:03:24Z; unlike the four commits of the bullet
+      above, `923a618` is a merge of `origin/main`. The Doctor verified the
+      review fixes at `923a6184` at 22:05:03Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7465815553)).
+      At `923a6184` the market key returned `escalate` three times, dated
+      22:10:13Z, 22:11:37Z and 22:14:39Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7465897241),
+      [comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7465917625),
+      [comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7465963905)),
+      and the EE key `request-changes` once, at 22:14:39Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7465963458)),
+      finding that "the recorder can suppress valid measurements when a
+      control fails or a peak falls near the grading limit". That request
+      came nine minutes after the Doctor's verification; whether it is one
+      of the three changes the Doctor verified is not decided here. Each
+      market verdict asks that target selection be routed to `loom:operator`
+      under #1201, as at `4ac76dfc`. Since then `loom:reviewing` was applied
+      at 23:10:10Z on 2026-12-06 and removed at 00:10:33Z, applied again at
+      00:14:58Z and removed at 00:44:52Z, and the only comments after
+      22:14:41Z on 2026-12-06 are the two lease records. No verdict of the
+      Judge stands at `923a6184`. Read at 01:04:31Z: #1121 is open at
+      `923a6184`, labeled `loom:review-requested`, `MERGEABLE` / `CLEAN` and
+      last updated 00:44:52Z. No head item 23 records carried both keys'
+      approval, and nothing merged.
+
+      #1201 has its ruling. At 20:38:39Z on 2026-12-06 the operator ruled
+      "Keep the candidates in draft pending converter measurements" and
+      moved the issue from the operator queue to `loom:blocked`: "candidates
+      stay draft until converter ENOB and INL/DNL are measured"
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/issues/1201#issuecomment-7464532662)),
+      with a `by=human` park record at 20:38:41Z. The resolution was
+      recorded on the issue at 21:46:08Z as option `defer`
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/issues/1201#issuecomment-7465541190)).
+      Read at 01:03:15Z: #1201 is open, labeled `loom:blocked` and last
+      updated 21:46:08Z on 2026-12-06. It no longer carries `loom:operator`.
+      The route the market key asks for has an answer, and the answer
+      defers the decision. `DR-007` stays `proposed` on `main`, §4's ENOB
+      and INL/DNL rows stay as `main` holds them, and this pass measured
+      nothing.
+
+      #103 has its ruling, and it is to wait. A resolution recorded on the
+      issue at 21:45:57Z on 2026-12-06 takes option `a`: "Wait still binds:
+      re-park #103 as loom:blocked naming the real prerequisite (supported
+      GND/VGND real-reference LVS method), keep the strict criterion"
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/issues/103#issuecomment-7465538186)).
+      The body's `by=human` park record at 20:38:30Z on 2026-12-06 names
+      that prerequisite. The Guide re-applied `loom:blocked` at 00:17:05Z
+      with a `by=guide` record at 00:16:38Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/issues/103#issuecomment-7467772734)).
+      Read at 01:01:11Z: #103 was open, labeled `loom:issue`, `loom:curated`
+      and `loom:important`, with no `loom:blocked`, and last updated
+      00:52:33Z, with no comment after the Guide's. The label events the
+      API returns for #103 end on 2026-10-05, as the Guide found, so the
+      step that dropped the label is not readable from the forge record.
+      Read again at 01:06:35Z: open, labeled `loom:building`, `loom:curated`
+      and `loom:important`, last updated 01:04:33Z, when a Builder step
+      claimed it
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/issues/103#issuecomment-7468525544)).
+      So #103 is in flight on a Builder step, under a ruling that says to
+      wait. This document labels nothing on #103 and does not say what that
+      step will land. Acceptance criterion 3 remains unmet and held on
+      #103, which is open.
+
+      `main` moved from `496bb558` to `74cb2d72` through #1243, merged
+      21:51:30Z on 2026-12-06 (`WORK_LOG.md` and `WORK_PLAN.md`), and #1244,
+      merged 22:55:52Z (`layout/comparator/pex/run_pex.py` and a new
+      `sim/tests/test_comparator_pex_record.py`). Neither touches this
+      document. #1244 removes the standing verdict from the comparator PEX
+      record writer and changes nothing under `layout/comparator/reports/`,
+      so the record item 3 of this section cites,
+      `layout/comparator/reports/20260906-152000-eace0b6/record.md`, and the
+      conclusion it quotes from that record are as they were.
+
+      The digest was edited seven more times between 19:32:08Z and 22:21:06Z
+      on 2026-12-06, by GitHub's edit times (read at 01:02:43Z, from a list
+      of 100 revisions that reaches back to 2026-08-24). Its "Last updated"
+      field reads 22:21:05Z, one second before the matching edit. It carries
+      the same two rows, #1049 and #1235, and "Released, not yet merged"
+      still reads "none". The #1049 row's reason now reads that merging
+      "ratifies the CDAC row-tolerance decisions in"
+      `spec/decision-records/DR-026-cdac-row-tolerance-decisions.md`
+      (not in this tree), and that "The ratification hold is active at head
+      `8cece854`.", a wording again different from the readings above.
+
+      Read in the same pass and found unchanged: all thirteen pages of
+      §2.2.7's table, fetched from 01:00:25Z to 01:00:27Z, match it in HTTP
+      status, bytes, SHA-256 and `Last-Modified`, so what §2.2.7 records is
+      still what they say; the three harness commits §2.2.7 records,
+      `408929052ca2`, `2ef5a86964b4` and `64299a0d8c8c` (`git ls-remote` at
+      01:00:41Z); #842, open at `fd591f8d`, labeled `loom:pr`, `MERGEABLE` /
+      `CLEAN` and last updated 13:59:02Z on 2026-12-06, so still no comment
+      follows the Judge's approval; #1049 at `8cece854` (`loom:pr`,
+      `loom:blocked`), `MERGEABLE` / `CLEAN`, and #1036 at `51de0d87`
+      (`loom:operator`), `CONFLICTING`, both read at 01:06:14Z; none of
+      `DR-026`, `DR-027` or `DR-028` on `main`; `DR-007` and `DR-029`, both
+      still `proposed`.
+
+      Eight open issues carry `loom:operator` at 01:00:45Z, where the
+      reading of the bullet above found twelve: #757, #836, #1014, #1099,
+      #1142, #1213, #1215 and #1239. #1201 is no longer among them. A search
+      of open issues at 01:04:31Z finds "reference span" only in this issue
+      and "3.496094" only in this issue, where the 20:41Z search on
+      2026-12-06 found it in none; the comment that reports that search
+      quotes the string. No other open issue matches either, so **Where the
+      second decision sits** reads the same for #842: the reference-span
+      decision has no issue of its own. This bullet adds itself and edits
+      nothing else, so no verdict moves, for the reasons the next bullet
+      gives.
     - **Why no verdict in this document moves.** The record is
       `proposed` and #842 is unmerged, so §2.2.2's row stays **PARTIAL**
       and item 12(a) stays open, as on `main`. The ruling is itself "not
