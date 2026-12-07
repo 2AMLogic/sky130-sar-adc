@@ -431,7 +431,10 @@ def write_record(
         f"weights {run_transfer.RATIFIED_BINARY_WEIGHTS}+"
         f"{run_transfer.RATIFIED_TERMINATION_WEIGHT}(term)="
         f"{run_transfer.RATIFIED_ARRAY_SIZE_PER_SIDE}/side). This is the "
-        "sampling-cap row's exact structural part; it is corner-invariant."
+        "sampling-cap row's exact structural part of the bench fragment; it is "
+        "corner-invariant. The fragment is compared with design/sar_adc_top.spice's "
+        "CDAC capacitor cards by sim/tests/test_cdac_fragment_design_parity.py, "
+        "not by this runner."
     )
     stimulus_verdict = f"PASS at all {len(rows)} corners" if stimulus_ok else "FAIL"
     a(

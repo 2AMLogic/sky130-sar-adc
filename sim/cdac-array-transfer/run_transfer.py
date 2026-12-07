@@ -388,12 +388,16 @@ def write_ratified_evidence(
         "wired directly into this testbench as `VREFP={vdd_val}`/`VREFN=0` at "
         "each corner's own supply point -- this record confirms the array "
         "correctly consumes that assumption, not that a reference-generator "
-        "circuit meets a tolerance (none is ratified). Grades "
-        "design/cdac/cdac_array.sch's own transfer characteristic against the "
-        "ratified LSB/array-size numbers: a corner-invariant structural check "
-        "of the DUT fragment's device sizing, plus a functional (monotonicity "
-        "+ polarity) check across every bound corner of the ratified corner "
-        "set. Distinct from, and does not supersede, this experiment's prior "
+        "circuit meets a tolerance (none is ratified). Checks the CDAC "
+        "bench fragment's transfer characteristic: a corner-invariant "
+        "structural census of the fragment's capacitors (the fragment is "
+        "compared with design/sar_adc_top.spice's CDAC cards by "
+        "sim/tests/test_cdac_fragment_design_parity.py), plus a functional "
+        "(monotonicity + polarity) check across every bound corner of the "
+        "ratified corner set. V_REF, differential LSB and electrical "
+        "sampling capacitance are declared gaps (issue #1021, "
+        "spec/decision-records/DR-026-cdac-row-tolerance-decisions.md, "
+        "proposed): this record does not grade them. Distinct from, and does not supersede, this experiment's prior "
         "pre-ratification record (that record's own claim predates "
         "ratification and stands unchanged; see sim/README.md's "
         "'Correction-supersession vs distinct-claim')."
@@ -431,7 +435,11 @@ def write_ratified_evidence(
         "violation) -- recorded regardless of pass/fail, per sim/README.md's "
         "per-row binding-corner convention."
     )
-    a(f"- **Overall**: {'PASS' if overall_ok else 'FAIL'}")
+    a(
+        f"- **Overall**: {'PASS' if overall_ok else 'FAIL'} for the structural "
+        "census and the monotonicity / polarity checks only. V_REF, differential "
+        "LSB and electrical sampling capacitance remain gaps (issue #1021, DR-026)."
+    )
     a("")
     a("## Per-corner monotonicity / polarity results")
     a("")

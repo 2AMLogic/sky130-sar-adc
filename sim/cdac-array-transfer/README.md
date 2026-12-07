@@ -44,6 +44,13 @@ are independent flags, not a superseding pair):
 python3 sim/cdac-array-transfer/run_transfer.py --ratified-record
 ```
 
+Three of the rows it is indexed for (`V_REF`, `LSB (differential)` and
+`Sampling cap (CDAC unit × array)`) are declared gaps (issue #1021, DR-026):
+the record it writes scopes its `Overall` to the structural census and the
+monotonicity / polarity checks and states those gaps. The census reads the
+bench fragment; `sim/tests/test_cdac_fragment_design_parity.py` compares that
+fragment's capacitors with `design/sar_adc_top.spice`.
+
 That is the cold-start invocation `sim/spec-coverage.json` indexes for those
 three spec rows; `sim/check_spec_coverage.py` checks this file still
 documents it verbatim.
