@@ -9109,8 +9109,10 @@ tracker already owns.
     - **Re-checked between 01:00Z and 01:07Z on 2026-12-07: the operator
       has ruled on #1201 and on #103, and #1121 is two heads further on
       with both keys withholding.** Times in this bullet are UTC. A time
-      without a date is on 2026-12-07; one with a date is as written. Each
-      earlier reading was true when written. `main` was `74cb2d72`.
+      with a date is as written. A time without one is on 2026-12-06 if it
+      is an evening time (19:00Z to 23:59Z) and on 2026-12-07 if it is
+      after midnight (00:00Z to 01:07Z); no undated time falls between.
+      Each earlier reading was true when written. `main` was `74cb2d72`.
 
       #1121's trail since the 19:28Z reading of the bullet above, heads and
       verdicts only. The Judge requested changes at `4ac76dfc` at 21:54:57Z
