@@ -184,7 +184,7 @@
     "        (a) lsb and sampling_cap are declared gaps pending proposed DR-026",
     "            (#1021). The record reports five-code level and interval errors, checks",
     "            the exact plate dimensions and array population, and reports",
-    "            charge-derived unit capacitance. DR-026 owns the grading decisions.",
+    "            normalized 500 ns VREFP charge. DR-026 owns the grading decisions.",
     "        (b) corners -- a RATIFIED methodology row no single measurement can",
     "            grade; the grader has no form deriving it from the campaigns'",
     "            corner matrices (klayout-tools#6969). Declared a gap; whether a",
@@ -399,7 +399,7 @@
       },
       {
         "id": "sampling_cap",
-        "gap": "The structural check verifies the 1.9000 um plate side and 512 positions per side. Charge-derived unit capacitance is informational. Proposed DR-026 (#1021) owns the choice of a structural grade or an electrical tolerance."
+        "gap": "The structural check verifies the 1.9000 um plate side and 512 positions per side. The normalized 500 ns VREFP charge is informational. Proposed DR-026 (#1021) owns the choice of a structural grade or an electrical tolerance."
       },
       {
         "id": "comparator_noise",

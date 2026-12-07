@@ -283,7 +283,7 @@ followed by the per-bench command in the table below. Each of those commands is 
 - Documented in: `sim/cdac-array-transfer/README.md`
 - Evidence: `sim/cdac-array-transfer/records/20261001-120402-d24f700.md`
 
-**`sim/cdac-array-transfer`** — The replay checks the applied reference and five-code transfer at nine corners and runs one structural census of the unit capacitors. The ideal-source readbacks check stimulus setup. Level and interval errors and charge-derived unit capacitance are informational (#1021).
+**`sim/cdac-array-transfer`** — The replay checks the applied reference and five-code transfer at nine corners and runs one structural census of the unit capacitors. The ideal-source readbacks check stimulus setup. Level and interval errors and normalized 500 ns VREFP charge are informational (#1021).
 
 - Testbench: `sim/cdac-array-transfer/testbench/klt/tb_body.spice`, `sim/cdac-array-transfer/testbench/tb_cdac_array_transfer.spice`, `sim/cdac-array-transfer/testbench/klt/request-graded.json`
 - Runner: `sim/cdac-array-transfer/run_klt_graded.py`
@@ -305,7 +305,7 @@ followed by the per-bench command in the table below. Each of those commands is 
 - Documented in: `sim/cdac-array-transfer/README.md`
 - Evidence: `sim/cdac-array-transfer/records/20261001-120402-d24f700.md`
 
-**`sim/cdac-array-transfer`** — The replay checks the applied reference and five-code transfer at nine corners and runs one structural census of the unit capacitors. The ideal-source readbacks check stimulus setup. Level and interval errors and charge-derived unit capacitance are informational (#1021).
+**`sim/cdac-array-transfer`** — The replay checks the applied reference and five-code transfer at nine corners and runs one structural census of the unit capacitors. The ideal-source readbacks check stimulus setup. Level and interval errors and normalized 500 ns VREFP charge are informational (#1021).
 
 - Testbench: `sim/cdac-array-transfer/testbench/klt/tb_body.spice`, `sim/cdac-array-transfer/testbench/tb_cdac_array_transfer.spice`, `sim/cdac-array-transfer/testbench/klt/request-graded.json`
 - Runner: `sim/cdac-array-transfer/run_klt_graded.py`
@@ -327,7 +327,7 @@ followed by the per-bench command in the table below. Each of those commands is 
 - Documented in: `sim/cdac-array-transfer/README.md`
 - Evidence: `sim/cdac-array-transfer/records/20261001-120402-d24f700.md`
 
-**`sim/cdac-array-transfer`** — The replay checks the applied reference and five-code transfer at nine corners and runs one structural census of the unit capacitors. The ideal-source readbacks check stimulus setup. Level and interval errors and charge-derived unit capacitance are informational (#1021).
+**`sim/cdac-array-transfer`** — The replay checks the applied reference and five-code transfer at nine corners and runs one structural census of the unit capacitors. The ideal-source readbacks check stimulus setup. Level and interval errors and normalized 500 ns VREFP charge are informational (#1021).
 
 - Testbench: `sim/cdac-array-transfer/testbench/klt/tb_body.spice`, `sim/cdac-array-transfer/testbench/tb_cdac_array_transfer.spice`, `sim/cdac-array-transfer/testbench/klt/request-graded.json`
 - Runner: `sim/cdac-array-transfer/run_klt_graded.py`

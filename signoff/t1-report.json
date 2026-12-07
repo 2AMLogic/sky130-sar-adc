@@ -342,7 +342,7 @@
           },
           {
             "id": "sampling_cap",
-            "gap": "The structural check verifies the 1.9000 um plate side and 512 positions per side. Charge-derived unit capacitance is informational. Proposed DR-026 (#1021) owns the choice of a structural grade or an electrical tolerance."
+            "gap": "The structural check verifies the 1.9000 um plate side and 512 positions per side. The normalized 500 ns VREFP charge is informational. Proposed DR-026 (#1021) owns the choice of a structural grade or an electrical tolerance."
           },
           {
             "id": "corners",
