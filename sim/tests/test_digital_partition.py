@@ -8,6 +8,7 @@ committed repo artifacts."""
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import json
 import math
@@ -24,6 +25,7 @@ sys.path.insert(0, str(SIM_DIR / "digital-partition"))
 
 from harness import corners as corners_mod, klt_sim  # noqa: E402
 import provenance_fixture  # noqa: E402
+from report import generate  # noqa: E402
 import digital_area as da  # noqa: E402
 import digital_char as dc  # noqa: E402
 import digital_report as dr  # noqa: E402
@@ -1053,39 +1055,50 @@ class TestReportAndEnvelope(unittest.TestCase):
         (td / "sim/digital-partition/records/LATEST").write_text("R1.md\n")
         camp = {"summary": synthetic_campaign(meets), "pins": {"digital partition netlist sha256": "sha256:x"}}
         (td / "sim/digital-partition/runs/R1/campaign.json").write_text(json.dumps(camp))
-        return camp
+        return dr.latest_record(td)
 
     def test_no_record_states_the_gap(self):
         with tempfile.TemporaryDirectory() as td:
-            text = dr.render(Path(td))
+            selection = dr.latest_record(Path(td))
+            text = dr.render(selection)
+            with self.assertRaises(ValueError):
+                dr.build_envelope(selection, "sha256:abc")
         self.assertIn("no digital characterization record minted", text)
         self.assertIn("unmeasured", text)
 
     def test_report_distinguishes_digital_from_adc_capability(self):
         with tempfile.TemporaryDirectory() as td:
-            self.make_repo(Path(td))
-            text = dr.render(Path(td))
+            text = dr.render(self.make_repo(Path(td)))
         self.assertIn("is not the ADC's", text)
         self.assertIn("records/R1.md", text)
         self.assertIn("MET", text)
 
     def test_unmet_campaign_reports_reasons_and_refuses_envelope(self):
         with tempfile.TemporaryDirectory() as td:
-            self.make_repo(Path(td), meets=False)
-            text = dr.render(Path(td))
+            selection = self.make_repo(Path(td), meets=False)
+            text = dr.render(selection)
             self.assertIn("NOT MET", text)
             self.assertIn("unmet:", text)
             with self.assertRaises(ValueError):
-                dr.build_envelope(Path(td), "sha256:abc")
+                dr.build_envelope(selection, "sha256:abc")
 
     def test_envelope_shape_when_met(self):
         with tempfile.TemporaryDirectory() as td:
-            self.make_repo(Path(td))
-            env = dr.build_envelope(Path(td), "sha256:abc")
+            env = dr.build_envelope(self.make_repo(Path(td)), "sha256:abc")
         self.assertEqual(env["kind"], "generic")
         self.assertEqual(env["status"], "pass")
         self.assertEqual(env["source"], dr.DOC_REL)
         self.assertEqual(env["provenance"]["input"]["content_hash"], "sha256:abc")
+
+    def test_render_and_envelope_follow_the_selection_not_the_pointer(self):
+        """Neither reads `records/LATEST`: both describe the campaign they
+        were handed even after a re-mint moved the pointer (#1252)."""
+        with tempfile.TemporaryDirectory() as td:
+            selection = self.make_repo(Path(td))
+            (Path(td) / "sim/digital-partition/records/LATEST").write_text("GONE.md\n")
+            self.assertIn("records/R1.md", dr.render(selection))
+            env = dr.build_envelope(selection, "sha256:abc")
+        self.assertIn("sim/digital-partition/records/R1.md", "\n".join(env["_comment"]))
 
     def test_partition_hash_ignores_analog_only_edits(self):
         text = (REPO / "design/sar_adc_top.spice").read_text()
@@ -1116,6 +1129,153 @@ class TestReportAndEnvelope(unittest.TestCase):
         stale = json.loads(json.dumps(camp))
         stale["summary"]["area"]["sources"]["composition"]["origins_um"]["top_glue"] = {"x": 0, "y": 0}
         self.assertTrue(any("composed placement" in p for p in dr.freshness_problems(stale, REPO)))
+
+
+class TestCliSelection(unittest.TestCase):
+    """`sim/report/generate.py` selects the digital campaign once per
+    invocation (#1252). An evidence re-mint can advance `records/LATEST` while
+    a report is being written; the freshness check, the rendered document and
+    the envelope must then all keep describing the campaign that was selected,
+    never a later one."""
+
+    ANALOG_DOC = "# analog characterization report (fixture)\n"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.area = dict(da.derive(REPO))
+        cls.pin = dr.partition_netlist_sha((REPO / "design/sar_adc_top.spice").read_text())
+
+    def setUp(self):
+        td = tempfile.TemporaryDirectory()
+        self.addCleanup(td.cleanup)
+        self.repo = Path(td.name)
+        self.exp = self.repo / "sim/digital-partition"
+        (self.exp / "records").mkdir(parents=True)
+        (self.exp / "runs").mkdir()
+        (self.repo / "docs").mkdir()
+        (self.repo / "signoff/evidence").mkdir(parents=True)
+        (self.repo / "design").mkdir()
+        (self.repo / "design/sar_adc_top.spice").symlink_to(REPO / "design/sar_adc_top.spice")
+        (self.repo / "layout").symlink_to(REPO / "layout", target_is_directory=True)
+        (self.repo / "docs/characterization-report.md").write_text(self.ANALOG_DOC)
+        self.report = self.repo / "docs/characterization-report-digital.md"
+        self.envelope = self.repo / "signoff/evidence/digital-characterization.generic.json"
+
+    def mint(self, rid: str, meets: bool, supersedes="(none)", pointer=True, pin=None):
+        """Commit one campaign record the way `mint_record()` does: the
+        campaign under `runs/<rid>/`, the record under `records/` and, unless
+        `pointer` is false, `records/LATEST` naming it. The campaign carries
+        the repo's current partition-netlist pin and routed-layout sources, so
+        it is fresh."""
+        camp = {"summary": {**synthetic_campaign(meets), "area": self.area},
+                "pins": {"digital partition netlist sha256": self.pin if pin is None else pin}}
+        (self.exp / "runs" / rid).mkdir()
+        (self.exp / "runs" / rid / "campaign.json").write_text(json.dumps(camp))
+        (self.exp / "records" / f"{rid}.md").write_text(
+            f"- **Record ID**: {rid}\n- **Supersedes**: {supersedes}\n")
+        if pointer:
+            (self.exp / "records/LATEST").write_text(f"{rid}.md\n")
+        return camp
+
+    def cli(self, argv, remint=None):
+        """Run the real `generate.main(argv)` against the fixture repo. The
+        analog-report stages are stubbed; they never read the digital
+        campaign. `remint()` runs once the digital document has been rendered
+        and before the envelope is built from it, standing in for a re-mint
+        that lands mid-invocation. Returns `(exit status, stdout, stderr,
+        record ids selected)`."""
+        latest, render, selected = dr.latest_record, dr.render, []
+
+        def select(repo):
+            got = latest(repo)
+            selected.append(None if got is None else got[0])
+            return got
+
+        def render_then_remint(selection):
+            text = render(selection)
+            if remint is not None:
+                remint()
+            return text
+
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.ExitStack() as stack:
+            for name, value in (("REPO_ROOT", self.repo),
+                                ("REPORT_PATH", self.repo / "docs/characterization-report.md"),
+                                ("DIGITAL_REPORT_PATH", self.report),
+                                ("DIGITAL_ENVELOPE_PATH", self.envelope)):
+                stack.enter_context(mock.patch.object(generate, name, value))
+            stack.enter_context(mock.patch.object(generate, "check_freshness", return_value=[]))
+            stack.enter_context(mock.patch.object(generate, "render_report", return_value=self.ANALOG_DOC))
+            stack.enter_context(mock.patch.object(generate.plots, "check", return_value=[]))
+            stack.enter_context(mock.patch.object(dr, "latest_record", select))
+            stack.enter_context(mock.patch.object(dr, "render", render_then_remint))
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = generate.main(argv)
+        return rc, out.getvalue(), err.getvalue(), selected
+
+    def test_a_re_mint_landing_after_selection_cannot_lend_its_met_checklist(self):
+        """A is selected with its checklist unmet; B (passing) lands once A's
+        document is rendered and before the envelope is built. No envelope
+        may name B over A's report."""
+        self.mint("A", meets=False)
+        rc, _, err, selected = self.cli(["--write-envelope"], remint=lambda: self.mint("B", meets=True))
+        self.assertEqual(rc, 1, err)
+        self.assertFalse(self.envelope.exists())
+        self.assertIn("refusing to write the digital envelope: campaign does not meet", err)
+        doc = self.report.read_text()
+        self.assertIn("records/A.md", doc)
+        self.assertIn("NOT MET", doc)
+        self.assertEqual((self.exp / "records/LATEST").read_text(), "B.md\n")
+        self.assertEqual(selected, ["A"])
+
+    def test_envelope_names_the_selected_campaign_and_hashes_its_report(self):
+        """B (passing) is selected; an unmet A lands once B's document is
+        rendered. The envelope still names B and hashes that document."""
+        self.mint("B", meets=True)
+        rc, _, err, selected = self.cli(["--write-envelope"], remint=lambda: self.mint("A", meets=False))
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(selected, ["B"])
+        self.assertEqual((self.exp / "records/LATEST").read_text(), "A.md\n")
+        doc = self.report.read_text()
+        self.assertIn("records/B.md", doc)
+        env = json.loads(self.envelope.read_text())
+        comment = "\n".join(env["_comment"])
+        self.assertIn("sim/digital-partition/records/B.md", comment)
+        self.assertNotIn("records/A.md", comment)
+        self.assertEqual(env["status"], "pass")
+        self.assertEqual(env["provenance"]["input"]["content_hash"],
+                         "sha256:" + hashlib.sha256(doc.encode()).hexdigest())
+
+    def test_no_record_states_the_gap_and_refuses_the_envelope(self):
+        rc, _, err, _ = self.cli(["--write"])
+        self.assertEqual(rc, 0, err)
+        rc, _, err, _ = self.cli(["--check"])
+        self.assertEqual(rc, 0, err)
+        self.assertIn("no digital characterization record minted", self.report.read_text())
+        rc, _, err, selected = self.cli(["--write-envelope"])
+        self.assertEqual(selected, [None])
+        self.assertEqual(rc, 1, err)
+        self.assertIn("refusing to write the digital envelope: no digital characterization record", err)
+        self.assertFalse(self.envelope.exists())
+
+    def test_superseded_selected_record_is_refused_before_anything_is_written(self):
+        self.mint("A", meets=True)
+        self.mint("B", meets=True, supersedes="A", pointer=False)
+        rc, _, err, selected = self.cli(["--write-envelope"])
+        self.assertEqual(selected, ["A"])
+        self.assertEqual(rc, 1, err)
+        self.assertIn("[digital] A.md has been superseded by B.md", err)
+        self.assertFalse(self.report.exists())
+        self.assertFalse(self.envelope.exists())
+
+    def test_changed_pin_is_refused_before_anything_is_written(self):
+        self.mint("A", meets=True, pin="sha256:deadbeef")
+        rc, _, err, selected = self.cli(["--write-envelope"])
+        self.assertEqual(selected, ["A"])
+        self.assertEqual(rc, 1, err)
+        self.assertIn("[digital] digital partition netlist changed since the campaign", err)
+        self.assertFalse(self.report.exists())
+        self.assertFalse(self.envelope.exists())
 
 
 if __name__ == "__main__":
