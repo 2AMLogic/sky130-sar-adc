@@ -27,9 +27,14 @@ inventing a tolerance (CLAUDE.md: agents do not choose spec tolerances):
                cu_elec = |q_vrefp| / (vdd * S), where q_vrefp integrates
                the reference charge drawn during redistribution and S is
                the exact charge-equivalent switched-unit count derived in
-               SWITCHED_UNITS_EQ below. Its deviation from the ratified
-               "C_u ~= 8.66 fF" has no ratified tolerance either, so it
-               grades nothing and feeds the same decision record.
+               SWITCHED_UNITS_EQ below. It is a 500 ns charge-transfer
+               figure, not a per-corner unit capacitance: the pinned
+               deck's MiM unit is 8.4050 fF at every corner and
+               temperature, so the spread is switch charge injection,
+               crowbar and leakage. The ratified "C_u ~= 8.66 fF" is the
+               legacy drawn-area estimate, not the deck's device. No
+               tolerance is ratified, so it grades nothing and feeds the
+               same decision record.
 
 Usage:
     python3 sim/cdac-array-transfer/run_klt_graded.py --record
@@ -459,10 +464,16 @@ def write_record(
         "units, charge drawn = C_u*vdd*sw*(1 - sw/512) -- the floating top "
         "plate's redistribution returns the rest), so cu_elec = "
         f"|q_vrefp|/(vdd*{SWITCHED_UNITS_EQ:.9f}). Measured range "
-        f"{cu_min:.4f} - {cu_max:.4f} fF vs the ratified `C_u ~= 8.66 fF` "
-        "(design estimate). The integral includes reference current throughout "
-        "the 500 ns transient. The individual contributions of capacitive charge, "
-        "switching current and leakage have not been isolated."
+        f"{cu_min:.4f} - {cu_max:.4f} fF. This is a 500 ns charge-transfer "
+        "figure, not a per-corner unit capacitance: the pinned deck's MiM unit "
+        "(continuous model, area-only, no tc1/tc2, identical nominal cap "
+        "parameters in every FET-corner section) is 8.4050 fF "
+        "(4.3034 pF per side) at all nine points, so the whole spread is "
+        "non-capacitive -- switch channel-charge injection, crowbar and "
+        "leakage, which have not been isolated. The ratified "
+        "`C_u ~= 8.66 fF` is the legacy drawn-area estimate (DR-019), 3.08% "
+        "above the deck's 8.4050 fF, and is not the device this deck "
+        "instantiates; the figure is therefore not compared against it."
     )
     if note:
         a(f"- **Note**: {note}")
@@ -504,7 +515,7 @@ def write_record(
     a("")
     a("## Per-corner results")
     a("")
-    a("| corner-id | vref_ratio (status) | v_vrefn V (status) | LSB derived mV | max interval error % | cu_elec fF | monotonic | polarity | min gap V |")
+    a("| corner-id | vref_ratio (status) | v_vrefn V (status) | LSB derived mV | max interval error % | cu_elec fF (500 ns charge transfer) | monotonic | polarity | min gap V |")
     a("|---|---|---|---|---|---|---|---|---|")
     for r in rows:
         a(

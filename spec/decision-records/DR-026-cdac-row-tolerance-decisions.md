@@ -39,16 +39,35 @@ Both remain declared gaps in `sim/spec-coverage.json` pending a decision.
   OAT points, each corner's maximum relative interval error ranged from
   0.012% to 0.191%. Both statistics describe CDAC levels with zero
   mismatch draws.
-- An electrical unit-cap observable exists: the reference charge integral
-  `q_vrefp` divided by the exact switched-unit equivalent of the five-code
-  set (641.990234375 positions; derivation in
+- An electrical charge-transfer observable exists: the reference charge
+  integral `q_vrefp` divided by the exact switched-unit equivalent of the
+  five-code set (641.990234375 positions; derivation in
   `sim/cdac-array-transfer/run_klt_graded.py`) gives `cu_elec` =
-  8.59–8.75 fF at eight of nine corners and 9.54 fF at `tt_125c_1.80v`,
-  against the ratified "C_u ≈ 8.66 fF" (itself an "≈" figure). The 500 ns integral includes current during switching and after
-  settling. An independent leakage measurement would be needed to quantify
-  its contribution at 125 °C. The grid varies FET corner, temperature and
-  supply. The PDK has a separate MiM corner axis, with ±11% variation in
-  the area coefficient. This batch did not sweep that axis.
+  8.59–8.75 fF at eight of nine corners and 9.54 fF at `tt_125c_1.80v`.
+  The correct reference is **not** the ratified "C_u ≈ 8.66 fF": that is
+  the legacy area-plus-perimeter drawn-area estimate (DR-019), and the
+  `tt`/`ss`/`ff`/`sf`/`fs` sections of the pinned deck do not instantiate
+  it. They include `continuous/models_capacitors.spice`, whose
+  `cap_mim_m3_1` is area-only with `wc = w + 0.15 µm`, giving
+  2.000 fF/µm² × 2.0500² µm² = **8.4050 fF** (4.3034 pF per 512-position
+  side) for the ratified 1.9000 µm plate; the ratified estimate is 3.08%
+  above it. Against 8.4050 fF every corner reads high, by +2.23% at
+  `tt_-40c_1.80v` to +13.46% at `tt_125c_1.80v`. The continuous model has no
+  `tc1`/`tc2` and every FET-corner section includes the same nominal cap
+  parameters, so the unit capacitance is 8.4050 fF at all nine points and
+  the whole 8.59–9.54 fF spread is non-capacitive. `cu_elec` is therefore a
+  500 ns charge-transfer figure (switch channel-charge injection, crowbar
+  and leakage through the bottom-plate nfet/pfet pairs), not a per-corner
+  unit capacitance. The five process corners at 27 °C/1.80 V span only
+  8.6062–8.7467 fF while the step to 125 °C reaches 9.5367 fF, consistent
+  with a leakage contribution; the committed runs do not isolate it, and an
+  independent leakage measurement would be needed to quantify it. The grid
+  varies FET corner, temperature and supply. The PDK has a separate MiM
+  corner axis (`ll`/`hl` and `hh`/`lh`) that this batch did not sweep. It
+  moves `sw_cap_mim_ca` by −11.0% / +11.5% (1.780 / 2.230 fF/µm²) and
+  `sw_cap_mim_dw` by ∓0.095 µm of plate skew (`wc` 1.9550 / 2.1450 µm), so the
+  unit capacitance spans 6.8032 fF (−19.1%) to 10.2603 fF (+22.1%) against
+  8.4050 fF, not ±11%.
   [DR-017, MiM model and corner coverage](DR-017-on-die-decoupling-budget.md)
 
 ## Decision
@@ -82,8 +101,9 @@ from them.
    structural values (plate side 1.9000 µm, 512 positions/side — already
    machine-checked by `run_transfer.check_structural_sizing()` inside the
    graded record) and the electrical `cu_elec` stays informational. The
-   ratified row's "≈ 8.66 fF" is a design estimate, not a measurement
-   target; no band is invented around an "≈".
+   ratified row's "≈ 8.66 fF" is a design estimate (the DR-019 drawn-area
+   formula; the pinned deck's device is 8.4050 fF, 3.08% lower), not a
+   measurement target; no band is invented around an "≈".
 2. **Characterize the unit device electrically.** Probe a single sky130 MiM
    plate at a stated bias with a 1 MHz small-signal AC current. Derive
    capacitance from the imaginary part of its admittance and sweep the
@@ -120,8 +140,9 @@ notes. Issue #1021 owns the separate `V_REF` evidence gap.
   until a budget and converter threshold evidence exist. Neither option
   gives the five-code request an LSB row tag.
 - Under sampling-cap option 1, cite structural and layout evidence. The
-  nominal plate capacitances sum to about 4.43 pF per side
-  (512 × 8.66 fF). Input-pin loading requires its own acquisition conditions
+  ratified drawn-area estimate sums to about 4.43 pF per side
+  (512 × 8.66 fF); the pinned deck's device gives 4.3034 pF per side
+  (512 × 8.4050 fF). Input-pin loading requires its own acquisition conditions
   and measurement.
 
 ## Open items
@@ -138,7 +159,8 @@ notes. Issue #1021 owns the separate `V_REF` evidence gap.
   · [GF180 reference requirement](https://github.com/2AMLogic/gf180-sar-adc/blob/3ae167c2/spec/decision-records/DR-0002-reference-source.md)
 - If an electrical grade is pursued, separate capacitive charge, switching
   current and leakage in the 500 ns integral before attributing the 125 °C
-  deviation or exempting a corner.
+  charge-transfer excursion (the unit capacitance itself is temperature-
+  invariant in this deck) or exempting a corner.
 - Whether the `mono_step_*` monotonicity checks should eventually carry
   `spec_row` tags of their own row rather than grading nothing — a spec-taxonomy
   question (there is no "monotonicity" row), settled only if the operator

@@ -7799,13 +7799,18 @@ tracker already owns.
       `512/side` across the 100 capacitor instances in the five differential
       copies. Separately, the replay's `|q_vrefp| / (vdd × 641.990234375)`
       (the reference charge magnitude divided by the corner supply voltage
-      times `641.990234375` equivalent switched positions) gives informational
-      `cu_elec` of `8.5926–8.7467 fF`
+      times `641.990234375` equivalent switched positions) gives an
+      informational 500 ns charge-transfer figure, `cu_elec`, of
+      `8.5926–8.7467 fF`
       at eight corners (`8.59–8.75 fF` in the record's rounded text) and
-      `9.5367 fF` (`9.54 fF`) at `tt_125c_1.80v` against the ratified
-      `C_u ≈ 8.66 fF` design estimate, without isolating capacitive charge,
-      switching current and leakage in the 500 ns integral or sweeping the
-      PDK's separate MiM corner axis. Its two ranked options are (1,
+      `9.5367 fF` (`9.54 fF`) at `tt_125c_1.80v`. It is not a per-corner unit
+      capacitance: the pinned deck's MiM unit is `8.4050 fF`
+      (`4.3034 pF` per side) at every corner and temperature, so the spread
+      is non-capacitive (switch charge injection, crowbar, leakage, not
+      isolated from one another), and the ratified `C_u ≈ 8.66 fF` is the
+      legacy drawn-area estimate, `3.08%` above the deck's device. The PDK's
+      separate MiM corner axis, not swept, spans `6.8032 fF` (`−19.1%`) to
+      `10.2603 fF` (`+22.1%`) on the unit capacitance. Its two ranked options are (1,
       recommended) "structural-only grade" (leaving `cu_elec` informational)
       or (2) "Characterize the unit device electrically" via a 1 MHz
       small-signal AC probe across MiM corners against an independent design
