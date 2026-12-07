@@ -9,8 +9,15 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 
 ## Entries
 
+### 2026-12-07
+
+- **PR #1247**: fix(sim): count decided points in the regen-corners binding label
+- **PR #1246**: fix(sim): drop built-in latch diagnosis from regen-corners reports
+
 ### 2026-12-06
 
+- **PR #1244**: fix: publish comparator PEX offset percentages without a verdict
+- **Issue #621** (closed): Coherent-sine capture: root-cause the single +438 LSB outlier (conversion 9) and add a per-code outlier check to the validity gate
 - **PR #1241**: docs: record #1121's four later heads, the EE key's two approvals and the digest's later edits
 - **PR #1242**: docs: correct digest edit intervals in the Challenge 4 proposal
 - **PR #1238**: docs: record the operator ruling on #842 and the open reference-span decision
@@ -608,14 +615,4 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 - **Issue #563** (closed): Persist klt yield samples document so item-6 yield envelopes are freshness-pinnable
 - **PR #565**: docs: refresh README status against current evidence
 - **Issue #560** (closed): docs: refresh README status against existing layout, conversion and ratified spec evidence
-
-### 2026-10-07
-
-- **PR #559**: test: PDK-free unit tests for sar-sequencer-behavioral runner
-- **Issue #557** (closed): test: add PDK-free unit tests for sar-sequencer-behavioral runner
-
-### 2026-10-07
-
-- **PR #553**: ci: run on GitHub-hosted runners; the shared self-hosted runner is retired
-- **PR #554**: docs(chipalooza): record #103/klayout-tools#2722 state as of 2026-10-07 in §7 Item 1 (Part of #121)
 

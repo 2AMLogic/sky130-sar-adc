@@ -1,13 +1,13 @@
 # Work Plan
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-06T21:01:25Z (snapshot; compare against live labels)_
+_Generated: 2026-12-07T05:47:10Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
+- **#842**: docs(spec): state PDK-sourced absolute limits in DR-026 and report them in the proposal *(held: champion ratification hold)*
 - **#1049**: Record CDAC stimulus and transfer checks and declare three spec coverage gaps *(held: EE ratification review request-changes on head 2d4061d; DR-026 (proposed, spec gate) needs operator ruling; earlier disclosure flag unresolved)*
-- **#1235**: chore(loom): resync installed Loom to v0.20.95 *(held: champion merge-risk hold)*
 
 ## Very Important
 
@@ -20,7 +20,7 @@ Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human 
 `loom:important`; taken before unlabelled work.
 
 - **#103**: T1 item 2 (layout): top-level SAR ADC layout assembly *(held)*
-- **#121**: [Epic #542] 4B — Chipalooza Challenge #4 (Sky130) brief document + sign-off *(held)*
+- **#121**: [Epic #542] 4B — Chipalooza Challenge #4 (Sky130) brief document + sign-off
 - **#729**: Triage klt 0.8.0 DRC violations on top-level streams (blocks layout pin bump) *(held)*
 - **#734**: Bump layout/requirements.txt to klt 0.8.0 and re-run layout flows *(held)*
 - **#743**: T1 item 3 (DRC): repoint manifest items 3/4/11 from the superseded 2026-10-01 stream to reports/LATEST and regrade *(held)*
@@ -35,7 +35,7 @@ Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human 
 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-_None._
+- **#1249**: Remove 4 ruff-flagged dead lines in sim drivers: unread ekey/baseline_id locals in run_handoff.py, unused subprocess and mock imports
 
 ## Issues with Open PRs (Not Dispatchable)
 
@@ -49,6 +49,7 @@ _None._
 
 Issues currently being built (`loom:building`).
 
+- **#121**: [Epic #542] 4B — Chipalooza Challenge #4 (Sky130) brief document + sign-off
 - **#680**: layout/sar-sequencer: sar_sequencer.v is stale against design/sar_sequencer.sch (since #263); regenerate and re-run flows
 - **#773**: Restate 53 stale proposal citations after the sar_sequencer regeneration (PR #772)
 - **#811**: Re-run multi-corner/MC sim records via klt sim under open_pdks f6eeac7 as superseding records (#709 split)
@@ -61,22 +62,23 @@ Issues currently being built (`loom:building`).
 PRs waiting on Judge (`loom:review-requested`).
 
 - **#1121**: fix(cdac): correct Monte Carlo bit weighting and verify the single-array campaign inputs (DR-028)
+- **#1248**: chore(loom): resync installed Loom to v0.20.101
+- **#1250**: docs: record the #1201 and #103 rulings and #1121's two later heads in the Challenge 4 proposal
 
 ## Approved (Awaiting Merge)
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
 - **#798**: sim: re-mint digital-partition campaign for met2 re-routed sar_sequencer
-- **#842**: docs(spec): state PDK-sourced absolute limits in DR-026 and report them in the proposal — closes #834
+- **#842**: docs(spec): state PDK-sourced absolute limits in DR-026 and report them in the proposal — closes #834 *(held: champion ratification hold)*
 - **#1049**: Record CDAC stimulus and transfer checks and declare three spec coverage gaps *(held: EE ratification review request-changes on head 2d4061d; DR-026 (proposed, spec gate) needs operator ruling; earlier disclosure flag unresolved)*
-- **#1235**: chore(loom): resync installed Loom to v0.20.95 *(held: champion merge-risk hold)*
 
 ## Proposed
 
 Issues carrying `loom:curated`.
 
 - **#103**: T1 item 2 (layout): top-level SAR ADC layout assembly *(curated)* *(held)*
-- **#121**: [Epic #542] 4B — Chipalooza Challenge #4 (Sky130) brief document + sign-off *(curated)* *(held)*
+- **#121**: [Epic #542] 4B — Chipalooza Challenge #4 (Sky130) brief document + sign-off *(curated)*
 - **#428**: Operator hand-off: create the 'main: required status checks' ruleset that arms the base-freshness guard (from #422 / PR #425) *(curated)* *(held)*
 - **#680**: layout/sar-sequencer: sar_sequencer.v is stale against design/sar_sequencer.sch (since #263); regenerate and re-run flows *(curated)*
 - **#734**: Bump layout/requirements.txt to klt 0.8.0 and re-run layout flows *(curated)* *(held)*
@@ -93,16 +95,15 @@ Issues carrying `loom:curated`.
 - **#1213**: Verify the differential input reference in the embedded comparator AC noise bench *(curated)* *(held)*
 - **#1215**: Preserve earlier simulation reports when a stale-report fingerprint repeats *(curated)* *(held)*
 - **#1239**: Correct the first digest edit interval in Challenge 4 proposal item 23 *(curated)* *(held)*
+- **#1245**: Make the regen-corners binding-corner label match the corners it is chosen from *(curated)* *(held)*
 
 ## Proposed (Architect / Hermit)
 
-- **#121**: [Epic #542] 4B — Chipalooza Challenge #4 (Sky130) brief document + sign-off *(architect)* *(held)*
+- **#121**: [Epic #542] 4B — Chipalooza Challenge #4 (Sky130) brief document + sign-off *(architect)*
 - **#903**: refactor(chipalooza): check_proposal_citations.py is now 6617 lines / 37 checks — take #321's deferred split and registry *(hermit)* *(held)*
 - **#924**: Remove dead duplicate import os / SETTLE assignment in the two SDF testbenches (needs an evidence re-mint) *(hermit)* *(held)*
 - **#928**: Collapse the four digital-functional cocotb benches to two: the SDF variants are 296 duplicated lines of the zero-delay originals *(hermit)* *(held)*
 - **#929**: Execute the #820 follow-up: klt 0.9.2 ships `klt evidence claims`, but the swap is vacuous on this repo's records *(hermit)* *(held)*
-- **#1083**: Remove the obsolete latch diagnosis from regen-corners reports *(hermit)* *(held)*
-- **#1142**: Remove the fixed floorplan verdict from comparator PEX offset reports *(hermit)* *(held)*
 
 ## Epics
 
@@ -115,12 +116,12 @@ Issues carrying `loom:curated`.
 | Operator merge-risk holds | 2 |
 | Very important | 1 |
 | Important | 11 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 6 |
-| Held, no other bucket | 19 |
-| PRs awaiting review | 1 |
-| Approved PRs awaiting merge | 4 |
-| Curated | 18 |
-| Architect / Hermit proposals | 7 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 1 |
+| In Progress (`loom:building`) | 7 |
+| Held, no other bucket | 20 |
+| PRs awaiting review | 3 |
+| Approved PRs awaiting merge | 3 |
+| Curated | 19 |
+| Architect / Hermit proposals | 5 |
 | Active epics | 1 |
 <!-- guide:plan-body:end -->
