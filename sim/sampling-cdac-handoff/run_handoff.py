@@ -1601,7 +1601,6 @@ def verdict_lines(
         bt_txt = "no companion bit-trial record supplied (--bit-trial-record)"
         if bt_by_corner is not None:
             tkey = "t99_ns"
-            ekey = "pend_fast_err_mv" if stat == "fast" else "pend_slow_err_mv"
             valid = [
                 (cid, r) for cid, rows in bt_by_corner.items() for r in rows
                 if r.get(tkey) is not None
@@ -1851,7 +1850,6 @@ def write_candidate_record(
         "diff err @ fast (mV) | diff err @ slow (mV) |",
         "|---|---|---|---|---|",
     ]
-    baseline_id = corners_mod.corner_id("tt", 27.0, VDD)
     for code_name, row in control.items():
         lines.append(
             f"| `{code_name}` | {_fmt_mv(row.get('fast_p_err_mv'))} | "
