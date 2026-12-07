@@ -33,7 +33,13 @@ Challenge #4's harness is developed from. The six pages are byte-unchanged
 and no §4 verdict moves. In both predecessors the padframe fixes the slot's pin
 count and the wrapper exposes one switched supply per rail. `VINP`, `VINN` and
 `VCM` use three dedicated pins. If both references also need dedicated pins,
-the ADC needs five, above the published ceiling of three.**
+the ADC needs five, above the published ceiling of three. Update
+2026-12-06: §2.2.7 re-fetches all twelve pages. `rules-4.html` is
+byte-unchanged; five other pages were republished on 2026-12-05, after the
+proposal period closed, and the new Design Status page counts 44 accepted
+proposals against up to 18 places on the harness chip. Every passage the
+earlier passes quoted is still on its page, no §2 figure moves and no §4
+verdict moves.**
 
 **Source repository**: `2AMLogic/sky130-sar-adc` (`visibility: public`,
 flipped 2026-08-25 per Epic #542 Phase 4A — confirmed via `gh repo view`
@@ -699,6 +705,154 @@ Challenge #2's 18 of 38 is one outcome, not a forecast.
 §2.2.5's finding that of the pages fetched only the FAQ carries a "voltage
 reference specification" still holds: none of the six pages above carries
 one.
+
+### 2.2.7 Sixth reconciliation pass (2026-12-06): five pages republished after the proposal period closed
+
+Issue #121 acceptance criterion 4, sixth pass. The fifth pass re-fetched the
+twelve pages on 2026-12-04 and found each unchanged. All twelve were fetched
+again on 2026-12-06 from `https://opencircuitdesign.com/chipalooza/`, and one
+page more: `challenge-4.html` now links a Design Status page from its third
+card. The server's `Last-Modified` for five of the twelve reads 2026-12-05,
+so they were republished between the two passes. `rules-4.html` is not one of
+them. They are third-party and mutable; the figures below are what they said
+on 2026-12-06, not a pinned record.
+
+| Page | Reached from | HTTP | Bytes | SHA-256 prefix | Server `Last-Modified` (GMT) |
+|---|---|---|---:|---|---|
+| `rules-4.html` | §2.2.1 | 200 | 13 704 | `120db18a` | Mon, 09 Nov 2026 18:49:58 |
+| `challenge-4.html` | §2.2.4 | 200 | 4 826 | `fefa820a` | Sat, 05 Dec 2026 19:59:40 |
+| `get-involved.html` | §2.2.3 | 200 | 4 147 | `13bef146` | Sat, 05 Dec 2026 19:59:13 |
+| `index.html` | §2.2.4 | 200 | 8 194 | `89bc92d3` | Sat, 05 Dec 2026 19:59:13 |
+| `schedule-4.html` | `challenge-4.html`, "Timeline" card | 200 | 3 118 | `2bb42584` | Sat, 05 Dec 2026 19:59:13 |
+| `faq.html` | `index.html`, site navigation | 200 | 15 787 | `296a19f4` | Sun, 23 Aug 2026 22:09:26 |
+| `challenge-2.html` | `challenge-4.html`, `get-involved.html`, `index.html`, `faq.html` | 200 | 4 698 | `5d3dcfcd` | Mon, 09 Nov 2026 18:11:30 |
+| `challenge-1.html` | `rules-4.html`, `challenge-4.html`, `index.html` | 200 | 10 276 | `446b6f10` | Mon, 09 Nov 2026 18:13:28 |
+| `challenge-3.html` | `index.html` | 200 | 3 551 | `a8f59f5b` | Sat, 05 Dec 2026 19:59:13 |
+| `challenge-5.html` | `index.html` | 200 | 1 437 | `d4cdf585` | Mon, 09 Nov 2026 18:14:22 |
+| `challenge-6.html` | `index.html` | 200 | 1 439 | `f42c2eba` | Mon, 09 Nov 2026 18:14:22 |
+| `rules-2.html` | `challenge-2.html` | 200 | 9 276 | `045fedd5` | Sun, 23 Aug 2026 21:44:38 |
+| `leaderboard-4.html` | `challenge-4.html`, "Design Status" card | 200 | 11 455 | `bdac9e2a` | Sat, 05 Dec 2026 20:14:53 |
+
+**Seven pages are unchanged**, each in bytes, in digest and in
+`Last-Modified`: `rules-4.html`, `faq.html`, `challenge-2.html`,
+`challenge-1.html`, `challenge-5.html`, `challenge-6.html` and `rules-2.html`.
+Their full digests are still the ones §2.2.2, §2.2.5 and §2.2.6 pinned. The
+governing page is among them, so every §2.2.1 to §2.2.3 figure stands: the
+resource list, the 1–3 dedicated-pin ceiling, the review weeks, and the
+proposal-content, repository and AI clauses.
+
+**Five pages changed**, each against the digest this document had recorded:
+
+| Page | As recorded through 2026-12-04 | As fetched on 2026-12-06 |
+|---|---|---|
+| `challenge-4.html` | 4 770 bytes, `3153de5b`, Mon, 09 Nov 2026 18:12:56 | 4 826 bytes, `fefa820a`, Sat, 05 Dec 2026 19:59:40 |
+| `get-involved.html` | 4 245 bytes, `6cc41a25`, Mon, 09 Nov 2026 18:14:16 | 4 147 bytes, `13bef146`, Sat, 05 Dec 2026 19:59:13 |
+| `index.html` | 8 055 bytes, `241b6b7b`, Mon, 09 Nov 2026 19:10:01 | 8 194 bytes, `89bc92d3`, Sat, 05 Dec 2026 19:59:13 |
+| `schedule-4.html` | 3 066 bytes, `ca642f9a`, Mon, 09 Nov 2026 18:50:02 | 3 118 bytes, `2bb42584`, Sat, 05 Dec 2026 19:59:13 |
+| `challenge-3.html` | 3 648 bytes, `ef4cd69a`, Mon, 09 Nov 2026 19:03:06 | 3 551 bytes, `a8f59f5b`, Sat, 05 Dec 2026 19:59:13 |
+
+Full digests of those five and of the new page, so that the next pass can
+compare byte-exactly: `challenge-4.html` sha256
+`fefa820aa37f6e420bb74b0c4c334937bb7e95cd50cdeecd2947fc495a19e3f5`
+(4 826 bytes), `get-involved.html` sha256
+`13bef146992a2484d492482d5312e7a017d8af82575cea53f0ca5f7f13c22a4b`
+(4 147 bytes), `index.html` sha256
+`89bc92d32d1c94e635f7e293328a644baf01dcbe8f6ced47bd92bda23272f6ca`
+(8 194 bytes), `schedule-4.html` sha256
+`2bb425847875eb85a5fb3cb076a817a01ed4e5db0da3c80396141dc35a168bce`
+(3 118 bytes), `challenge-3.html` sha256
+`a8f59f5be87af93ed7fa5e7b55e94700f77c921c7d195e87ad6bf7317e60c90e`
+(3 551 bytes) and `leaderboard-4.html` sha256
+`bdac9e2a3eb437dac118d5de4088c7f5ed8353f7586f1034528414c31f45f920`
+(11 455 bytes).
+
+**Every passage the earlier passes quoted from the five pages is still on
+its page, word for word.** Each was searched in the new bytes with the markup
+removed. On `challenge-4.html`: the harness paragraph §2.2.6 quotes in full,
+and the "Timeline" card's "Milestone schedule from proposals through design
+reviews and Chip Foundry tapeout". On `get-involved.html`: the two lines
+§2.2.3 grades, "List of I/O, including test ports.  Note any special
+requirements such as low resistance to the pad." and "A target specification
+with all relevant characteristics (average, minimum, maximum values as
+appropriate, and absolute limits)". On `schedule-4.html`: the twelve
+milestones of §2.2.5's table, row for row. On `index.html`: "See each
+challenge's own page above for its full milestone-by-milestone schedule." On
+`challenge-3.html`: its two sentences on the second harness. What §2.2.4 to
+§2.2.6 paraphrases without quoting was read again. With one exception, below,
+it also holds: up to 18 projects, the 1.8 V digital and 3.3 V analog supplies,
+the $1500 award split between tapeout and published measurement results,
+tapeout on May 19, 2027, the interest survey, the fossi-chat.org channel, and
+a foundry date that "may still change".
+
+**What the pages say now that this document did not record.**
+
+- **The proposal period is closed.** `challenge-4.html`: "The proposal
+  period is closed." and "44 proposals have been accepted, and the designers
+  are now working on schematic design and pre-layout verification, ahead of
+  the schematic design review in the week of December 28, 2026." This is the
+  one exception above. §2.2.4 recorded that the landing page and
+  `get-involved.html` direct applicants to email a proposal; the landing
+  page now gives that address only in its footer, for questions. §2.2.5
+  recorded the deadline as passed and left submission as an operator
+  decision. The organiser has since published the outcome of that period.
+- **More proposals were accepted than there are slots.** `leaderboard-4.html`:
+  "As noted in the rules, more proposals have been accepted than there are
+  slots on the harness chip (up to 18, with some small designs sharing a
+  slot), and slot assignments will be made at the layout design review in the
+  week of February 1, 2027." That puts numbers on the exposure §2.2.6
+  recorded without them: 44 accepted against up to 18 places. The page does
+  not say how designs will be ranked. **Status for this block: exposure
+  noted, as in §2.2.6, and not a verdict.**
+- **The accepted list.** "These are the 44 proposals accepted for Challenge
+  #4, listed alphabetically by designer." Every row carries the status
+  "Schematic design", and the repository cell of every row reads
+  "(repository link coming soon)". Six of the circuit types name an ADC. The
+  list names designers and no repository, so whether this block's proposal
+  is among the 44 cannot be read from it, and this repository records no
+  submission either way, as on 2026-12-03.
+- **Where this design stands on 2026-12-06.** Inside the "Schematic design &
+  pre-layout verification" window, which closes December 28, and 22 days
+  before the schematic design review's week. §4's "Post-layout PVT
+  simulation, full ADC" is UNMET and "DRC/LVS-clean GDS, full ADC" is
+  PARTIAL, as on 2026-12-03. The review weeks did not move.
+- **The harness repositories.** Read with `git ls-remote` on 2026-12-06:
+  `sky130_ocd_chipalooza` `main` at `408929052ca2`, the commit §2.2.6 read,
+  and `sg13cmos5l_ocd_chipalooza` `tapeout_nov_2026` at `2ef5a86964b4`, also
+  the commit §2.2.6 read. `gf180mcu_ocd_chipalooza` `main` is at
+  `64299a0d8c8c`, not the `76eea2f5be3c` §2.2.6 read; none of its files was
+  re-read this pass. The Sky130 slot wrapper, pad map and supply wiring are
+  therefore still unpublished, and §2.2.6's "What this pass does not
+  establish" stands.
+- **State of the other challenges**, now on `index.html`, `schedule-4.html`
+  and `get-involved.html`: Challenge #2 "Taped out November 9, 2026, with 18
+  analog IP blocks on the harness chip", Challenge #3 with a layout freeze on
+  December 13 and tapeout on December 14, 2026, and Challenge #5 "launching
+  January 4, 2027, with proposals due January 18, 2027". None of it bears on
+  this block's figures. `index.html` also says of the series "two more
+  rounds each for Sky130, GF180MCU, and IHP SG13CMOS5L", while its schedule
+  table lists, after Challenge #4, a GF180MCU round and an IHP round and no
+  Sky130 round. §2.2.6 stated its exposure of that table and is left as
+  stated.
+- **One inconsistency on the organiser's own site, recorded and not
+  resolved.** `get-involved.html` still closes its proposal section with
+  "Challenge #4, currently accepting proposals", and its callout says
+  Challenge #4 "is in the design phase". `challenge-4.html` says the period
+  is closed, and `challenge-3.html` says "The proposal periods for Challenge
+  #3 and Challenge #4 (Sky130) are closed". The proposal-content list §2.2.3
+  grades is unchanged.
+- **Pages not fetched.** Six more are one link away, each a page of
+  Challenge #2 or #3: `leaderboard-2.html`, `leaderboard-3.html`,
+  `projects-2.html`, `rules-3.html`, `schedule-2.html` and `schedule-3.html`.
+  A predecessor's rules are evidence for Challenge #4's mechanism and not for
+  its budget, as §2.2.6 says of `rules-2.html`.
+
+**What this pass does not establish.** No §4 verdict moves and no spec row
+is relaxed. Nothing on the five pages changes a §2.2.1 to §2.2.3 figure. The
+earlier passes pinned digests, not copies, so what the old pages said is
+known here only through what this document quoted from them; the changes
+above are therefore stated as what a page says now that this document did
+not record. The Sky130 harness is still unpublished, and the pad decision of
+§7 item 11 remains the operator's (#836).
 
 ### 2.3 What this repo's own port list is, verbatim
 
@@ -5819,6 +5973,10 @@ tracker already owns.
    November 9, 2026 as the launch date (§2.2.4). This settles the discrepancy
    in the October stub and confirms the date used in §2.
 
+    **2026-12-06 re-check.** `rules-4.html` is byte-unchanged (§2.2.7). Five
+    other pages of the set were republished on 2026-12-05, after the proposal
+    period closed. What they say is in §2.2.7, and no §2 figure moves.
+
 8. **Whole-ADC (end-to-end) code correctness is not yet demonstrated — a
    campaign exists, found real defects, several are already fixed, and the two
    remaining circuit defects (#267, #269, both issues now closed) await
@@ -8406,6 +8564,540 @@ tracker already owns.
     the day pull request #1121 merges, the citation gate fails on them and
     on item 19's fourteen until both items are rewritten to what the tree
     then holds.
+
+22. **Pull request #1219 merged, so `DR-029` and its record are now on
+    `main` (added 2026-12-06, issue #121).** Item 15 records
+    [#1219](https://github.com/2AMLogic/sky130-sar-adc/pull/1219) as an open,
+    held pull request whose files are absent from this tree. Item 21 records
+    it at `eeb85115`, with the market key at `adequate-for-catalog` (06:43Z,
+    [comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7433584573))
+    and the EE key at `request-changes` (06:54Z,
+    [comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7433719197))
+    — so only EE approval was still outstanding — and says this
+    tree's `spec/decision-records/` holds no `DR-029` file. Each was true
+    when written. The pull request merged at 11:17:13Z on 2026-12-05. All
+    times below are UTC on 2026-12-05 unless a date is given.
+
+    - **From `eeb85115` to the merge, read from the pull request's thread.**
+      At 09:56:18Z the Judge requested changes on `eeb85115`, finding that
+      "`NOISE_FSTOP_HZ = 1 GHz` therefore truncates the noise integral
+      mid-passband, well below the sub-model's own 3-dB pole"
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7436063383)).
+      The Doctor pushed `8224bd55` at 09:58:56Z and a merge of `main`, head
+      `5e286b03`
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7436117041)),
+      and the Judge approved that head at 10:09:57Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7436246819)).
+      At `5e286b03` the EE key returned `request-changes` three times
+      ([first](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7436294809))
+      and the market key `adequate-for-catalog`
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7436295081)),
+      and a second Judge review requested changes at 10:47:52Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7436710205)).
+      The Doctor pushed `baeeee20` at 10:51:42Z and a merge of `main`, head
+      `145d26f5`
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7436768992)).
+      At `145d26f5` the Judge approved twice, on two runtimes
+      ([second](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7437032813)),
+      the EE key changed to `approve`
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7436977436))
+      and the market key stayed `adequate-for-catalog`
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7436977641)).
+      At 11:16:46Z Champion wrote "Both reviewer keys approve
+      `145d26f5e8f9002bfce2ea4915990830151cf162`, so this ratification needs
+      no operator sign-off (#16708)"
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7437063075)),
+      `loom:blocked` left the pull request at 11:16:48Z, and the merge
+      followed: merge commit `4acf219f`, 74 files, 7,610 additions and 55
+      deletions.
+    - **What the merge put on `main`.** The record
+      `spec/decision-records/DR-029-comparator-ac-noise-balanced-drive-and-referral.md`
+      and its evidence,
+      `sim/comparator-decision/records/20261204-100428-0cb59e70.md`, the two
+      paths item 15 named as absent. Both are ordinary citations now, and
+      item 15's two absence markers went with the merge: 34 remain, in items
+      9 and 16 to 21. The pull request carried its own edits to this
+      document, so Section 4 moved on `main` with it. The *Comparator
+      input-referred noise* row gained a balanced-drive passage that ends
+      "**MET** baseline / **UNMET** stretch is unchanged" and a fourth
+      citation, the December record. The "Reproducing this table" note under
+      the table now reads the unscaled figures beside the legacy ones. Item
+      4's readout gained a `DR-029` line reading **proposed**. Four counts
+      moved with the new record: 57 citation pairs, 20
+      `sim/comparator-decision` records, 262 SPICE decks, and 126 of 131
+      records naming both an `ngspice` version and the `open_pdks` commit.
+    - **The `sqrt(2)` step itself did not move.** It is where item 15 lists
+      it: `differential = single_ended * (2 ** 0.5)` in
+      `sim/comparator-decision/comparator_campaigns/noise.py`, the "1000 × √2"
+      instruction for the September run in the note under §4's table, and the
+      "differential figure sqrt(2) x inoise_total" that
+      `signoff/block-manifest.json` grades. `sim/enob-estimate/run_enob.py`
+      still sets `COMPARATOR_NOISE_DIFF_V = 0.8643e-3`. `DR-029` Decision 3
+      held those citations conservative until ratification, and its
+      Consequences and Open items still gate any follow-up re-mint of the
+      published noise figures on the #350 regeneration-inclusive transient
+      noise measurement (or a recorded bound on regenerative-phase noise),
+      bounding `f_stop` (`10`/`100 GHz`) and choosing the estimator:
+      "Ratifying this record changes the measurement convention; it does not
+      by itself authorize the re-mint."
+    - **The caveat item 15 does not carry.** Item 15 reports `0.8643` becoming
+      `0.6111 mV rms` and `0.9051` becoming `0.6400 mV rms` at
+      `tt_125c_1.80v`, and "Eight of nine corners would then meet" the
+      stretch. The second Judge review at `145d26f5` noted that a reader of
+      item 15 alone "gets the margin-widening half of the story without the
+      countervailing truncation caveat", and the Doctor did not refresh the
+      item. The merged record does carry it, in a bullet headed
+      "**Band-limit caveat (1e+09 Hz upper edge)**": the archived band-edge
+      gains "fit a single pole at 2.87..4.98 GHz, so 1e+09 Hz truncates the
+      output-noise integral mid-passband", and "A single-pole extrapolation
+      of `onoise/gain_1kHz` to convergence gives 1.0192..1.4435 mV rms,
+      above the ratified `<= 1.0148 mV rms` baseline at 9/9 corners". The
+      same bullet calls that "an ESTIMATE from archived band-edge gains, not
+      a measurement". `DR-029` says the truncation error is one-signed, its
+      Decision 1 states "**This decision does not ratify the estimator or
+      the band.**", and its Open items carry the `10`/`100 GHz` re-run and
+      the estimator choice. So item 15's figures are properties of the `1 GHz`
+      integral, and its `8/9` stretch count is not a converged result.
+    - **Where ratification stands.** Under the 2026-12-03 operator ruling
+      ([`2AMLogic/loom#16708`](https://github.com/2AMLogic/loom/issues/16708),
+      item 2), "the existing reviewer keys (EE + market) are enough to ratify
+      by merge, without operator sign-off. The operator keeps a veto window
+      after the merge (revert or reopen), not a gate before it." Champion
+      recorded both reviewer key approvals at `145d26f5` at 11:16:46Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1219#issuecomment-7437063075)),
+      and #1219 merged at `4acf219f` at 11:17:13Z on 2026-12-05. Ratification
+      of `DR-029` therefore took effect at that merge, subject to the
+      post-merge operator veto Champion's notice names: "within 24 hours of
+      the merge, revert it or reopen the decision". Alongside that outcome,
+      the committed `DR-029` file on `main` at `76fb5d34` still literally
+      reads `proposed` in its Status field ("Ratification is via the
+      operator's approval of the PR resolving #1213"). At this item's 10:32Z snapshot on
+      2026-12-06 (~23 hours after the merge), ratification had taken effect
+      and the 24-hour veto window was still open; no commit on `main` after
+      `4acf219f` touched `DR-029`, its evidence or
+      `signoff/block-manifest.json`, and none reverted the merge. Even with
+      ratification in effect, changing the published noise figures in
+      `signoff/block-manifest.json`, `sim/enob-estimate/run_enob.py` or §4
+      remains gated on the measurement work in `DR-029`'s Consequences and
+      Open items (#350 regeneration-inclusive transient noise measurement or
+      a recorded regenerative-phase bound, `10`/`100 GHz` `f_stop` sweep and
+      estimator choice), so this document keeps the §4 row as the merge left
+      it. Issue #1213 closed with the merge at 11:17:16Z and was reopened at
+      18:05:50Z by post-merge bookkeeping, which read the criterion
+      "Out-of-band: none; all criteria are CI-checkable." as an out-of-band
+      step and labeled the issue `loom:operator`
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/issues/1213#issuecomment-7442819989)).
+    - **The four pull requests of items 16 to 19 that are still open, heads
+      only, read live at 10:32Z on 2026-12-06.** #842 is at `8fdb2e3a`,
+      committed 2026-12-06T07:01:28Z and labeled `loom:review-requested`;
+      items 16 and 20 name `b52ec136`. #1049 is at `8cece854`, committed
+      2026-12-05T11:37:32Z and labeled `loom:pr` and `loom:blocked`; items
+      18 and 20 name `c0643d5d`. #1121 is at `7ab92e29`, committed
+      2026-12-06T10:01:21Z and labeled `loom:review-requested`; item 21
+      names `f4466291`. GitHub reports all three `MERGEABLE` / `CLEAN`.
+      #1036 is unchanged at `51de0d87`, labeled `loom:operator`, and GitHub
+      reports it `CONFLICTING`. Their review trails are not chronicled here;
+      each gets an item when it merges. None of `DR-026`, `DR-027` or
+      `DR-028` is on `main`.
+    - **Re-checked between 13:48Z and 14:04Z on 2026-12-06: the veto window
+      on #1219 has closed with no veto on `main` or on the pull request, and
+      two of the four heads have moved.** Times in this bullet are UTC on
+      2026-12-06. The ratification-lane guide Champion's notice cites (its
+      section "The post-merge veto", read on this worker's installed Loom
+      copy, which is not a file of this repository) sets the window at "24
+      hours from the forge's merge timestamp (`mergedAt`)" and says "After 24
+      hours the ratification stands; changing it is an ordinary new decision,
+      not a veto." #1219 merged at 11:17:13Z on 2026-12-05, so its window
+      closed at 11:17:13Z on 2026-12-06. The five commits on `main` after
+      `4acf219f`, as of `bab7321b`, are #1234's (`59af9c55`, `76fb5d34`) and
+      this document's own #1236 (`554333a9`, `3e9e4c02`, `bab7321b`). None
+      touches `DR-029`, its evidence, `signoff/block-manifest.json` or
+      `sim/enob-estimate/run_enob.py`, whose blobs at `bab7321b` are the ones
+      at `4acf219f` (`633704ef`, `d388858f`, `7f89eba2`, `16fc28f9`). The
+      three pull requests opened since the merge are #1234, #1235 and #1236,
+      none a revert, and #1219 has no comment, review or review comment after
+      the merge. The record's own text did not move with the window. Its
+      Status field still reads `proposed`, Decision 3 is worded "While
+      `DR-029` is `proposed`", and its Open items still list "Operator
+      ratification of `DR-029`." The Status line names the act as
+      "Ratification is via the operator's approval of the PR resolving
+      #1213". Item 4's readout restates that field and so keeps `proposed`.
+      This document settles nothing between the lane's outcome and the
+      record's wording, and edits neither; #1213, the record's own issue, is
+      open, labeled `loom:operator` and was last updated
+      2026-12-05T18:05:57Z. Closing the window authorizes nothing by itself:
+      in the record's Consequences, the follow-up pull request begins "Once
+      ratified", and that passage still ends "Ratifying this record changes
+      the measurement convention; it does not by itself authorize the
+      re-mint."
+
+      The four heads, read at 14:04Z and moving: #842 has three commits after
+      `8fdb2e3a` and is at `fd591f8d` (committed 13:13:22Z), labeled
+      `loom:pr`, `MERGEABLE` / `CLEAN`. #1121 has six commits after
+      `7ab92e29` and is at `a0368648` (committed 13:50:56Z), labeled
+      `loom:treating`, `loom:changes-requested` and `loom:ci-failure`,
+      `MERGEABLE` / `BLOCKED`. Each label set differs from the one the 10:32Z
+      reading recorded. #1049 is unchanged at `8cece854` (`loom:pr`,
+      `loom:blocked`), `MERGEABLE` / `CLEAN`, and #1036 at `51de0d87`
+      (`loom:operator`), `CONFLICTING`. None of `DR-026`, `DR-027` or
+      `DR-028` is on `main`.
+
+      Read in the same pass and found unchanged: all thirteen pages of
+      §2.2.7's table, fetched at 13:48Z, match it in bytes, SHA-256 prefix
+      and `Last-Modified`, so what §2.2.7 records is still what they say; the
+      three harness commits §2.2.7 records, `408929052ca2`, `2ef5a86964b4`
+      and `64299a0d8c8c` (`git ls-remote` at 13:58Z); and #103, open,
+      labeled `loom:operator` and last updated 2026-11-04. This bullet adds
+      itself and edits nothing else, so no verdict moves, for the reasons the
+      next bullet gives.
+    - **Why no verdict in this document moves.** The merge restated §4's
+      noise row and kept its verdicts, and this item edits nothing outside
+      Section 7. §4 keeps **MET** baseline and **UNMET** stretch on the
+      November and September runs it cites, `signoff/block-manifest.json`
+      keeps its conservative citation, and no spec row is relaxed. The
+      record's single-pole estimate is the record's; it is not a measurement
+      and this document does not grade against it. Acceptance criterion 3
+      remains unmet, held on #103, which is open, labeled `loom:operator`
+      and was last updated 2026-11-04.
+
+23. **The operator has ruled on #842's market escalation, and the record
+    on that branch now carries a second, open decision, on the reference
+    span (added 2026-12-06, issue #121).** Item 16 records
+    [#842](https://github.com/2AMLogic/sky130-sar-adc/pull/842) at
+    `b52ec136`, held for ratification with the market key's escalation
+    open, and quotes Champion's digest: "Ratification of
+    `spec/target-spec.md` awaits a decision on CLK rail excursions and
+    the 1.98 V verification point." It also says no EE verdict yet named
+    `b52ec136`. Each was true when written. Since then the EE key
+    approved that head, the operator ruled, the branch moved through
+    four heads that carry reviewer verdicts, and the digest dropped its
+    entry. Until this update no passage of this document named the
+    ruling. Times below are UTC on 2026-12-06 unless a date is given.
+    What the branch holds is recorded with its source and not adopted as
+    a finding of this document.
+
+    - **The EE key at `b52ec136`, on 2026-12-05.** `approve` at
+      11:20:32Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7437107981))
+      and again at 11:41:46Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7437371576)).
+      The market key's last verdict on that head is the `escalate` of
+      2026-12-04T10:55:38Z that item 16 records; none later names it.
+      The pull request's commit list shows nothing pushed between
+      `b52ec136` and the ruling.
+    - **The ruling, 04:53:23Z.** The operator posted on #842
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7451841522)):
+      "Ruling on the market escalation: the clock, reference and reset
+      excursions (CLK 3.8 mV below VGND and 4.6 mV above VPWR;
+      VREFP/VREFN/RST_B about 5 mV out) are a **drive-scheme
+      requirement, not a relaxation of the limits**. Doctor: (1) rebase
+      (dirty, 49 behind); (2) add an integration drive rule per EE F1, a
+      series-R or on-die clamp margin, since the ideal arm has 0.000 mV
+      clock margin by construction; (3) split the published operating
+      range from the stress ratings (market F2), which also accounts for
+      the 30 mV between the 1.95 V model ceiling and the ratified 1.98 V
+      corner. Then Judge, and both keys again at the new head." The
+      comment closes by recording how it was made: "Operator ruling
+      (@rjwalters, 2026-12-06, attended `/fleet:decide` round
+      20261206-r27, q9 (r27-sar-adc-842): "approve all" on the presented
+      list, which chose the recommended option)." It is not the release
+      item 16 describes. It does not begin `clear the hold —`, and it
+      sends the pull request back to the Doctor instead of accepting the
+      outstanding limits. The same edit removed `loom:pr` and
+      `loom:blocked` and applied `loom:changes-requested` and
+      `loom:merge-conflict`. Champion's last entry on the thread is its
+      merge step's lease release at 04:40:23Z, `outcome=held`
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7451685692));
+      its last hold notice is the one item 16 describes
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7409276828)),
+      and no Champion comment follows the ruling.
+    - **Every figure the ruling cites is in the record as `b52ec136`
+      held it.** Item 16 already reports the two clock minima, −3.771 mV
+      and −4.566 mV; the ruling's 3.8 mV and 4.6 mV are those at one
+      decimal place. The "about 5 mV" are the three pin deficits that
+      head's Open item 7 tabulates, 5.19, 4.51 and 5.34 mV on `VREFP`,
+      `VREFN` and `RST_B`. The 30 mV is Open item 5's conflict, which
+      that head left with "This record states the conflict and resolves
+      nothing."
+    - **What the Doctor reported doing with it.** A first Doctor stood
+      down at 04:56:23Z without pushing
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7451874631)).
+      The next merged `main`, pushed `e35985f6` and reported each of the
+      ruling's three items "fixed": the rebase, with "One conflicted
+      file, `docs/chipalooza/challenge-4-proposal.md`, three hunks"; the
+      integration drive rule, "mirrored in `spec/target-spec.md` and
+      proposal §4"; and the split of operating range from stress ratings
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7452601828)).
+      The same hand-back bounds what that is. "Windows are not relaxed."
+      "No new simulation was run, so no claim is made that any scheme
+      meets the windows." The margin value is "left **open** (#836)" and
+      the operating range "stays **open**". Its EE F4 and F5, and its
+      market F1 and F3 to F6, are "**still open**"; the market ones
+      "need drive-scheme evidence or operator decisions". It ends: "Both
+      ratification keys need re-issuing at the new head."
+    - **What the record holds at `fd591f8d` that `b52ec136` did not.**
+      The record is the one item 16 names, absent from this tree and
+      read on the branch at both heads this pass. Two passages are each
+      headed "(operator ruling on PR #842, 2026-12-06)". The drive rule
+      asks that "For each pin, the minimum of `Vpin − lower` and the
+      minimum of `upper − Vpin` over the conversion must both be
+      positive." The other keeps three quantities apart: the PDK's
+      model-validity span; an operating range of which "This record
+      publishes none"; and stress ratings, for which "every
+      stress-rating row (undershoot, storage temperature, ESD and
+      latch-up current, output back-drive) is **open**". The Status
+      field reads `proposed` at both heads, while its sentence changed.
+      At `b52ec136`: "Ratification is the operator's approval of the PR
+      that carries it, on the same ratification-via-PR route DR-003 took
+      through #27." At `fd591f8d`: "Ratification is the operator's
+      approval of the PR that carries this record. That approval must
+      explicitly adopt the proposed limits after EE and market review."
+      The Doctor's hand-back at `8fdb2e3a`, at `9dc9a5c4` and at
+      `fd591f8d` each says the record is still proposed.
+    - **A tenth open item, absent at `b52ec136`, `e35985f6` and
+      `8fdb2e3a`.** At `8fdb2e3a` the Judge asked to "Make the
+      reference-drive conflict explicit", because "The ratified rows
+      specify `V_REF = V_DD = 1.80 V` and a differential LSB of
+      3.515625 mV. DR-026 requires positive margin at both reference
+      pins. At nominal rails those two margins sum to
+      `1.80 V − (VREFP − VREFN)`, exactly zero at the ratified span."
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7456976832)).
+      The Doctor answered at `9dc9a5c4`
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7457143887)),
+      and at `fd591f8d` the record's tenth open item, "Reference span
+      and integration margin", states: "The operator’s positive-margin
+      drive rule creates the conflict with the ratified full span." Its
+      example moves each reference 5 mV inward on ideal rails, to "a
+      1.790 V span and a 10-bit differential LSB of
+      `2 × 1.790 V / 1024 ≈ 3.496094 mV`, versus the ratified
+      3.515625 mV". It closes: "**Settled by the operator before drive
+      qualification.** Preserving the 1.80 V reference span and
+      3.515625 mV LSB requires wider die rails. That choice revisits
+      DR-003's nominal rail and rail-equality requirement and needs
+      evidence against the supply and device limits (Open items 5 and
+      6). Keeping 1.80 V die rails requires a superseding decision on a
+      smaller `V_REF` and its derived LSB." The record's "Spec lines
+      affected" names §4's `V_REF` and *LSB (differential)* rows for
+      that decision and the Corners row for Open item 5.
+    - **The trail since, heads and verdicts only.** Six commits follow
+      `b52ec136`, four of content and two merges of `main`.
+    - **`e35985f6`, committed 05:52:14Z.** The Judge requested changes
+      on a red run at 05:58:42Z; the failing gate was the sign-off
+      attestation
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7452658288)).
+      The EE key returned `approve` at 06:48:10Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7453226942))
+      and `request-changes` at 06:48:35Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7453231816))
+      and 06:54:28Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7453299943)).
+      The market key returned `uncompetitive` at 05:58:24Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7452655174)).
+    - **`8fdb2e3a`, committed 07:01:28Z.** The Judge requested changes
+      at 11:56:27Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7456976832)).
+      The EE key returned `request-changes` three times, the market key
+      `escalate` twice
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7454047623))
+      and `uncompetitive` once
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7454069465)).
+    - **`9dc9a5c4`, committed 12:07:27Z.** The Judge requested changes
+      at 13:03:56Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7457857622)).
+      The EE key returned `request-changes` once
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7457772419))
+      and the market key `escalate` twice
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7457178184),
+      [comment](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7457222572)).
+    - **`fd591f8d`, committed 13:13:22Z.** The market key returned
+      `escalate` at 13:49:37Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7458478984))
+      and the EE key `request-changes` at 13:53:14Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7458528717)).
+      The Judge approved at 13:58:45Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7458602826)):
+      "A proposed decision record that states PDK-sourced device bounds,
+      names the rows it cannot source, and resolves nothing it is not
+      entitled to resolve."
+    - **Where #842 stood at 16:42Z.** Open at `fd591f8d`, labeled
+      `loom:pr` and nothing else, `MERGEABLE` / `CLEAN`, and unchanged
+      since 13:59:02Z; no comment follows the Judge's approval. Both
+      keys withhold approval at this head. The market key's first
+      finding asks: "Route to `loom:operator` to settle supply,
+      reference span and LSB, then demonstrate compliant drives across
+      corners. The 1.98 V corner also exceeds the 1.95 V model ceiling."
+      The EE key's three findings are each about evidence tier: figures
+      "cited only to a PR comment", a solver table with "no committed
+      record, deck, log or `reltol` override" at that head, and clock
+      margins that "come from one corner, a dirty tree". The hold
+      notice's condition, "Automatic ratification requires approving EE
+      and market reviews on this commit", was written for `b52ec136`;
+      read as a standing condition, it is not met at `fd591f8d` either.
+    - **Champion's digest no longer lists #842, nor #1121.** Four
+      versions of the digest were read this pass, stamped 16:02:28Z,
+      16:31:22Z, 16:42:12Z and 16:43:34Z in its own "Last updated"
+      field (GitHub records the matching edits at 16:02:34Z,
+      16:31:23Z, 16:42:13Z and 16:43:35Z: six seconds after the
+      first stamp, one second after each of the other three). The
+      [Champion’s hold digest (#94)](https://github.com/2AMLogic/sky130-sar-adc/issues/94)
+      has two rows each time, #1049 and #1235, and its aggregate line
+      reads "Merge-risk holds: 2 open PR(s)". Its wording is not stable:
+      the first and fourth readings read alike, and so do the second and
+      third, but the two pairs differ. In the second and third the #1049
+      row reads "Ratification by merge for DR-026. The EE and market
+      approvals are required for this head." The sentence item 16 quotes
+      for #842, the one item 19 quotes for #1121, and the one item 21
+      found still there at 2026-12-05T05:27:25Z are in neither. The
+      digest says of itself that it is "**overwritten in place every
+      pass**", so none of the December 6 versions listed above carries
+      those rows. The earlier wording survives in issue #94's edit
+      history: the 2026-12-04T20:18:38Z revision has the #842 row (CLK
+      rail excursions and the 1.98 V verification point) and a #1121
+      row, and the 2026-12-05T05:27:27Z revision has both rows in the
+      wording item 21 quoted.
+      Neither version gives a reason for a row's leaving. Of released
+      holds, both say "**Released, not yet merged**: none", and one
+      adds: "The core REST quota was exhausted. GitHub search returned
+      two candidates for released holds. A paginated check of their
+      trusted comments confirmed neither has a released hold." It names
+      neither candidate, and this pass found no release and no restated
+      hold stated on either thread. What the threads do show is above
+      for #842, and, for #1121, the EE key's change request on
+      `f4466291` routed to the Doctor at 04:46:58Z by an edit whose
+      notice says it "removed `loom:blocked` if present"
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7451761857)).
+      So items 16, 19 and 21 each cite a digest entry that is no longer
+      there, and whether Champion's hold on #842 still stands is written
+      nowhere this pass read.
+    - **The other three heads of item 22.** #1121 moved twice while this
+      pass ran. Read at 16:14Z: `3a512f0b`, two commits after
+      `a0368648`, labeled `loom:changes-requested`, `MERGEABLE` /
+      `CLEAN`. Read at 16:26Z: `2af4072a`, committed 16:19:38Z, labeled
+      `loom:changes-requested` and `loom:treating`, `MERGEABLE` /
+      `BLOCKED`, five commits after `a0368648`. Read at 16:42Z: the same
+      head, labeled `loom:review-requested` and `loom:treating`; at
+      16:50Z, `loom:review-requested` and `loom:reviewing`. Verdicts
+      exist at two of the heads between, `59c4bfb2` and `3a512f0b`: at
+      both the EE key returned `request-changes` and the market key
+      `escalate`, so both still withhold approval, as at every head item
+      21 records. #1049 is unchanged at `8cece854` (`loom:pr`,
+      `loom:blocked`), `MERGEABLE` / `CLEAN`, and #1036 at `51de0d87`
+      (`loom:operator`), `CONFLICTING`. None of `DR-026`, `DR-027` or
+      `DR-028` is on `main`.
+    - **Where the second decision sits.** On the pull request, as item
+      16 says of the first. Of the twelve open issues with
+      `loom:operator` read this pass, none matches #842, `DR-026`,
+      1.98 V, "reference span" or "absolute limits" in a search of
+      titles, bodies and comments; no open issue matches "3.496094" or
+      "reference span" under any label. The market key's finding at
+      `fd591f8d` asks for that route. This document files nothing and
+      decides nothing; it records where the question sits.
+    - **Read in the same pass and found unchanged.** All thirteen pages
+      of §2.2.7's table, fetched from 16:14Z to 16:15Z, match it in HTTP
+      status, bytes, SHA-256 and `Last-Modified`; the three harness
+      commits §2.2.7 records, `408929052ca2`, `2ef5a86964b4` and
+      `64299a0d8c8c` (`git ls-remote` at 16:14Z); `DR-007`, still
+      `proposed`; and #103, open, labeled `loom:operator` and last
+      updated 2026-11-04. #1213 and `DR-029`'s Status field are as item
+      22 records them.
+    - **Re-checked between 19:11Z and 19:28Z on 2026-12-06: #1121 has
+      moved through four heads since `2af4072a`, the EE key approved two
+      of them, and the digest lists the same two pull requests.** Times in
+      this bullet are UTC on 2026-12-06. Each earlier reading was true
+      when written.
+
+      #1121's trail since the 16:42Z reading, heads and verdicts only. At
+      `2af4072a` itself, after that reading, the EE key returned
+      `request-changes` three times
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7461078474))
+      and the market key `escalate` four times
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7461118921)),
+      and the Judge requested changes on a red run at 16:51:39Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7461093733));
+      the failing gate was the sign-off attestation. Four commits follow,
+      none a merge of `main`. At `18d0b508`, committed 16:55:55Z, the
+      market key returned `escalate` twice
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7461324887))
+      and the EE key `approve` at 17:09:33Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7461357404)),
+      and the Judge requested changes at 17:09:39Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7461358813)).
+      No verdict of either key or of the Judge stands at `e4744edf`,
+      committed 17:17:34Z. At `7b58d44e`, committed 17:21:48Z, the
+      market key returned `escalate`
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7461892353)),
+      the EE key `request-changes` three times
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7462010522))
+      and then `approve` at 18:00:10Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7462094890)),
+      and the Judge requested changes at 17:56:47Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7462045576)).
+      At `4ac76dfc`, committed 18:06:15Z, the EE key returned
+      `request-changes` three times
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7462313508))
+      and the market key `escalate` four times
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1121#issuecomment-7462313708)).
+
+      So the reading under **The other three heads of item 22** above,
+      "both still withhold approval", held at `2af4072a` and does not
+      describe `18d0b508` or `7b58d44e`: the EE key's latest verdict at
+      each of those is `approve`. Neither is a first on this pull request.
+      An `approve` marker of the EE key also stands at eight heads before
+      `2af4072a`, the earliest `11386ad9`, on 2026-11-30. The market key
+      withheld at all four heads, so no head carried both keys' approval,
+      and nothing merged. Its last verdict at `4ac76dfc` asks to "route
+      target selection to `loom:operator` under #1201", and that route has
+      an issue: #1201 is open, labeled `loom:operator` and last updated
+      2026-12-03T20:49:48Z. The reference-span decision recorded above
+      under **Where the second decision sits** has none. Read at 19:11Z:
+      #1121 is open at `4ac76dfc`, labeled `loom:review-requested`,
+      `MERGEABLE` / `CLEAN` and last updated 18:41:28Z, and no verdict of
+      the Judge stands at that head. Read again at 19:28Z, before this
+      push: the same head and the same verdicts, labeled
+      `loom:review-requested` and `loom:reviewing`, last updated
+      19:17:53Z.
+
+      The digest was edited eight more times between 17:20:51Z and
+      18:59:51Z, by GitHub's edit times (read at 19:16:06Z, from a list of
+      100 revisions with no further page). Read at 19:12:08Z, its "Last
+      updated" field reads 18:59:47Z, four seconds before the matching
+      edit. It carries the same two rows, #1049 and #1235, and neither #842
+      nor #1121, and "Released, not yet merged" still reads "none". The
+      #1049 row's reason is not the sentence the second and third readings
+      under **Champion's digest no longer lists #842, nor #1121** quote. It
+      names "Ratification by merge" as the hold, declared in a `DR-026`
+      record, and closes "keys at this head: hold".
+
+      Read in the same pass and found unchanged: all thirteen pages of
+      §2.2.7's table, fetched at 19:11Z and again from 19:28:18Z to
+      19:28:20Z, match it in HTTP status, bytes, SHA-256 and
+      `Last-Modified`, so what §2.2.7 records is still what they say; the
+      three harness commits §2.2.7 records, `408929052ca2`, `2ef5a86964b4`
+      and `64299a0d8c8c` (`git ls-remote` at 19:11Z and at 19:28:20Z);
+      #842, open at `fd591f8d`, labeled `loom:pr`, `MERGEABLE` / `CLEAN`
+      and last updated 13:59:02Z, so no comment follows the Judge's
+      approval; #1049 at `8cece854` (`loom:pr`, `loom:blocked`),
+      `MERGEABLE` / `CLEAN`, and #1036 at `51de0d87` (`loom:operator`),
+      `CONFLICTING`; none of `DR-026`, `DR-027` or `DR-028` on `main`;
+      `DR-007`, still `proposed`; #103, open, labeled `loom:operator` and
+      last updated 2026-11-04; #1213 and `DR-029`'s Status field, as item
+      22 records them; and the twelve open issues with `loom:operator`,
+      none of which names #842, `DR-026`, 1.98 V, "reference span",
+      "absolute limits" or "3.496094" in title, body or comment. The only
+      commits on `main` after this document's #1238 (`888a02e3`) are
+      #1240's two, which touch `WORK_LOG.md` and `WORK_PLAN.md` and not
+      this document. This bullet adds itself and edits nothing else, so no
+      verdict moves, for the reasons the next bullet gives.
+    - **Why no verdict in this document moves.** The record is
+      `proposed` and #842 is unmerged, so §2.2.2's row stays **PARTIAL**
+      and item 12(a) stays open, as on `main`. The ruling is itself "not
+      a relaxation of the limits", and no limit, window or spec row is
+      relaxed here. §4's `V_REF`, *LSB (differential)* and Corners rows
+      stay as `main` holds them, **RATIFIED** and **MET**. The tenth
+      open item describes a conflict with two of them in the branch's
+      own terms; this document grades nothing against it. This item
+      edits nothing outside itself and adds no absence marker, so the 34
+      stay. Acceptance criterion 3 remains unmet, held on #103.
 
 
 None of the above is treated as blocking the *existence* of this document —

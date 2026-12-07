@@ -1,14 +1,13 @@
 # Work Plan
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-05T09:09:03Z (snapshot; compare against live labels)_
+_Generated: 2026-12-07T05:47:10Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
 - **#842**: docs(spec): state PDK-sourced absolute limits in DR-026 and report them in the proposal *(held: champion ratification hold)*
-- **#1121**: fix(cdac): correct Monte Carlo bit weighting and verify the single-array campaign inputs (DR-028) *(held: champion ratification hold)*
-- **#1219**: feat(sim): verify balanced AC noise referral and propose DR-029 *(held: champion ratification hold)*
+- **#1049**: Record CDAC stimulus and transfer checks and declare three spec coverage gaps *(held: EE ratification review request-changes on head 2d4061d; DR-026 (proposed, spec gate) needs operator ruling; earlier disclosure flag unresolved)*
 
 ## Very Important
 
@@ -36,7 +35,7 @@ Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human 
 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-_None._
+- **#1249**: Remove 4 ruff-flagged dead lines in sim drivers: unread ekey/baseline_id locals in run_handoff.py, unused subprocess and mock imports
 
 ## Issues with Open PRs (Not Dispatchable)
 
@@ -44,7 +43,7 @@ _None._
 
 - **#784**: layout: move sar-sequencer and seln-inverters PnR io.layer_v off li1 (rejected by klt place-and-route) — open PR #788 (held)
 - **#790**: Re-mint sim/digital-partition campaign after sar-sequencer re-route (PR #788 check:report) — open PR #798 (approved)
-- **#1021**: T1 item 5 (analog): grade V_REF, LSB and sampling cap as full ratified claims, not just top-plate voltages — open PR #1049 (approved)
+- **#1021**: T1 item 5 (analog): grade V_REF, LSB and sampling cap as full ratified claims, not just top-plate voltages — open PR #1049 (held)
 
 ## In Progress
 
@@ -57,13 +56,14 @@ Issues currently being built (`loom:building`).
 - **#834**: spec: no absolute maximum ratings exist — Challenge #4's proposal-content list requires "absolute limits"
 - **#1016**: CDAC linearity: design iteration toward INL/DNL <= +-1 LSB at 0.99 yield (the redesign path DR-007 left as future work)
 - **#1118**: CDAC MC deck: bit weights omit the card's mult parameter; re-derive DR-027 sizing (from PR #1036 EE review)
-- **#1213**: Verify the differential input reference in the embedded comparator AC noise bench
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-_None._
+- **#1121**: fix(cdac): correct Monte Carlo bit weighting and verify the single-array campaign inputs (DR-028)
+- **#1248**: chore(loom): resync installed Loom to v0.20.101
+- **#1250**: docs: record the #1201 and #103 rulings and #1121's two later heads in the Challenge 4 proposal
 
 ## Approved (Awaiting Merge)
 
@@ -71,9 +71,7 @@ PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-me
 
 - **#798**: sim: re-mint digital-partition campaign for met2 re-routed sar_sequencer
 - **#842**: docs(spec): state PDK-sourced absolute limits in DR-026 and report them in the proposal — closes #834 *(held: champion ratification hold)*
-- **#1049**: Record CDAC stimulus and transfer checks and declare three spec coverage gaps
-- **#1121**: fix(cdac): correct Monte Carlo bit weighting and verify the single-array campaign inputs (DR-028) *(held: champion ratification hold)*
-- **#1219**: feat(sim): verify balanced AC noise referral and propose DR-029 — closes #1213 *(held: champion ratification hold)*
+- **#1049**: Record CDAC stimulus and transfer checks and declare three spec coverage gaps *(held: EE ratification review request-changes on head 2d4061d; DR-026 (proposed, spec gate) needs operator ruling; earlier disclosure flag unresolved)*
 
 ## Proposed
 
@@ -94,8 +92,10 @@ Issues carrying `loom:curated`.
 - **#1016**: CDAC linearity: design iteration toward INL/DNL <= +-1 LSB at 0.99 yield (the redesign path DR-007 left as future work) *(curated)*
 - **#1021**: T1 item 5 (analog): grade V_REF, LSB and sampling cap as full ratified claims, not just top-plate voltages *(curated)*
 - **#1118**: CDAC MC deck: bit weights omit the card's mult parameter; re-derive DR-027 sizing (from PR #1036 EE review) *(curated)*
-- **#1213**: Verify the differential input reference in the embedded comparator AC noise bench *(curated)*
+- **#1213**: Verify the differential input reference in the embedded comparator AC noise bench *(curated)* *(held)*
 - **#1215**: Preserve earlier simulation reports when a stale-report fingerprint repeats *(curated)* *(held)*
+- **#1239**: Correct the first digest edit interval in Challenge 4 proposal item 23 *(curated)* *(held)*
+- **#1245**: Make the regen-corners binding-corner label match the corners it is chosen from *(curated)* *(held)*
 
 ## Proposed (Architect / Hermit)
 
@@ -104,26 +104,24 @@ Issues carrying `loom:curated`.
 - **#924**: Remove dead duplicate import os / SETTLE assignment in the two SDF testbenches (needs an evidence re-mint) *(hermit)* *(held)*
 - **#928**: Collapse the four digital-functional cocotb benches to two: the SDF variants are 296 duplicated lines of the zero-delay originals *(hermit)* *(held)*
 - **#929**: Execute the #820 follow-up: klt 0.9.2 ships `klt evidence claims`, but the swap is vacuous on this repo's records *(hermit)* *(held)*
-- **#1083**: Remove the obsolete latch diagnosis from regen-corners reports *(hermit)* *(held)*
-- **#1142**: Remove the fixed floorplan verdict from comparator PEX offset reports *(hermit)* *(held)*
 
 ## Epics
 
-- **#23**: Gap to T1 (bronze): tracker for the six failing items of the 2026-08-15 checklist re-read *(held)*
+- **#23**: Gap to T1 (bronze): tracker for the six failing items of the 2026-08-15 checklist re-read
 
 ## Backlog Balance
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 3 |
+| Operator merge-risk holds | 2 |
 | Very important | 1 |
 | Important | 11 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 8 |
-| Held, no other bucket | 19 |
-| PRs awaiting review | 0 |
-| Approved PRs awaiting merge | 5 |
-| Curated | 17 |
-| Architect / Hermit proposals | 7 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 1 |
+| In Progress (`loom:building`) | 7 |
+| Held, no other bucket | 20 |
+| PRs awaiting review | 3 |
+| Approved PRs awaiting merge | 3 |
+| Curated | 19 |
+| Architect / Hermit proposals | 5 |
 | Active epics | 1 |
 <!-- guide:plan-body:end -->
