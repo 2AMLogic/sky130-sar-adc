@@ -19,7 +19,11 @@ PARTITION's netlist text (the `sar_sequencer` subcircuit plus the top-level
 standard-cell glue instances extracted from `design/sar_adc_top.spice` -- an
 analog-only edit to that file does not stale it), and (b) the routed DEF / GDS
 hashes and composed placement origins the area was derived from. Any change to
-those without a regenerated campaign is reported.
+those without a regenerated campaign is reported. The routed-layout records
+are found through `digital_area`'s one macro table and `reports/LATEST`
+resolver (`MACRO_LAYOUTS`, `latest_report_dir`, `compose_request_path`), the
+same ones the campaign writer recorded them with (#1255); each artifact is read
+under the basename the campaign stored, in the record the pointer names now.
 """
 
 from __future__ import annotations
@@ -64,22 +68,20 @@ def freshness_problems(camp: dict, repo: Path) -> list[str]:
             "re-run sim/digital-partition/run_digital_partition.py --record")
     area = camp["summary"].get("area") or {}
     srcs = area.get("sources") or {}
-    for macro, d in (("sar_sequencer", "layout/sar-sequencer"), ("top_glue", "layout/top-glue")):
+    for macro, (layout_dir, _default_def) in digital_area.MACRO_LAYOUTS.items():
         s = srcs.get(macro)
         if not s:
             problems.append(f"campaign has no area source for {macro}")
             continue
-        rid = (repo / d / "reports" / "LATEST").read_text().strip()
+        rdir = digital_area.latest_report_dir(repo, layout_dir)
         for kind, key in (("def", "def_sha256"), ("gds", "gds_sha256")):
             fname = s[kind].rsplit("/", 1)[1]
-            cur_sha = digital_area.sha256_prefixed(repo / d / "reports" / rid / fname)
+            cur_sha = digital_area.sha256_prefixed(rdir / fname)
             if cur_sha != s[key]:
                 problems.append(f"{macro} routed {kind.upper()} changed since the campaign "
                                 f"({s[key][:19]}... -> {cur_sha[:19]}...)")
     comp = srcs.get("composition") or {}
-    top_rid = (repo / "layout/sar-adc-top/reports/LATEST").read_text().strip()
-    creq = repo / "layout/sar-adc-top/reports" / top_rid / "compose.request.json"
-    origins = json.loads(creq.read_text())["placement"]["origins_um"]
+    origins = json.loads(digital_area.compose_request_path(repo).read_text())["placement"]["origins_um"]
     for macro in ("sar_sequencer", "top_glue"):
         want = (comp.get("origins_um") or {}).get(macro)
         got = origins.get(macro)
