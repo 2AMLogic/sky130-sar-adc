@@ -7929,9 +7929,9 @@ tracker already owns.
       would read as ambiguous until one record is renumbered or each reference
       names its file. This document renumbers nothing; it distinguishes the
       two files by path and records the collision.
-    - **What the record and indexed replay claim.** These are their statements
-      at `c0643d5d`, recorded with their source and not adopted as findings of
-      this document. The record's Decided-by line states "merging the PR that
+    - **What the record and indexed replay claim.** These statements summarize
+      the proposed decision record and the indexed replay of the archived
+      batch. The record's Decided-by line states "merging the PR that
       proposes this record does not ratify it; DR-003 standing policy", and
       its Decision opens: "Nothing is decided by this record yet — it is the
       proposal the two gap declarations name." On **`V_REF`**, it states:
@@ -7961,11 +7961,11 @@ tracker already owns.
       informational 500 ns charge-transfer figure, `cu_elec`, of
       `8.5926–8.7467 fF`
       at eight corners (`8.59–8.75 fF` in the record's rounded text) and
-      `9.5367 fF` (`9.54 fF`) at `tt_125c_1.80v`. It is not a per-corner unit
-      capacitance: the pinned deck's MiM unit is `8.4050 fF`
-      (`4.3034 pF` per side) at every corner and temperature, so the spread
-      is non-capacitive (switch charge injection, crowbar, leakage, not
-      isolated from one another), and the ratified `C_u ≈ 8.66 fF` is the
+      `9.5367 fF` (`9.54 fF`) at `tt_125c_1.80v`. The pinned MiM model
+      gives a device capacitance of `8.4050 fF` (`4.3034 pF` per side)
+      across the grid. Switch charge injection, overlap current and leakage
+      are possible contributors. The total reference-current integral alone
+      cannot attribute the spread. The ratified `C_u ≈ 8.66 fF` quotes the
       legacy drawn-area estimate, `3.08%` above the deck's device. The PDK's
       separate MiM corner axis, not swept, spans `6.8032 fF` (`−19.1%`) to
       `10.2603 fF` (`+22.1%`) on the unit capacitance. Its two ranked options are (1,

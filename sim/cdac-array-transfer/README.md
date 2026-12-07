@@ -164,11 +164,14 @@ and what is deliberately not:
 
 The `q_vrefp` -> `cu_elec` derivation (full arithmetic in
 `run_klt_graded.py`'s `SWITCHED_UNITS_EQ`): for one array side with `sw`
-switched unit positions, the floating top plate's redistribution means the
-charge drawn from VREFP is `C_u*vdd*sw*(1 - sw/512)` per side, so the
-five-code set's exact equivalent is `328699/512 = 641.990234375` unit
-positions -- not `5*511`. The graded request uses a 0.05 ns transient step. The 0.5 ns pilot
-measured top-plate voltages only. Charge-integral convergence is untested.
+switched unit positions, the ideal charge drawn from VREFP is
+`C_u*vdd*sw*(1 - sw/512)`, where `C_u` is the MiM device capacitance.
+The five-code set's equivalent is `S = 328699/512 = 641.990234375` unit
+positions. `q_vrefp` integrates all VREFP source current from 0 to 500 ns.
+The charge-transfer figure `cu_elec = |q_vrefp| / (vdd * S)` uses that
+integral. The graded request uses a 0.05 ns transient step. The 0.5 ns
+pilot measured top-plate voltages only. DR-026 discusses a timestep spot check
+and the limits of attributing the spread.
 
 Reproduce the indexed results from the committed raw batch with Python alone.
 The command writes a new record and preserves the original report.

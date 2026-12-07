@@ -23,18 +23,16 @@ inventing a tolerance (CLAUDE.md: agents do not choose spec tolerances):
   Sampling cap NOT graded in-envelope. The exact structural values (plate
                side 1.9000 um, 512 positions/side) are re-checked by this
                runner via run_transfer.check_structural_sizing(); the
-               ELECTRICAL unit cap is observed informationally as
-               cu_elec = |q_vrefp| / (vdd * S), where q_vrefp integrates
-               the reference charge drawn during redistribution and S is
-               the exact charge-equivalent switched-unit count derived in
-               SWITCHED_UNITS_EQ below. It is a 500 ns charge-transfer
-               figure, not a per-corner unit capacitance: the pinned
-               deck's MiM unit is 8.4050 fF at every corner and
-               temperature, so the spread is switch charge injection,
-               crowbar and leakage. The ratified "C_u ~= 8.66 fF" is the
-               legacy drawn-area estimate, not the deck's device. No
-               tolerance is ratified, so it grades nothing and feeds the
-               same decision record.
+               informational 500 ns charge-transfer figure is
+               cu_elec = |q_vrefp| / (vdd * S). q_vrefp integrates all
+               VREFP source current from 0 to 500 ns. S is the ideal
+               charge-equivalent switched-unit count (SWITCHED_UNITS_EQ).
+               The pinned MiM device model gives C_u = 8.4050 fF across
+               the grid. Switch charge injection, overlap current and
+               leakage can contribute to the integral. Attributing the
+               spread requires a control or separate current measurements.
+               The ratified "C_u ~= 8.66 fF" quotes the legacy drawn-area
+               estimate. The electrical grade remains open in DR-026.
 
 Usage:
     python3 sim/cdac-array-transfer/run_klt_graded.py --record
@@ -456,24 +454,20 @@ def write_record(
         "the ideal difference at its two subarray codes. One complementary subarray "
         "increment is two ideal ADC LSBs. The four intervals span 256, 256, 256 "
         "and 254 ADC LSBs. The per-corner LSB derived from the applied reference "
-        "(`2*(v_vrefp-v_vrefn)/2^N`) and per-corner electrical unit cap "
-        "from the reference charge are tabulated below. The electrical C_u "
-        "derivation: q_vrefp integrates i(Vrefp) over the whole transient; "
-        "the exact switched-unit equivalent of the five-code set is "
-        f"{SWITCHED_UNITS_EQ:.9f} positions (per side with sw switched "
-        "units, charge drawn = C_u*vdd*sw*(1 - sw/512) -- the floating top "
-        "plate's redistribution returns the rest), so cu_elec = "
-        f"|q_vrefp|/(vdd*{SWITCHED_UNITS_EQ:.9f}). Measured range "
-        f"{cu_min:.4f} - {cu_max:.4f} fF. This is a 500 ns charge-transfer "
-        "figure, not a per-corner unit capacitance: the pinned deck's MiM unit "
-        "(continuous model, area-only, no tc1/tc2, identical nominal cap "
-        "parameters in every FET-corner section) is 8.4050 fF "
-        "(4.3034 pF per side) at all nine points, so the whole spread is "
-        "non-capacitive -- switch channel-charge injection, crowbar and "
-        "leakage, which have not been isolated. The ratified "
-        "`C_u ~= 8.66 fF` is the legacy drawn-area estimate (DR-019), 3.08% "
-        "above the deck's 8.4050 fF, and is not the device this deck "
-        "instantiates; the figure is therefore not compared against it."
+        "(`2*(v_vrefp-v_vrefn)/2^N`) and the 500 ns charge-transfer figure "
+        "`cu_elec` are tabulated below. `q_vrefp` integrates all VREFP source "
+        "current from 0 to 500 ns. The ideal per-side charge for `sw` switched "
+        "units is `C_u*vdd*sw*(1 - sw/512)`, where `C_u` is the MiM device "
+        "capacitance. Summing the switched-unit equivalents gives "
+        f"`S = {SWITCHED_UNITS_EQ:.9f}` for the five-code set. "
+        "The charge-transfer figure is `cu_elec = |q_vrefp| / (vdd * S)`, the "
+        "charge magnitude divided by the supply voltage and the equivalent "
+        f"switched-unit count. It spans {cu_min:.4f}–{cu_max:.4f} fF. "
+        "The pinned continuous MiM model gives `C_u = 8.4050 fF` "
+        "(4.3034 pF per side) at all nine points. Switch charge injection, "
+        "overlap current and leakage are possible contributors. The total "
+        "current integral alone cannot attribute the spread. The ratified "
+        "`C_u ~= 8.66 fF` quotes the legacy drawn-area estimate (DR-019)."
     )
     if note:
         a(f"- **Note**: {note}")

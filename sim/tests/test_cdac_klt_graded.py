@@ -72,6 +72,8 @@ class GradedRecordTest(unittest.TestCase):
         record = (self.work / "records/test.md").read_text()
         self.assertIn(f"--reanalyze {raw_id}", record)
         self.assertIn("1.1556 mV", record)
+        self.assertIn("500 ns charge-transfer figure `cu_elec`", record)
+        self.assertIn("The total current integral alone cannot attribute the spread.", record)
         rows = [line.split("|") for line in record.splitlines() if line.startswith("| `")]
         self.assertEqual(len(rows), 9)
         for column, expected in ((5, (0.012, 0.191)), (6, (8.5926, 9.5367))):

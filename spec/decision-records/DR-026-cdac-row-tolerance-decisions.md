@@ -22,8 +22,7 @@ The sampling-cap row specifies geometry, population and an approximate unit
 capacitance. This proposal asks what evidence should grade those two rows.
 Both remain declared gaps in `sim/spec-coverage.json` pending a decision.
 
-**Verified facts this record rests on** (all from committed evidence, full
-9-point ratified corner set unless stated):
+**Evidence** (full nine-point ratified corner set unless stated)
 
 - In the isolated bench the two 9-bit arrays switch complementary weights
   `k` and `511 − k`. Their ideal differential level is
@@ -39,35 +38,36 @@ Both remain declared gaps in `sim/spec-coverage.json` pending a decision.
   OAT points, each corner's maximum relative interval error ranged from
   0.012% to 0.191%. Both statistics describe CDAC levels with zero
   mismatch draws.
-- An electrical charge-transfer observable exists: the reference charge
-  integral `q_vrefp` divided by the exact switched-unit equivalent of the
-  five-code set (641.990234375 positions; derivation in
-  `sim/cdac-array-transfer/run_klt_graded.py`) gives `cu_elec` =
-  8.59–8.75 fF at eight of nine corners and 9.54 fF at `tt_125c_1.80v`.
-  The correct reference is **not** the ratified "C_u ≈ 8.66 fF": that is
-  the legacy area-plus-perimeter drawn-area estimate (DR-019), and the
-  `tt`/`ss`/`ff`/`sf`/`fs` sections of the pinned deck do not instantiate
-  it. They include `continuous/models_capacitors.spice`, whose
-  `cap_mim_m3_1` is area-only with `wc = w + 0.15 µm`, giving
-  2.000 fF/µm² × 2.0500² µm² = **8.4050 fF** (4.3034 pF per 512-position
-  side) for the ratified 1.9000 µm plate; the ratified estimate is 3.08%
-  above it. Against 8.4050 fF every corner reads high, by +2.23% at
-  `tt_-40c_1.80v` to +13.46% at `tt_125c_1.80v`. The continuous model has no
-  `tc1`/`tc2` and every FET-corner section includes the same nominal cap
-  parameters, so the unit capacitance is 8.4050 fF at all nine points and
-  the whole 8.59–9.54 fF spread is non-capacitive. `cu_elec` is therefore a
-  500 ns charge-transfer figure (switch channel-charge injection, crowbar
-  and leakage through the bottom-plate nfet/pfet pairs), not a per-corner
-  unit capacitance. The five process corners at 27 °C/1.80 V span only
-  8.6062–8.7467 fF while the step to 125 °C reaches 9.5367 fF, consistent
-  with a leakage contribution; the committed runs do not isolate it, and an
-  independent leakage measurement would be needed to quantify it. The grid
-  varies FET corner, temperature and supply. The PDK has a separate MiM
-  corner axis (`ll`/`hl` and `hh`/`lh`) that this batch did not sweep. It
-  moves `sw_cap_mim_ca` by −11.0% / +11.5% (1.780 / 2.230 fF/µm²) and
-  `sw_cap_mim_dw` by ∓0.095 µm of plate skew (`wc` 1.9550 / 2.1450 µm), so the
-  unit capacitance spans 6.8032 fF (−19.1%) to 10.2603 fF (+22.1%) against
-  8.4050 fF, not ±11%.
+- The charge-transfer figure is `cu_elec = |q_vrefp| / (vdd × S)`.
+  `q_vrefp` integrates all VREFP source current from 0 to 500 ns, and `S` is
+  the ideal switched-unit equivalent (641.990234375 positions for five codes,
+  derived in `sim/cdac-array-transfer/run_klt_graded.py`). The replay gives
+  8.59–8.75 fF at eight corners and 9.54 fF at `tt_125c_1.80v`.
+- The pinned `tt`/`ss`/`ff`/`sf`/`fs` sections use the area-only
+  `cap_mim_m3_1` in `libs.tech/combined/continuous/models_capacitors.spice`
+  and share `libs.tech/combined/continuous/parameters_cap_nom.spice`.
+  The model has no `tc1`/`tc2`. With `wc = w + 0.15 µm`, the 1.9000 µm
+  plate gives `C_u` = 2.000 fF/µm² × 2.0500² µm² = **8.4050 fF**
+  (4.3034 pF per 512-position side) at all nine points. The ratified
+  "C_u ≈ 8.66 fF" quotes DR-019's legacy area-plus-perimeter estimate
+  of 8.6640 fF, which is 3.08% above the modeled device value.
+  The charge-transfer figure exceeds that model value by 2.23% at
+  `tt_-40c_1.80v` to 13.46% at `tt_125c_1.80v`.
+- Switch channel-charge injection, overlap current and leakage are possible
+  contributors to the reference current. Attributing the spread requires a
+  control or separate current measurements. In the EE review's TT/1.8 V
+  spot check, reducing the transient step from 50 to 25 ps changed
+  `cu_elec` from 8.6306 to 8.6279 fF at 27 °C and from 9.5367 to
+  9.5408 fF at 125 °C. The hot excursion persisted and its magnitude
+  depended on the timestep. [EE timestep check](https://github.com/2AMLogic/sky130-sar-adc/pull/1049#issuecomment-7479604937)
+- The batch varies FET corner, temperature and supply. The pinned PDK's
+  unswept MiM axis uses `libs.tech/combined/continuous/parameters_cap_low.spice`
+  at `ll`/`hl` (`sw_cap_mim_ca` = 1.780 fF/µm² and `sw_cap_mim_dw` shift
+  = −0.095 µm from nominal) and
+  `libs.tech/combined/continuous/parameters_cap_high.spice` at `hh`/`lh`
+  (2.230 fF/µm² and +0.095 µm). The resulting effective widths of 1.9550
+  and 2.1450 µm give 6.8032 fF (−19.1%) and 10.2603 fF (+22.1%) relative
+  to nominal 8.4050 fF.
   [DR-017, MiM model and corner coverage](DR-017-on-die-decoupling-budget.md)
 
 ## Decision
@@ -95,15 +95,14 @@ observed level errors. Those data supply neither a converter error allocation
 nor a measurement of adjacent transitions. No numerical limit is proposed
 from them.
 
-**Sampling-cap row — tolerance on the electrical `cu_elec` observable:**
+**Sampling-cap grading options, in order of preference**
 
 1. *Recommended:* **structural-only grade**: the row is graded by the exact
    structural values (plate side 1.9000 µm, 512 positions/side — already
    machine-checked by `run_transfer.check_structural_sizing()` inside the
-   graded record) and the electrical `cu_elec` stays informational. The
-   ratified row's "≈ 8.66 fF" is a design estimate (the DR-019 drawn-area
-   formula; the pinned deck's device is 8.4050 fF, 3.08% lower), not a
-   measurement target; no band is invented around an "≈".
+   graded record). The charge-transfer figure `cu_elec` stays informational.
+   The ratified row quotes the DR-019 drawn-area estimate of 8.6640 fF.
+   The pinned deck's 8.4050 fF device value is 2.99% below that estimate.
 2. **Characterize the unit device electrically.** Probe a single sky130 MiM
    plate at a stated bias with a 1 MHz small-signal AC current. Derive
    capacitance from the imaginary part of its admittance and sweep the
@@ -157,10 +156,9 @@ notes. Issue #1021 owns the separate `V_REF` evidence gap.
   impedance. Sky130 has its own rail-referenced target and needs its own
   delivery budget. [Sky130 resistance sweep](../../sim/reference-drive-budget/records/20261113-113808-6b72b9f3.md)
   · [GF180 reference requirement](https://github.com/2AMLogic/gf180-sar-adc/blob/3ae167c2/spec/decision-records/DR-0002-reference-source.md)
-- If an electrical grade is pursued, separate capacitive charge, switching
-  current and leakage in the 500 ns integral before attributing the 125 °C
-  charge-transfer excursion (the unit capacitance itself is temperature-
-  invariant in this deck) or exempting a corner.
+- If an electrical grade is pursued, check timestep sensitivity and use a
+  control or separate current measurements to investigate the 125 °C
+  charge-transfer excursion.
 - Whether the `mono_step_*` monotonicity checks should eventually carry
   `spec_row` tags of their own row rather than grading nothing — a spec-taxonomy
   question (there is no "monotonicity" row), settled only if the operator
