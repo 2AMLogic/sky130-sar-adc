@@ -9182,9 +9182,11 @@ tracker already owns.
       the same two rows, #1049 and #1235, and "Released, not yet merged"
       still reads "none". The #1049 row's reason now reads that merging
       "ratifies the CDAC row-tolerance decisions in"
-      `spec/decision-records/DR-026-cdac-row-tolerance-decisions.md`
-      (not in this tree), and that "The ratification hold is active at head
-      `8cece854`.", a wording again different from the readings above.
+      `spec/decision-records/DR-026-cdac-row-tolerance-decisions.md`,
+      and that "The ratification hold is active at head `8cece854`.", a
+      wording again different from the readings above. DR-026 is present on
+      the proposal branch with status `proposed` and calls for a separate
+      operator decision to ratify the grading options.
 
       Read in the same pass and found unchanged: all thirteen pages of
       §2.2.7's table, fetched from 01:00:25Z to 01:00:27Z, match it in HTTP
