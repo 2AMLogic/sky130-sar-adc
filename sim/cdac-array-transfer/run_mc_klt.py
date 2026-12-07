@@ -753,6 +753,12 @@ def cmd_record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
     """Publish one immutable set of artifacts per run ID, with the record written last."""
     run_dir = run_dir.resolve()
     record_id = run_dir.name
+    # The record cites klt-sim/<id>/ for its deck and raw evidence, so the run
+    # directory must be exactly that path or those citations would dangle.
+    if run_dir.parent != (EXPERIMENT_DIR / "klt-sim").resolve():
+        raise SystemExit(
+            f"--run-dir must be a direct child of {EXPERIMENT_DIR / 'klt-sim'} so the published "
+            f"record's klt-sim/{record_id}/ citations resolve; got {run_dir}")
     try:
         with reserve_record(EXPERIMENT_DIR, record_id, run_dir=run_dir) as outputs, ExitStack() as rollback:
             for path in outputs:

@@ -888,6 +888,16 @@ class TestCampaignRecord(unittest.TestCase):
             for name in ("report.json", "execution.zip"):
                 self.assertEqual((correction / stem / name).read_bytes(), (self.run / stem / name).read_bytes())
 
+    def test_record_refuses_run_dir_outside_klt_sim_before_writing(self):
+        self.assertEqual(self.record(), 0)
+        correction = self.root / "manual-collection" / "correction-2"
+        shutil.copytree(self.inputs, correction / "inputs")
+        reports = [self.run / stem / "report.json" for stem in self.reports]
+        with self.assertRaisesRegex(SystemExit, "direct child of .*klt-sim"):
+            run_mc_klt.cmd_record(correction, "", self.run.name, None, *reports)
+        self.assertEqual(list(correction.iterdir()), [correction / "inputs"])
+        self.assertFalse((self.root / "records/correction-2.md").exists())
+
     def test_correction_rechecks_archived_measurements_before_publication(self):
         self.assertEqual(self.record(), 0)
         correction = self.run.with_name("corrected")
