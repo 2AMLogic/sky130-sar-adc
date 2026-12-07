@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -230,6 +231,33 @@ class TestCampaignRecord(unittest.TestCase):
             self.assert_refused("mc_fixed.*Monte Carlo")
         with patch.dict(nominal, corners=nominal["corners"][1:]):
             self.assert_refused("mc_fixed.*PVT")
+
+    def test_peak_tables_include_measured_ambiguous_draws(self):
+        # Draw 0 is ideal. Draw 1 has no measurements at two nominal points.
+        # At 125 C and in the legacy control both measured peaks round just
+        # above 1 LSB, with intervals that straddle the limit.
+        volts = TestRoundingAwareDecisions.plate_voltages(dnl_error_v=1.002 * run_mc_klt.GRADING_LSB_V)
+        for stem in ("mc_fixed", "mc_mf"):
+            for corner in self.reports[stem]["corners"]:
+                if corner["monte_carlo"]["sample_index"] == 0:
+                    continue
+                if stem == "mc_fixed" and corner["temperature_c"] != 125:
+                    corner["status"] = "error"
+                else:
+                    corner["measurements"] = [{"name": k, "value": v} for k, v in volts.items()]
+                    self.write_log(stem, corner, ".5e")
+
+        with patch.object(run_mc_klt, "nominal_yield_bounds", return_value={}):
+            self.assertEqual(self.record(), 0)
+        md = (self.root / "records/test-run.md").read_text()
+        for metric, peak in (("DNL", 1.000747), ("INL", 1.000325)):
+            with self.subTest(metric=metric):
+                row = f"| sampled max\\|{metric}\\|"
+                # Pooled peaks [0, 0, 0, peak] and control peaks [0, peak].
+                self.assertIn(f"{row} | 4 / 6 | {peak / 4:.4f} | {peak / 2:.4f} | 0.0000 | {peak:.4f} | 0 / 3 |", md)
+                self.assertIn(f"{row} | 2 / 2 | {peak / 2:.4f} | {peak / math.sqrt(2):.4f} | 0.0000 | {peak:.4f} | 0 / 1 |", md)
+        self.assertIn("| tt_mm/125.0C/vdd=1.8 | 2 / 2 | 0.5004 | 0.7076 | 0.5002 | 0.7073 |", md)
+        self.assertIn("| tt_mm/-40.0C/vdd=1.8 | 1 / 2 | 0.0000 | n/a | 0.0000 | n/a |", md)
 
     def test_enabled_members_reject_a_report_or_deck_with_disabled_mismatch(self):
         for stem in ("mc_fixed", "mc_mf"):
@@ -1067,7 +1095,7 @@ class TestCampaignRecord(unittest.TestCase):
         md = (self.root / "records" / "test-run.md").read_text()
         row = next(line for line in md.splitlines() if line.startswith("| tt_mm/27.0C/vdd=1.8 |"))
         columns = [cell.strip() for cell in row.strip("|").split("|")]
-        self.assertEqual((columns[1], columns[4]), ("2 / 3", "3 / 3"))
+        self.assertEqual(columns[1], "3 / 3")
         grade = self.grade()
         by_name = {r["name"]: r for r in grade["measurements"]}
         self.assertEqual(by_name["sampled_dnl_max_lsb_27c"]["status"], "insufficient_evidence")

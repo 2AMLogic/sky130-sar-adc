@@ -855,15 +855,10 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
         sd = f"{statistics.stdev(vals):.4f}" if len(vals) > 1 else "n/a"
         return f"{statistics.fmean(vals):.4f}", sd, f"{min(vals):.4f}", f"{max(vals):.4f}"
 
-    d_all = [s["dnl"] for s in fixed if s["decided"]["dnl"]]
-    i_all = [s["inl"] for s in fixed if s["decided"]["inl"]]
-    d_ctl = [s["dnl"] for s in control if s["decided"]["dnl"]]
-    i_ctl = [s["inl"] for s in control if s["decided"]["inl"]]
     ctl_dec = controls["decided_by_metric"]["legacy_control"]
     ctl_summary = f"{controls['legacy_control_draws']['measurable']}/{len(control)} draws with both marginals decided"
     if any(count != controls["legacy_control_draws"]["measurable"] for count in ctl_dec.values()):
         ctl_summary += f" (DNL {ctl_dec['dnl']}, INL {ctl_dec['inl']}, joint {ctl_dec['joint']})"
-    n_total = len(fixed)
     executing = klt_sim.executing_environment(prov, runs.values())
 
     L: list[str] = []
@@ -890,7 +885,9 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
         f"- **Statistical convention**: `klt sim` monte_carlo n={n_req} per PVT point, "
         f"base seed {seed}, seed_scope=shared, seed_mode=sequential (seed + draw index), vary=mismatch, "
         f"PVT points {nominal_corners} ({len(nominal_corners)} temperature x 1 supply x `{NOMINAL_PROCESS[0]}`); samples are "
-        "graded per point. Temperatures repeat the same mismatch seeds, so only per-temperature yields carry confidence intervals. Process axis limited to the typical corner: the "
+        "graded per point. Peak statistics include every draw with complete plate-voltage measurements, "
+        "including draws whose rounding interval contains the grading limit. Temperatures repeat the same "
+        "mismatch seeds, so only per-temperature yields carry confidence intervals. Process axis limited to the typical corner: the "
         "ss/ff/sf/fs `_mm` sections are not in this campaign; the deterministic PVT axis for this DUT is covered by the 9-point "
         "transfer sweep (record 20261001-120402-d24f700)."
     )
@@ -940,33 +937,42 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
       "0.315782 fF (measured/predicted 0.992). This checks the card's capacitance scaling. "
       "The transfer and yield tables below use this run's reported voltages.")
     a("")
-    a("## Sampled DNL and INL peaks per draw (nominal deck, pooled over PVT points)")
-    a("")
-    a("| statistic | N used / N | mean (LSB) | stdev (LSB) | min (LSB) | max (LSB) | draws over the +-1 LSB limit |")
-    a("|---|---|---|---|---|---|---|")
-    for name, vals in (("sampled max\\|DNL\\|", d_all), ("sampled max\\|INL\\|", i_all)):
-        m, sd, lo, hi = stats(vals)
-        a(f"| {name} | {len(vals)} / {n_total} | {m} | {sd} | {lo} | {hi} | {sum(1 for v in vals if v > TARGET_LIMIT_LSB)} |")
-    a("")
-    a("## Negative control (as-built MF= deck, same N and seed at the nominal point)")
-    a("")
-    a("| statistic | N used / N | mean (LSB) | stdev (LSB) | min (LSB) | max (LSB) | draws over the +-1 LSB limit |")
-    a("|---|---|---|---|---|---|---|")
-    for name, vals in (("sampled max\\|DNL\\|", d_ctl), ("sampled max\\|INL\\|", i_ctl)):
-        m, sd, lo, hi = stats(vals)
-        a(f"| {name} | {len(vals)} / {len(control)} | {m} | {sd} | {lo} | {hi} | {sum(1 for v in vals if v > TARGET_LIMIT_LSB)} |")
-    a("")
+    peak_interpretation = []
+    for heading, label, points, draws in (
+        ("Sampled DNL and INL peaks per draw (nominal deck, pooled over PVT points)",
+         "Nominal `mult=` deck", nominal_corners, fixed),
+        ("Negative control (as-built MF= deck, same N and seed at the nominal point)",
+         "Legacy `MF=` control", control_corners, control),
+    ):
+        a(f"## {heading}")
+        a("")
+        a("| statistic | measured / requested | mean (LSB) | stdev (LSB) | min (LSB) | max (LSB) | "
+          f"confirmed over the +-{TARGET_LIMIT_LSB:g} LSB limit / decided |")
+        a("|---|---|---|---|---|---|---|")
+        peak_interpretation.append(f"- {label}, pooled over {points}:")
+        for metric in ("dnl", "inl"):
+            measured = [s[metric] for s in draws if s["measured"]]
+            decided = [s[metric] for s in draws if s["decided"][metric]]
+            above = sum(v > TARGET_LIMIT_LSB for v in decided)
+            mean, sd, lo, hi = stats(measured)
+            a(f"| sampled max\\|{metric.upper()}\\| | {len(measured)} / {len(draws)} | {mean} | {sd} | {lo} | {hi} | "
+              f"{above} / {len(decided)} |")
+            outcome = (f"{above} of {len(decided)} decided draws exceed the sampled limit" if decided
+                       else "zero decided draws at the logged precision")
+            peak_interpretation.append(f"  - {metric.upper()}: {outcome}. The largest measured peak is {hi} LSB.")
+        a("")
     a("## Sampled peaks at each PVT point (nominal deck)")
     a("")
-    a("| PVT point | DNL draws used / requested | max\\|DNL\\| mean (LSB) | max\\|DNL\\| stdev | INL draws used / requested | max\\|INL\\| mean (LSB) | max\\|INL\\| stdev |")
-    a("|---|---|---|---|---|---|---|")
+    a("| PVT point | measured / requested | max\\|DNL\\| mean (LSB) | max\\|DNL\\| stdev (LSB) | "
+      "max\\|INL\\| mean (LSB) | max\\|INL\\| stdev (LSB) |")
+    a("|---|---|---|---|---|---|")
     for pt in nominal_corners:
         sub = [s for s in fixed if f"{s['process']}/{s['temp_c']}C/vdd={SUPPLY_V}" == pt]
-        cells = [pt]
+        measured_draws = [s for s in sub if s["measured"]]
+        cells = [pt, f"{len(measured_draws)} / {len(sub)}"]
         for metric in ("dnl", "inl"):
-            vals = [s[metric] for s in sub if s["decided"][metric]]
-            mean, stdev, _, _ = stats(vals)
-            cells.extend([f"{len(vals)} / {len(sub)}", mean, stdev])
+            mean, stdev, _, _ = stats([s[metric] for s in measured_draws])
+            cells.extend([mean, stdev])
         a("| " + " | ".join(cells) + " |")
     a("")
     a("## Sampled-code yield (`klt yield`)")
@@ -1022,18 +1028,7 @@ def _record(run_dir: Path, note: str, supersedes: str, klt_bin: Path | None,
     a("")
     a("## Interpretation (checked against the tables above)")
     a("")
-    for label, points, dnl, inl in (
-        ("Nominal `mult=` deck", nominal_corners, d_all, i_all),
-        ("Legacy `MF=` control", control_corners, d_ctl, i_ctl),
-    ):
-        a(f"- {label}, pooled over {points}:")
-        for metric, values in (("DNL", dnl), ("INL", inl)):
-            if values:
-                above = sum(v > TARGET_LIMIT_LSB for v in values)
-                a(f"  - {metric}: {above} of {len(values)} decided draws exceed the sampled limit. "
-                  f"The largest decided peak is {max(values):.4f} LSB.")
-            else:
-                a(f"  - {metric}: zero decided draws at the logged precision.")
+    L.extend(peak_interpretation)
     vs = [(m.get("name"), (m.get("negative_control") or {}).get("verdict"), (m.get("sample_size") or {}).get("verdict"))
           for m in yield_report["measurements"]]
     a(
