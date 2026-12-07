@@ -194,8 +194,16 @@ def write_regen_corners_evidence(
     measured = [p for p in points if p.vindiff_mv != 0.0]
     decided = [p for p in measured if p.classify() == "DECIDED"]
     not_held = [p for p in measured if p.classify() == "RESET-NOT-HELD"]
-    failed_controls = [p for p in controls if p.classify() != "CONTROL-OK"]
-    bad_corner_ids = sorted({p.corner_id for p in failed_controls})
+    # Only a MEASURED reset violation is a reset finding. A control with no
+    # pre-edge sample (NO-DATA) is missing coverage: it is counted as neither
+    # held nor reset-not-held, and never reported as either (issue #1083).
+    held_controls = [p for p in controls if p.classify() == "CONTROL-OK"]
+    violated_controls = [p for p in controls if p.classify() == "RESET-NOT-HELD"]
+    missing_controls = [
+        p for p in controls if p.classify() not in ("CONTROL-OK", "RESET-NOT-HELD")
+    ]
+    bad_corner_ids = sorted({p.corner_id for p in violated_controls})
+    missing_corner_ids = sorted({p.corner_id for p in missing_controls})
     process_corners_run = sorted({p.corner for p in points})
     temps_run = sorted({p.temp_c for p in points})
     supplies_run = sorted({p.supply_v for p in points})
@@ -244,7 +252,8 @@ def write_regen_corners_evidence(
     if note:
         a(f"- **Note**: {note}")
     affected_corner_ids = sorted({p.corner_id for p in not_held} | set(bad_corner_ids))
-    if failed_controls:
+    missing_ids = ", ".join("`" + c + "`" for c in missing_corner_ids)
+    if violated_controls:
         a(
             f"- **Overall**: FAIL (DESIGN FINDING) -- the reset-integrity control "
             f"fails at {len(bad_corner_ids)} of {n_corners} ratified corner "
@@ -256,15 +265,29 @@ def write_regen_corners_evidence(
             f"Counting the applied-input points too, {len(affected_corner_ids)} "
             f"of {n_corners} corner points show at least one reset-not-held "
             f"run ({len(not_held)} of {len(measured)} input-driven runs). "
-            "A PVT-complete decision-delay figure therefore does not exist yet "
-            "and is NOT reported by this record."
+            + (
+                f"{len(missing_controls)} of {n_corners} control points "
+                f"produced no pre-edge sample ({missing_ids}) -- missing "
+                "coverage, not a reset finding. "
+                if missing_controls else ""
+            )
+            + "A PVT-complete decision-delay figure therefore does not exist "
+            "yet and is NOT reported by this record."
         )
     else:
+        all_decided = len(decided) == len(measured)
         a(
-            f"- **Overall**: {'PASS' if len(decided) == len(measured) else 'INCOMPLETE'} "
+            f"- **Overall**: "
+            f"{'PASS' if all_decided and not missing_controls else 'INCOMPLETE'} "
             f"({len(decided)}/{len(measured)} input-driven points decided within "
             f"the {CORNERS_EVALUATE_NS}ns evaluate window; "
-            f"{n_corners}/{n_corners} reset-integrity controls held)"
+            f"{len(held_controls)}/{n_corners} reset-integrity controls held"
+            + (
+                f"; {len(missing_controls)}/{n_corners} control points produced "
+                "no pre-edge sample"
+                if missing_controls else ""
+            )
+            + ")"
         )
     if decided:
         binding = max(decided, key=lambda p: p.regen_time_ns or 0.0)
@@ -290,7 +313,9 @@ def write_regen_corners_evidence(
         f"before the CLK edge begins rising (t = {RESET_NS} ns); `onset` is the "
         "first time during the reset phase at which |v(OUTP) - v(OUTN)| exceeded "
         f"{RESET_HOLD_TOLERANCE_FRAC:.0%} of the rail; `reset I(VDD)` is the "
-        "static supply current at that same pre-edge sample."
+        "static supply current at that same pre-edge sample. A `NO-DATA` "
+        "verdict marks a run that produced no pre-edge sample: missing "
+        "coverage, neither a held control nor a measured reset loss."
     )
     a("")
     a(
@@ -299,15 +324,23 @@ def write_regen_corners_evidence(
     )
     a("|---|---|---|---|---|")
     for p in controls:
-        onset = (
-            f"{p.reset_divergence_onset_ns:.3f}"
-            if p.reset_divergence_onset_ns is not None else "-- (never)"
-        )
+        cls = p.classify()
+        if cls == "NO-DATA":
+            # No pre-edge waveform was captured, so there is no onset to
+            # report: "-- (never)" would claim an observation this run did
+            # not make.
+            onset = "n/a"
+        elif p.reset_divergence_onset_ns is not None:
+            onset = f"{p.reset_divergence_onset_ns:.3f}"
+        else:
+            onset = "-- (never)"
         idd = (
             f"{abs(p.reset_static_idd_a) * 1e6:.2f}"
             if p.reset_static_idd_a is not None else "n/a"
         )
-        verdict = "HELD" if p.classify() == "CONTROL-OK" else "**NOT HELD**"
+        verdict = {
+            "CONTROL-OK": "HELD", "RESET-NOT-HELD": "**NOT HELD**",
+        }.get(cls, f"**{cls}**")
         pre = f"{p.pre_edge_diff_v:+.4f}" if p.pre_edge_diff_v is not None else "n/a"
         a(f"| `{p.corner_id}` | {pre} | {onset} | {idd} | {verdict} |")
     a("")
@@ -364,9 +397,18 @@ def write_regen_corners_evidence(
 
     a("## What this means")
     a("")
-    if failed_controls:
+    if missing_controls:
+        a(
+            f"**Reset-integrity coverage is incomplete.** {len(missing_controls)} "
+            f"of {n_corners} control points produced no pre-edge sample "
+            f"({missing_ids}). That is missing coverage, not a measured reset "
+            "loss: an absent sample is counted as neither held nor "
+            "reset-not-held, and no PASS is reported while any is missing."
+        )
+        a("")
+    if violated_controls:
         worst_control = min(
-            (p for p in failed_controls if p.reset_divergence_onset_ns is not None),
+            (p for p in violated_controls if p.reset_divergence_onset_ns is not None),
             key=lambda p: p.reset_divergence_onset_ns,
             default=None,
         )
@@ -388,34 +430,6 @@ def write_regen_corners_evidence(
                 f"{worst_control.pre_edge_diff_v:+.4f} V by the evaluate edge."
             )
             a("")
-        a(
-            "**Mechanism, read off this same data rather than assumed.** In "
-            "`design/comparator.sch` the cross-coupled NMOS pair (`XM_LATN_P` / "
-            "`XM_LATN_N`) has both sources tied directly to GND, so it is "
-            "conducting throughout the CLK=0 reset phase, in opposition to the "
-            "reset PMOS pair (`XM_RST_P` / `XM_RST_N`, W=16). Two independent "
-            "measurements in the control table above are consequences of that "
-            "and of nothing else:"
-        )
-        a("")
-        a(
-            "1. The reset-phase output level is NOT the rail. A precharge that "
-            "won would sit at v(OUTP) = v(OUTN) = VDD; the reset-phase static "
-            "supply current column is non-zero precisely because a DC path "
-            "VDD -> reset PMOS -> output node -> latch NMOS -> GND is open the "
-            "whole time."
-        )
-        a(
-            "2. That balanced level is an UNSTABLE equilibrium, not a resting "
-            "state. Both latch NMOS devices sit well above threshold there, so "
-            "the cross-coupled loop gain exceeds unity and any asymmetry -- "
-            "process skew between the NMOS and PMOS corners, temperature, or "
-            "the input pair's own subthreshold conduction -- is amplified to "
-            "the rails within the reset window. The corners where the control "
-            "fails are the skewed and cold ones, which is the signature of an "
-            "amplified asymmetry rather than of a slow settle."
-        )
-        a("")
 
         # A corner can pass the zero-input control and still fail with an
         # input applied -- worth naming explicitly, because the two counts
@@ -461,30 +475,6 @@ def write_regen_corners_evidence(
                     "applied input."
                 )
             a("")
-        a(
-            "**Consequence for the ADC, stated plainly.** This is a functional "
-            "finding, not only a timing one: at the affected corners the "
-            "comparator enters each bit trial already committed to an output, "
-            "so the bit it produces is not determined by the charge on the CDAC "
-            "top plate. No ADC-level transient simulation in this repository has "
-            "exercised the real comparator inside the full hierarchy yet (the "
-            "sequencer campaign is behavioural and the ENOB estimate composes a "
-            "noise term rather than simulating the latch), which is why this had "
-            "not previously surfaced."
-        )
-        a("")
-        a(
-            "**Not fixed here, by design.** Repairing this means changing "
-            "`design/comparator.sch` (the textbook remedy is to stop the NMOS "
-            "latch conducting during reset -- e.g. return its sources to a "
-            "clocked internal node rather than hard-wiring them to GND), which "
-            "is a topology change: it needs its own decision record amending "
-            "DR-004, a re-netlist, and re-running every committed "
-            "comparator-decision record (offset, noise, noise-corners) against "
-            "the new device set. That is deliberately out of this record's "
-            "scope; this record's job is to establish, with a negative control, "
-            "that the problem is real and to say exactly which corners show it."
-        )
     else:
         binding = max(decided, key=lambda p: p.regen_time_ns or 0.0) if decided else None
         if binding is not None:
@@ -505,7 +495,7 @@ def write_regen_corners_evidence(
             "behaviour) as Vindiff shrinks, and grows with slower process / "
             "lower supply. Both trends are checkable row-by-row above."
         )
-    a("")
+        a("")
     a(
         "**Scope limits, stated rather than implied.** This exercises the "
         "comparator core in isolation, driven by ideal DC differential sources: "
