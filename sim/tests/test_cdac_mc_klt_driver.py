@@ -128,6 +128,7 @@ class TestCampaignRecord(unittest.TestCase):
         sample_path.write_text(json.dumps(doc))
         return {"status": "pass", "measurements": [
             {"name": m["name"], "status": "pass",
+             "yield": {"empirical": {"estimate": 1.0, "confidence_interval": {"low": 0.0, "high": 1.0}}},
              "negative_control": {"verdict": "detected"} if "negative_control" in m else None}
             for m in doc["measurements"]
         ]}
@@ -231,6 +232,57 @@ class TestCampaignRecord(unittest.TestCase):
             self.assert_refused("mc_fixed.*Monte Carlo")
         with patch.dict(nominal, corners=nominal["corners"][1:]):
             self.assert_refused("mc_fixed.*PVT")
+
+    def test_records_completed_draws_with_unrun_fleet_rows(self):
+        for stem, code in (("mc_fixed", "lost_shard"), ("mc_mf", "budget_exceeded"),
+                           ("mc_zero", "batch_poll_timeout")):
+            corners = self.reports[stem]["corners"]
+            corner = corners[0]
+            mc = dict(corner["monte_carlo"])
+            del mc["mismatch_scale"]
+            # KLT's unrun corner report retains request identity and seed data.
+            corners[0] = {
+                **corner,
+                "status": "error",
+                "runtime_s": 0.0,
+                "engine_exit_code": None,
+                "engine_killed_by_signal": None,
+                "diagnostics": [{"severity": "error", "code": code, "message": code}],
+                "artifacts": {"log": None, "raw": None, "waveform": None, "deck": None},
+                "measurements": [
+                    {"name": m["name"], "value": None, "unit": "V", "status": "error", "margin": None}
+                    for m in corner["measurements"]
+                ],
+                "monte_carlo": mc,
+            }
+
+        self.assertEqual(self.record(), 0)
+        controls = self.grade()["mismatch_controls"]
+        self.assertEqual(controls["nominal_draws_by_temp_c"]["-40"], {"requested": 2, "measurable": 1})
+        self.assertEqual(controls["legacy_control_draws"], {"requested": 2, "measurable": 1})
+        self.assertIsNone(controls["activity"]["dnl"]["by_temp_c"]["-40"]["disabled_peaks_lsb"][0])
+        samples = json.loads((self.yields / "test-run.samples.json").read_text())
+        nominal = next(row for row in samples["measurements"] if row["name"] == "sampled_dnl_max_lsb_-40c")
+        self.assertIsNone(nominal["samples"][0])
+        self.assertIsNotNone(nominal["samples"][1])
+        with zipfile.ZipFile(self.run / "mc_fixed" / "execution.zip") as archive:
+            self.assertNotIn("-40C/mc0.log", archive.namelist())
+            self.assertIn("-40C/mc1.log", archive.namelist())
+
+    def test_rejects_missing_or_wrong_scale_outside_the_unrun_exception(self):
+        corner = self.reports["mc_fixed"]["corners"][0]
+        mc = dict(corner["monte_carlo"])
+        del mc["mismatch_scale"]
+        unrun = {"status": "error", "diagnostics": [{"code": "lost_shard"}]}
+        for overrides in (
+            {"monte_carlo": {**mc, "mismatch_scale": 0}},
+            {"monte_carlo": mc, "diagnostics": unrun["diagnostics"]},
+            {"monte_carlo": mc, "status": "error", "diagnostics": [{"code": "ngspice_error"}]},
+            {**unrun, "monte_carlo": {**mc, "mismatch_scale": 0}},
+            {**unrun, "monte_carlo": {**mc, "seed": mc["seed"] + 1}},
+        ):
+            with self.subTest(overrides=overrides), patch.dict(corner, overrides):
+                self.assert_refused("mc_fixed.*draw Monte Carlo settings")
 
     def test_peak_tables_include_measured_ambiguous_draws(self):
         # Draw 0 is ideal. Draw 1 has no measurements at two nominal points.

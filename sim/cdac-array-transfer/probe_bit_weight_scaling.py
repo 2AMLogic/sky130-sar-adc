@@ -521,11 +521,14 @@ def write_record(
     a("")
     a("## Controls")
     a("")
+    plain_seed_count = len({r.seed for r in runs if r.corner == PLAIN_CORNER})
+    seed_scope = "across distinct seeds" if plain_seed_count > 1 else "within the single sampled seed"
     a(
-        f"- **Negative control** ({an.negctrl['n_runs']} plain-`{PLAIN_CORNER}` runs, mismatch disabled): every unit reads "
-        f"C_u = {an.negctrl['c_unit_f'] * 1e15:.4f} fF (unit-bank spread {an.negctrl['unit_bank_spread_f']:.1e} F), every form "
-        f"and weight reads exactly wt x that value (max |deviation| {an.negctrl['max_abs_dev_from_wt_times_unit_f']:.1e} F), "
-        f"and nothing moves with the seed -- {'PASS' if an.negctrl['pass'] else 'FAIL'}."
+        f"- **Negative control** (plain-`{PLAIN_CORNER}`, mismatch disabled, runs = {an.negctrl['n_runs']}). "
+        f"{'PASS' if an.negctrl['pass'] else 'FAIL'} {seed_scope}. "
+        f"Reference C_u = {an.negctrl['c_unit_f'] * 1e15:.4f} fF. "
+        f"Unit-bank spread {an.negctrl['unit_bank_spread_f']:.1e} F, "
+        f"max |C - wt x C_u| {an.negctrl['max_abs_dev_from_wt_times_unit_f']:.1e} F."
     )
     a(
         f"- **Determinism**: seed {seeds[0]} re-run ({', '.join(an.determinism['repeat_labels'])}): "

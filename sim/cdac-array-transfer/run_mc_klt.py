@@ -94,6 +94,10 @@ ZERO_PEAK_LIMIT_LSB = 0.25
 TARGET_YIELD = 0.99
 MIN_YIELD_SAMPLES = 2  # hard floor for nominal and control intervals in klt 0.8.0
 KLT_YIELD = shutil.which("klt") and Path(shutil.which("klt"))
+UNRUN_DRAW_CODES = frozenset({
+    "batch_job_failed", "batch_job_interrupted", "batch_job_timeout", "batch_poll_timeout",
+    "budget_exceeded", "lost_shard", "orphaned", "timeout_budget_unreachable",
+})
 
 
 def measurements() -> list[dict]:
@@ -389,7 +393,12 @@ def verify_report(report: dict, deck_sha: str, temps: list[float], settings: dic
         raise ValueError("report draw indices or PVT points differ from the saved request")
     for c in corners:
         draw = c["monte_carlo"]
-        if (any(draw.get(k) != settings[k] for k in ("seed_scope", "seed_mode", "mismatch_scale"))
+        # KLT's unrun error placeholders omit the per-draw execution scale.
+        keys = ("seed_scope", "seed_mode")
+        if ("mismatch_scale" in draw or c.get("status") != "error"
+                or not any(d.get("code") in UNRUN_DRAW_CODES for d in (c.get("diagnostics") or []))):
+            keys += ("mismatch_scale",)
+        if (any(draw.get(k) != settings[k] for k in keys)
                 or draw.get("seed") != settings["seed"] + draw["sample_index"]):
             raise ValueError("draw Monte Carlo settings differ from the saved request")
 

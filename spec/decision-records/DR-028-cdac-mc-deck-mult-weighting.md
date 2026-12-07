@@ -185,15 +185,17 @@ DR-019's 1.4746 % ceiling comes from the former `<= +-1 LSB` criterion
 (DR-003 Item 3). Scaling the same allocation to `<= +-2.0 LSB` gives a
 conditional ceiling of 2.9492 %. DR-007 derived that candidate from the
 per-code draws. The calculation therefore cannot establish plate margin
-or select a converter target. Issue #1201 asks the operator to select DR-007's converter
-ENOB and linearity targets. The operator owns the DR-027 plate decision
-on PR #1036. The mismatch-model reconciliation it needs is tracked under
-“DR-007 linearity and unit mismatch” in [Open items](#open-items).
+or select a converter target. In #1201 the operator kept DR-007's converter
+ENOB and linearity candidates in draft pending converter measurements. The
+operator owns the DR-027 plate decision on PR #1036. Issue #1262 tracks
+the mismatch-model reconciliation described in [Open items](#open-items).
 For the Gain-error row, DR-019 quoted `1.4191 LSB` and DR-022 selected
 `1.42 LSB` for the systematic allocation using DR-003 Item 3's historical
 budget arithmetic (`3 * 32 * sigma_u`). Substituting unit mismatch into
 that historical budget arithmetic gives `1.4148 LSB` (`1.41 LSB` rounded)
-at DR-019's drawn-side `1.4737 %`, `1.4336 LSB` at nominal edge-corrected
+at DR-019's drawn-side `1.4737 %`. DR-019's quoted `1.4191 LSB` would
+require about `1.4782 %` under the same formula. The calculation gives
+`1.4336 LSB` at nominal edge-corrected
 `libs.ref` (`tol_m3 = 0`, `1.4933 %`), and `1.4851 LSB` when the same
 `libs.ref` equation uses `tol_m3 = −0.065 µm` (`1.5470 %`). For a bank
 whose endpoint span scales with the divider ratio `S / (S + T + C_par)`
@@ -487,7 +489,7 @@ statistic and the evidence available for a sizing decision.
 - **Repo-wide `MF=` convention** (design symbol, DR-005 text, the decks
   named above): tracked as a follow-up issue; not changed here.
 - **DR-027, #1031, #1032**: operator disposition on PR #1036.
-- **DR-007 linearity and unit mismatch.** The operator or a later
+- **DR-007 linearity and unit mismatch (#1262).** The operator or a later
   decision record must reconcile DR-019's 1.4737 % unit sigma with the
   0.2293 % predicted by the Step 0 card at the same geometry, and its
   8.6640 fF sizing capacitance with the combined card's 8.4050 fF
