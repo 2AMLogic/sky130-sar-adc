@@ -7966,7 +7966,9 @@ tracker already owns.
       across the grid. Switch charge injection, overlap current and leakage
       are possible contributors. The total reference-current integral alone
       cannot attribute the spread. The ratified `C_u ≈ 8.66 fF` quotes the
-      legacy drawn-area estimate, `3.08%` above the deck's device. The PDK's
+      legacy drawn-area estimate, `3.08%` above the deck's device. On the
+      legacy model's own nominal effective dimensions that estimate is
+      `8.45625 fF`, `0.61%` above the deck's value. The PDK's
       separate MiM corner axis, not swept, spans `6.8032 fF` (`−19.1%`) to
       `10.2603 fF` (`+22.1%`) on the unit capacitance. Its two ranked options are (1,
       recommended) "structural-only grade" (leaving `cu_elec` informational)

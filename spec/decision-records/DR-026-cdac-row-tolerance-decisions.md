@@ -49,14 +49,27 @@ Both remain declared gaps in `sim/spec-coverage.json` pending a decision.
   The model has no `tc1`/`tc2`. With `wc = w + 0.15 µm`, the 1.9000 µm
   plate gives `C_u` = 2.000 fF/µm² × 2.0500² µm² = **8.4050 fF**
   (4.3034 pF per 512-position side) at all nine points. The ratified
-  "C_u ≈ 8.66 fF" quotes DR-019's legacy area-plus-perimeter estimate
-  of 8.6640 fF, which is 3.08% above the modeled device value.
-  The charge-transfer figure exceeds that model value by 2.23% at
-  `tt_-40c_1.80v` to 13.46% at `tt_125c_1.80v`.
-- The 1.9000 µm plate was sized to meet the DR-003 matching budget. DR-019
-  uses the legacy `libs.ref/sky130_fd_pr/spice/sky130_fd_pr__cap_mim_m3_1.model.spice`
-  Pelgrom coefficient `A_C = 2.8 %·µm` and the drawn side to calculate
-  `σ_u = 2.8 / 1.9000 = 1.4737%`. The pinned combined deck uses the
+  "C_u ≈ 8.66 fF" quotes DR-019's 8.6640 fF estimate, which applies the
+  legacy area-plus-perimeter law `C_u = 2.00 × wc × lc + 0.19 × 2(wc + lc)`
+  (fF, with dimensions in µm) to the drawn 1.9000 µm side. That estimate is
+  3.08% above the continuous deck's value. The legacy model's nominal
+  `m3_dw = −0.025 µm` gives `wc = lc = 1.8750 µm`. With those effective
+  dimensions the same law gives **8.45625 fF**, 0.61% above 8.4050 fF.
+  Using the drawn side for the legacy estimate accounts for most of the
+  original difference. The legacy coefficients are in
+  `libs.tech/ngspice/r+c/res_typical__cap_typical__lin.spice`.
+  The charge-transfer figure is 2.23% above the continuous model value at
+  `tt_-40c_1.80v` and 13.46% above it at `tt_125c_1.80v`.
+- DR-019 evaluates the DR-003 matching limit of `σ_u ≤ 1.4746%` using
+  the legacy Pelgrom coefficient `A_C = 2.8 %·µm` and the drawn side.
+  That calculation gives `σ_u = 2.8 / 1.9000 = 1.4737%`.
+  The legacy model in `libs.ref/sky130_fd_pr/spice/sky130_fd_pr__cap_mim_m3_1.model.spice`
+  uses `sqrt(wc × lc × mf)`. With `mf = 1`, nominal `tol_m3 = 0` and
+  `m3_dw = −0.025 µm` from `libs.tech/ngspice/sky130_fd_pr__model__r+c.model.spice`,
+  its effective side is 1.8750 µm. On that basis `σ_u = 2.8 / 1.8750 = 1.4933%`,
+  which exceeds the limit by 0.0187 percentage points. The minimum drawn side
+  on the legacy model's effective basis is approximately 1.9238 µm
+  (`2.8 / 1.4746 + 0.025`). The pinned combined deck uses the
   continuous `cap_mim_m3_1` model for its `_mm` sections as well. Its
   local mismatch term is `MC_MM_SWITCH × mismatch_factor × AGAUSS(0,1,1) ×
   sw_mm_cmim / sqrt(wc × lc × mult)`, with `sw_mm_cmim = 0.0047` in
@@ -109,15 +122,14 @@ from them.
 
 **Sampling-cap grading options, in order of preference**
 
-1. *Recommended:* **structural-only grade**: the row is graded by the exact
-   structural values (plate side 1.9000 µm, 512 positions/side — already
-   machine-checked by `run_transfer.check_structural_sizing()` inside the
-   graded record). The charge-transfer figure `cu_elec` stays informational.
-   The ratified row quotes the DR-019 drawn-area estimate of 8.6640 fF.
-   The pinned deck's 8.4050 fF device value is 2.99% below that estimate.
-   The census verifies the geometry from the ratified matching budget.
-   Adopting the continuous deck's mismatch model for sizing or grading
-   requires a separate decision on the matching basis.
+1. *Recommended:* **structural-only grade**: verify the ratified plate side
+   of 1.9000 µm and the 512 positions per side. `run_transfer.check_structural_sizing()`
+   checks the bench census and `sim/tests/test_cdac_fragment_design_parity.py`
+   checks it against the design. The charge-transfer figure `cu_elec` stays
+   informational. Matching compliance remains open. The DR-019 calculation
+   meets the DR-003 limit on drawn dimensions, and the legacy model exceeds
+   it on effective dimensions. Using a device model for matching compliance
+   requires a separate decision on the sizing and grading basis.
 2. **Characterize the unit device electrically.** Probe a single sky130 MiM
    plate at a stated bias with a 1 MHz small-signal AC current. Derive
    capacitance from the imaginary part of its admittance and sweep the
