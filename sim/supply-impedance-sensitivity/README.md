@@ -497,8 +497,9 @@ a sweep record would make a citation of a record nothing had superseded read as
 **Baseline arm comparisons update [`records/LATEST`](records/LATEST).** Check
 31 in the proposal counts the supply-return networks in the record named
 there. At TT/27 °C/1.80 V, the December record covers `ideal` and `package`.
-It measures both clock-to-rail margins, with wall times of 46 s and 178 s
-respectively. Repeating those times at each of nine corners would take
+The default-solver clock margins lack a tolerance or timestep convergence
+check. The two arms took 46 s and 178 s respectively. Repeating those
+times at each of nine corners would take
 33.6 minutes for the two arms. Clock measurements at the other eight corners
 and tolerance to an externally imposed ground offset remain open under DR-026.
 The November three-arm record supplies the `package` versus `no-gnd-pad` comparison.

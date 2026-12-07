@@ -185,7 +185,7 @@ pin windows on the current design is **open**.
 | Storage temperature | **OPEN — no PDK-published rating** | — | see Open items 2 |
 | ESD (HBM / CDM) and latch-up current | **OPEN — no PDK-published rating** | — | see Open items 3 |
 | `res_generic_po` terminal voltage (smoke test only, not in the ADC) | **OPEN — the PDK publishes no bound for it** | — | see Open items 4 |
-| Internal bootstrap nodes (`G_P`/`G_N` and the devices on them) | **OPEN** — the isolated front end gives 3.2878 V across drain and source of `XSd_p` at TT/27 °C/1.80 V | — | see Open items 6 |
+| Internal bootstrap nodes (`G_P`/`G_N` and the devices on them) | **OPEN** — the largest sampled `BOOST_P` in the nine-corner front-end report occurs at TT/27 °C/1.98 V (3.45918 V schematic, 2.98896 V extracted) | — | [PEX report](../../layout/sampling-frontend/reports/20261121-104527-a71fe14a/pex.json) and [Open item 6](#bootstrap-stress) |
 | `VGND` − `GND` at the die pins | **OPEN** for the current design with compliant pin drives | Informational historical allocation of **±15 mV** for return motion with separate bonds and on-die decoupling during the 12 MHz midscale conversion (3.2–4.2 µs) | [Earlier nine-corner run](../../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md) and [current-design TT repeat](../../sim/supply-impedance-sensitivity/records/20261106-200009-13a2d50.md). Nine-corner verification on the current design and tolerance to imposed offsets are open (item 7) |
 | `sky130_fd_pr__special_nfet_01v8` (84 devices in `dfrtp_1` on `VPWR`) | **OPEN — bound not carried by this record** | — | see Open items 8 |
 | `TOP_P` / `TOP_N` (sampling-front-end / CDAC / comparator summing nodes) | **OPEN — no bound stated** | — | see Open items 9 |
@@ -228,22 +228,12 @@ In the ideal-supply TT/27 °C/1.80 V deck, the analog rails fix the proposed
 five exceed 1.80 V.
 During the midscale conversion, `smpl_c3_p0` is −98.2145 µV at 3241.6667 ns
 and `smpl_c3_p11` is 1.80004 V at 4158.3333 ns. The largest excursions across all 60 samples are 98.4 µV below
-ground and 40 µV above supply. At each crossing one signed gate–source
-voltage reverses polarity at its 0 V endpoint. The largest gate–source
-magnitude at either inverter device in these samples is about 1.80010 V,
-within 1.95 V. Two replays kept the same circuit, stimulus, 0.5 ns output
-step and sample times. Both printed zero samples outside the interval.
-The maxima below are rounded by ngspice. The solver-dependent counts leave both physical rail crossings
-at the sample times and the continuous-time extrema unresolved.
-
-| ngspice settings (`reltol`, `vntol`, `abstol`, maximum step) | Minimum (µV) | Maximum (V) | Below 0 V / above 1.80 V |
-|---|---:|---:|---:|
-| Archived defaults | −98.3766 | 1.80004 | 5 / 5 |
-| `1e-4`, `1e-7`, `1e-13`, 0.25 ns | +4.69274 | 1.80000 | 0 / 0 |
-| `1e-5`, `1e-8`, `1e-14`, 0.125 ns | +1.32596 | 1.80000 | 0 / 0 |
-
-[Solver replays](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7453408984) · [DR-023 full-conversion solver policy](DR-023-full-conversion-transient-solver-policy.md) ·
-[Sample times](../../sim/supply-impedance-sensitivity/corners/20261106-200009-13a2d50/ideal__tt_27c_1.80v.cir#L471-L590) · [Sample values](../../sim/supply-impedance-sensitivity/corners/20261106-200009-13a2d50/ideal__tt_27c_1.80v.log#L3045-L3163) · [Midscale rail extrema](../../sim/supply-impedance-sensitivity/corners/20261106-200009-13a2d50/ideal__tt_27c_1.80v.log#L3169-L3177)
+ground and 40 µV above supply. At those samples one signed gate–source
+voltage lies beyond its 0 V endpoint. The largest gate–source magnitude
+at either inverter device in these samples is about 1.80010 V, within
+1.95 V. The 60 default-solver samples leave convergence of the indicated
+excursions and the continuous-time extrema unresolved.
+[Sample times](../../sim/supply-impedance-sensitivity/corners/20261106-200009-13a2d50/ideal__tt_27c_1.80v.cir#L471-L590) · [Sample values](../../sim/supply-impedance-sensitivity/corners/20261106-200009-13a2d50/ideal__tt_27c_1.80v.log#L3045-L3163) · [Midscale rail extrema](../../sim/supply-impedance-sensitivity/corners/20261106-200009-13a2d50/ideal__tt_27c_1.80v.log#L3169-L3177) · [DR-023 solver policy](DR-023-full-conversion-transient-solver-policy.md)
 
 **Comparator outputs entering the digital domain.** `COMP_OUT` drives A of
 `xxnor_compeff`, and `OUTN_NC` drives A of the matched load `xdum_xnor_n`.
@@ -433,7 +423,9 @@ a different terminal pair and supplies no pad excursion rating.
   [Open item 10](#10-reference-span-and-integration-margin) records the
   operator decision needed before qualifying the drive.
 - **What the TT records measure.** In the informational TT/27 °C/1.80 V
-  Power experiment (item 7), the board-driven clock with ngspice defaults missed the lower and upper bounds by 3.771 and 4.566 mV.
+  Power experiment (item 7), ngspice reported board-driven clock margins of
+  −3.771 mV and −4.566 mV against the lower and upper bounds, respectively.
+  These default-solver margins lack a convergence check.
   The fixed drives on `VREFP`, `VREFN` and `RST_B` missed their bounds by
   5.19, 4.51 and 5.34 mV, respectively (item 7). These are deficits of
   those particular drives. The required driver settings and post-integration
@@ -562,9 +554,10 @@ a different terminal pair and supplies no pad excursion rating.
    Power experiment with ngspice defaults at TT/27 °C/1.80 V measured the minimum of each clock-to-rail
    difference over 3.2–4.2 µs. On ideal rails both minima were 0 V. With
    the package network, `min(CLK − VGND)` was −3.77095 mV and
-   `min(VPWR − CLK)` was −4.56561 mV. The ideal board drive crossed both proposed
-   pin bounds in this single-corner package simulation. The integration drive rule in the Decision section
-   asks for a drive scheme with margin, not for more corners of an ideal drive. The measured 46 s and 178 s run times
+   `min(VPWR − CLK)` was −4.56561 mV. Both negative margins lack a solver
+   convergence check, so a physical clock crossing at either rail remains
+   unverified. The integration drive rule requires positive margin at both
+   rails. The measured 46 s and 178 s run times
    describe computational cost only. We withdraw the record's attribution
    of the difference to ringing and solver timestep selection. Both decks
    include die decoupling, and this run omitted the resistance-only control.
@@ -702,27 +695,34 @@ a different terminal pair and supplies no pad excursion rating.
    both inputs at 0.9 V. Each sample exceeds the 1.95 V NFET `V_DS` model
    ceiling. During sampling the bootstrap lifts `G_P` above the input by
    roughly the supply voltage. The single ground-referenced discharge NFET
-   bears the full boosted-node voltage while off. Its gate-to-drain voltage
-   is `SAMPLEB − G_P`. For PFET `XSe_p` the electrical gate–source voltage
-   under normal well bias is `SAMPLEB − max(G_P, BOOST_P)`. The archive
-   gives `G_P` at 409 ns. A replay with ngspice 47 and the same pinned PDK,
-   DUT and stimulus added simultaneous `SAMPLEB` and `BOOST_P/N` probes.
-   At 1.6/0.2 V it gave `SAMPLEB = −1.514 µV`, `G_P = 3.28783 V` and
-   `BOOST_P = 3.28781 V`. Thus `XSd_p` sees about −3.288 V gate-to-drain
-   and `XSe_p` about −3.288 V electrical gate-to-source. The PFET exceeds
-   its −1.95 V model endpoint. The cited NFET entry gives no separate
-   gate-to-drain stress rating. Swapping the inputs reproduced the same
-   biases on `XSd_n` and `XSe_n`. At 0.9/0.9 V both halves gave about
-   −2.603 V for those gate biases. At the high-input sample the precharge
-   PFET `XSa_p` has +1.4878 V from gate to its drawn source at `VDD`.
-   Its electrical source is the higher diffusion at `BOOST_P`.
-   [Replay and probe locations](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7457857622)
+   bears the full boosted-node voltage while off.
 
-   These simulated gate biases raise a gate-oxide reliability question.
-   For scale, dividing 3.288 V and 1.95 V by the TT NFET's nominal
-   electrical oxide thickness of 4.148 nm (item 8) gives about 7.9 and
-   4.7 MV/cm. These voltage-to-thickness ratios alone establish neither
-   the local oxide field nor an allowable stress time or lifetime.
+   The nine-corner parasitic-extraction (PEX) bench also drives
+   `VINP/VINN = 1.6/0.2 V` during its second acquisition. It measures
+   `BOOST_P` relative to ground at 243.433 ns (`boost_p_budget`) and 305 ns
+   (`boost_p_confirm`). At TT/27 °C/1.80 V the budget sample is 3.28856 V
+   schematic and 2.83668 V extracted. The highest sampled `BOOST_P` in
+   the grid occurs at TT/27 °C/1.98 V, at **3.45918 V schematic and
+   2.98896 V extracted** at the budget sample. Item 5 records the
+   model extrapolation at this supply. These fixed-time node readings
+   leave the terminal-pair voltages and continuous-time peaks unmeasured.
+   [PEX results](../../layout/sampling-frontend/reports/20261121-104527-a71fe14a/pex.json) · [Measurement definitions](../../layout/sampling-frontend/reports/20261121-104527-a71fe14a/pex_request.json) · [Stimulus](../../layout/sampling-frontend/reports/20261121-104527-a71fe14a/testbench.spice)
+
+   For PFET `XSe_p` the electrical gate–source voltage under normal well
+   bias is `SAMPLEB − max(G_P, BOOST_P)`. At the nominal schematic budget
+   sample, the −1.95 V model endpoint and the measured `BOOST_P` alone
+   require `SAMPLEB ≥ 3.28856 − 1.95 = 1.33856 V`. A gate
+   at ground would put the PFET outside that span. The PEX report does
+   not sample `SAMPLEB` with the boosted node, so the actual gate stress
+   at that instant remains unquantified. The discharge NFET's gate-to-drain
+   voltage is `SAMPLEB − G_P`. For `XSa_p`, the nominal 409 ns sample gives
+   +1.4878 V between the gate and the drawn source at `VDD`. The electrical
+   source is the higher of `BOOST_P` and `VDD`.
+
+   For scale, a 3.288 V difference across the TT NFET's nominal electrical
+   oxide thickness of 4.148 nm (item 8) gives about 7.9 MV/cm, compared
+   with 4.7 MV/cm for 1.95 V. Neither ratio establishes the local oxide
+   field, allowable stress time or lifetime.
    The integrated converter's worst-case stress remains open.
 
    The reference pins have the same
@@ -732,8 +732,8 @@ a different terminal pair and supplies no pad excursion rating.
    external drive constraint only. [DR-007-sampling-frontend-nwell-domains](DR-007-sampling-frontend-nwell-domains.md)
    already says the boosted nodes rise above `VDD` during sampling (and
    [DR-024](DR-024-boost-well-tie-declaration.md) declares their well tie).
-   The isolated replay quantifies the resulting terminal stresses. Keep
-   bootstrap reliability **open** until device-specific reliability evidence
+   The 409 ns sample establishes drain–source stress on the discharge NFET.
+   Keep bootstrap reliability **open** until device-specific reliability evidence
    covers the peak biases, exposure duration, duty cycle, temperature and
    required lifetime, or a circuit change keeps all affected terminal
    voltages within supported limits. Verify the chosen solution in the
@@ -798,8 +798,9 @@ a different terminal pair and supplies no pad excursion rating.
    The archived DUT and the reviewed design share SHA-256 `3a519b41…`. Commit `4aef69a9` contains the
    clock probes, decks and logs used for this result. For the `package` arm,
    `min(CLK − VGND)` = −3.771 mV (at 3.2431 µs) and `min(VPWR − CLK)` =
-   −4.566 mV (at 3.6180 µs). Both are negative, so in this simulation `CLK`
-   crosses below `VGND` and above `VPWR` at the board-driven ideal pulse.
+   −4.566 mV (at 3.6180 µs). These margins are not solver-converged.
+   The default run indicates possible crossings at both die rails. Confirming
+   either crossing requires a tolerance and timestep control on the same deck.
    A compliant clock drive across the ratified corners remains to be
    demonstrated. For the padframe selected under #836, qualification requires
    a drive scheme with positive margin inside the instantaneous die-pin

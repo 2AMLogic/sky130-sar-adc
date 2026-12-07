@@ -251,8 +251,8 @@ of die-return motion and the pin windows on the current design is **open**.
 | Storage temperature | **open — no PDK-published rating** | — |
 | ESD (HBM / CDM) and latch-up current | **open — no PDK-published rating** | — |
 | `res_generic_po` terminal voltage | **open — the PDK publishes no bound** | — |
-| Internal bootstrap nodes (`G_P`/`G_N` and the devices on them) | **open** — the isolated front end gives 3.2878 V across drain and source of `XSd_p` at TT/27 °C/1.80 V | Device reliability requires evidence for the applied stress and lifetime, or a circuit change with verified terminal voltages (DR-026, item 6). |
-| `VGND` − `GND` at the die pins | **open** for the current design with compliant pin drives | Informational historical allocation of **±15 mV** from the [earlier nine-corner run](../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md), which used a different PDK pin (open_pdks `c6d73a35`, not `f6eeac7d`), netlist (`6a0be472…`, not `3a519b41…`) and CDAC unit side (1.8988 µm, not 1.9000 µm) from the current design, with separate bonds and on-die decoupling during the 12 MHz midscale conversion (3.2–4.2 µs). The [current-design repeat](../sim/supply-impedance-sensitivity/records/20261106-200009-13a2d50.md) covers TT/27 °C/1.80 V only. The [informational TT Power record](../sim/supply-impedance-sensitivity/records/20261204-090452-2b960af0.md), minted from a dirty tree at `2b960af0` with ngspice defaults, reports simultaneous `min(CLK − VGND)` = −3.771 mV and `min(VPWR − CLK)` = −4.566 mV, so the clock crosses both die-pin bounds in that run. Nine-corner coverage and tolerance to imposed offsets remain open (DR-026, item 7). |
+| Internal bootstrap nodes (`G_P`/`G_N` and the devices on them) | **open** — at TT/27 °C/1.98 V the [nine-corner front-end report](../layout/sampling-frontend/reports/20261121-104527-a71fe14a/pex.json) gives the largest sampled `BOOST_P` (3.45918 V schematic, 2.98896 V extracted) | Device reliability requires evidence for the applied stress and lifetime, or a circuit change with verified terminal voltages (DR-026, item 6). |
+| `VGND` − `GND` at the die pins | **open** for the current design with compliant pin drives | Informational historical allocation of **±15 mV** from the [earlier nine-corner run](../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md), which used a different PDK pin (open_pdks `c6d73a35`, not `f6eeac7d`), netlist (`6a0be472…`, not `3a519b41…`) and CDAC unit side (1.8988 µm, not 1.9000 µm) from the current design, with separate bonds and on-die decoupling during the 12 MHz midscale conversion (3.2–4.2 µs). The [current-design repeat](../sim/supply-impedance-sensitivity/records/20261106-200009-13a2d50.md) covers TT/27 °C/1.80 V only. The [informational TT Power record](../sim/supply-impedance-sensitivity/records/20261204-090452-2b960af0.md), minted from a dirty tree at `2b960af0` with ngspice defaults, reports simultaneous `min(CLK − VGND)` = −3.771 mV and `min(VPWR − CLK)` = −4.566 mV. These margins are not solver-converged. Physical clock crossings at either rail remain unverified. Nine-corner coverage and tolerance to imposed offsets remain open (DR-026, item 7). |
 | `sky130_fd_pr__special_nfet_01v8` (84 devices in `dfrtp_1` on `VPWR`) | **open — bound not carried by DR-026** | — |
 | `TOP_P` / `TOP_N` (internal summing nodes) | **open — no bound stated** | — |
 
@@ -266,9 +266,9 @@ A 1.95 V local analog span and a −15 mV return offset put −1.965 V across
 the comparator reset PFET gates and sources. With archived ngspice 47 defaults at ideal-rail TT/27 °C/1.80 V,
 five of 60 `SAMPLE_INT` samples fell below ground (up to 98.4 µV) and five
 exceeded supply (up to 40 µV). The largest sampled gate–source magnitude
-was about 1.80010 V. At the same 60 instants, both tighter replays reported
-zero samples outside [0, 1.80] V at printed precision (maximum 1.80000 V).
-The physical crossing count and continuous-time extrema remain unresolved.
+was about 1.80010 V. Solver convergence of the indicated crossings and
+the extrema between sample times remain unresolved.
+[Archived sample values](../sim/supply-impedance-sensitivity/corners/20261106-200009-13a2d50/ideal__tt_27c_1.80v.log#L3045-L3163)
 For each comparator output
 (`COMP_OUT`, `OUTN_NC`), XNOR X3/X7 require
 `max(VGND, VPWR − 1.95 V) ≤ output ≤ min(VPWR, VGND + 1.95 V)` during
@@ -296,7 +296,8 @@ A resistor driving a MOS gate provides a settled offset only if current flows. A
 In the informational TT/27 °C/1.80 V Power experiment (dirty tree
 `2b960af0`, ngspice defaults), the ideal-rail clock had 0.000 mV margin.
 The package model gave clock margins of −3.771 mV at the lower bound and
-−4.566 mV at the upper bound. In the November TT run, the fixed drives missed by 5.19 mV (`VREFP`), 4.51 mV (`VREFN`) and 5.34 mV
+−4.566 mV at the upper bound. Both margins lack a solver convergence check.
+In the November TT run, the fixed drives missed by 5.19 mV (`VREFP`), 4.51 mV (`VREFN`) and 5.34 mV
 (`RST_B`). Those deficits describe the tested drives at one corner.
 Qualification of a drive scheme and any pad excursion rating remain open
 (DR-026, item 7, #409 and #836).
@@ -314,18 +315,17 @@ and are named rather than filled.
 `XSd_p` has drain at `G_P` and source at `GND`. Its sampled `V_DS` at
 409 ns is **3.2878 V** for `VINP/VINN = 1.6/0.2 V` and **2.6030 V** with
 both inputs at 0.9 V. Both samples exceed the 1.95 V NFET model ceiling.
-An ngspice 47 replay added simultaneous gate and diffusion probes. At
-1.6/0.2 V it gave `XSd_p` gate-to-drain and `XSe_p` electrical
-gate-to-source voltages of about −3.288 V. The PFET model endpoint is
-−1.95 V. Swapping the inputs reproduced the stresses on the other half.
-At the high-input sample, `XSa_p` has +1.4878 V from gate to its drawn
-source at `VDD`. Its higher diffusion at `BOOST_P` is the electrical source.
+The nine-corner PEX bench measures the bootstrap rail `BOOST_P` during
+acquisition. At the 243.433 ns sample it reports 3.28856 V schematic and
+2.83668 V extracted at nominal supply. Its largest sampled values occur
+at TT/27 °C/1.98 V, **3.45918 V schematic and 2.98896 V extracted**.
+For PFET `XSe_p`, a simultaneous reading of `SAMPLEB` and both
+diffusions is needed to quantify electrical gate–source stress.
 Bootstrap reliability stays **open** until device-specific evidence supports
 the stress duration and lifetime, or a circuit change brings terminal
 voltages within supported limits, verified in the assembled ADC across
 input levels, phases and ratified corners.
-[Replay and qualification criteria](decision-records/DR-026-absolute-maximum-ratings.md#bootstrap-stress) ·
-[Isolated front-end record](../sim/sampling-frontend/records/20261106-193500-8d6bce2.md)
+[Nine-corner PEX results](../layout/sampling-frontend/reports/20261121-104527-a71fe14a/pex.json) · [409 ns front-end record](../sim/sampling-frontend/records/20261106-193500-8d6bce2.md) · [Terminal checks and qualification criteria](decision-records/DR-026-absolute-maximum-ratings.md#bootstrap-stress)
 
 **One conflict this surfaces, recorded and not resolved** (DR-026 Open item
 5): `1.95 V` is `1.5 %` *below* the ratified grid's top supply point of

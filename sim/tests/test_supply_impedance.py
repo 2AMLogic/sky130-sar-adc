@@ -1738,7 +1738,7 @@ class TestCornerSliceRecordDoesNotMoveThePointer(unittest.TestCase):
     def test_complete_record_bytes(self) -> None:
         self.assertEqual(
             _fixture_record_digest(lambda: self._write(["tt_27c_1.80v", "ss_27c_1.80v"])),
-            "b30fddc08eeee2e0716e2b146fc6d02ef27bcffa8abd33c1435684d23eb38629",
+            "b4f0e99fe130cfd4115b70d667ec92b71890050fa034c2d0f66b512eafbbaced",
         )
 
     def test_a_baseline_corner_record_still_moves_the_pointer(self) -> None:

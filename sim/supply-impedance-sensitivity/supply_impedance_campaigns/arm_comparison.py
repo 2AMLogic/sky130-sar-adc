@@ -251,8 +251,9 @@ def write_record(
     a(
         "Each row covers one steady-state conversion for the listed corner and arm. "
         "Each margin is the minimum of the indicated voltage difference, evaluated "
-        "at each transient point. A negative margin means the board-referenced "
-        "clock fell below `VGND` or rose above `VPWR`, respectively. "
+        "at each transient point. A negative margin indicates a simulated excursion "
+        "below `VGND` or above `VPWR`, respectively. Confirming a physical crossing "
+        "requires a solver convergence check on the same deck. "
         "`n/a` indicates a missing measurement. PVT qualification and tolerance "
         "to externally imposed offsets require separate evidence."
     )
