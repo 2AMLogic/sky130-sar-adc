@@ -168,9 +168,11 @@ class TestRegenCornersControlVerdicts(unittest.TestCase):
         self.assertNotIn("no pre-edge sample", overall)
 
         self.assertIn("| `tt_27c_1.80v` | +0.0000 | -- (never) | 0.00 | HELD |", text)
-        self.assertIn("**Binding corner (among the 1 corner points whose reset control "
-                      "held)**: `tt_27c_1.80v` at Vindiff = +0.5000 mV, decision delay "
+        self.assertIn("**Binding corner (slowest of the 3 decided input-driven "
+                      "points)**: `tt_27c_1.80v` at Vindiff = +0.5000 mV, decision delay "
                       "1.3975 ns", text)
+        self.assertIn("Each of those points passed its own pre-edge reset check", text)
+        self.assertNotIn("reset control held", text)
         self.assertIn("| `tt_27c_1.80v` | 1.3975 | 1.1575 | 0.8325 |", text)
         self.assert_no_obsolete_diagnosis(text)
 
