@@ -41,7 +41,11 @@ Digital partition (issue #619): the same generator also renders
 both documents), `--check` rejects a changed digital-partition netlist or routed
 layout without a regenerated campaign, and `--write-envelope` (re)writes
 `signoff/evidence/digital-characterization.generic.json` -- refusing unless the
-campaign meets the item-8 digital checklist.
+campaign meets the item-8 digital checklist. That campaign is selected once per
+invocation (issue #1252): `main()` reads `records/LATEST` a single time and
+hands the result to the freshness check, the renderer and the envelope
+builder, so a re-mint that advances the pointer mid-run cannot put one
+campaign in the document and another in the envelope.
 
 Summary plots (issue #835): `--check` also runs `sim/report/plots.py`'s
 stdlib-only staleness gate over `docs/plots/`, so a figure drawn from evidence
@@ -165,16 +169,17 @@ def check_freshness(rows: tuple[manifest.Row, ...] = manifest.ROWS) -> list[str]
     return problems
 
 
-def check_digital_freshness(repo: Path = REPO_ROOT) -> list[str]:
+def check_digital_freshness(selection: tuple[str, dict] | None, repo: Path) -> list[str]:
     """Problems with the digital-partition section (issue #619): the record
-    `records/LATEST` names was superseded by a later sibling, or the
-    partition netlist / routed layout the campaign pinned has changed
-    without a regenerated campaign. Empty when no digital record exists (the
-    report then states the gap) or everything is fresh."""
-    got = digital_report.latest_record(repo)
-    if got is None:
+    `records/LATEST` named when `selection` was made (the `(record id,
+    campaign)` `digital_report.latest_record()` returned, read once per
+    invocation) was superseded by a later sibling, or the partition netlist /
+    routed layout the campaign pinned has changed without a regenerated
+    campaign. Empty when no digital record exists (the report then states the
+    gap) or everything is fresh."""
+    if selection is None:
         return []
-    rid, camp = got
+    rid, camp = selection
     problems: list[str] = []
     rec = repo / "sim/digital-partition/records" / f"{rid}.md"
     superseder = find_superseding_sibling(rec)
@@ -309,7 +314,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    problems = check_freshness() + check_digital_freshness()
+    selection = digital_report.latest_record(REPO_ROOT)
+    problems = check_freshness() + check_digital_freshness(selection, REPO_ROOT)
     if problems:
         print("STALE CITATIONS:", file=sys.stderr)
         for p in problems:
@@ -317,7 +323,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     content = render_report()
-    digital_content = digital_report.render(REPO_ROOT)
+    digital_content = digital_report.render(selection)
 
     if args.write_envelope:
         import hashlib
@@ -326,7 +332,7 @@ def main(argv: list[str] | None = None) -> int:
         DIGITAL_REPORT_PATH.write_text(digital_content)
         sha = "sha256:" + hashlib.sha256(digital_content.encode()).hexdigest()
         try:
-            env = digital_report.build_envelope(REPO_ROOT, sha)
+            env = digital_report.build_envelope(selection, sha)
         except ValueError as exc:
             print(f"refusing to write the digital envelope: {exc}", file=sys.stderr)
             return 1

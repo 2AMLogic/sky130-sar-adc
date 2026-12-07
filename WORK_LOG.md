@@ -9,6 +9,31 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 
 ## Entries
 
+### 2026-12-07
+
+- **PR #1254**: chore(loom): resync installed Loom to v0.20.103
+- **PR #1256**: refactor(sim): remove unused locals and imports from sim drivers
+- **PR #1250**: docs: record the #1201 and #103 rulings and #1121's two later heads in the Challenge 4 proposal
+- **PR #1253**: fix(sim): select the digital campaign once per report invocation
+- **Issue #1249** (closed): Remove 4 ruff-flagged dead lines in sim drivers: unread ekey/baseline_id locals in run_handoff.py, unused subprocess and mock imports
+- **Issue #1252** (closed): Read the digital campaign once per report invocation
+- **Issue #1245** (closed): Make the regen-corners binding-corner label match the corners it is chosen from
+- **Issue #1239** (closed): Correct the first digest edit interval in Challenge 4 proposal item 23
+- **Issue #1142** (closed): Remove the fixed floorplan verdict from comparator PEX offset reports
+- **Issue #1083** (closed): Remove the obsolete latch diagnosis from regen-corners reports
+- **PR #1247**: fix(sim): count decided points in the regen-corners binding label
+- **PR #1246**: fix(sim): drop built-in latch diagnosis from regen-corners reports
+
+### 2026-12-06
+
+- **PR #1244**: fix: publish comparator PEX offset percentages without a verdict
+- **Issue #621** (closed): Coherent-sine capture: root-cause the single +438 LSB outlier (conversion 9) and add a per-code outlier check to the validity gate
+- **PR #1241**: docs: record #1121's four later heads, the EE key's two approvals and the digest's later edits
+- **PR #1242**: docs: correct digest edit intervals in the Challenge 4 proposal
+- **PR #1238**: docs: record the operator ruling on #842 and the open reference-span decision
+- **PR #1237**: docs: record the lapsed DR-029 veto window and two moved PR heads
+- **PR #1236**: docs: record the merged DR-029 pull request and the republished Chipalooza pages
+
 ### 2026-12-05
 
 - **PR #1219**: feat(sim): verify balanced AC noise referral and propose DR-029
@@ -600,14 +625,4 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 - **Issue #563** (closed): Persist klt yield samples document so item-6 yield envelopes are freshness-pinnable
 - **PR #565**: docs: refresh README status against current evidence
 - **Issue #560** (closed): docs: refresh README status against existing layout, conversion and ratified spec evidence
-
-### 2026-10-07
-
-- **PR #559**: test: PDK-free unit tests for sar-sequencer-behavioral runner
-- **Issue #557** (closed): test: add PDK-free unit tests for sar-sequencer-behavioral runner
-
-### 2026-10-07
-
-- **PR #553**: ci: run on GitHub-hosted runners; the shared self-hosted runner is retired
-- **PR #554**: docs(chipalooza): record #103/klayout-tools#2722 state as of 2026-10-07 in §7 Item 1 (Part of #121)
 

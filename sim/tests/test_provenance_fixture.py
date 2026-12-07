@@ -22,7 +22,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 TESTS_DIR = Path(__file__).resolve().parent
 SIM_DIR = TESTS_DIR.parent

@@ -9,20 +9,24 @@ a stub PdkInfo (no ngspice, no PDK) and asserts the deck's structure. Covers:
   - sim/cdac-array-transfer/run_mc.py        build_netlist
   - sim/sampling-acquisition-settling/run_acquisition_settling.py  build_transient
   - sim/comparator-decision/run.py  _kickback_deck, _pickoff_deck, _noise_deck
-    plus a table test of RegenCornerPoint.classify()'s five outcomes.
+    plus a table test of RegenCornerPoint.classify()'s five outcomes, and a
+    writer test of the regen-corners record's binding line (#1245).
 """
 
 from __future__ import annotations
 
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 SIM_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SIM_DIR))
+sys.path.insert(0, str(SIM_DIR / "tests"))
 for _d in ("cdac-array-transfer", "sampling-acquisition-settling", "comparator-decision"):
     sys.path.insert(0, str(SIM_DIR / _d))
 
+import provenance_fixture  # noqa: E402
 from comparator_campaigns import common as cd_common  # noqa: E402
 from comparator_campaigns import kickback as cd_kickback  # noqa: E402
 from comparator_campaigns import noise as cd_noise  # noqa: E402
@@ -133,6 +137,62 @@ class TestRegenCornerPointClassify(unittest.TestCase):
         for expected, point in table:
             with self.subTest(expected=expected):
                 self.assertEqual(point.classify(), expected)
+
+
+class TestRegenCornersBindingLine(unittest.TestCase):
+    """The regen-corners binding line names the population it is chosen
+    from (#1245). `binding` is the slowest DECIDED input-driven point; the
+    label used to count the corners whose zero-input control held, a set
+    the selection never consulted."""
+
+    SUPPLY = 1.8
+    BINDING = "`tt_27c_1.80v` at Vindiff = +1.7578 mV, decision delay 1.3975 ns"
+
+    def _pt(self, vindiff_mv, delay, pre, corner="tt"):
+        return cd_regen_corners.RegenCornerPoint(
+            corner=corner, temp_c=27.0, supply_v=self.SUPPLY, vindiff_mv=vindiff_mv,
+            regen_time_ns=delay, log_text="", pre_edge_diff_v=pre,
+        )
+
+    def _decided_inputs(self):
+        return [
+            self._pt(0.5, 1.0, 0.0),
+            self._pt(1.7578, 1.3975, 0.0),
+            self._pt(10.0, 0.4, 0.0),
+        ]
+
+    def _binding_line(self, points):
+        with tempfile.TemporaryDirectory() as tmp:
+            with provenance_fixture.fake_provenance(cd_regen_corners, Path(tmp)):
+                record = cd_regen_corners.write_regen_corners_evidence(points)
+                text = record.read_text()
+        lines = [l for l in text.splitlines() if "Binding corner" in l]
+        self.assertEqual(len(lines), 1, "expected exactly one binding line")
+        return lines[0]
+
+    def test_it_counts_the_decided_inputs_and_names_the_slowest(self):
+        not_held = 0.9 * self.SUPPLY
+        control_not_held = self._pt(0.0, None, not_held)
+        cases = {
+            "no-data control": [self._pt(0.0, None, None)],
+            "reset-not-held control": [control_not_held],
+            "held control at another corner": [
+                control_not_held,
+                self._pt(0.0, None, 0.0, corner="ss"),
+                self._pt(10.0, 9.0, not_held, corner="ss"),
+            ],
+        }
+        for name, others in cases.items():
+            with self.subTest(record=name):
+                line = self._binding_line([*others, *self._decided_inputs()])
+                self.assertIn(
+                    "- **Binding corner (slowest of the 3 decided input-driven "
+                    f"points)**: {self.BINDING}",
+                    line,
+                )
+                self.assertNotIn("reset control held", line)
+                self.assertNotIn("9.0000 ns", line)
+                self.assertNotIn("1.0000 ns", line)
 
 
 if __name__ == "__main__":
