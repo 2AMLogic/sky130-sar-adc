@@ -5208,6 +5208,9 @@ tracker already owns.
    > **DR-029**
    > (`spec/decision-records/DR-029-comparator-ac-noise-balanced-drive-and-referral.md`)
    > is **proposed**.
+   > **DR-030**
+   > (`spec/decision-records/DR-030-cdac-mim-model-and-corners.md`) is
+   > **proposed**.
 
    **Two facts that readout surfaces, which this item had not stated.** First,
    `spec/decision-records/` carries **two DR-004s** and **two DR-007s** — the
