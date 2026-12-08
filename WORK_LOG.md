@@ -9,8 +9,14 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 
 ## Entries
 
+### 2026-12-08
+
+- **Issue #1261** (closed): Loom-installed docs link to .loom/AGENTS.md, which this repo never installed (verify-install.sh check-links exits 6)
+
 ### 2026-12-07
 
+- **PR #1259**: refactor(sim): share layout report pointer resolution in digital partition tooling
+- **Issue #1255** (closed): Share layout report pointer resolution in digital partition tooling
 - **PR #1254**: chore(loom): resync installed Loom to v0.20.103
 - **PR #1256**: refactor(sim): remove unused locals and imports from sim drivers
 - **PR #1250**: docs: record the #1201 and #103 rulings and #1121's two later heads in the Challenge 4 proposal
@@ -598,31 +604,4 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 - **Issue #593** (closed): test: PDK-free deck-builder tests for cdac-array-transfer, sampling-acquisition-settling and comparator-decision kickback/pickoff/noise decks (follow-on to #591)
 - **PR #592**: test: PDK-free deck-builder tests for four sim runners
 - **Issue #591** (closed): test: PDK-free deck-builder tests for four untested sim runners (bit-trial, sequencer-delay, vcm-drive, sampling-frontend transient)
-
-### 2026-10-08
-
-- **PR #589**: ENOB yield: per-draw conditional estimates from real CDAC draws (#587)
-- **Issue #587** (closed): ENOB yield: derive conditional estimates per real CDAC draw instead of grading two summaries
-- **PR #586**: docs(t1-gap): reduce item-11 row to a pointer
-- **Issue #583** (closed): docs/t1-gap.md: item-11 row is a 3 KB hand-kept status cell the file's own preamble disclaims
-- **PR #585**: lint: discover shell scripts for bash -n (4 unchecked)
-- **Issue #582** (closed): lint: discover shell scripts for bash -n instead of a hand-maintained list (4 scripts unchecked)
-- **PR #581**: docs(signoff): align layout/LVS/ERC narrative with manifest-selected October evidence
-- **Issue #579** (closed): Align signoff layout, LVS and ERC narrative with manifest-selected October evidence
-- **PR #578**: refactor(sim): shared corner-sweep iterator in harness.corners (#576)
-- **Issue #576** (closed): Extract the shared corner-sweep loop from five sim drivers into harness.corners
-- **PR #574**: fix(sim): reject non-finite SPICE measurements before conversion verdicts
-- **PR #575**: docs(report): refresh superseded layout and whole-ADC limitations (#572)
-- **PR #571**: refactor(sim): centralize ratified corner-set constants (#546)
-- **PR #570**: docs: freeze citation gate at 38 checks
-- **PR #567**: Persist klt yield samples document beside report
-- **Issue #573** (closed): Render unavailable power (power_w=None) as n/a in supply-impedance records
-- **Issue #569** (closed): Reject non-finite SPICE measurements before conversion verdicts
-- **Issue #572** (closed): Refresh superseded layout and whole-ADC limitations in characterization narrative
-- **Issue #546** (closed): Dedup SUPPLY_TOLERANCE/TEMPS_C/PROCESS_CORNERS constants copied across 9 sim drivers
-- **Issue #543** (closed): Freeze or trim the proposal-citation gate: ~16k lines guarding one document
-- **Issue #561** (closed): Refine S3 download-to-stdout classification
-- **Issue #563** (closed): Persist klt yield samples document so item-6 yield envelopes are freshness-pinnable
-- **PR #565**: docs: refresh README status against current evidence
-- **Issue #560** (closed): docs: refresh README status against existing layout, conversion and ratified spec evidence
 
