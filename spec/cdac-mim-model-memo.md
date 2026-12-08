@@ -119,7 +119,8 @@ instantiates the plate at `8.405 fF`).
 `sim/pdk.json` pins `ngspice_lib = libs.tech/combined/sky130.lib.spice`, and
 `sim/harness/klt_sim.py` defaults `models_lib` to the same path. The 262
 tracked `.spice` files under `sim/` contain 104 `.lib` lines, all naming that
-library, and so do all six tracked `klt sim` request files. Every committed
+library, and so do all 44 tracked `klt sim` request files (`request.json`
+and `*.request.json`). Every committed
 deck that instantiates the MiM capacitor therefore measured card C, and no
 tracked deck or request names a mismatch section other than `tt_mm`. Card B
 has never been simulated here; DR-003 and DR-019 read its coefficients off
