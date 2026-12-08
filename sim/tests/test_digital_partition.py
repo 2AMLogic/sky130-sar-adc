@@ -737,6 +737,191 @@ class TestArea(unittest.TestCase):
         self.assertEqual(set(a["sources"]["composition"]["origins_um"]), {"sar_sequencer", "top_glue"})
 
 
+LAYOUT_BLOCKS = {"sar_sequencer": ("layout/sar-sequencer", "sar_sequencer.def"),
+          "top_glue": ("layout/top-glue", "top_glue.def")}
+COMPOSED_TOP = "layout/sar-adc-top"
+
+
+def routed_def(macro: str, tag: str, die_um=(10.0, 20.0)) -> str:
+    """A parseable routed DEF for `macro` whose text is distinct per `tag`."""
+    w, h = (round(v * 1000) for v in die_um)
+    return (DEF_FIXTURE.replace("DESIGN blk", f"DESIGN {macro}_{tag}")
+            .replace("( 10000 20000 )", f"( {w} {h} )"))
+
+
+def routed_artifacts(rdir: Path, macro: str, tag: str, *, stem=None, die_um=(10.0, 20.0)) -> None:
+    """A routed DEF / GDS pair for `macro` in `rdir`, named `<stem>.def` /
+    `<stem>.gds` -- the writer's default names when `stem` is not given."""
+    stem = stem or LAYOUT_BLOCKS[macro][1].removesuffix(".def")
+    rdir.mkdir(parents=True, exist_ok=True)
+    (rdir / f"{stem}.def").write_text(routed_def(macro, tag, die_um))
+    (rdir / f"{stem}.gds").write_text(f"GDS {macro} {tag}\n")
+
+
+def compose_record(repo: Path, record: str, *, glue_x=100.0, point=True) -> None:
+    """The composed top's `compose.request.json` in `reports/<record>/`,
+    placing `sar_sequencer` at the origin and `top_glue` `glue_x` um to its
+    right; `reports/LATEST` names the record unless `point` is false."""
+    top = repo / COMPOSED_TOP / "reports" / record
+    top.mkdir(parents=True)
+    (top / "compose.request.json").write_text(json.dumps({"placement": {"origins_um": {
+        "sar_sequencer": {"x": 0.0, "y": 0.0}, "top_glue": {"x": glue_x, "y": 0.0}}}}))
+    if point:
+        (repo / COMPOSED_TOP / "reports/LATEST").write_text(f"{record}\n")
+
+
+def layout_record(repo: Path, record: str, *, die_um=(10.0, 20.0), glue_x=100.0, point=True) -> None:
+    """One layout record under `repo` for every block the area tooling reads:
+    each macro's default-named routed pair under `layout/<block>/reports/
+    <record>/` and the composed top's request, with every `reports/LATEST`
+    naming the record unless `point` is false."""
+    for macro, (d, _fname) in LAYOUT_BLOCKS.items():
+        routed_artifacts(repo / d / "reports" / record, macro, record, die_um=die_um)
+        if point:
+            (repo / d / "reports/LATEST").write_text(f"{record}\n")
+    compose_record(repo, record, glue_x=glue_x, point=point)
+
+
+class TestLayoutPointers(unittest.TestCase):
+    """The area writer (`digital_area.derive`) and the freshness check
+    (`digital_report.freshness_problems`) name a layout report through one
+    macro table and one `reports/LATEST` resolver (#1255), exercised on a
+    fixture repo whose pointers move -- the committed tree's never do."""
+
+    POINTERS = ("layout/sar-sequencer", "layout/top-glue", "layout/sar-adc-top")
+
+    def setUp(self):
+        td = tempfile.TemporaryDirectory()
+        self.addCleanup(td.cleanup)
+        self.repo = Path(td.name)
+        (self.repo / "design").mkdir()
+        (self.repo / "design/sar_adc_top.spice").symlink_to(REPO / "design/sar_adc_top.spice")
+
+    def campaign(self, sources=None) -> dict:
+        """A fresh campaign for the fixture repo: the current partition-netlist
+        pin and either `sources` or the ones the writer records right now."""
+        return {"summary": {"area": {"sources": sources if sources is not None else da.derive(self.repo)["sources"]}},
+                "pins": {"digital partition netlist sha256":
+                         dr.partition_netlist_sha((REPO / "design/sar_adc_top.spice").read_text())}}
+
+    def test_the_resolver_returns_the_record_a_pointer_names(self):
+        layout_record(self.repo, "R1")
+        compose_record(self.repo, "R2", point=False)
+        self.assertEqual(da.latest_report_dir(self.repo, "layout/sar-sequencer"),
+                         self.repo / "layout/sar-sequencer/reports/R1")
+        self.assertEqual(da.compose_request_path(self.repo),
+                         self.repo / "layout/sar-adc-top/reports/R1/compose.request.json")
+        (self.repo / "layout/sar-adc-top/reports/LATEST").write_text("R2\n")
+        self.assertEqual(da.compose_request_path(self.repo),
+                         self.repo / "layout/sar-adc-top/reports/R2/compose.request.json")
+
+    def test_both_callers_name_a_report_only_through_the_one_resolver(self):
+        """Every pointer the writer and the check read -- each macro's and the
+        composition's -- is resolved by `latest_report_dir`, so the two cannot
+        be given different report rules."""
+        layout_record(self.repo, "R1")
+        camp = self.campaign()
+        real, seen = da.latest_report_dir, []
+
+        def spy(repo, layout_dir):
+            seen.append(layout_dir)
+            return real(repo, layout_dir)
+
+        with mock.patch.object(da, "latest_report_dir", spy):
+            da.derive(self.repo)
+            self.assertEqual(dr.freshness_problems(camp, self.repo), [])
+        self.assertEqual(seen, list(self.POINTERS) * 2)
+
+    def test_the_writer_records_what_each_pointer_names(self):
+        """The writer records each macro's DEF / GDS and the compose request
+        in the record its pointer names, with the hashes of those files; a
+        re-route of one macro moves only that macro's source."""
+        layout_record(self.repo, "R1")
+        layout_record(self.repo, "R2", die_um=(12.0, 20.0), point=False)
+        s = da.derive(self.repo)["sources"]
+        for macro, (d, fname) in LAYOUT_BLOCKS.items():
+            self.assertEqual(s[macro]["report"], f"{d}/reports/R1")
+            self.assertEqual(s[macro]["def"], f"{d}/reports/R1/{fname}")
+            self.assertEqual(s[macro]["gds"], f"{d}/reports/R1/{fname.replace('.def', '.gds')}")
+            for kind in ("def", "gds"):
+                self.assertEqual(s[macro][f"{kind}_sha256"], da.sha256_prefixed(self.repo / s[macro][kind]))
+        self.assertEqual(s["composition"]["compose_request"], f"{COMPOSED_TOP}/reports/R1/compose.request.json")
+        self.assertEqual(s["composition"]["compose_request_sha256"],
+                         da.sha256_prefixed(self.repo / s["composition"]["compose_request"]))
+        self.assertEqual(da.parse_def((self.repo / s["sar_sequencer"]["def"]).read_text()).design,
+                         "sar_sequencer_R1")
+        (self.repo / "layout/sar-sequencer/reports/LATEST").write_text("R2\n")
+        s2 = da.derive(self.repo)["sources"]
+        self.assertEqual(s2["sar_sequencer"]["def"], "layout/sar-sequencer/reports/R2/sar_sequencer.def")
+        self.assertEqual(da.parse_def((self.repo / s2["sar_sequencer"]["def"]).read_text()).design,
+                         "sar_sequencer_R2")
+        self.assertNotEqual(s2["sar_sequencer"]["def_sha256"], s["sar_sequencer"]["def_sha256"])
+        self.assertEqual(s2["top_glue"], s["top_glue"])
+        self.assertEqual(s2["composition"], s["composition"])
+
+    def test_a_missing_source_is_named_not_skipped(self):
+        """A pointer or a routed artifact that is not there stops the writer
+        and the check with the missing path, rather than reading as fresh."""
+        layout_record(self.repo, "R1")
+        camp = self.campaign()
+        pointer = self.repo / "layout/top-glue/reports/LATEST"
+        pointer.unlink()
+        for probe in (lambda: da.derive(self.repo), lambda: dr.freshness_problems(camp, self.repo)):
+            with self.assertRaises(FileNotFoundError) as cm:
+                probe()
+            self.assertIn("layout/top-glue/reports/LATEST", str(cm.exception))
+        pointer.write_text("GONE\n")
+        for probe in (lambda: da.derive(self.repo), lambda: dr.freshness_problems(camp, self.repo)):
+            with self.assertRaises(FileNotFoundError) as cm:
+                probe()
+            self.assertIn("layout/top-glue/reports/GONE/top_glue.def", str(cm.exception))
+
+    def test_the_check_reads_the_basename_the_campaign_recorded(self):
+        """A campaign may record its routed artifacts under basenames other
+        than the writer's defaults. The check re-hashes exactly those, in the
+        record the pointer names now; the default-named files are never
+        consulted, and a re-route that advances the pointer is read in the new
+        record under the recorded basename."""
+        layout_record(self.repo, "R1")
+        srcs = da.derive(self.repo)["sources"]
+        for macro, (d, _fname) in LAYOUT_BLOCKS.items():
+            routed_artifacts(self.repo / d / "reports/R1", macro, "as-recorded", stem=f"routed_{macro}")
+            for kind in ("def", "gds"):
+                srcs[macro][kind] = f"{srcs[macro]['report']}/routed_{macro}.{kind}"
+                srcs[macro][f"{kind}_sha256"] = da.sha256_prefixed(self.repo / srcs[macro][kind])
+        camp = self.campaign(sources=srcs)
+        self.assertEqual(dr.freshness_problems(camp, self.repo), [])
+        for macro, (d, _fname) in LAYOUT_BLOCKS.items():
+            routed_artifacts(self.repo / d / "reports/R1", macro, "re-routed-in-place")
+        self.assertEqual(dr.freshness_problems(camp, self.repo), [])
+        (self.repo / "layout/top-glue/reports/R1/routed_top_glue.gds").write_text("GDS top_glue edited\n")
+        problems = dr.freshness_problems(camp, self.repo)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("top_glue routed GDS changed since the campaign", problems[0])
+        routed_artifacts(self.repo / "layout/top-glue/reports/R2", "top_glue", "R2", stem="routed_top_glue")
+        (self.repo / "layout/top-glue/reports/LATEST").write_text("R2\n")
+        problems = dr.freshness_problems(camp, self.repo)
+        self.assertEqual(len(problems), 2, problems)
+        self.assertEqual(sorted(p.split(" changed since")[0] for p in problems),
+                         ["top_glue routed DEF", "top_glue routed GDS"])
+
+    def test_a_recomposed_top_is_reported_through_the_pointer(self):
+        layout_record(self.repo, "R1")
+        camp = self.campaign()
+        self.assertEqual(dr.freshness_problems(camp, self.repo), [])
+        compose_record(self.repo, "R2", glue_x=120.0)
+        self.assertEqual(dr.freshness_problems(camp, self.repo),
+                         [("composed placement of top_glue changed since the campaign "
+                           "({'x': 100.0, 'y': 0.0} -> {'x': 120.0, 'y': 0.0})")])
+
+    def test_a_campaign_without_a_macro_source_is_reported(self):
+        layout_record(self.repo, "R1")
+        srcs = da.derive(self.repo)["sources"]
+        del srcs["top_glue"]
+        self.assertEqual(dr.freshness_problems(self.campaign(sources=srcs), self.repo),
+                         ["campaign has no area source for top_glue"])
+
+
 def synthetic_campaign(meets=True):
     searches = {c: dc.CornerSearch(c) for c in CORNERS}
     for s in searches.values():
