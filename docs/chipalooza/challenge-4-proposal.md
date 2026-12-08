@@ -2741,7 +2741,7 @@ domain, per §2.1 and
   `CLKN` at the comparator or `SAMPLE_INT` at the sampling inverter, require
   `max(GND, VDD − 1.95 V) ≤ signal ≤ min(VDD, GND + 1.95 V)`. Use the
   actual low and high levels and instantaneous rails throughout switching.
-  With archived ngspice 47 defaults and ideal rails at TT/27 °C/1.80 V,
+  With archived ngspice 46 defaults and ideal rails at TT/27 °C/1.80 V,
   five of 60 `SAMPLE_INT` samples fell
   below 0 V and five exceeded 1.80 V. Midscale samples reached −98.2145 µV
   and 1.80004 V. Across all 60 samples, the largest excursions were

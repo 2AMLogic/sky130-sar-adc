@@ -116,11 +116,12 @@ ruling is DR-003's recommendation without modification:
   non-quantization budget (equal three-way split with kT/C sampling noise
   and reference/distortion).
 - **Corners: hold `−40/27/125 °C` as drafted (Option A of DR-003 Item 5)**,
-  with the scope note DR-003 records: this repo's only committed
-  verification methodology is transistor-level ngspice SPICE (no
-  OpenSTA/Liberty-based digital signoff step existed or was scheduled when
-  DR-003 was written; the later [digital STA record](../sim/digital-sta/records/20261017-194050-9522693.md)
-  is a coverage-limited step, see the Corners discussion above), so the
+  with the scope note DR-003 records: the only committed verification
+  methodology when DR-003 was written was transistor-level ngspice SPICE
+  (no OpenSTA/Liberty-based digital signoff step existed or was scheduled
+  then; a coverage-limited digital STA step has since been committed — see
+  the [digital STA record](../sim/digital-sta/records/20261017-194050-9522693.md)
+  and the `declared_gap` discussion in `## Absolute limits` below), so the
   125 °C ceiling is unaffected today; any *future* Liberty/STA-based signoff
   of the SAR logic inherits a 100 °C ceiling automatically
   (`sky130_fd_sc_hd`'s characterized range) without needing to be
@@ -266,7 +267,7 @@ of die-return motion and the pin windows on the current design is **open**.
 `max(GND, VDD − 1.95 V) ≤ signal ≤ min(VDD, GND + 1.95 V)` throughout
 switching. For a digital low at `VGND`, `VDD − VGND = (VDD − GND) − (VGND − GND)`.
 A 1.95 V local analog span and a −15 mV return offset put −1.965 V across
-the comparator reset PFET gates and sources. With archived ngspice 47 defaults at ideal-rail TT/27 °C/1.80 V,
+the comparator reset PFET gates and sources. With archived ngspice 46 defaults at ideal-rail TT/27 °C/1.80 V,
 five of 60 `SAMPLE_INT` samples fell below ground (up to 98.4 µV) and five
 exceeded supply (up to 40 µV). The largest sampled gate–source magnitude
 was about 1.80010 V. Solver convergence of the indicated crossings and

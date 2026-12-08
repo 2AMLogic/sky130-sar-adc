@@ -223,7 +223,7 @@ levels, including return motion.
 [Sampling inverter](../../design/sar_adc_top.spice#L128-L129) · [Clock connections](../../design/sar_adc_top.spice#L45-L49) · [Comparator devices](../../design/sar_adc_top.spice#L226-L236)
 
 In the ideal-supply TT/27 °C/1.80 V deck, the analog rails fix the proposed
-`SAMPLE_INT` interval at [0, 1.80] V. With the archived ngspice 47 defaults, five of
+`SAMPLE_INT` interval at [0, 1.80] V. With the archived ngspice 46 defaults, five of
 60 point samples (12 per conversion, five conversions) fall below 0 V and
 five exceed 1.80 V.
 During the midscale conversion, `smpl_c3_p0` is −98.2145 µV at 3241.6667 ns
