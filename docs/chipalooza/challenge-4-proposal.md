@@ -5211,6 +5211,9 @@ tracker already owns.
    > **DR-030**
    > (`spec/decision-records/DR-030-cdac-mim-model-and-corners.md`) is
    > **proposed**.
+   > **DR-031**
+   > (`spec/decision-records/DR-031-top-level-lvs-ground-join-hint.md`) is
+   > **proposed**.
 
    **Two facts that readout surfaces, which this item had not stated.** First,
    `spec/decision-records/` carries **two DR-004s** and **two DR-007s** — the
