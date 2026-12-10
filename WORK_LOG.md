@@ -9,8 +9,16 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 
 ## Entries
 
+### 2026-12-10
+
+- **PR #1266**: spec(layout): propose DR-031, top-level LVS graded with the GND/VGND join hint
+
 ### 2026-12-08
 
+- **PR #1265**: chore(loom): resync installed Loom to v0.20.112
+- **PR #1264**: spec(cdac): propose DR-030, MiM model of record and capacitor corners
+- **Issue #1262** (closed): Reconcile sky130 MiM capacitance and mismatch models for the ratified CDAC plate
+- **PR #1260**: chore(loom): resync installed Loom to v0.20.108
 - **Issue #1261** (closed): Loom-installed docs link to .loom/AGENTS.md, which this repo never installed (verify-install.sh check-links exits 6)
 
 ### 2026-12-07
@@ -565,43 +573,4 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 - **Issue #638** (closed): Re-mint the full-conversion reference campaign and coherent-sine capture under the DR-023 solver policy
 - **Issue #637** (closed): Harness: default ngspice solver settings produced a spurious register flip; audit transient evidence
 - **Issue #632** (closed): Auditor guard decision: keep stash-scope:create-redirect; use worktree stash wrappers
-
-### 2026-10-10
-
-- **PR #634**: docs(signoff): scope item 7 no-pex claim (#633)
-- **Issue #633** (closed): signoff/README: item 7 says no klt pex report exists, but three comparator pex envelopes do
-- **PR #631**: sim: conversion-9 trace in the coherent-sine run + new record (Part of #621)
-- **PR #630**: chore: remove unused imports (ruff F401)
-- **Issue #624** (closed): Remove 10 unused imports flagged by ruff F401 (L_MET3/L_MET4 regression, test files)
-- **PR #627**: Characterize the digital partition: Fmax bracket, rail power, routed area (#619)
-- **Issue #619** (closed): Characterize the digital partition: measured frequency limit, rail power and routed area
-- **PR #626**: Pin klt yield toolchain; refresh Item 6 narrative (#625)
-- **Issue #625** (closed): Mint klt yield envelopes from the persisted item-6 samples and pin the yield toolchain
-- **PR #623**: Coherent-sine per-code outlier diagnostic (#621, partial)
-- **PR #620**: Mint first pinned-toolchain coherent-sine ENOB record via manual CI dispatch (#605)
-- **Issue #605** (closed): Mint the first --coherent-sine ENOB record on a pinned (ngspice >= 46) toolchain
-- **PR #618**: test: pin sweep-checkpoint write confinement as intended behavior (#615)
-- **Issue #615** (closed): Guard telemetry: routine sweep checkpoint writes blocked by worktree-write-confinement
-- **PR #617**: test: unit tests for _record_common_strict and _gen_common (#612)
-- **Issue #612** (closed): Add PDK-free unit tests for strict layout record and generator helpers
-- **PR #614**: refactor: split comparator-decision run.py into per-campaign modules (#613)
-- **Issue #613** (closed): Split the 4.5k-line sim/comparator-decision/run.py into per-campaign modules behind a thin CLI
-- **PR #611**: test: PDK-free exit-code tests for harness cli and mc_cli
-- **Issue #604** (closed): test: PDK-free exit-code tests for sim/harness/cli.py and mc_cli.py (entry points with zero tests)
-- **Issue #600** (closed): Guard telemetry: investigate scoped path resolution for worktree-write-confinement-unresolved-var
-
-### 2026-10-09
-
-- **PR #608**: CI gate: mechanically enforce the append-only rule for sim/ evidence (#599)
-- **Issue #599** (closed): CI gate: mechanically enforce the append-only rule for sim/ evidence records
-- **PR #606**: Coherent-sine FFT SNDR/ENOB mode for the full-conversion transient (#603)
-- **Issue #603** (closed): Dynamic coherent-tone ENOB from the full-conversion transient (replace the behavioral-only estimate)
-- **PR #601**: test: PDK-free unit tests for _lvs_reference_common.py
-- **Issue #598** (closed): test: PDK-free unit tests for layout/bin/_lvs_reference_common.py (shared by five LVS-reference and parity callers, zero tests)
-- **PR #597**: CI: pin volare in the pdk-smoke job
-- **Issue #596** (closed): CI: pin volare in the pdk-smoke job (the one unpinned link in the toolchain chain)
-- **PR #594**: test: PDK-free deck-builder tests for three more sim runners (#593)
-- **Issue #593** (closed): test: PDK-free deck-builder tests for cdac-array-transfer, sampling-acquisition-settling and comparator-decision kickback/pickoff/noise decks (follow-on to #591)
-- **PR #592**: test: PDK-free deck-builder tests for four sim runners
-- **Issue #591** (closed): test: PDK-free deck-builder tests for four untested sim runners (bit-trial, sequencer-delay, vcm-drive, sampling-frontend transient)
 
