@@ -63,8 +63,12 @@ FALSE_ENUM_CLAIM_RE = re.compile(
     re.IGNORECASE,
 )
 PYTHON_SCRIPT_CMD_RE = re.compile(
-    r"`python3(?:\s+-[A-Za-z]+)*\s+([A-Za-z0-9_./-]+\.py)\b[^`]*`"
+    r"\bpython3(?:\s+-[A-Za-z]+)*\s+([A-Za-z0-9_./-]+\.py)(?=\s|$)"
 )
+SDF_DRIVERS = {
+    "digital-sta": "sim/digital-sta/bin/run-sdf.py",
+    "digital-functional": "sim/digital-functional/bin/run-sdf-record.py",
+}
 
 
 def section_4_body(proposal_text: str) -> str:
@@ -171,7 +175,20 @@ def assert_repro_instructions_match_repo(
                 "does not exist"
             )
 
-    non_spice_s4 = sorted((s4_sim - indexed_sim) - harness_set)
+    scripts: set[str] = set()
+    for snippet in re.findall(r"`([^`]+)`", repro):
+        if re.fullmatch(r"sim/[A-Za-z0-9_./-]+\.py", snippet):
+            scripts.add(snippet)
+        scripts.update(PYTHON_SCRIPT_CMD_RE.findall(snippet))
+    for script in sorted(scripts):
+        if not (repo_root / script).is_file():
+            raise AssertionError(f"Referenced Python script `{script}` does not exist")
+
+    for campaign, driver in SDF_DRIVERS.items():
+        if campaign in s4_sim and driver not in scripts:
+            raise AssertionError(f"Missing digital SDF driver `{driver}`")
+
+    non_spice_s4 = sorted(s4_sim - indexed_sim - harness_set - SDF_DRIVERS.keys())
     for campaign in non_spice_s4:
         if f"sim/{campaign}/" not in repro:
             raise AssertionError(
@@ -212,14 +229,6 @@ def assert_repro_instructions_match_repo(
         if not (repo_root / "sim" / "yield-requirements.txt").is_file():
             raise AssertionError("`sim/yield-requirements.txt` does not exist")
 
-    for match in PYTHON_SCRIPT_CMD_RE.finditer(repro):
-        script_rel = match.group(1)
-        if not (repo_root / script_rel).is_file():
-            raise AssertionError(
-                f"`Reproducing this table` quotes `python3 {script_rel}`, "
-                "but that script does not exist"
-            )
-
 
 class TestProposalReproInstructions(unittest.TestCase):
     """Fixture assertions verifying each failure mode bites."""
@@ -259,7 +268,11 @@ class TestProposalReproInstructions(unittest.TestCase):
             "sim/run_corners.py",
             "sim/monte_carlo.py",
             "sim/report/generate.py",
+            "sim/cdac-array-transfer/run_mc.py",
+            "sim/enob-estimate/run_enob.py",
             "sim/digital-sta/bin/run-sdf.py",
+            "sim/digital-functional/bin/run-sdf-record.py",
+            "sim/digital-functional/bin/run-record.py",
             "layout/README.md",
             "layout/cdac-array/bin/run-flow.sh",
             "layout/cdac-array/pex/run_pex.py",
@@ -286,7 +299,8 @@ class TestProposalReproInstructions(unittest.TestCase):
             "`sim/enob-estimate/records/20261008-233032-8bc3d1f.md` |\n"
             "| Post-layout | bar | — | UNMET | "
             "`layout/cdac-array/reports/20261027-193302-4433671f/record.md`, "
-            "`sim/digital-sta/records/20261029-185629-5bb0e1e-sdf.md` |\n\n"
+            "`sim/digital-sta/records/20261029-185629-5bb0e1e-sdf.md`, "
+            "`sim/digital-functional/records/20261029-185640-5bb0e1e-sdf.md` |\n\n"
             "### Reproducing this table\n\n"
             f"{repro_body}\n"
         )
@@ -295,12 +309,17 @@ class TestProposalReproInstructions(unittest.TestCase):
         return (
             "Schematic SPICE campaigns use `docs/environment-setup.md` and "
             "the per-bench commands indexed in `sim/spec-coverage.md` "
+            "including `sim/cdac-array-transfer/run_mc.py` and "
+            "`sim/enob-estimate/run_enob.py` "
             "(with `sim/yield-requirements.txt` for `klt yield`). "
             "`python3 sim/run_corners.py --list` and "
             "`python3 sim/monte_carlo.py --list` list only the two "
             "manifest-backed harness self-tests (`harness-corner-smoke` and "
             "`mc-smoke`). "
-            "Digital SDF runs use `python3 -I sim/digital-sta/bin/run-sdf.py`. "
+            "Read SDF results under `sim/digital-sta/runs/sta-id/` and "
+            "`sim/digital-functional/runs/functional-id/`.\n"
+            "- Digital SDF runs use `sim/digital-sta/bin/run-sdf.py` and "
+            "`sim/digital-functional/bin/run-sdf-record.py`.\n"
             "Layout flows follow `layout/README.md` via "
             "`layout/cdac-array/bin/run-flow.sh`, and analog PEX uses "
             "`layout/cdac-array/pex/run_pex.py`. "
@@ -356,18 +375,40 @@ class TestProposalReproInstructions(unittest.TestCase):
             )
         self.assertIn("sim/spec-coverage.md", str(caught.exception))
 
-    def test_missing_non_spice_runner_fails(self) -> None:
-        repro = self._valid_repro().replace(
-            "sim/digital-sta/bin/run-sdf.py", "sim/report/generate.py"
+    def test_archive_paths_do_not_replace_digital_runners(self) -> None:
+        repro = "\n".join(
+            line
+            for line in self._valid_repro().splitlines()
+            if not line.startswith("- Digital SDF")
         )
-        with self.assertRaises(AssertionError) as caught:
+        with self.assertRaisesRegex(AssertionError, "sim/digital-"):
             assert_repro_instructions_match_repo(
-                self._doc(repro),
-                self.root,
-                self.HARNESS_EXPS,
-                self.COVERAGE,
+                self._doc(repro), self.root, self.HARNESS_EXPS, self.COVERAGE
             )
-        self.assertIn("sim/digital-sta/", str(caught.exception))
+
+    def test_zero_delay_runner_does_not_replace_sdf_runner(self) -> None:
+        repro = self._valid_repro().replace(
+            "bin/run-sdf-record.py", "bin/run-record.py"
+        )
+        with self.assertRaisesRegex(AssertionError, "run-sdf-record"):
+            assert_repro_instructions_match_repo(
+                self._doc(repro), self.root, self.HARNESS_EXPS, self.COVERAGE
+            )
+
+    def test_bare_driver_paths_must_exist(self) -> None:
+        for runner in (
+            "sim/cdac-array-transfer/run_mc.py",
+            "sim/enob-estimate/run_enob.py",
+            "sim/digital-sta/bin/run-sdf.py",
+            "sim/digital-functional/bin/run-sdf-record.py",
+        ):
+            with self.subTest(runner=runner):
+                typo = str(Path(runner).with_name("missing.py"))
+                repro = self._valid_repro().replace(runner, typo)
+                with self.assertRaisesRegex(AssertionError, re.escape(typo)):
+                    assert_repro_instructions_match_repo(
+                        self._doc(repro), self.root, self.HARNESS_EXPS, self.COVERAGE
+                    )
 
     def test_missing_layout_readme_or_scripts_fails(self) -> None:
         for needle in (

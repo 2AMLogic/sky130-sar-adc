@@ -2160,11 +2160,22 @@ For the digital macros, read setup/hold slacks and `spef_annotation` from
 `sim/digital-sta/runs/20261029-185629-5bb0e1e/`, and test pass counts and
 `environment.sdf` from `sim/digital-functional/runs/20261029-185640-5bb0e1e/`.
 
-Current citations in the table above are re-runnable from a clean clone with
-the corresponding flow toolchain installed; superseded historical records
-retained for provenance (for example earlier `open_pdks` `c6d73a3` or
-pre-DR-019 `1.8988 µm` runs) require checking out their recorded commit and
-PDK pin to reproduce verbatim.
+Use the flow instructions below for current campaigns. For historical runs,
+match the simulator and PDK on the machine that executed the run. The
+pre-DR-019 INL/DNL run and the November 1 top-plate sweep both used
+ngspice-46 and `open_pdks` `c6d73a3`. Their records identify dirty working
+trees, so the exact generating source cannot be recovered from those Git
+SHAs alone. The following revisions contain the drivers and archived inputs
+for comparison with a fresh run.
+
+- For the pre-DR-019 INL/DNL run, check out `f36913e5` and follow the Monte
+  Carlo command in `sim/cdac-array-transfer/README.md` (40 draws, seed 1).
+  Compare against the [archived netlist](../../sim/cdac-array-transfer/netlist-snapshots/20260828-005006-0c70212.spice)
+  and [per-draw logs](../../sim/cdac-array-transfer/mc-draws/20260828-005006-0c70212/).
+- For the November 1 sweep, check out `c5832102` and follow the record
+  command in `sim/top-plate-cpar/README.md`. The [sweep archive](../../sim/top-plate-cpar/corners/20261101-183325-60421e38/)
+  contains the six submitted decks and requests under `requests/` and the
+  corresponding corner reports.
 
 - **Schematic SPICE, composite, and batch simulation (`sim/`)**: bootstrap
   xschem, ngspice, and the pinned sky130A PDK per
@@ -2198,11 +2209,13 @@ PDK pin to reproduce verbatim.
   `layout/sampling-frontend/bin/run-flow.sh`,
   `layout/sar-sequencer/bin/run-flow.sh`, and
   `layout/sar-adc-top/bin/run-flow.sh`.
-- **Analog PEX runs**: the three extracted-parasitic records on the
-  **Post-layout PVT simulation, full ADC** row are driven by
-  `layout/cdac-array/pex/run_pex.py`, `layout/comparator/pex/run_pex.py`, and
-  `layout/sampling-frontend/pex/run_pex.py` (executed with throwaway
-  `klt 0.9.0`, outside `layout/requirements.txt`'s `0.6.0` pin).
+- **Analog PEX runs.** The three drivers default to the 0.6.0 executable
+  installed by `layout/bin/setup-venv.sh`. For the 0.9.0 runs cited on the
+  **Post-layout PVT simulation, full ADC** row, activate a separate virtual
+  environment containing `klayout-tools==0.9.0`. From the repository root, run
+  `PEX_KLT_BIN="$VIRTUAL_ENV/bin/klt" python3 layout/cdac-array/pex/run_pex.py --record`.
+  Use the same `PEX_KLT_BIN` setting and `--record` flag with
+  `layout/comparator/pex/run_pex.py` and `layout/sampling-frontend/pex/run_pex.py`.
 
 `python3 sim/report/generate.py --check`
 verifies `docs/characterization-report.md` — the machine-checked source this
