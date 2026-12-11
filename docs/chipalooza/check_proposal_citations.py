@@ -1937,12 +1937,12 @@ RECORD_STAMP = STAMP + r"(?:-[a-z][a-z0-9-]*)?"
 RECORD_SUPERSEDES_LINE_RE = re.compile(
     r"^\s*-\s*\*\*Supersedes\*\*:\s*(.+)$", re.MULTILINE
 )
-_SUPERSEDES_PREFIX = r"(?:(?:\.\./)*(?:sim/[A-Za-z0-9._-]+/)?records/)?"
 RECORD_SUPERSEDES_TARGET_RE = re.compile(
     r"^(?:"
-    r"`?" + _SUPERSEDES_PREFIX + r"(?P<bare>" + RECORD_STAMP + r")(?:\.md)?`?"
+    rf"(?P<quote>`?)(?P<bare>(?:[A-Za-z0-9._/-]*/)?{RECORD_STAMP})"
+    r"(?:\.md)?(?:#[^\s`,;)]*)?(?P=quote)"
     r"|\[[^\]]*\]\((?P<link>[^)\s]+)\)"
-    r")(?=$|[\s,;.)\u2014\u2013-])"
+    r")(?=$|[\s,;)\u2014\u2013]|\.(?=\s|$)|-(?=-|\s))"
 )
 
 
@@ -1960,14 +1960,17 @@ def _sim_supersedes_graph(block: str) -> dict[str, set[str]]:
         target_match = RECORD_SUPERSEDES_TARGET_RE.match(match.group(1).strip())
         if target_match is None:
             continue
-        target = target_match.group("bare")
-        if target is None:
-            sibling = _resolve(path, target_match.group("link"))
-            if sibling not in records:
-                continue
-            target = sibling.stem
-        if target != stamp:
-            graph.setdefault(target, set()).add(stamp)
+        reference = target_match.group("link")
+        if reference is None:
+            reference = target_match.group("bare") + ".md"
+            # Bare paths can also be repository- or campaign-relative.
+            if reference.startswith("sim/"):
+                reference = "/" + reference
+            elif reference.startswith("records/"):
+                reference = "../" + reference
+        sibling = _resolve(path, reference)
+        if sibling in records and sibling != path:
+            graph.setdefault(sibling.stem, set()).add(stamp)
     return graph
 
 

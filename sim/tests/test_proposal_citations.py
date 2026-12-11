@@ -934,6 +934,8 @@ class TestSpecTableFreshness(unittest.TestCase):
         for field in (
             old,
             f"`{old}` (metadata correction)",
+            f"records/{old}",
+            f"`sim/comparator-decision/records/{old}.md`",
             f"[`records/{old}.md`]({old}.md) -- re-run under new PDK",
             f"[prior](./{old}.md)",
             f"[prior]({old}.md#environment)",
@@ -956,20 +958,32 @@ class TestSpecTableFreshness(unittest.TestCase):
                 )
                 self.assertEqual(tree.check(current), [])
 
-    def test_supersedes_link_to_another_campaign_leaves_local_record_current(self):
+    def test_supersedes_paths_identify_the_same_sibling_in_all_three_forms(self):
         old = "20260925-050027-0259924"
         new = "20261106-190623-7bdf8c4"
         self.tree.add_sim_record("local", old)
         self.tree.add_sim_record("other", old)
-        self.tree.add_sim_record(
-            "local",
-            new,
-            supersedes=(
-                f"[prior](../../../sim/other/records/{old}.md) beside [local]({old}.md)"
-            ),
-        )
-        row = self._sim_row("Row", "local", old)
-        self.assertEqual(self.tree.check(spec_table(row)), [])
+        row = spec_table(self._sim_row("Row", "local", old))
+        for target, is_sibling in (
+            (f"{old}.md", True),
+            (f"./{old}.md", True),
+            (f"./{old}.md#environment", True),
+            (f"../../../sim/local/records/{old}.md", True),
+            (f"../../../sim/other/records/{old}.md", False),
+            (f"sim/other/records/{old}.md", False),
+            (f"{old}.md.bak", False),
+        ):
+            for field in (target, f"`{target}`", f"[prior]({target})"):
+                with self.subTest(field=field):
+                    self.tree.add_sim_record(
+                        "local", new, supersedes=f"{field} beside [local]({old}.md)"
+                    )
+                    misses = self.tree.check(row)
+                    if is_sibling:
+                        self.assertEqual(len(misses), 1, misses)
+                        self.assertIn(new, misses[0])
+                    else:
+                        self.assertEqual(misses, [])
 
     def test_either_terminal_superseder_satisfies_a_fork(self):
         old = "20260924-041815-afcb1b5"
