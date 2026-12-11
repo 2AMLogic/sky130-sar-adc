@@ -242,7 +242,7 @@ and no row of §4 is relaxed or moved by this pass.
 | Proposal states "the type of IP block", and the block "should be … useful within the context of a system-on-chip" | §1 — a 10-bit differential charge-redistribution SAR ADC, a block class an SoC routinely needs; the device inventory behind that description is re-derived from [`design/sar_adc_top.spice`](../../design/sar_adc_top.spice) by check 20 of the [citation gate](check_proposal_citations.py) rather than asserted. The page points participants at the earlier Efabless challenge's designs as a starting point; per `CLAUDE.md`'s clean-room rule this design takes nothing from any of them, which costs nothing here — the page permits reuse, it does not require it | **MET** |
 | "List of I/O, including test ports" | §2.2 pad table (every port categorised against a slot) and §2.3's verbatim `.subckt sar_adc_top` port list; both are machine-checked against `design/sar_adc_top.spice` by check 10 of the [citation gate](check_proposal_citations.py), so a port cannot be added, dropped or re-categorised here without failing CI | **MET** for the port list. For the additional clause in `get-involved.html`, see the per-pad declarations in §2.2.3 and the source comparison in §2.2.4. |
 | "Functional description of the IP block" | §3 | **MET** |
-| "A target specification with all relevant characteristics, including average, minimum, and maximum values (as appropriate), **and absolute limits**" | §4 carries a `Target (min/typ/max)` column and a per-row verdict for every row, traced to [`spec/target-spec.md`](../../spec/target-spec.md) or a dated `sim/` record. It states **no absolute limits** anywhere, and `spec/target-spec.md` carries no absolute-maximum row either — the ±10 % supply span (1.62 / 1.80 / 1.98 V) in §4 is a *verification grid* (DR-003), not an absolute maximum rating, and the page separately requires conformance to the Sky130 process's own "voltage limits" | **PARTIAL — min/typ/max MET, absolute limits UNMET** (§7 item 12) |
+| "A target specification with all relevant characteristics, including average, minimum, and maximum values (as appropriate), **and absolute limits**" | §4 carries a `Target (min/typ/max)` column and a per-row verdict for every row, traced to [`spec/target-spec.md`](../../spec/target-spec.md) or a dated `sim/` record. §4 and [DR-026](../../spec/decision-records/DR-026-absolute-maximum-ratings.md) apply the 5.0 V model-validity bound across the two plates of every `cap_mim_m3_1` instance (28 netlist lines) and state the external rail-span constraints. The analog gate–source window applies to the comparator clock and sample control. At ideal-rail TT/27 °C/1.80 V with archived ngspice defaults, five of 60 control samples fell below ground and five exceeded supply. These archived samples leave physical rail crossings unresolved (§4). For both comparator outputs, the digital window covers X3/X7 in each XNOR. Switching checks for XNOR X0/X8 and mux X4/X5, joint PVT qualification and the model span of the 84 special NFETs remain open. DR-026 gives rail-tracking input drive windows and checks both output devices’ electrical drain–source spans on powered rails. Host drivers must remain high impedance. Allowable back-drive current and duration are open. Row 14 records an informational historical allocation of ±15 mV for die-return motion during the 12 MHz midscale conversion (3.2–4.2 µs) in the earlier bonded, decoupled package simulation. The current-design repeat covers TT/27 °C/1.80 V only. Joint qualification with the pin windows remains open (§4). Pin undershoot, operating and storage temperature, ESD/latch-up, internal bootstrap nodes, the special NFETs and the CDAC summing nodes remain open. DR-003 requires verification at 1.62, 1.80 and 1.98 V. The top point exceeds the 1.95 V device model ceiling and awaits operator disposition. | **PARTIAL — min/typ/max MET; DR-026 states device-level model-validity bounds (individual transistor biases, drive conditions proposed for the ADC rows, and the 5.0 V MiM-capacitor plate-to-plate figure); ADC pin absolute-maximum stress ratings remain OPEN; remaining rows still open, DR-026 unratified** (§7 item 12) |
 | "An outline of a test plan for validating the IP block through measurement" | §5, written against the current port list and gated for port parity by the citation gate's test-plan check | **MET** |
 | "List of any equipment available for use in testing" and "CVs of the designers", both "sent separately from the proposal document" | Outside this document by the page's own instruction, and outside what this repository holds: both are operator-held material | **N/A here — operator action** |
 | "personal and institutional details are to be left out of the main proposal document" | This document names no individual. The single institutional string in it is §8's Apache-2.0 attribution line ("Copyright 2026 2AM Logic"), which is a licence fact rather than designer identification — removing it would misstate the licence this repository ships under | **Flagged, not changed** — whether the organisers read a licence copyright line as an institutional detail is theirs to say, not this pass's to assume |
@@ -1879,7 +1879,7 @@ the [citation gate](check_proposal_citations.py), whose rationale is in
 [`docs/citation-gate.md`](../citation-gate.md) — is what replaces the
 blanket claim:
 
-> of the **61** (spec row, `sim/` record) citation pairs in Section 4's table, **28** name a record that declares the full **9**-point grid, **28** name one whose declared points omit at least one grid point, and **5** name one that declares no PVT point set of its own: `sim/cdac-array-transfer/records/20260828-005006-0c70212.md` (**1** point), `sim/cdac-array-transfer/records/20260828-022618-f36913e.md` (**1** point), `sim/cdac-array-transfer/records/20261001-124049-5207381.md` (**1** point), `sim/cdac-array-transfer/records/20261115-014818-7adcfe77.md` (**1** point), `sim/cdac-bit-trial-settling/records/20260905-220919-bbf06dd.md` (**1** point), `sim/comparator-decision/records/20260924-041815-afcb1b5.md` (**1** point), `sim/comparator-decision/records/20260925-050027-0259924.md` (**1** point), `sim/comparator-decision/records/20260925-182138-23ad4d8.md` (**1** point), `sim/comparator-decision/records/20261106-190623-7bdf8c4.md` (**1** point), `sim/digital-functional/records/20261029-185640-5bb0e1e-sdf.md` (**4** points), `sim/digital-sta/records/20261029-185629-5bb0e1e-sdf.md` (**4** points), `sim/enob-estimate/records/20260906-082749-7724af3.md` (no PVT point set), `sim/enob-estimate/records/20261001-141249-7487784.md` (no PVT point set), `sim/enob-estimate/records/20261008-233032-8bc3d1f.md` (no PVT point set), `sim/full-conversion-transient/records/20261010-070734-f968286.md` (**1** point), `sim/full-conversion-transient/records/20261010-204225-57a55c1.md` (**1** point), `sim/full-conversion-transient/records/20261011-021527-8d0c19a.md` (**1** point), `sim/full-conversion-transient/records/20261011-022915-877794b.md` (**1** point), `sim/full-conversion-transient/records/20261011-023419-877794b.md` (**1** point), `sim/full-conversion-transient/records/20261011-110009-320dbc6.md` (**1** point), `sim/full-conversion-transient/records/20261106-193045-7bdf8c4.md` (**1** point), `sim/mc-smoke/records/20260814-021002-98d9186.md` (**1** point), `sim/sampling-acquisition-settling/records/20260906-202424-cb7e7aa.md` (**1** point), `sim/sampling-cdac-handoff/records/20260824-231304-144edeb.md` (**2** points), `sim/sampling-frontend/records/20260821-072657-433a294.md` (**1** point), `sim/sampling-frontend/records/20261106-193500-8d6bce2.md` (**1** point), `sim/sar-sequencer-behavioral/records/20261106-193256-8d6bce2.md` (no PVT point set), `sim/sar-sequencer-behavioral/records/20261123-004316-7795dae0.md` (no PVT point set), `sim/sequencer-logic-delay/records/20260906-192230-1b5c996.md` (**1** point), `sim/supply-impedance-sensitivity/records/20260925-073912-0e385e5.md` (**1** point), `sim/supply-impedance-sensitivity/records/20260925-204633-7339971.md` (**1** point), `sim/supply-impedance-sensitivity/records/20261106-200009-13a2d50.md` (**1** point), `sim/supply-impedance-sensitivity/records/20261106-205217-9c9a7c9.md` (**1** point).
+> of the **62** (spec row, `sim/` record) citation pairs in Section 4's table, **28** name a record that declares the full **9**-point grid, **29** name one whose declared points omit at least one grid point, and **5** name one that declares no PVT point set of its own: `sim/cdac-array-transfer/records/20260828-005006-0c70212.md` (**1** point), `sim/cdac-array-transfer/records/20260828-022618-f36913e.md` (**1** point), `sim/cdac-array-transfer/records/20261001-124049-5207381.md` (**1** point), `sim/cdac-array-transfer/records/20261115-014818-7adcfe77.md` (**1** point), `sim/cdac-bit-trial-settling/records/20260905-220919-bbf06dd.md` (**1** point), `sim/comparator-decision/records/20260924-041815-afcb1b5.md` (**1** point), `sim/comparator-decision/records/20260925-050027-0259924.md` (**1** point), `sim/comparator-decision/records/20260925-182138-23ad4d8.md` (**1** point), `sim/comparator-decision/records/20261106-190623-7bdf8c4.md` (**1** point), `sim/digital-functional/records/20261029-185640-5bb0e1e-sdf.md` (**4** points), `sim/digital-sta/records/20261029-185629-5bb0e1e-sdf.md` (**4** points), `sim/enob-estimate/records/20260906-082749-7724af3.md` (no PVT point set), `sim/enob-estimate/records/20261001-141249-7487784.md` (no PVT point set), `sim/enob-estimate/records/20261008-233032-8bc3d1f.md` (no PVT point set), `sim/full-conversion-transient/records/20261010-070734-f968286.md` (**1** point), `sim/full-conversion-transient/records/20261010-204225-57a55c1.md` (**1** point), `sim/full-conversion-transient/records/20261011-021527-8d0c19a.md` (**1** point), `sim/full-conversion-transient/records/20261011-022915-877794b.md` (**1** point), `sim/full-conversion-transient/records/20261011-023419-877794b.md` (**1** point), `sim/full-conversion-transient/records/20261011-110009-320dbc6.md` (**1** point), `sim/full-conversion-transient/records/20261106-193045-7bdf8c4.md` (**1** point), `sim/mc-smoke/records/20260814-021002-98d9186.md` (**1** point), `sim/sampling-acquisition-settling/records/20260906-202424-cb7e7aa.md` (**1** point), `sim/sampling-cdac-handoff/records/20260824-231304-144edeb.md` (**2** points), `sim/sampling-frontend/records/20260821-072657-433a294.md` (**1** point), `sim/sampling-frontend/records/20261106-193500-8d6bce2.md` (**1** point), `sim/sar-sequencer-behavioral/records/20261106-193256-8d6bce2.md` (no PVT point set), `sim/sar-sequencer-behavioral/records/20261123-004316-7795dae0.md` (no PVT point set), `sim/sequencer-logic-delay/records/20260906-192230-1b5c996.md` (**1** point), `sim/supply-impedance-sensitivity/records/20260925-073912-0e385e5.md` (**1** point), `sim/supply-impedance-sensitivity/records/20260925-204633-7339971.md` (**1** point), `sim/supply-impedance-sensitivity/records/20261106-200009-13a2d50.md` (**1** point), `sim/supply-impedance-sensitivity/records/20261106-205217-9c9a7c9.md` (**1** point), `sim/supply-impedance-sensitivity/records/20261204-090452-2b960af0.md` (**1** point).
 
 The digital STA and functional records each report four stock Liberty corners,
 `tt_025C_1v80`, `tt_100C_1v80`, `ss_100C_1v60`, and `ff_n40C_1v95`.
@@ -2005,8 +2005,8 @@ under, and what each costs:
   compared five networks at the nine ratified PVT points, and the
   [November 6 run](../../sim/supply-impedance-sensitivity/records/20261106-205217-9c9a7c9.md)
   `205217-9c9a7c9` compared three networks at that same nominal point. §2.2.3
-  cites both; the Power row cites the November run but not the September 26
-  grid. Each record is informational — it grades nothing against a ratified
+  cites both. The Power row also cites the December 4 nominal comparison
+  of the ideal and package networks for the clock-margin measurement. Each record is informational — it grades nothing against a ratified
   line — and none supplies the row's µW figures: those come from the separate
   nine-point `sim/full-conversion-transient/` campaign beside them in the
   Source cell.
@@ -2106,7 +2106,7 @@ electrical pass condition is open under #1021.
 | ENOB | > 7.5 bit (target), stretch > 8.0 (DR-007 candidate, was > 9.0/9.5) | DRAFT (target value, not ratified) | **Informational only — no ratified line exists to grade against.** The current mean-case CDAC mismatch estimate of **8.507 bit** meets both DR-007 candidate targets (> 7.5 bit baseline and > 8.0 bit stretch). The worst-case estimate of **7.755 bit** meets only the baseline. Against the *original*, pre-DR-007 DRAFT row (> 9.0 / > 9.5) neither figure meets either bound. On 2026-09-06, before the DR-019 resize, DR-004 Amendment A's comparator-noise update (0.9591 to 0.8643 mV rms) moved the mean-case / worst-case estimates from 8.491 / 7.749 to 8.506 / 7.755 bit. Both retained the same outcomes against the candidate targets. **Correction**: this row previously headlined "DOES NOT MEET even the un-ratified DR-007 candidate", which overstated the shortfall — the source record's own scoring table marks the worst case as *meeting* the > 7.5 baseline, failing only the > 8.0 stretch (see §7 Item 4). **Re-pointed 2026-09-25** (issue #405, which minted this flow's first `records/LATEST` pointer): the DR-007-candidate citation now names `20260925-090023-c3a6872`, a same-inputs re-run of `20260906-173830-6f04f59` (identical `--cdac-mc-record`/target flags) that reproduces its figures byte-for-byte (8.506 / 7.755 bit) — the prior record is not wrong, just no longer this flow's `records/LATEST`; no verdict changes. **Re-composed 2026-10-01 (#498)** against DR-019's grid-legal `C_u`: this campaign executes no ngspice of its own, and one of its three composed inputs (the CDAC-mismatch term) moved, so it is re-composed on the re-run Monte Carlo record `20261001-124049-5207381`. The mismatch term's mean-case contribution goes 2.5281 → 2.5256 mV rms, total noise 2.8589 → 2.8567 mV rms, and mean-case ENOB **8.506 → 8.507 bit**; worst-case ENOB is unchanged at **7.755 bit** (that draw's max\|INL\| is bit-identical), so both met/unmet verdicts above stand exactly as stated. The new record also carries a `klt yield` table the superseded one could not produce, including its own "n=2, required_n_for_target=368, insufficient" verdict so the two-point set is not mistaken for a yield claim. **Per-draw re-derivation (#587, 2026-10-08) and n=40 yield envelope (#803 / #1015, 2026-11-06 / 2026-11-20)**: `20261008-233032-8bc3d1f.md` replaces the two-point aggregate set with 40 per-draw conditional analytical ENOB estimates from `20261001-124049-5207381`'s committed logs (min **7.755**, mean **8.531**, max **9.101** bit; mean-case / worst-case headline values **8.507 / 7.755** bit). Its markdown record recorded no yield verdict at mint time because `klt-yield-native` was not yet published to PyPI; once `klt-yield-native 0.1.0` published (2026-11-05; `sim/yield-requirements.txt`, `klayout-tools[yield]==0.8.0`), issue #803 (PR #808) minted [`sim/enob-estimate/yield-reports/20261008-233032-8bc3d1f.json`](../../sim/enob-estimate/yield-reports/20261008-233032-8bc3d1f.json) from the committed `.samples.json` against DR-007's unratified `min 7.5 bit`, `target_yield 0.99` candidate: all 40 draws pass (empirical yield `1.0000`, Clopper–Pearson 95% CI `[0.9119, 1.0000]`, sample stddev `0.316` bit, Anderson–Darling `A2* = 0.1758 ≤ 0.787` consistent with normal, `Cpk = 1.086`, `sigma_to_spec = 3.258`), yet `klt yield` returns `status: "fail"` with `sample_size.verdict = "insufficient"` (`required_n_for_target = 368` at this pass rate to claim `0.99` at 95% confidence, `required_n = 183` for `±0.01` half-width; no negative control declared). Issue #1015 (PR #1019) cites this envelope in `signoff/block-manifest.json` under `6.analog` (`unmet` / `check_failed`, `enob` unratified) | [`sim/enob-estimate/records/20261008-233032-8bc3d1f.md`](../../sim/enob-estimate/records/20261008-233032-8bc3d1f.md) (current `records/LATEST`; #587's per-draw re-derivation from `20261001-124049-5207381`: 40 conditional analytical ENOB estimates, one per real CDAC mismatch draw, for `klt yield` instead of two aggregates; post-DR-019 **8.507 / 7.755** bit mean-case / worst-case headline values and 7.755–9.101 bit per-draw range, candidate targets unchanged; the markdown record recorded no yield verdict at mint time, and issue #803 subsequently minted the companion [`sim/enob-estimate/yield-reports/20261008-233032-8bc3d1f.json`](../../sim/enob-estimate/yield-reports/20261008-233032-8bc3d1f.json) envelope cited by `signoff/block-manifest.json` `6.analog`; a conditional estimate across CDAC mismatch draws only, not a transient/FFT ENOB and not a joint Monte Carlo), superseding [`sim/enob-estimate/records/20261001-141249-7487784.md`](../../sim/enob-estimate/records/20261001-141249-7487784.md) (#498's re-composition on the resized `C_u`, superseding `20260925-090023-c3a6872`, which was itself the DR-007-candidate scoring composed from the post-amendment comparator noise); [`sim/enob-estimate/records/20260906-082749-7724af3.md`](../../sim/enob-estimate/records/20260906-082749-7724af3.md) (pre-DR-019 8.506 / 7.755 bit figures scored against the original > 9.0 / > 9.5 row — the record `docs/characterization-report.md` deliberately pins per #505 until DR-007 ratifies or is superseded); informational dynamic cross-check (issue #605): [`sim/full-conversion-transient/records/20261010-070734-f968286.md`](../../sim/full-conversion-transient/records/20261010-070734-f968286.md) — the first coherent-sine FFT on the whole transistor-level design, pinned ngspice-47, VALIDITY clean. It reports SNDR 2.17 dB / ENOB 0.068 bit at the tone amplitude (ideal quantizer on the same plan: 50.89 dB / 8.161 bit), but that figure is **not a clean converter measurement**: 31 of its 32 captured codes are within ±2 LSB of ideal, and a single conversion (conversion 9, near the zero crossing: 960 against an ideal 522, +438 LSB) dominates the error power and so the reported SNDR/ENOB (and very likely the SFDR). The outlier is tracked in issue #621: the runner now reports a per-code outlier diagnostic (bound 8 LSB; diagnostic-only, not a validity gate) for future records, and the re-run [`sim/full-conversion-transient/records/20261010-204225-57a55c1.md`](../../sim/full-conversion-transient/records/20261010-204225-57a55c1.md) (supersedes it for reporting; bit-identical codes) adds a read-only conversion-9 trace showing the comparator-input top plate TOP_P making the normal bit-4 step (0.860 V at the phase-5 mid-evaluate probe), then dropping to -0.505 V later in that same phase before capture and held below ground thereafter. Root cause (issue #621): the switching-event re-runs [`sim/full-conversion-transient/records/20261011-021527-8d0c19a.md`](../../sim/full-conversion-transient/records/20261011-021527-8d0c19a.md) and [`sim/full-conversion-transient/records/20261011-022915-877794b.md`](../../sim/full-conversion-transient/records/20261011-022915-877794b.md) (default ngspice settings, bit-identical stream, each superseding the previous) observe the already-rejected registers DOUT8/7/6 and DOUT2 switching 0→1 together, with no CLK rising edge, during the comparator's phase-5 regeneration. Their P bottom plates then pull TOP_P below ground. The solver control [`sim/full-conversion-transient/records/20261011-023419-877794b.md`](../../sim/full-conversion-transient/records/20261011-023419-877794b.md) (only `.options reltol=1e-4 method=gear` added) shows no such event: conversion 9 = 521 vs ideal 522, 0 outliers, SNDR 52.00 dB / ENOB 8.345 bit (ideal quantizer 50.89 dB / 8.161 bit on this N=32 plan). The inferred root cause is a numerical artefact of the default solver settings, not a converter decision. The control is a control, not replacement evidence. It grades nothing and no target value changes. **Reference re-mint (issue #638, DR-023):** [`sim/full-conversion-transient/records/20261011-110009-320dbc6.md`](../../sim/full-conversion-transient/records/20261011-110009-320dbc6.md) is the reference coherent-sine capture under `reltol-gear` (pinned ngspice-47, same N=32 / bin 7 / 0.25·V_REF plan), superseding `20261011-022915-877794b`. Its validity gate is clean: 32/32 phase structure, no missing measurement, peak bin = drive bin, no clipping, 0 outliers above 8 LSB, max \|error\| 2 LSB. Its 32 captured codes match the solver control `20261011-023419-877794b` code for code, and they match `20261011-022915-877794b` everywhere except conversion 9 (521 instead of 960). The unmodified stream gives SNDR 52.00 dB / ENOB 8.345 bit / SFDR 54.98 dB, against 50.89 dB / 8.161 bit for the ideal quantizer on this plan, where the excess is short-record estimator variance. This remains informational: one corner, N=32, no noise sources and -12 dBFS, so the DRAFT ENOB row is not graded and no target changes. **PDK re-run (issue #810):** [`sim/full-conversion-transient/records/20261106-193045-7bdf8c4.md`](../../sim/full-conversion-transient/records/20261106-193045-7bdf8c4.md) supersedes `20261011-110009-320dbc6` under `open_pdks` `f6eeac7` and `ngspice-46` (same DUT netlist sha256, coherent-sine fragment sha256, and `reltol-gear` solver policy; wall-clock 1430 s vs. 700 s) and reproduces all 32 captured codes, SNDR 52.00 dB, ENOB 8.345 bit, and SFDR 54.98 dB identically. The capture uses a different stimulus from the DC corner campaign [`sim/full-conversion-transient/records/20261011-112119-188e94c.md`](../../sim/full-conversion-transient/records/20261011-112119-188e94c.md) (the flow's newest corner-campaign record and `records/LATEST`, re-minted under the same policy, FAIL at every ratified corner), and this one small-amplitude, single-corner capture neither confirms nor retires that campaign's findings |
 | INL / DNL | ≤ ±2.0 LSB (target, DR-007 candidate, was ≤ ±1 LSB) | DRAFT (target value, not ratified) | **Informational only**: empirical yield 0.8250 `[0.6722, 0.9266]` (DNL) / 0.9250 `[0.7961, 0.9843]` (INL) at N=40 (95% Clopper–Pearson CI) against the *original* ≤ ±1 LSB target's 0.99 yield bar — `klt yield` reports `status: "fail"` and sample-size verdict `insufficient` (`required_n_for_target = null`, because both observed pass rates sit below 0.99; no negative control declared). **Post-DR-019 re-run (#498, 2026-10-01) and freshness-pinnable envelope re-mint (#912 / #1015, 2026-11-15 / 2026-11-20)**: `20261001-124049-5207381.md` re-ran the same N=40, seed=1 `tt_mm` campaign on DR-019's grid-legal `1.9000 µm` plate (`C_u = 8.6640 fF`, replacing `20260828-005006-0c70212.md` in prose), giving mean max\|DNL\| `0.7828` (was `0.7833`), population stdev `0.3080`, max `1.9716` LSB, and mean max\|INL\| `0.7184` (was `0.7191`), population stdev `0.2059`, max `1.3147` LSB, with identical empirical yields (`0.8250` / `0.9250`). Issue #912 (PR #938) re-parsed those identical committed logs with no new ngspice run (`20261115-014818-7adcfe77.md`, `Supersedes: 20261001-124049-5207381`) to mint a freshness-pinnable `klt yield` envelope pinned to a committed `.samples.json` ([`sim/cdac-array-transfer/yield-reports/20261115-014818-7adcfe77.json`](../../sim/cdac-array-transfer/yield-reports/20261115-014818-7adcfe77.json); `klt 0.8.0` / `klt-yield-native 0.1.0`; sample stdev `n−1`: `0.3120` DNL / `0.2085` INL LSB; `Cpk = 0.2321` with Anderson–Darling `A2* = 0.9110 > 0.787` rejected on DNL, `Cpk = 0.4501` with `A2* = 0.3007` consistent on INL). `docs/characterization-report.md` cites the Markdown record. Item `6.analog` in `signoff/block-manifest.json` cites the JSON yield envelope (`unmet` / `check_failed`, `inl_dnl` unratified). **DR-007 ±2.0 LSB candidate and `klt_yield_native` wheel status (reconciled 2026-12-03)**: a re-scoring against DR-007's wider ±2.0 LSB candidate exists in-repo (`20260828-022618-f36913e.md`, a pre-DR-019 pure re-parse of `20260828-005006-0c70212`'s 40 draws): every sampled draw falls inside ±2.0 LSB (max\|DNL\| = 1.9716 LSB, max\|INL\| = 1.3147 LSB), and that record produced no `klt yield` JSON when minted because `klt-yield-native` was then unpublished. That upstream wheel-packaging gap is now **closed** — `klayout-tools#2531` closed `completed` on 2026-10-03 (after the 2026-10-02 operator ruling to publish prebuilt wheels), `klayout-tools#2900` closed `completed` on 2026-10-29, `klt-yield-native 0.1.0` published to PyPI on 2026-11-05, and `sim/yield-requirements.txt` (`klayout-tools[yield]==0.8.0`) resolves cleanly — but no `±2.0 LSB` candidate re-parse or `klt yield` envelope has been minted on the DR-019 draws since publication, so there is **still no machine-checked yield-fraction verdict against DR-007's ±2.0 LSB candidate**, and N=40 remains too small for a 0.99 yield claim at 95% confidence in any case (`required_n_for_target = 368` even at 40/40 passing). On DR-007's deferred redesign path toward `≤ ±1 LSB` at 0.99 yield, issues #1016 (CDAC linearity redesign), #1031/#1032 (carry-through and `N ≥ 368` fleet MC campaign, blocked), and #1118 (CDAC MC deck `mult=` bit-weighting audit) remain open. Not graded met/unmet here: the candidate bound is not ratified | [`sim/cdac-array-transfer/records/20261115-014818-7adcfe77.md`](../../sim/cdac-array-transfer/records/20261115-014818-7adcfe77.md) is the Markdown record cited by `docs/characterization-report.md`. It scores the DR-019 draws against the original ≤ ±1 LSB bound (`Supersedes: 20261001-124049-5207381`, no new ngspice run). Item `6.analog` in `signoff/block-manifest.json` cites the companion yield envelope [`sim/cdac-array-transfer/yield-reports/20261115-014818-7adcfe77.json`](../../sim/cdac-array-transfer/yield-reports/20261115-014818-7adcfe77.json). Earlier records include [`sim/cdac-array-transfer/records/20261001-124049-5207381.md`](../../sim/cdac-array-transfer/records/20261001-124049-5207381.md) (#498's underlying DR-019 `1.9000 µm` N=40 MC simulation record, prose replacement of the pre-resize run below); [`sim/cdac-array-transfer/records/20260828-005006-0c70212.md`](../../sim/cdac-array-transfer/records/20260828-005006-0c70212.md) (historical pre-DR-019 `1.8988 µm` original ≤ ±1 LSB scoring); [`sim/cdac-array-transfer/records/20260828-022618-f36913e.md`](../../sim/cdac-array-transfer/records/20260828-022618-f36913e.md) (DR-007-candidate ±2.0 LSB re-scoring of those pre-DR-019 draws; no JSON yield envelope) |
 | Gain error, systematic | `<= 1.42 LSB` span-referred (`<= 0.139 %` of full scale), untrimmed, excluding `V_REF` error | DRAFT (new row, DR-022 candidate) | **Informational only — no ratified line exists to grade against.** This row is new as of this pass ([DR-022](../../spec/decision-records/DR-022-cdac-gain-error-specified-not-sized.md) via #269); its candidate value is derived from DR-003 Item 3's `1.42 LSB` mismatch term by gf180-sar-adc DR-0012's equal-share method, not fitted to a measurement. Against it, informationally: DR-022 reads the CDAC gain off issue #263's decision-margin trace (the record DR-022's own header names as its evidence) as `g = 0.99200` at `tt_27c_1.80v` and `0.99190` at `tt_27c_1.62v` — a systematic gain error of `0.80 %`/`0.81 %` (`8.2`/`8.3 LSB` span-referred), `≈ 5.8×` the candidate. **Two corners only**, none of the MiM r+c corners the row's binding condition names, and no runner extracts the gain: DR-022 derived it by hand from that trace's tables, so the row is indexed `unbenched` in `sim/spec-coverage.json`. The gap is recorded, not relaxed; DR-022 shows no unit-cap or comparator resize can close it and names the closure options as open items. **Update (issue #754):** the `C_par` that gain figure rests on is no longer only DR-022's estimate: `sim/top-plate-cpar/records/20261101-183325-60421e38.md` measures it (AC capacitance of `TOP_P`/`TOP_N` of the as-committed `design/sar_adc_top.spice` in hold, `13/13` corners complete, including the four MiM r+c corners) at `3.962 C_u` at `tt_27c_1.80v` and `3.998 C_u` at `tt_27c_1.62v`, against DR-022's `4.13`/`4.18 C_u` — that record's own cross-check table. It measures `C_par`, not the gain, so no runner extracts the gain yet, the row stays `unbenched`, and nothing here is relaxed. **Update (issues #753, #755–#757):** DR-022 itself is `accepted` (`ratified as a DRAFT row` via PR #722 / #753), while ratifying this row's numeric target bound remains open; issue #755 (PR #763) landed [DR-025](../../spec/decision-records/DR-025-cdac-gain-error-closure-path.md) (`proposed`, not yet ratified or implemented), which uses `#754`'s leave-one-out `C_par` decomposition to propose removing the inert `Csamp_x`/`BPREF_x`/`Cmsw*` branch first, gating `Choff_x` folding on a post-change measurement and keeping bottom-plate sampling as the fallback (by subtraction, removing both branches leaves `0.610–0.921 C_u` / `1.22–1.84 LSB` span-referred across the 11 distinct corner points, exceeding the `0.711 C_u` / `1.42 LSB` limit at 10 of 11 and passing only at `hh`/`lh`), issue #756 re-parsed the mismatch half in §7 Item 8, and issue #757 tracks per-corner gain extraction and corrected-code reporting across all 9 corners | [DR-022](../../spec/decision-records/DR-022-cdac-gain-error-specified-not-sized.md) (the derivation and its evidence; the trace it reads the gain from is a diagnostic whose Claim names DR-009, not this row, so it is not cited here; the `C_par` record cited above has Claim `none -- characterization`) |
-| Power | provisional, minimise at rate | DRAFT | **UNMEASURED as a spec-row figure** — this row asks for power *at a rate*, and there is neither a ratified power line to grade against nor an established rate to report it at (the Sample rate row above is itself UNMEASURED). What does exist, and is reported here rather than left absent, is the first whole-ADC supply-current measurement on this block — average ADC-core power over one steady-state conversion at the DR-006 worst-case `f_clk = 12 MHz`: min **21.389 µW** at `tt_27c_1.62v`, typ **27.197 µW** at `tt_27c_1.80v`, max **34.136 µW** at `tt_27c_1.98v`, over **9** corners. Those five figures are recomputed from the cited record's own Power table by check 12 of the [citation gate](check_proposal_citations.py) rather than hand-transcribed. **Two scope caveats, both load-bearing**: (i) every rail and reference in that testbench is an *ideal* source and this design has no reference buffer, clock generator or output driver yet, so this is the ADC core only — a real system's reference and clock power is not included; (ii) the same record's code-correctness check FAILS at 9/9 corners (the three mid-scale inputs land within ±1 LSB, the two near-full-scale inputs do not — §7 Item 8: #267 and #269 are both closed, DR-022 added the DRAFT systematic gain-error row without changing the circuit, and the two circuit-change proposals DR-021 and DR-025 remain `proposed` and unimplemented), so these are the currents of a conversion that is not yet correct across its full input range, and a re-measurement is owed once a circuit fix lands. **Correction (2026-09-17)**: this row read "BLOCKED / UNMEASURED — no full-block power campaign exists" until this pass, which had been stale since 2026-09-12 — [`docs/characterization-report.md`](../../docs/characterization-report.md)'s own Power row (the regenerable source this table mirrors) and [`sim/spec-coverage.json`](../../sim/spec-coverage.json) (this repo's spec-row → evidence index) both carried this campaign meanwhile. It was found by check 11, not by a re-read. One non-gating extra, unchanged: `layout/sar-sequencer/`'s OpenROAD PnR static estimate (0.0154 mW) is for the digital sequencer sub-block only, not the full ADC, is not a `sim/` evidence record, and is not tied to the ratified corner set | [`sim/full-conversion-transient/records/20261011-112119-188e94c.md`](../../sim/full-conversion-transient/records/20261011-112119-188e94c.md) (current `records/LATEST`; issue #638's re-mint of issue #254's end-to-end campaign under DR-023's reference solver policy `reltol-gear`, superseding the pre-DR-023 `ngspice-default` record `20261001-105439-c324f80`. That record was #498's re-run against DR-019's resized `C_u`, and it superseded `20260912-002315-9aaf1ca`. Both the figures above and the code-correctness caveat are read out of the new record. Under the new solver policy total power is 0.3–6.4 % lower per corner. The largest drops are `sf_27c_1.80v` (-6.4 %), `tt_-40c_1.80v` (-6.3 %) and `tt_125c_1.80v` (-5.8 %), and the shift is mostly I(VPWR). The superseded record's power figures therefore carried an integration-setting uncertainty of up to about 6 %, larger than the 2.8 % that issue #637's baseline-corner audit could see. No per-input or per-corner verdict moves); `layout/sar-sequencer/reports/20260917-180601-527ec73/record.md` (#102's own LVS-clean record, re-run under `klt 0.5.0` this pass — issue #323, field-identical DRC/LVS to the superseded `klt 0.4.0` record `reports/20260905-191258-4c6c655/`, no verdict change; non-gating, cited for completeness only — supersedes in turn `reports/20260825-124031-1a2f7c1/`, which predates #102's LVS fix and still reports an LVS **mismatch**, see §7 Item 1); `layout/sar-sequencer/reports/20261021-104530-ddc1d72/record.md` (current `reports/LATEST` (issue #708's 2026-10-21 re-run under `open_pdks` `f6eeac7`: its DRC/LVS verdict fields and counts are identical to [`layout/sar-sequencer/reports/20261012-113813-743bcd0/record.md`](../../layout/sar-sequencer/reports/20261012-113813-743bcd0/record.md), the previous `reports/LATEST`, which it supersedes; only the PDK-commit, PDK-root and repo-commit lines and the recorded paths and hashes differ, and the rest of this sentence describes that earlier record) as of 2026-10-12, PR #651's post-refactor verification record for the flow's P&R-pipeline fold (issue #647) — `record.md` field-identical to the same pass's pre-refactor baseline `reports/20261012-112719-743bcd0/` apart from the record id: same DRC clean, same 0-mismatch LVS match, same 760/760/760 devices and 395/395/395 nets, and the same 0.0154 mW OpenROAD static estimate the non-gating extra above cites; supersedes the `klt 0.5.0` record `reports/20260917-180601-527ec73/` beside it, no verdict change); [`sim/supply-impedance-sensitivity/records/20261106-205217-9c9a7c9.md`](../../sim/supply-impedance-sensitivity/records/20261106-205217-9c9a7c9.md) (current `records/LATEST`; issue #810's 2026-11-06 re-run of the `ideal`/`package`/`no-gnd-pad` run under `open_pdks` `f6eeac7`, superseding `20260925-204633-7339971`. Its decks differ from the superseded record's (DR-017's on-die decap and DR-019's `C_u` resize landed in between), so its figures mix the PDK pin with a design change: at the baseline corner `package` / `no-gnd-pad` `GND_DIE` is 9.620 / 13.383 mV peak-to-peak against 37.590 / 65.237 mV in the superseded record, and the mid-scale code is unchanged against `ideal`. Same non-gating status for this row); [`sim/supply-impedance-sensitivity/records/20261106-200009-13a2d50.md`](../../sim/supply-impedance-sensitivity/records/20261106-200009-13a2d50.md) (issue #810's 2026-11-06 re-run of the four-arm record below under `open_pdks` `f6eeac7`, superseding `20260925-073912-0e385e5`; decks differ, `package` `GND_DIE` is 9.620 mV peak-to-peak against 37.333 mV; non-gating, cited for completeness only); [`sim/supply-impedance-sensitivity/records/20260925-073912-0e385e5.md`](../../sim/supply-impedance-sensitivity/records/20260925-073912-0e385e5.md) (issue #378's supply-return impedance sensitivity campaign, replaying this same figure's stimulus with DR-015's package-style R+L / lumped-substrate arms driving the four supply terminals instead of ideal sources — DR-012's own "the impedance argument is unmeasured" open item, not a re-measurement of the figures above: at the baseline corner the as-built `package` arm's total power (27.238 µW) is within 3% of the `ideal` control (27.971 µW), while its analog-ground return current rises from 2.177 µA to 2.204 µA and its die-side `GND_DIE` excursion is 37.333 mV peak-to-peak — non-gating for this row, cited for completeness only, per check 11); [`sim/supply-impedance-sensitivity/records/20260925-204633-7339971.md`](../../sim/supply-impedance-sensitivity/records/20260925-204633-7339971.md) (`records/LATEST` as of 2026-09-25, issue #409's item 2 — the same campaign's `ideal`/`package`/`no-gnd-pad` run, which prices DR-012's *rejected* null option: it **supersedes nothing**, and in particular does not replace the four-arm record beside it, which is still where this campaign's bond-inductance ablation lives. It moved the pointer because it is that flow's newest arm-comparison record, which is what the pointer names. Same non-gating status for this row: at the baseline corner the `no-gnd-pad` arm's total power is 27.296 µW against the `package` arm's 27.248 µW and the `ideal` control's 27.957 µW, with no `I(GND)` column at all on that row — the arm has no ground bond for a current to be measured in — while its die-side `GND_DIE` excursion is 65.237 mV peak-to-peak against `package`'s 37.590 mV. Neither figure is a power claim for this row, and the two records' `package` arms differ by 0.010 µW across two hosts) **Digital-rail addendum (issue #619)**: the digital partition alone (sequencer plus top-level glue) is now characterized separately at the same 12 MHz point over the nine ratified corners: `sim/digital-partition/records/20261010-132019-f757b0e.md` reports its average active rail power as 8.333 µW (`tt_27c_1.62v`) to 13.131 µW (`tt_27c_1.98v`) and idle/reset power as 5.073 to 8.043 µW, schematic-level, under declared interface loads and a deterministic COMP_OUT pattern. That is the digital rail only and is not an ADC power figure; it is reported informationally against this DRAFT row. |
+| Power | provisional, minimise at rate | DRAFT | **UNMEASURED as a spec-row figure** — this row asks for power *at a rate*, and there is neither a ratified power line to grade against nor an established rate to report it at (the Sample rate row above is itself UNMEASURED). What does exist, and is reported here rather than left absent, is the first whole-ADC supply-current measurement on this block — average ADC-core power over one steady-state conversion at the DR-006 worst-case `f_clk = 12 MHz`: min **21.389 µW** at `tt_27c_1.62v`, typ **27.197 µW** at `tt_27c_1.80v`, max **34.136 µW** at `tt_27c_1.98v`, over **9** corners. Those five figures are recomputed from the cited record's own Power table by check 12 of the [citation gate](check_proposal_citations.py) rather than hand-transcribed. **Two scope caveats, both load-bearing**: (i) every rail and reference in that testbench is an *ideal* source and this design has no reference buffer, clock generator or output driver yet, so this is the ADC core only — a real system's reference and clock power is not included; (ii) the same record's code-correctness check FAILS at 9/9 corners (the three mid-scale inputs land within ±1 LSB, the two near-full-scale inputs do not — §7 Item 8: #267 and #269 are both closed, DR-022 added the DRAFT systematic gain-error row without changing the circuit, and the two circuit-change proposals DR-021 and DR-025 remain `proposed` and unimplemented), so these are the currents of a conversion that is not yet correct across its full input range, and a re-measurement is owed once a circuit fix lands. **Correction (2026-09-17)**: this row read "BLOCKED / UNMEASURED — no full-block power campaign exists" until this pass, which had been stale since 2026-09-12 — [`docs/characterization-report.md`](../../docs/characterization-report.md)'s own Power row (the regenerable source this table mirrors) and [`sim/spec-coverage.json`](../../sim/spec-coverage.json) (this repo's spec-row → evidence index) both carried this campaign meanwhile. It was found by check 11, not by a re-read. One non-gating extra, unchanged: `layout/sar-sequencer/`'s OpenROAD PnR static estimate (0.0154 mW) is for the digital sequencer sub-block only, not the full ADC, is not a `sim/` evidence record, and is not tied to the ratified corner set | [`sim/full-conversion-transient/records/20261011-112119-188e94c.md`](../../sim/full-conversion-transient/records/20261011-112119-188e94c.md) (current `records/LATEST`; issue #638's re-mint of issue #254's end-to-end campaign under DR-023's reference solver policy `reltol-gear`, superseding the pre-DR-023 `ngspice-default` record `20261001-105439-c324f80`. That record was #498's re-run against DR-019's resized `C_u`, and it superseded `20260912-002315-9aaf1ca`. Both the figures above and the code-correctness caveat are read out of the new record. Under the new solver policy total power is 0.3–6.4 % lower per corner. The largest drops are `sf_27c_1.80v` (-6.4 %), `tt_-40c_1.80v` (-6.3 %) and `tt_125c_1.80v` (-5.8 %), and the shift is mostly I(VPWR). The superseded record's power figures therefore carried an integration-setting uncertainty of up to about 6 %, larger than the 2.8 % that issue #637's baseline-corner audit could see. No per-input or per-corner verdict moves); `layout/sar-sequencer/reports/20260917-180601-527ec73/record.md` (#102's own LVS-clean record, re-run under `klt 0.5.0` this pass — issue #323, field-identical DRC/LVS to the superseded `klt 0.4.0` record `reports/20260905-191258-4c6c655/`, no verdict change; non-gating, cited for completeness only — supersedes in turn `reports/20260825-124031-1a2f7c1/`, which predates #102's LVS fix and still reports an LVS **mismatch**, see §7 Item 1); `layout/sar-sequencer/reports/20261021-104530-ddc1d72/record.md` (current `reports/LATEST` (issue #708's 2026-10-21 re-run under `open_pdks` `f6eeac7`: its DRC/LVS verdict fields and counts are identical to [`layout/sar-sequencer/reports/20261012-113813-743bcd0/record.md`](../../layout/sar-sequencer/reports/20261012-113813-743bcd0/record.md), the previous `reports/LATEST`, which it supersedes; only the PDK-commit, PDK-root and repo-commit lines and the recorded paths and hashes differ, and the rest of this sentence describes that earlier record) as of 2026-10-12, PR #651's post-refactor verification record for the flow's P&R-pipeline fold (issue #647) — `record.md` field-identical to the same pass's pre-refactor baseline `reports/20261012-112719-743bcd0/` apart from the record id: same DRC clean, same 0-mismatch LVS match, same 760/760/760 devices and 395/395/395 nets, and the same 0.0154 mW OpenROAD static estimate the non-gating extra above cites; supersedes the `klt 0.5.0` record `reports/20260917-180601-527ec73/` beside it, no verdict change); [`sim/supply-impedance-sensitivity/records/20261204-090452-2b960af0.md`](../../sim/supply-impedance-sensitivity/records/20261204-090452-2b960af0.md) (current `records/LATEST`). At TT/27 °C/1.80 V the December run reports 27.986 µW for `ideal` and 27.264 µW for `package` over one steady-state conversion. With default ngspice settings the package clock margins were −3.771 mV to `VGND` and −4.566 mV to `VPWR`. Both lack a solver convergence check. The November ground-pad comparison remains the source for removing the analog ground bond. [`sim/supply-impedance-sensitivity/records/20261106-205217-9c9a7c9.md`](../../sim/supply-impedance-sensitivity/records/20261106-205217-9c9a7c9.md) (issue #810's 2026-11-06 re-run of the `ideal`/`package`/`no-gnd-pad` run under `open_pdks` `f6eeac7`, superseding `20260925-204633-7339971`. Its decks differ from the superseded record's (DR-017's on-die decap and DR-019's `C_u` resize landed in between), so its figures mix the PDK pin with a design change: at the baseline corner `package` / `no-gnd-pad` `GND_DIE` is 9.620 / 13.383 mV peak-to-peak against 37.590 / 65.237 mV in the superseded record, and the mid-scale code is unchanged against `ideal`. Same non-gating status for this row); [`sim/supply-impedance-sensitivity/records/20261106-200009-13a2d50.md`](../../sim/supply-impedance-sensitivity/records/20261106-200009-13a2d50.md) (issue #810's 2026-11-06 re-run of the four-arm record below under `open_pdks` `f6eeac7`, superseding `20260925-073912-0e385e5`; decks differ, `package` `GND_DIE` is 9.620 mV peak-to-peak against 37.333 mV; non-gating, cited for completeness only); [`sim/supply-impedance-sensitivity/records/20260925-073912-0e385e5.md`](../../sim/supply-impedance-sensitivity/records/20260925-073912-0e385e5.md) (issue #378's supply-return impedance sensitivity campaign, replaying this same figure's stimulus with DR-015's package-style R+L / lumped-substrate arms driving the four supply terminals instead of ideal sources — DR-012's own "the impedance argument is unmeasured" open item, not a re-measurement of the figures above: at the baseline corner the as-built `package` arm's total power (27.238 µW) is within 3% of the `ideal` control (27.971 µW), while its analog-ground return current rises from 2.177 µA to 2.204 µA and its die-side `GND_DIE` excursion is 37.333 mV peak-to-peak — non-gating for this row, cited for completeness only, per check 11); [`sim/supply-impedance-sensitivity/records/20260925-204633-7339971.md`](../../sim/supply-impedance-sensitivity/records/20260925-204633-7339971.md) (`records/LATEST` as of 2026-09-25, issue #409's item 2 — the same campaign's `ideal`/`package`/`no-gnd-pad` run, which prices DR-012's *rejected* null option: it **supersedes nothing**, and in particular does not replace the four-arm record beside it, which is still where this campaign's bond-inductance ablation lives. It moved the pointer because it is that flow's newest arm-comparison record, which is what the pointer names. Same non-gating status for this row: at the baseline corner the `no-gnd-pad` arm's total power is 27.296 µW against the `package` arm's 27.248 µW and the `ideal` control's 27.957 µW, with no `I(GND)` column at all on that row — the arm has no ground bond for a current to be measured in — while its die-side `GND_DIE` excursion is 65.237 mV peak-to-peak against `package`'s 37.590 mV. Neither figure is a power claim for this row, and the two records' `package` arms differ by 0.010 µW across two hosts) **Digital-rail addendum (issue #619)**: the digital partition alone (sequencer plus top-level glue) is now characterized separately at the same 12 MHz point over the nine ratified corners: `sim/digital-partition/records/20261010-132019-f757b0e.md` reports its average active rail power as 8.333 µW (`tt_27c_1.62v`) to 13.131 µW (`tt_27c_1.98v`) and idle/reset power as 5.073 to 8.043 µW, schematic-level, under declared interface loads and a deterministic COMP_OUT pattern. That is the digital rail only and is not an ADC power figure; it is reported informationally against this DRAFT row. |
 | Area | max, not yet specified in `spec/target-spec.md` | Not a spec row yet | **Informational only, not a spec-row verdict** — a composed top-level layout now exists (§3, §7), and its extent is stated here in the fixed form check 13 of the [citation gate](check_proposal_citations.py) recomputes from that record's own `compose.json` (**area readout, machine-checked**): the composed cell `gen_compose_0` on the record `layout/sar-adc-top/reports/LATEST` resolves to spans **-30.250** µm to **260.250** µm in x and **-161.600** µm to **224.600** µm in y, i.e. **290.500** µm × **386.200** µm ≈ **0.112** mm². Every figure in that sentence is recomputed from `compose.json`'s top-level `bbox_um` on each CI run, so the by-hand `cmp`/field-diff verification each re-citation below records is now done by the gate instead. Unchanged by issue #180's comparator re-draw, and unchanged again by PR #227's routing-cell rename: this row now cites the current `reports/LATEST` record, and its `compose.json` bounding box is byte-identical to the superseded `20260906-101939-1250ff4` record's (the only two differences between those two files are a new `dbu_um: 0.001` field and the routing block's `cell_name`, `ROUTE` → `SAR_ADC_TOP_ROUTE` — no `bbox_um` or `offset_um` value moved). Verified by diffing the two artefacts, not assumed from the rename's intent. **Re-cited 2026-09-15** onto `20260908-072857-80df05e`, `reports/LATEST` at that moment (issue #245's post-#236 re-run, PR #249): its `compose.json` is **byte-identical** (`cmp`) to the `20260907-110058-a546200` file previously cited here, so this row's bounding box and area figure are unchanged — again verified by comparing the artefacts, not assumed from the re-run's intent (see §3). **Re-cited again 2026-09-15 (later)** onto the current `reports/LATEST`, `20260915-213439-bf2256f` (PR #275's `klayout-tools` `v0.5.0` rebuild, merged): this `compose.json` is *not* byte-identical to `20260908-072857-80df05e`'s, but the two differ in exactly two fields and neither moves this row's number — the `open_pdks` provenance string, and the `sampling_frontend` sub-block's own `bbox_um.y1` (146.3 → 147.22 µm, the 0.92 µm growth in that block's MIM-cap arrays under `v0.5.0` described in §7 Item 1). The composition's **top-level `bbox_um` is identical** in both (`x0, y0 = -20.2, -161.6` to `x1, y1 = 260.2, 223.9` µm), so 280.4 µm × 385.5 µm ≈ 0.108 mm² stands — verified by diffing the two artefacts field-by-field, not assumed. This is a raw `klt gen-compose` bounding-box readout, not an LVS-clean, sign-off-grade area figure — the composition's `klt lvs` verdict is still a device-level mismatch (see §3, §7 Item 1), and no spec row exists yet to grade this number against. **Re-cited 2026-09-16** onto `20260915-234004-76f48b9`, `reports/LATEST` after two further #103 increments (PR #287's #1876 neutralisation, PR #290's abstract-cells experiment, both `Part of #103` — see §7 Item 1): its `compose.json` top-level `bbox_um` is byte-identical to `20260915-213439-bf2256f`'s, verified directly. **Re-cited again 2026-09-18** onto `20260918-191315-935ce76`, issue #326's minimum-area re-composition — the first re-run since PR #174 on which this box *moves*, and by exactly the amount the fix predicts: `x0` goes −20.200 → **−20.250** µm (width 280.400 → **280.450** µm) because the external `VDD` pin's own met4 landing pad, which carries only that pin's label and so has to clear `m4.4a` (0.240 µm²) unaided, widened from 0.36 to 0.50 µm and that pad is the composition's own leftmost shape. No other coordinate moves, and the mm² figure is unchanged at ≈ 0.108. **Re-cited again 2026-09-19** onto `20260919-050355-fb11617`, this issue's own `--abstract-cells` ablation-probe re-run: its `compose.json` is byte-identical to `20260918-191315-935ce76`'s, verified directly (`diff` over both files), so no coordinate in this row moves at this hop. **Re-cited again 2026-09-24** onto `20260924-234053-66dca3c`, issue #377's analog ground mesh: its `compose.json` top-level `bbox_um` is field-identical to the two records it supersedes (`x0` −20.250, `y0` −161.600, `x1` 260.200, `y1` 223.900, verified directly) — the mesh's westernmost geometry is a met4 corridor track at x = −16.0, 4 µm inside the external `VDD` pin's landing pad that still sets `x0` — so no coordinate in this row moves. **Re-cited again 2026-09-26** onto `20260926-081248-203cca3`, issue #440's placement of DR-017's two per-domain decoupling capacitors: its `compose.json` top-level `bbox_um` is again field-identical (`x0` −20.250, `y0` −161.600, `x1` 260.200, `y1` 223.900, verified directly against the record it supersedes) — **that immobility is this hop's whole finding**, because DR-017's own Decision §3 budgeted 8798.44 µm² of `capm` (8.14 % of this box) as an area *cost*, and both decoupling sites turned out to fit in back-end field already inside the extent, so the allocation grew no die at all; see `layout/sar-adc-top/README.md`'s "On-die decoupling (DR-017)" for the occupancy measurement — so no coordinate in this row moves. **Re-cited again 2026-09-26 (later)** onto `20260926-184816-e1176e3`, issue #465's 2×2 via arrays at those same four decoupling ties: field-identical once more (`x0` −20.250, `y0` −161.600, `x1` 260.200, `y1` 223.900, verified directly), and necessarily so — that hop replaces eight single via cuts with eight four-cut grids on a 0.40 µm pitch, growing each landing pad by 0.20 µm, all of it in the same interior back-end field, so it cannot reach the extent. What it moves is the ties' measured series resistance (13.837/13.448 Ω → **7.172/6.863 Ω** per domain), which is not an area quantity and appears in no column of this row. **Re-cited 2026-10-01** onto `20261001-022205-455b772`, issue #401's re-composition of the top level against the current schematic — **the first hop since PR #174 at which this box moves in more than one coordinate, and the first at which the area figure itself moves**: `x0` −20.250 → **−30.250** µm, `x1` 260.200 → **260.250** µm, `y1` 223.900 → **224.600** µm, so 280.450 × 385.500 µm ≈ 0.108 mm² becomes **290.500 × 386.200** µm ≈ **0.112** mm². All three moves are the glue this composition had been omitting, now drawn: `x0` is set by the westernmost of the five new west-corridor met4 tracks DR-009's offset network and the two digital-rail legs need (`VGND` at −30.0); `x1` and `y1` by `OUTN_NC`'s and the two half-LSB enables' own jog rows above the comparator. **So the long-standing caveat on this row is now discharged rather than repeated**: every earlier readout here was the extent of an assembly that omitted 33 standard cells and 8 primitives — a floor on the real top-level area, as §7 Item 1 said in so many words — and this one is the extent of an assembly that composes them. It is still a raw `klt gen-compose` bounding-box readout and still not a sign-off-grade area figure (the LVS verdict is still a `mismatch`, klayout-tools#1878), and there is still no spec row to grade it against. **Re-cited again 2026-10-01 (later)** onto `20261001-211249-1ca34e6`, issue #501's re-composition against [DR-019](../../spec/decision-records/DR-019-cdac-unit-cap-grid-legal-plate-resize.md)'s resized `cdac_array`/`halflsb_offset`: the top-level `bbox_um` is field-identical (`x0` −30.250, `y0` −161.600, `x1` 260.250, `y1` 224.600, diffed field by field against the record it supersedes rather than inferred from the resize's intent), so no coordinate and no figure in this row moves. That had to be measured, not assumed — the resize grows **1026** unit capacitor plates by 2 nm a side each, `capm` 17085.807 → **17093.600** µm² in total — and the growth stays inside the extent the glue already set. **Re-cited again 2026-10-03** onto `20261003-041400-571f036`, issue #103's re-measurement of the same composition on an unreleased `klt` build (PR #534): the top-level `bbox_um` is again field-identical (diffed field by field against `20261001-211249-1ca34e6`'s), so no figure in this row moves. The only placement changes are two block x origins snapped onto the 0.005 µm manufacturing grid, `halflsb_offset` 119.451 → **119.45** and `sar_sequencer` 21.1175 → **21.12** µm, both well inside the existing extent | [`layout/sar-adc-top/reports/20261203-015327-2ebfc40f/compose.json`](../../layout/sar-adc-top/reports/20261203-015327-2ebfc40f/compose.json) (current `reports/LATEST`: issue #1162's 2026-12-03 re-run of the flow on the pinned `klt 0.6.0` after the #1161 stage-helper refactor, whose `compose.json` differs from the superseded record's only in the recorded `source_path` values and `provenance.pdk.source`, so no `bbox_um`, `offset_um` or `source_digest` value moves; superseding [`layout/sar-adc-top/reports/20261027-193335-4433671f/compose.json`](../../layout/sar-adc-top/reports/20261027-193335-4433671f/compose.json) (formerly `reports/LATEST`: issue #738's 2026-10-27 re-run, whose `compose.json` differs from the superseded record's only in the recorded `source_path` values and the `source_digest` of the embedded `cdac_array.gds` and of the `route` entry, so no `bbox_um` or `offset_um` value moves; superseding [`layout/sar-adc-top/reports/20261027-183429-b96026c2/compose.json`](../../layout/sar-adc-top/reports/20261027-183429-b96026c2/compose.json) (formerly `reports/LATEST`: issue #733's 2026-10-27 re-run, whose `compose.json` differs from its own predecessor's only in its `klt_version` and `ambiguous_sources` provenance fields), which supersedes [`layout/sar-adc-top/reports/20261021-104926-ddc1d72/compose.json`](../../layout/sar-adc-top/reports/20261021-104926-ddc1d72/compose.json) (formerly `reports/LATEST` (issue #708's 2026-10-21 re-run under `open_pdks` `f6eeac7`: its DRC/LVS verdict fields and counts and composed `bbox_um` are identical to [`layout/sar-adc-top/reports/20261003-041400-571f036/compose.json`](../../layout/sar-adc-top/reports/20261003-041400-571f036/compose.json), the previous `reports/LATEST`, which it supersedes; only the PDK-commit, PDK-root and repo-commit lines and the recorded paths and hashes differ, and the rest of this sentence describes that earlier record), issue #103's 2026-10-03 re-measurement — field-identical `bbox_um`; supersedes [`20261001-211249-1ca34e6/compose.json`](../../layout/sar-adc-top/reports/20261001-211249-1ca34e6/compose.json), issue #501's re-composition against DR-019's resized sub-blocks — field-identical `bbox_um`; which supersedes [`20261001-022205-455b772/compose.json`](../../layout/sar-adc-top/reports/20261001-022205-455b772/compose.json), issue #401's re-composition against the current schematic — the hop that moves this row's figures; which supersedes `20260926-184816-e1176e3`, issue #465's 2×2 via arrays at the four decoupling ties; supersedes `20260926-081248-203cca3`, issue #440's DR-017 decoupling placement; supersedes `20260924-234053-66dca3c`, issue #377's analog ground mesh; supersedes `20260924-214710-b323061`, issue #362's analog ground pad, and `20260924-190817-f3622fc`, issue #355's digital supply-rail tie, 2026-09-24: the composed `bbox_um` is unchanged by any of them — the two new met5 rails and their pin labels sit well inside the existing extent — so no coordinate in this row moves; it supersedes `20260923-131726-fa1e0af`, issue #103's `klayout-tools==0.6.0` pin-bump re-run of 2026-09-23: identical placement and `bbox_um` to `20260919-050355-fb11617`'s, differing only by the `source_path`/`source_digest` provenance fields 0.6.0's `gen-compose` adds, so no coordinate in this row moves; that record was in turn byte-identical to, and superseded, [`20260918-191315-935ce76/compose.json`](../../layout/sar-adc-top/reports/20260918-191315-935ce76/compose.json), which supersedes [`20260915-234004-76f48b9/compose.json`](../../layout/sar-adc-top/reports/20260915-234004-76f48b9/compose.json), whose top-level `bbox_um` was byte-identical to [`20260915-213439-bf2256f/compose.json`](../../layout/sar-adc-top/reports/20260915-213439-bf2256f/compose.json), which is identical in turn to [`20260908-072857-80df05e/compose.json`](../../layout/sar-adc-top/reports/20260908-072857-80df05e/compose.json), which is byte-identical to [`20260907-110058-a546200/compose.json`](../../layout/sar-adc-top/reports/20260907-110058-a546200/compose.json), which in turn supersedes [`20260906-101939-1250ff4/compose.json`](../../layout/sar-adc-top/reports/20260906-101939-1250ff4/compose.json), same bounding box) |
 | Digital sequencer/output register — physical implementation | transistor-level netlist + place-and-route layout | — | **MET** — netlist exists (`design/sar_sequencer.sch`); place-and-route layout exists and is DRC-clean and LVS-clean (#102). **This row's evidence changed shape on 2026-09-17**: it cited only `layout/sar-sequencer/README.md`, a hand-written file, so its DRC/LVS claim was the one §4 verdict no check in the [citation gate](check_proposal_citations.py) could reach — check 3 grades the dated records a row cites, and this row cited none. It now cites that flow's own dated record, and the numbers behind the verdict (`klt drc` clean, 0 violations; `klt lvs` match, 0 mismatches, 0 errors; devices 760/760/760, nets 395/395/395) are recomputed from that record's `drc.json`/`lvs.json` by check 9, in §3's sub-block readout. The verdict itself does not move. One asymmetry that readout surfaces and this row does not hide: the same record's pin counts are 30 layout / 28 reference / 30 matched, traced to two post-CTS clock-tree leaf nets appearing in the pin correspondence but not in the reference `.SUBCKT`'s own 28 ports — root-caused and documented, issue #322: a `klt extract` net-label-merging pin-flagging gap not fully superseded by `--def-pins` (filed generically at `2AMLogic/klayout-tools#2000`), so 30/28/30 stands as the record's own correct figure rather than a hand-corrected one, per `layout/sar-sequencer/README.md`'s own provenance section. **Re-cited 2026-09-17** (issue #323): this flow was re-run under the `klt 0.5.0` this repo now pins, and its `drc.json`/`lvs.json` are field-identical to the superseded `klt 0.4.0` record this row previously cited — same clean DRC, same 0-mismatch LVS match, same 760/760/760 device and 395/395/395 net counts, and the same 30/28/30 pin-count asymmetry issue #322 root-causes (unchanged by the tool bump, so #322's root cause is not `klt`-version-sensitive) | [`layout/sar-sequencer/reports/20260917-180601-527ec73/record.md`](../../layout/sar-sequencer/reports/20260917-180601-527ec73/record.md) (#102's own LVS-clean record, now built under `klt 0.5.0` — supersedes `reports/20260905-191258-4c6c655/`, the `klt 0.4.0`-built record via PR #141, no verdict change, see §3 and issue #323), `layout/sar-sequencer/reports/20261021-104530-ddc1d72/record.md` (current `reports/LATEST` (issue #708's 2026-10-21 re-run under `open_pdks` `f6eeac7`: its DRC/LVS verdict fields and counts are identical to [`layout/sar-sequencer/reports/20261012-113813-743bcd0/record.md`](../../layout/sar-sequencer/reports/20261012-113813-743bcd0/record.md), the previous `reports/LATEST`, which it supersedes; only the PDK-commit, PDK-root and repo-commit lines and the recorded paths and hashes differ, and the rest of this sentence describes that earlier record) as of 2026-10-12; PR #651's post-refactor verification record for the flow's P&R-pipeline fold (issue #647) — `record.md` field-identical to the same pass's pre-refactor baseline `reports/20261012-112719-743bcd0/` apart from the record id: same clean DRC, same 0-mismatch LVS match, same 760/760/760 device, 395/395/395 net and 30/28/30 pin counts, so the pin asymmetry issue #322 root-causes is unchanged; supersedes the `klt 0.5.0` record `20260917-180601-527ec73/` beside it, no verdict change), [`layout/sar-sequencer/README.md`](../../layout/sar-sequencer/README.md) |
 | **Post-layout PVT simulation, full ADC** | brief sign-off bar | — | **UNMET** — no extraction-based re-simulation of the assembled `sar_adc_top` has run at any PVT corner; strict device-level LVS remains open under #103 (epic #25). Analog PEX covers the CDAC array, comparator, and sampling front end. The assembly also includes the DR-009 half-LSB offset network (two MiM capacitors and six switches), which lacks a post-layout PVT result. **CDAC array** (9-corner `klt pex` on the October 27 GDS): `TOP_P`/`TOP_N` routing parasitics 142.8393 / 143.3182 fF (210.11 / 210.30 Ω); endpoint slope shift 3.0696 %–3.1181 % (nominal 3.1026 % at `tt`/27 °C/1.80 V); worst `\|vdiff delta\|` 60.700 mV (15.6962 LSB) at `tt`/27 °C/1.98 V and 15.9649 LSB (50.514 mV) at `tt`/27 °C/1.62 V (nominal 55.831 mV / 15.8808 LSB). **Comparator** (9-corner `klt pex` on the October 27 GDS): `OUTP`/`OUTN` 7.8309 / 7.6794 fF (1.954 % imbalance) and `VINP`/`VINN` 1.4272 / 1.3450 fF (5.933 %); at the 6.3 ns pick-off, signed min / nominal / max parasitic offsets are −1.07481 / −0.88087 / −0.74531 mV using gain `v_cal / 10 mV`. Using `(v_cal − v_zero) / 10 mV` gives −0.97050 / −0.80956 / −0.69361 mV. Both triples are at `tt`, respectively 27 °C/1.62 V, 27 °C/1.80 V, and −40 °C/1.80 V. Separately, there is **1** post-layout-extracted-DUT offset-bisect record (`20261003-084648-c42c815`, on the superseded September 6 extraction, 2 corners, mismatch disabled): +0.6866 ± 0.0275 mV at `tt`/27 °C and +0.5219 ± 0.0275 mV at `ss`/−40 °C, dead band < 0.0549 mV (DR-020 trigger not met). **Sampling front end** (9-corner `klt pex` on the October 27 GDS, standalone `Csamp` load only — combined front-end + CDAC PEX is blocked by single-top `klt pex`, `klayout-tools#5494`): `TOP_P`/`TOP_N` 15.2072 / 19.0099 fF, `BOOST_P`/`BOOST_N` 26.1374 / 25.1172 fF, `BPREF_P`/`BPREF_N` 58.5601 / 62.0948 fF; extracted DR-006 12 MHz `budget_err_P` reaches −2.1000 mV (`tt`/27 °C/1.62 V) and −1.9700 mV (`ss`/27 °C/1.80 V; nominal −0.4900 mV; `budget_err_N` worst +0.1550 mV at `ss`/27 °C/1.80 V), exceeding the 1.7578 mV nominal half-LSB (1.5820 mV at 1.62 V) at those two corners even without the CDAC array load; `t_settle_P_90` increases 7.8293 → 15.5792 ns nominal (8.7921 → 20.7890 ns at 1.62 V). **Analog PEX caveats**: all three ran via throwaway `klt 0.9.0` (while `layout/requirements.txt` pins `0.6.0`, under `open_pdks` `f6eeac7`), emit an untied `.GLOBAL vsubs` (`klayout-tools#7066`; `v(vsubs) = 0.8005 V` at `tt` in the CDAC probe) that mixes substrate motion into extracted voltages, and hold pulsed CDAC `SEL`/reset and front-end `SAMPLE` high at 1.8 V across supply corners. **Digital macros** (four Liberty corners, `klt 0.8.0`): the 12 MHz ideal-clock STA and functional tests cover the routed implementation of the 36-instance `sar-sequencer` input netlist. The post-route netlist contains 167 standard-cell instances, and each sequencer SDF contains 40 standard-cell entries. The current 57-cell schematic includes the DR-008 changes and still needs post-route verification (#680). The routed sequencer has setup slack 59.4831–61.6912 ns and hold slack 0.25885–0.81553 ns. OpenSTA annotated 44/44 design nets and counted 337 SPEF reader warnings per corner. All five sampled warnings at each corner carry code `STA-1656`. For `top-glue`, setup slack is 20.7954–20.8158 ns and hold slack is 20.8429–20.8609 ns (49/49 design nets, 113 SPEF reader warnings per corner). Both macros report `annotation_complete: false`. The SDF-annotated cocotb/Icarus bench used an 84 ns clock period and sampled outputs 40 ns after each edge or input change. The routed sequencer passed 8/8 tests and `top-glue` passed 6/6 at each corner. The 0.1 ns short-settle negative controls failed as expected. Icarus drops 21 `TIMINGCHECK` sections on the sequencer, so only OpenSTA checks setup and hold. | [December 3 assembly record](../../layout/sar-adc-top/reports/20261203-015327-2ebfc40f/record.md) (the current `reports/LATEST`: issue #1162's 2026-12-03 re-run of the flow on the pinned `klt 0.6.0` after the #1161 stage-helper refactor, whose `sar_adc_top.gds` is byte-identical to the October 27 record's), superseding [October 27 assembly record](../../layout/sar-adc-top/reports/20261027-193335-4433671f/record.md) (the previous `reports/LATEST`), [CDAC PEX](../../layout/cdac-array/reports/20261121-104134-a71fe14a/record.md), [comparator PEX](../../layout/comparator/reports/20261121-103712-a71fe14a/record.md), [December 3 comparator record](../../layout/comparator/reports/20261203-015020-2ebfc40f/record.md) (the current `reports/LATEST`: issue #1162's 2026-12-03 re-run of the flow on the pinned `klt 0.6.0` after the #1161 stage-helper refactor; the flow's overall verdict is PASS, and its `comparator.gds` is byte-identical to the `20261027-183338-b96026c2` GDS the PEX record before it names as its layout source), [sampling front-end PEX](../../layout/sampling-frontend/reports/20261121-104527-a71fe14a/record.md), [December 3 sampling front-end record](../../layout/sampling-frontend/reports/20261203-015110-2ebfc40f/record.md) (the current `reports/LATEST`: issue #1162's 2026-12-03 re-run of the flow on the pinned `klt 0.6.0` after the #1161 stage-helper refactor; the flow's overall verdict is PASS, and its `sampling_frontend.gds` is byte-identical to the `20261027-183401-b96026c2` GDS the PEX record before it names as its layout source), [digital SDF STA](../../sim/digital-sta/records/20261029-185629-5bb0e1e-sdf.md), [digital SDF functional](../../sim/digital-functional/records/20261029-185640-5bb0e1e-sdf.md) |
@@ -2746,6 +2746,215 @@ document already assumed — DR-001 and DR-003 `accepted`, the other eight
 only*, exactly as before. What changes is that DR-007's eventual ratification
 now fails CI at the moment the record moves, rather than at the later moment
 someone edits `spec/target-spec.md`.
+
+### Absolute limits
+
+`rules-4.html` item 4 asks a proposal for "absolute limits" alongside the
+target specification, and separately requires conformance to the Sky130
+process's own "voltage limits". Until this pass neither this document nor
+[`spec/target-spec.md`](../../spec/target-spec.md) stated any — §2.2.2's
+content-list reconciliation graded that row PARTIAL on exactly this
+shortfall, and §7 item 12(a) tracked it as #834. The Corners row specifies
+the PVT points required for verification. Each bench reports its coverage.
+For example, the [digital STA record](../../sim/digital-sta/records/20261017-194050-9522693.md)
+lists eight `declared_gap` rows (including TT/125 °C) and one
+`graded_nearest_stock` row (TT/27 °C/1.80 V mapped to the 25 °C library). The grid's top supply point, `1.98 V`, exceeds
+the published `1.95 V` device model ceiling. A qualified operating supply
+range for the assembled ADC and absolute-maximum stress ratings for the
+packaged pins both remain open.
+
+[DR-026](../../spec/decision-records/DR-026-absolute-maximum-ratings.md)
+(**proposed**, 2026-11-13, issue #834) states the limits below. They are
+carried in
+[`spec/target-spec.md`](../../spec/target-spec.md)'s own "Absolute limits"
+section, outside its `## Target table`. These limits specify conditions of
+use and have no entry in `sim/spec-coverage.json`. Pin voltages use the pin's
+own domain return (`GND` for the analog domain, `VGND` for the digital
+domain, per §2.1 and
+[DR-010](../../spec/decision-records/DR-010-digital-supply-domain-partition.md)):
+
+- **`VDD` (analog supply)** — 0 to `1.95 V` above `GND`. A digital low
+  reaching `VGND` also requires `VDD − VGND ≤ 1.95 V`. A 1.95 V local
+  analog span and a −15 mV return offset give −1.965 V gate-to-source at
+  the comparator reset PFETs. Apply the [receiver checks](../../spec/target-spec.md#internal-receiver-checks)
+  at low and high levels in both domains. For either
+  `CLKN` at the comparator or `SAMPLE_INT` at the sampling inverter, require
+  `max(GND, VDD − 1.95 V) ≤ signal ≤ min(VDD, GND + 1.95 V)`. Use the
+  actual low and high levels and instantaneous rails throughout switching.
+  With archived ngspice 46 defaults and ideal rails at TT/27 °C/1.80 V,
+  five of 60 `SAMPLE_INT` samples fell
+  below 0 V and five exceeded 1.80 V. Midscale samples reached −98.2145 µV
+  and 1.80004 V. Across all 60 samples, the largest excursions were
+  98.4 µV below ground and 40 µV above supply. At those samples one
+  inverter gate–source voltage lies beyond its 0 V endpoint. The largest
+  sampled gate–source magnitude was about 1.80010 V, below 1.95 V.
+  Physical crossings and continuous-time extrema remain unresolved.
+  [Archived samples](../../sim/supply-impedance-sensitivity/corners/20261106-200009-13a2d50/ideal__tt_27c_1.80v.log#L3045-L3163)
+- **`VPWR` (digital supply)** — 0 to `1.95 V` above `VGND` for rail-to-rail
+  clock drive at the flip-flop. This is a necessary receiver bound; the
+  maximum supported span of the assembled digital rail is open and may be
+  lower. A digital high reaching `VPWR` also requires
+  `VPWR − GND ≤ 1.95 V` at the analog receiver. Apply the [receiver checks](../../spec/target-spec.md#internal-receiver-checks)
+  at low and high levels in both domains. During reset and evaluation each comparator
+  output `Q` (`COMP_OUT` and `OUTN_NC`) must satisfy
+  `max(VGND, VPWR − 1.95 V) ≤ Q ≤ min(VPWR, VGND + 1.95 V)` at the X3/X7
+  pair in its XNOR. XNOR X0/X8 and mux X4/X5 on both paths have internal
+  drawn sources and need switching waveforms. Joint PVT qualification and the
+  limiting span for the 84 special NFETs remain open (DR-026, item 8).
+- **`VINP`, `VINN` and `VCM`** — 0 to `1.95 V` above `GND`, never above
+  `VDD`. Midscale (0.90 V on 0/1.80 V rails) fits these body–source windows.
+  In hold the input switches have drawn gate-to-pin differences of −0.90 V
+  and +0.90 V. The fixed-gate common-mode switches give the same differences.
+  Checking the switch biases through acquisition and hold also requires
+  the internal diffusion voltages. For `VCM` these are `BOT_OFF_P` (fixed
+  gates), `BOT_OFF_N` (`HALF_LSB_EN`/`HALF_LSB_ENN`) and `BPREF_P`/`BPREF_N`
+  (`SAMPLE`/`SAMPLEB`). Full-cycle qualification remains open.
+- **`VREFP`, `VREFN`** — 0 to `1.95 V` above `GND`, never above `VDD`.
+  Keep `0 ≤ VREFP − VGND ≤ 1.95 V` at the fixed gate of `XMoff_p_refp`.
+  Check gate-to-reference and bottom-plate voltages at both CDAC select
+  levels and at the offset switch driven by `HALF_LSB_EN`. Switching
+  extrema remain open.
+- **`CLK`, `RST_B`** — between `VGND` and `VPWR`, at most `1.95 V` above
+  `VGND`, for the rail-sourced flip-flop input gates. Reset devices X15,
+  X22 and X26 have internal drawn sources. The clock inverter
+  meets the electrical gate–source spans in both settled ideal states.
+  Switching levels at its gate, output and rails still need checking (below).
+  For **`DOUT9..DOUT0` and `BUSY`**, this powered rail window satisfies both
+  output devices’ electrical drain–source spans and the PFET body-to-output
+  check (derivation below). Keep host drivers high impedance during conversion,
+  reset and power-off. Allowable back-drive current and duration remain open.
+- **MiM capacitors.** The PDK model requires `abs(Vplate1 − Vplate2) ≤ 5.0 V`
+  on all 28 `sky130_fd_pr__cap_mim_m3_1` instance lines. These comprise 20
+  CDAC lines, four front-end bootstrap and sampling capacitors, and four
+  top-level offset and decoupling capacitors. For each bootstrap capacitor
+  compare its `BOOST` and `BSBOT` nodes on the same half at the same instant.
+  DR-026 item 9 gives an isolated CDAC termination result. Worst-case
+  differentials in the assembled converter remain open.
+- **Operating range, model-validity span and stress rating.** These are
+  three different things (operator ruling on PR #842, 2026-12-06; DR-026
+  Decision). The limits above include device model spans and proposed external
+  drive windows. The qualified operating range is open. The grid's `1.62`, `1.80` and `1.98 V` points
+  are verification points, and the top one is 30 mV above the `1.95 V` span
+  (DR-026 Open item 5). Every stress rating (undershoot, storage
+  temperature, ESD and latch-up current, output back-drive) is open.
+- **Integration drive rule.** Reference-drive qualification depends on the
+  operator's rail and span decision (DR-026 Open item 10). Qualify the clock,
+  reset and analog input drives against both instantaneous die-pin bounds
+  with positive margin at the ratified corners, and the reference drives once
+  that decision is made. Verify the logic levels, reference span
+  and input range with the selected pad and package (#836). A full 1.80 V
+  reference span leaves zero total headroom on 1.80 V die rails. At nominal
+  rail equality the reference PFET has drawn `V_BS = 0 V`, within its model
+  span. The operator’s positive-margin requirement creates the conflict with DR-003's
+  ratified `V_REF = V_DD` and 3.515625 mV differential LSB. A smaller span
+  changes full scale and the LSB. Preserving full scale with positive
+  margin requires wider die rails. [DR-026 Open item 10](../../spec/decision-records/DR-026-absolute-maximum-ratings.md#10-reference-span-and-integration-margin)
+
+  A series resistor can damp a clock edge. Crediting it with a settled level shift
+  requires current. Crediting a clamp with millivolt margin requires its
+  measured I–V response. The informational TT Power experiment below gave
+  0.000 mV clock margin on ideal rails.
+  The TT deficits below describe the tested board drives. The integrated
+  drive margins and pad stress ratings remain open.
+- **Die-return offset.** The limit for the current design with compliant pin
+  drives is **open**. DR-026 item 7 records an informational historical
+  allocation of **±15 mV** for `VGND − GND` with separate bonds and on-die
+  decoupling during the 12 MHz
+  midscale conversion (3.2–4.2 µs). The [nine-corner run](../../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md)
+  used the earlier netlist and PDK. The [current-design repeat](../../sim/supply-impedance-sensitivity/records/20261106-200009-13a2d50.md)
+  covers TT/27 °C/1.80 V only. Nine-corner verification and qualification
+  for externally imposed offsets remain open. At a crossing, evaluate each
+  pin window against the receiving domain's rails at the same instant. In the TT repeat,
+  board-driven `VREFP`, `VREFN` and `RST_B` cross their chosen die-pin
+  windows by 5.19, 4.51 and 5.34 mV respectively. For the switching clock,
+  an [informational TT Power record](../../sim/supply-impedance-sensitivity/records/20261204-090452-2b960af0.md)
+  minted from a dirty tree at `2b960af0` with ngspice defaults reports
+  simultaneous clock-to-rail differences over the conversion window.
+  `min(CLK − VGND)` = −3.771 mV and `min(VPWR − CLK)` = −4.566 mV.
+  These margins are not solver-converged. Physical crossings at either rail and
+  clock margins at the other eight corners remain unverified (DR-026, item 7).
+- **Open, with no number stated**: pin undershoot below the domain return
+  (carried open — the PDK publishes no pin rating; the device-pair rule
+  gives only a necessary bound of −0.3 V on `VINP`/`VINN`, not promoted to a
+  rating, and a packaged-part undershoot rating belongs to whoever builds the
+  padframe, DR-026 Open item 1); operating temperature; storage temperature;
+  ESD (HBM/CDM) plus latch-up current; the internal bootstrap nodes
+  (in the isolated front end at TT/27 °C/1.80 V, `XSd_p` has drain at
+  `G_P` and source at `GND`. Its 409 ns sample gives `V_DS = 3.2878 V` at
+  `VINP/VINN = 1.6/0.2 V`, above the 1.95 V model ceiling. The nine-corner
+  PEX bench measures `BOOST_P` relative to ground during acquisition.
+  Its largest sampled value occurs at TT/27 °C/1.98 V, **3.45918 V
+  schematic and 2.98896 V extracted**. The gate stress of `XSe_p` depends
+  on `SAMPLEB` and its two diffusions at the same instant. Bootstrap
+  reliability requires device-specific evidence for the stress duration and
+  lifetime, or a circuit change with terminal voltages verified within
+  supported limits across inputs, phases and ratified corners.
+  [409 ns front-end record](../../sim/sampling-frontend/records/20261106-193500-8d6bce2.md) ·
+  [PEX results](../../layout/sampling-frontend/reports/20261121-104527-a71fe14a/pex.json) ·
+  [DR-026 item 6](../../spec/decision-records/DR-026-absolute-maximum-ratings.md#bootstrap-stress)); the 84 `sky130_fd_pr__special_nfet_01v8` devices in `dfrtp_1` on
+  `VPWR`, whose bound the `VPWR` row above does not carry (Open item 8); and
+  the `TOP_P` / `TOP_N` summing nodes, for which no bound is stated and which
+  stay unbounded here (Open item 9). The PDK publishes no rating for the first
+  four, so each is named as a gap rather than filled — per this repository's
+  own rule that a value which cannot be sourced is left open. (DR-026 also leaves open
+  the terminal voltage of `sky130_fd_pr__res_generic_po`, which bounds
+  nothing here: that device appears only in `design/smoke_test.sch`, never
+  in `design/sar_adc_top.spice`.)
+
+**What kind of limit `1.95 V` is — the caveat travels with the number.** It
+is the ceiling of the span SkyWater's own device documentation publishes
+under the heading *"Operating Voltages where SPICE models are valid"* for
+`sky130_fd_pr__nfet_01v8` and `sky130_fd_pr__pfet_01v8` (SkyWater SKY130 PDK
+documentation, *Device Details*, fetched 2026-11-13, sha256
+`506021827f52b26673daf8b580f8d79d408724af3138a65695bde86e5c1c6e49` on the
+page's reST source). The **1.95 V core-FET terminal-pair ceiling** and the
+**5.0 V MiM plate-to-plate span** describe model validity. SkyWater also
+publishes diode breakdown parameters. These entries establish no
+absolute-maximum stress rating for the ADC pins. DR-026 records the search
+of the pinned install (open_pdks `f6eeac7d`) for such ratings.
+
+For a PFET with source at the supply, a gate at return makes `|V_GS|`
+equal the supply-to-return voltage. A drain at return makes `|V_DS|`
+equal that voltage. If both gate and drain are at return, both
+magnitudes equal the supply span.
+
+The external drive windows use the receiving devices' connections. For
+the analog and reference inputs, the chosen `GND`–`VDD` window satisfies
+the pin-connected body–source bounds. For digital inputs on `dfrtp_1`,
+`CLK − VGND` (X17) and `RST_B − VGND` (X13) must lie in [0, 1.95] V,
+and `CLK − VPWR` (X18) in [−1.95, 0] V. Driving the inputs between
+instantaneous `VGND` and `VPWR` satisfies these gate–source checks when
+the digital supply span is at most 1.95 V. The clock also drives
+`xinv_clkcap`, whose X0 and X1 have their drawn sources at `CLKN`. Ideal
+`CLK/CLKN` levels of 0/1.80 V give the NFET −1.80 V gate to drawn source.
+At 1.80/0 V the HVT PFET sees +1.80 V in that order. X0's other diffusion
+is tied to `VGND` and X1's to `VPWR`. Taking the lower diffusion as the
+NFET source and the higher as the PFET source gives settled electrical
+`V_GS` (X0, X1) of (0, −1.80) V at clock low and (+1.80, 0) V at high.
+
+For `DOUT9..DOUT0` (`dfrtp_1` X19/X5) and `BUSY` (`or3_1` X0/X3),
+let the output lie between the instantaneous powered rails with
+`VPWR − VGND ≤ 1.95 V`. The output PFET’s electrical source is `VPWR`,
+so `−1.95 V ≤ Vout − VPWR ≤ 0`. The NFET’s electrical source is `VGND`,
+so `0 ≤ Vout − VGND ≤ 1.95 V`. A 0.90 V output on 0/1.80 V rails gives
+−0.90 V and +0.90 V, respectively. The host high-impedance rule applies
+until injection or contention current, duration and power-off drive are
+qualified for the output state and load.
+
+**One conflict this surfaces, stated and not resolved.** `1.95 V` is `1.5 %`
+*below* the ratified grid's top supply point of `1.98 V`
+(`sim/harness/corners.py`), and committed evidence exists at that point — the
+corner id `tt_27c_1.98v` appears in
+[`sim/cdac-array-transfer/records/20260821-062504-433a294.md`](../../sim/cdac-array-transfer/records/20260821-062504-433a294.md)
+among others. So part of this repository's ratified sweep lies outside the
+span SkyWater warrants its models over: the devices' documented envelope is
+`+8.33 %` of nominal, narrower than the `±10 %` swept. **No row of the table
+above is re-graded by this, and the Corners row is not relaxed, narrowed or
+re-ratified** — results at `1.98 V` are not asserted to be wrong, only
+reported outside the warranted span, which no document in this repository
+had previously said. The disposition is the operator's (DR-026 Open item 5);
+it is recorded as §7 item 12(a) below.
+
 
 ---
 
@@ -5259,6 +5468,9 @@ tracker already owns.
    > **DR-025**
    > (`spec/decision-records/DR-025-cdac-gain-error-closure-path.md`) is
    > **proposed**.
+   > **DR-026**
+   > (`spec/decision-records/DR-026-absolute-maximum-ratings.md`) is
+   > **proposed**.
    > **DR-029**
    > (`spec/decision-records/DR-029-comparator-ac-noise-balanced-drive-and-referral.md`)
    > is **proposed**.
@@ -6700,28 +6912,21 @@ tracker already owns.
      > of the **5** supply-return arms
      > `sim/supply-impedance-sensitivity/run_supply_impedance.py` implements,
      > the record `sim/supply-impedance-sensitivity/records/LATEST` names runs
-     > **3** and leaves **2** unrun: `package-r-only`, `substrate`
+     > **2** and leaves **3** unrun: `package-r-only`, `substrate`, `no-gnd-pad`
 
-     **That census moved on 2026-09-25 (later), and the arms it names moved
-     with it — read the sentence, not the count.** #409's item 2 minted the
-     record the paragraph above was written in anticipation of
-     ([`20260925-204633-7339971`](../../sim/supply-impedance-sensitivity/records/20260925-204633-7339971.md),
-     `ideal`/`package`/`no-gnd-pad` at `tt_27c_1.80v`), and because that is
-     this campaign's newest *arm-comparison* record it is what
-     `records/LATEST` now resolves to — so the census above is now the arm
-     coverage of **that** record. It says two arms are unrun *in it*, and both
-     of them (`package-r-only`, `substrate`) are run in the four-arm record
-     beside it, which nothing supersedes. **Across the campaign's two arm
-     records all five arms have now been run**, and no single record carries
-     more than four of them; a reader wanting the bond-inductance ablation
-     reads the older record and one wanting the ground-pad ablation reads the
-     newer, exactly as each record's own "Arms this record does not contain"
-     section directs. The count going *up* on the unrun axis while coverage
-     went up in fact is the honest behaviour of a per-record census, not a
-     regression, and is why this paragraph states the campaign-level fact in
-     prose rather than pretending the census is one.
+     The December 4 record compares `ideal` and `package` at TT/27 °C/1.80 V.
+     It measures the switching clock against both die rails. The November 6
+     three-arm record includes `no-gnd-pad`, so it measures what removing
+     the analog ground bond changes. The four-arm run on November 6 includes
+     `package-r-only` and `substrate`. The September 26 grid covers all five
+     networks on the earlier schematic.
+     [December clock margins](../../sim/supply-impedance-sensitivity/records/20261204-090452-2b960af0.md) ·
+     [November ground-pad comparison](../../sim/supply-impedance-sensitivity/records/20261106-205217-9c9a7c9.md) ·
+     [November four-arm comparison](../../sim/supply-impedance-sensitivity/records/20261106-200009-13a2d50.md) ·
+     [September grid](../../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md)
 
-     **What that record actually priced, and the projection it falsified.**
+     **The first ground-pad comparison (September 25).** The figures below
+     come from the [original three-arm record](../../sim/supply-impedance-sensitivity/records/20260925-204633-7339971.md).
      PR #429 (issue #409) had landed the machinery that turns the arm into a
      price — the runner computes the `package` vs `no-gnd-pad` one-element
      ablation and refuses to present an unpaired `no-gnd-pad` row as one — and
@@ -6976,7 +7181,7 @@ tracker already owns.
      snapshot of the renamed DUT netlist that check 25 *does* see, which is
      why the deck count below still moves by one):
 
-     > across the **262** SPICE decks under `sim/`, **0** carry an inductor
+     > across the **263** SPICE decks under `sim/`, **0** carry an inductor
      > card
 
      (164 → **165** on 2026-10-03: issue #525's PR #533 added
@@ -7480,17 +7685,72 @@ tracker already owns.
 
 12. **Three brief requirements that no spec row covers (added 2026-11-13,
     issue #121 criterion 4, second pass; detail in §2.2.2).** Each is tracked:
-    (a) #834, (b) #835 — closed by this pass, item 13 — (c) no separate
-    issue — it is a standing note on this document's own two DRAFT rows
-    rather than a unit of work. (a) **Absolute
-    limits are not stated.** The page's proposal-content list asks for
-    "absolute limits" alongside average/minimum/maximum values. §4 gives
-    min/typ/max per row, and [`spec/target-spec.md`](../../spec/target-spec.md)
-    carries no absolute-maximum row; the ±10 % supply span §4 reports at is a
-    verification grid (DR-003), not a rating, and the page separately requires
-    conformance to the Sky130 process's own voltage limits. Closing this means
-    a decision record stating the block's absolute maximum ratings — a `spec/`
-    ratification, not a measurement, and not written here (#834). (b) **No simulation
+    (a) #834 — **addressed in part, 2026-11-13; see below**, (b) #835 — closed by this pass, item 13 — (c) no
+    separate issue — it is a standing note on this document's own two DRAFT
+    rows rather than a unit of work.
+
+    (a) **Absolute limits: DR-026 proposes device-level model-validity
+    bounds and drive conditions for the supply and input windows (from individual transistor
+    biases) and a 5.0 V plate-to-plate model bound for all 28 MiM instance lines.
+    ADC pin absolute-maximum stress ratings remain open. Output back-drive,
+    die-return tolerance and the other gaps remain open. One conflict with the
+    ratified corner grid surfaced (#834).** When this item was first written
+    the page's proposal-content list asked for "absolute limits" alongside
+    average/minimum/maximum values, §4 gave only min/typ/max per row, and
+    [`spec/target-spec.md`](../../spec/target-spec.md) carried no
+    absolute-maximum row. That first sentence no longer holds and is corrected
+    here rather than left to mislead a reader skimming §7's headings:
+    [DR-026](../../spec/decision-records/DR-026-absolute-maximum-ratings.md)
+    (**proposed**) applies device model bounds to the supplies and to every
+    CDAC, bootstrap, sampling, offset and decoupling MiM capacitor. The two
+    supplies also interact at the domain crossings. The comparator clock and sample control must fit the analog gate–source
+    interval. With archived ngspice defaults at ideal-rail TT/27 °C/1.80 V,
+    five of 60 `SAMPLE_INT` samples fell below ground and five exceeded
+    supply (§4). Whether those samples indicate physical crossings remains open.
+    During reset and evaluation, `COMP_OUT` and
+    `OUTN_NC` must each fit the digital interval at XNOR X3/X7 using
+    instantaneous die rails. Switching checks for XNOR X0/X8 and mux X4/X5,
+    joint PVT coverage and the model span of the 84 special NFETs remain open.
+    DR-026 gives body–source windows for the analog pins. Qualifying
+    the signal, common-mode and reference switches requires their internal
+    diffusion voltages through switching. Allowable output back-drive is open.
+    The informational historical
+    allocation of ±15 mV for die-return motion comes from the earlier nine-corner
+    run with separate bonds and on-die decoupling during the 12 MHz midscale
+    conversion (3.2–4.2 µs). The current-design repeat covers TT/27 °C/1.80 V
+    only. Its archived rail extrema show the fixed reference and reset
+    drives crossing their windows. For the switching clock, the informational
+    TT Power record (`20261204-090452-2b960af0`, dirty tree, ngspice defaults)
+    reports simultaneous
+    `min(CLK − VGND)` = −3.771 mV and `min(VPWR − CLK)` = −4.566 mV.
+    Neither margin has a solver convergence check. Joint PVT qualification remains open. §4's
+    "Absolute limits" subsection reports them, and `spec/target-spec.md`
+    carries them in a section of its own outside its `## Target table`. **What
+    has not changed**: the ±10 % supply span §4 reports at is still a
+    verification grid (DR-003), still not a rating, and DR-026 does not make
+    it one. **Rows remain open with no number stated** — pin undershoot below the
+    domain return, operating temperature, storage temperature, and ESD
+    (HBM/CDM) plus latch-up current (the PDK publishes no rating for these),
+    and three further rows remain open: the internal bootstrap nodes
+    (the largest [PEX report](../../layout/sampling-frontend/reports/20261121-104527-a71fe14a/pex.json) sample of `BOOST_P` occurs at
+    TT/27 °C/1.98 V, 3.45918 V schematic and 2.98896 V extracted, DR-026 item 6),
+    the 84 `special_nfet_01v8` devices in `dfrtp_1` on `VPWR` (Open
+    item 8), and the `TOP_P` / `TOP_N` summing nodes, which stay unbounded
+    (Open item 9); the ESD row is additionally a padframe property, not a
+    property of this block, which draws four supply pads but has no pad ring,
+    no I/O protection network and no packaged-part characterization (DR-012,
+    DR-026 item 3), so it meets
+    item 11(b) there rather than here. **The 1.95 V core-FET and 5.0 V MiM limits describe model
+    validity.** The PDK's separate diode breakdown data give no absolute-maximum
+    rating for these ADC pins. **And a conflict with the ratified corner grid is now on the
+    record and is not resolved here**: the published `1.95 V` ceiling for both
+    1.8 V core FETs is `1.5 %` below the grid's top supply point of `1.98 V`,
+    so committed evidence at `tt_27c_1.98v` lies outside the span SkyWater
+    warrants its models over. Dispositioning that is an operator decision
+    (DR-026 Open item 5), as is ratifying DR-026 itself; the page's separate
+    requirement to conform to the Sky130 process's own voltage limits is what
+    makes it a live question rather than a footnote. The Corners row is
+    neither relaxed nor re-graded, and **no §4 verdict moves**. (b) **No simulation
     result was summarized in a plot — the gap this pass closes; see item
     13.** The page asks for plots rather than raw data, with the raw data
     reproducible on demand; when this sub-item was first recorded the
@@ -7717,12 +7977,12 @@ tracker already owns.
       proposal", on branch `feature/issue-834`. It was opened
       2026-11-13T09:59:36Z. It is open, `loom:pr` and `loom:blocked`, and its
       head is `b52ec136`, committed 2026-12-04T10:34:53Z.
-    - **What that branch holds and this tree does not.** The record
-      `spec/decision-records/DR-026-absolute-maximum-ratings.md`
-      (not in this tree), whose Status field reads `proposed`. One new record
+    - **What that branch holds and `main` did not.** The record
+      `spec/decision-records/DR-026-absolute-maximum-ratings.md`,
+      whose Status field reads `proposed`. One new record
       of the supply-impedance campaign,
-      `sim/supply-impedance-sensitivity/records/20261204-090452-2b960af0.md`
-      (not in this tree), at TT/27 °C/1.80 V. A new section of
+      `sim/supply-impedance-sensitivity/records/20261204-090452-2b960af0.md`,
+      at TT/27 °C/1.80 V. A new section of
       `spec/target-spec.md` headed "Absolute limits — PROPOSED 2026-11-13
       (DR-026 via #834)", placed after its target table. And edits to this
       document: the §2.2.2 row, a §4 subsection carrying the same bounds,
@@ -7750,10 +8010,11 @@ tracker already owns.
       the ratified grid's top supply point, 1.98 V, above the 1.95 V ceiling
       and says: "This
       record states the conflict and resolves nothing." Its Open item 7 reads
-      the new TT record's package arm as `min(CLK − VGND)` = −3.771 mV and
-      `min(VPWR − CLK)` = −4.566 mV, both negative, so `CLK` crosses below
-      `VGND` and above `VPWR` in that simulation. Its Consequence 4 gives both
-      minima as 0 V on ideal rails.
+      the informational TT Power record’s package arm (dirty tree, ngspice
+      defaults) as `min(CLK − VGND)` = −3.771 mV and
+      `min(VPWR − CLK)` = −4.566 mV. These margins lack a solver convergence
+      check, so physical crossings remain unverified. Its Consequence 4 gives
+      both minima as 0 V on ideal rails.
     - **Why no verdict in this document moves.** The record is `proposed` and
       its pull request is held. The Judge approved that head on
       2026-12-04T10:47:32Z
@@ -7787,9 +8048,11 @@ tracker already owns.
       of its drive windows. This document files nothing and decides nothing.
       It records where the question sits.
 
-    The two "(not in this tree)" markers are deliberate. On the day that pull
-    request merges, the citation gate fails on them until this item is
-    rewritten to what the tree then holds.
+    The two paths are cited without an absence marker because this branch
+    carries them. The passages above that describe the tree as having no
+    absolute-limits section, and the record and the new supply-impedance
+    record as absent, are dated 2026-12-04 and describe the pre-merge
+    position of `main`.
 
 17. **The "DR-027 candidate" of §4's Sample rate row is a proposed record on
     a pull request now with the operator (added 2026-12-04, issue #121).**
@@ -7979,7 +8242,7 @@ tracker already owns.
       pull requests each carry a different `proposed` record numbered
       `DR-026`: #842 (item 16) carries
       `spec/decision-records/DR-026-absolute-maximum-ratings.md`
-      (not in this tree) (dated 2026-11-13), while #1049 carries
+      (dated 2026-11-13), while #1049 carries
       `spec/decision-records/DR-026-cdac-row-tolerance-decisions.md`
       (not in this tree) (dated 2026-11-22). Neither file is on `main`, so the
       citation gate's check 15 sees neither today. If both merge while still
@@ -8350,7 +8613,7 @@ tracker already owns.
       sweep", removed it, eighteen days after #844 was filed. The command
       block of the record
       `spec/decision-records/DR-026-absolute-maximum-ratings.md`
-      (not in this tree) now holds the two sweeps and the 17-file count, and a
+      now holds the two sweeps and the 17-file count, and a
       parenthetical says of the dropped line: "a re-run at the same pin
       printed 8374 against the 8380 first recorded, and the cause of the
       difference was not established." #844's Curator measured a cause on the
@@ -8890,9 +9153,10 @@ tracker already owns.
       ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7409276828)),
       and no Champion comment follows the ruling.
     - **Every figure the ruling cites is in the record as `b52ec136`
-      held it.** Item 16 already reports the two clock minima, −3.771 mV
-      and −4.566 mV; the ruling's 3.8 mV and 4.6 mV are those at one
-      decimal place. The "about 5 mV" are the three pin deficits that
+      held it.** Item 16 reports the two clock minima, −3.771 mV and
+      −4.566 mV. The ruling rounds them to 3.8 mV and 4.6 mV. Both
+      come from the default-solver run and lack a convergence check.
+      The "about 5 mV" are the three pin deficits that
       head's Open item 7 tabulates, 5.19, 4.51 and 5.34 mV on `VREFP`,
       `VREFN` and `RST_B`. The 30 mV is Open item 5's conflict, which
       that head left with "This record states the conflict and resolves
@@ -9342,7 +9606,7 @@ and is not claimed to be met.
   [citation gate](check_proposal_citations.py), whose rationale is in
   [`docs/citation-gate.md`](../citation-gate.md) — is what replaces it:
 
-  > **126** of the **131** records under `sim/*/records/` name both an `ngspice`
+  > **127** of the **132** records under `sim/*/records/` name both an `ngspice`
   > version and a 40-hex `open_pdks` commit, while of the **122** records under
   > `layout/*/reports/` and `layout/*/erc-reports/` **121** name a `klt`
   > version and **84** name the `open_pdks` commit
@@ -9353,6 +9617,12 @@ and is not claimed to be met.
   `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7` (as reported by both executing
   batch workers, matching the submitting host), moving the totals from 125 of
   130 to **126** of **131**. No flow newly pins the commit and no earlier record
+  was rewritten.
+
+  **Update (2026-12-06, issue #834):** `sim/supply-impedance-sensitivity/records/20261204-090452-2b960af0.md`
+  (the nominal simultaneous clock-to-rail margin run on the package bench)
+  names `ngspice-47` and a 40-hex `open_pdks` commit, moving the totals from
+  126 of 131 to **127** of **132**, restated from `--stats`. No earlier record
   was rewritten.
 
   **Update (2026-12-03, issue #1162):** five `layout/` flows were re-run

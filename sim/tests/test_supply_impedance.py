@@ -1594,7 +1594,7 @@ class TestSweepRecordIsNotTheCampaignsCurrentRecord(unittest.TestCase):
     def test_complete_record_bytes(self) -> None:
         self.assertEqual(
             _fixture_record_digest(self._write),
-            "09e6e309ee4a97845bb913473620e431349f626b3d614283f2728c15cd9b4b59",
+            "e9e8a51ed40ec8e53c3576d068c19bc07e650e794e2de742103430a46e9edb50",
         )
 
     def test_the_latest_pointer_is_not_moved(self) -> None:
@@ -1709,7 +1709,11 @@ class TestCornerSliceRecordDoesNotMoveThePointer(unittest.TestCase):
             corner = next(
                 p for p in si_common.full_ratified_grid() if si_common.corners_mod.corner_id(*p) == cid
             )
-            return _record_point(arm, gnd_pp, corner=corner)
+            result = _record_point(arm, gnd_pp, corner=corner)
+            if cid == "tt_27c_1.80v":
+                low, high = (0.0, 0.0) if arm == "ideal" else (-0.003, -0.0045)
+                result["extras"].update(clk_low_min=low, clk_high_min=high)
+            return result
 
         points = [
             point(arm, cid, 0.0 if arm == si_common.CONTROL_ARM else 0.037)
@@ -1734,21 +1738,33 @@ class TestCornerSliceRecordDoesNotMoveThePointer(unittest.TestCase):
     def test_complete_record_bytes(self) -> None:
         self.assertEqual(
             _fixture_record_digest(lambda: self._write(["tt_27c_1.80v", "ss_27c_1.80v"])),
-            "ea6b6a6863ad9bc12bbbecdbcdfe3dd44ffe3f1dedde3a14f10c3926542e0344",
+            "b4f0e99fe130cfd4115b70d667ec92b71890050fa034c2d0f66b512eafbbaced",
         )
 
     def test_a_baseline_corner_record_still_moves_the_pointer(self) -> None:
-        """The disposition is about the CORNER AXIS, not about arm subsets --
-        the two committed baseline-corner records both ran an arm subset and
-        both moved the pointer, and that behaviour is unchanged."""
-        _path, tmp_dir = self._write(["tt_27c_1.80v"])
-        self.assertEqual((tmp_dir / "records" / "LATEST").read_text().strip(), "REC.md")
+        path, tmp_dir = self._write(["tt_27c_1.80v"])
+        self.assertEqual((tmp_dir / "records" / "LATEST").read_text().strip(), path.name)
+        self.assertIn(
+            "Written by `sim/supply-impedance-sensitivity/run_supply_impedance.py "
+            "--arms ideal,package --record`",
+            path.read_text(),
+        )
+
+    def test_single_nonbaseline_corner_is_named_correctly(self) -> None:
+        path, _tmp = self._write(["ss_27c_1.80v"])
+        text = path.read_text()
+        self.assertIn("1 point(s) of the ratified corner set (`ss_27c_1.80v`)", text)
+        self.assertNotIn("at the baseline corner", text)
 
     def test_the_slice_record_states_its_subset_justification(self) -> None:
         path, _tmp = self._write(["tt_27c_1.80v", "ss_27c_1.80v"])
         text = path.read_text()
         self.assertIn("## Subset-corner justification", text)
         self.assertIn("2 point(s) of the ratified corner set", text)
+        self.assertIn("requires 18 whole-ADC transients", text)
+        self.assertIn("measured times for the listed runs", text)
+        self.assertIn("This record covers 2 of the nine PVT points.", text)
+        self.assertNotIn("tracked in issue #409", text)
         self.assertIn("`tt_27c_1.80v`", text)
         self.assertIn("`ss_27c_1.80v`", text)
         self.assertIn(
@@ -1813,7 +1829,7 @@ class TestNullOptionRecordIsNotTheCampaignsCurrentRecord(unittest.TestCase):
     def test_complete_record_bytes(self) -> None:
         self.assertEqual(
             _fixture_record_digest(self._write),
-            "52fee1cf57f7c5a7bbeab923f507f67b76a38b5f3c383f38e82c8f3ab15d6360",
+            "d43a742da4d1fdd4c9384b5857afa39147175285f7658d179a4fdfec21788b5d",
         )
 
     def test_the_latest_pointer_is_not_moved(self) -> None:
@@ -2791,7 +2807,7 @@ class TestDecapEsrRecordDoesNotMoveThePointer(unittest.TestCase):
     def test_complete_record_bytes(self) -> None:
         self.assertEqual(
             _fixture_record_digest(self._write),
-            "9c1bf2858a96f926e2921c687070e1f9f5c1c630a474b782fd2005cbe66c62f8",
+            "6fa88f66a6466e32200f90f7e0d230d49070812e860b589ff045983d4687e120",
         )
 
     def test_the_latest_pointer_is_not_moved(self) -> None:
