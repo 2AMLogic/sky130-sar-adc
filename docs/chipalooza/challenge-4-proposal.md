@@ -2160,11 +2160,51 @@ For the digital macros, read setup/hold slacks and `spef_annotation` from
 `sim/digital-sta/runs/20261029-185629-5bb0e1e/`, and test pass counts and
 `environment.sdf` from `sim/digital-functional/runs/20261029-185640-5bb0e1e/`.
 
-Every citation above is re-runnable from a clean clone with the PDK
-installed, per [`docs/environment-setup.md`](../../docs/environment-setup.md).
-`python3 sim/run_corners.py --list` enumerates the corner-run experiments
-cited; `python3 sim/monte_carlo.py --list` enumerates the Monte Carlo
-campaigns (ENOB/INL/DNL rows). `python3 sim/report/generate.py --check`
+Current citations in the table above are re-runnable from a clean clone with
+the corresponding flow toolchain installed; superseded historical records
+retained for provenance (for example earlier `open_pdks` `c6d73a3` or
+pre-DR-019 `1.8988 µm` runs) require checking out their recorded commit and
+PDK pin to reproduce verbatim.
+
+- **Schematic SPICE, composite, and batch simulation (`sim/`)**: bootstrap
+  xschem, ngspice, and the pinned sky130A PDK per
+  [`docs/environment-setup.md`](../../docs/environment-setup.md), then run
+  `source sim/env.sh` and `python3 sim/run_corners.py --check-env`.
+  [`sim/spec-coverage.md`](../../sim/spec-coverage.md) (generated from
+  [`sim/spec-coverage.json`](../../sim/spec-coverage.json) and checked by
+  `npm run check:spec-coverage`) indexes the per-campaign Python drivers and
+  verified cold-start commands for the 16 SPICE and derived ADC campaigns
+  cited in the table, including `sim/cdac-array-transfer/run_mc.py` (INL/DNL
+  Monte Carlo) and `sim/enob-estimate/run_enob.py` (ENOB composition);
+  `sim/yield-requirements.txt` pins `klayout-tools[yield]==0.8.0` for the
+  `klt yield` envelopes. `python3 sim/run_corners.py --list` and
+  `python3 sim/monte_carlo.py --list` both list only the two manifest-backed
+  harness self-tests cited on the **Corners** row (`harness-corner-smoke` and
+  `mc-smoke`), not the per-campaign ADC drivers (guarded by
+  `sim/tests/test_proposal_repro_commands.py`).
+- **Digital post-route SDF STA and functional verification**: the two
+  non-SPICE campaigns cited on the **Post-layout PVT simulation, full ADC**
+  row are driven by `sim/digital-sta/bin/run-sdf.py` and
+  `sim/digital-functional/bin/run-sdf-record.py` using the `klt 0.8.0` pin in
+  `signoff/requirements.txt`, OpenROAD/OpenSTA, and Icarus Verilog/cocotb
+  (see [`sim/digital-sta/README.md`](../../sim/digital-sta/README.md) and
+  [`sim/digital-functional/README.md`](../../sim/digital-functional/README.md)).
+- **Layout DRC/LVS flows (`layout/`)**: `docs/environment-setup.md` covers
+  schematic/sim bootstrap only; set up the pinned `klayout-tools==0.6.0`
+  environment (`layout/requirements.txt`, `layout/bin/setup-venv.sh`) per
+  [`layout/README.md`](../../layout/README.md). The five layout blocks cited
+  in the table run via `layout/cdac-array/bin/run-flow.sh`,
+  `layout/comparator/bin/run-flow.sh`,
+  `layout/sampling-frontend/bin/run-flow.sh`,
+  `layout/sar-sequencer/bin/run-flow.sh`, and
+  `layout/sar-adc-top/bin/run-flow.sh`.
+- **Analog PEX runs**: the three extracted-parasitic records on the
+  **Post-layout PVT simulation, full ADC** row are driven by
+  `layout/cdac-array/pex/run_pex.py`, `layout/comparator/pex/run_pex.py`, and
+  `layout/sampling-frontend/pex/run_pex.py` (executed with throwaway
+  `klt 0.9.0`, outside `layout/requirements.txt`'s `0.6.0` pin).
+
+`python3 sim/report/generate.py --check`
 verifies `docs/characterization-report.md` — the machine-checked source this
 table restates — is fresh against current `sim/`/`layout/` evidence; it is
 run in CI on every pull request, and passes
