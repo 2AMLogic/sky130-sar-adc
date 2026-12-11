@@ -1,11 +1,11 @@
 # DR-031: Top-level LVS is graded with `klt lvs` `hints.short_nets` joining `GND` to `VGND` — the DR-012 substrate merge, asserted in the request, against the unmodified reference
 
-- **Status**: proposed — this record does not self-ratify. Ratification is
-  the operator's approval of the PR that carries it, on the normal two-key
-  route (EE and market reviews posted on the PR first), per the canary
-  spec/DR ratification-via-PR standing policy. It fixes a grading method
-  and no value. Until it is ratified, #103's LVS criterion stays unchecked
-  and `layout/sar-adc-top/bin/run-flow.sh`'s request carries no hint.
+- **Status**: proposed — ratification is the operator's approval of this PR
+  (after the EE and market keys approve this PR on the normal two-key
+  ratification route), per the canary spec/DR ratification-via-PR standing
+  policy. It fixes a grading method and no value. Until it is ratified,
+  #103's LVS criterion stays unchecked and
+  `layout/sar-adc-top/bin/run-flow.sh`'s request carries no hint.
 - **Date**: 2026-12-10
 - **Decided by**: Builder agent, issue #103 — proposed per the issue's
   2026-12-10 disposition (`r35-q04`, auto-selected under `--yolo`, not an
@@ -138,7 +138,7 @@ field stays `null`; the `mismatches[]` entry is the disclosure.
 
 **The pinned build cannot express it.** On `klayout-tools==0.6.0` the same
 request exits 3 with no `hints.short_nets_applied` entry. The key first
-shipped in 0.7.0; that build drops it with no error and no disclosure. Filed
+shipped in 0.7.0; 0.6.0 drops it with no error and no disclosure. Filed
 as klayout-tools#9675 and closed the same day by #9691, which makes an
 unknown key an application error — unreleased when this was written, so
 0.10.0 still accepts one silently.
