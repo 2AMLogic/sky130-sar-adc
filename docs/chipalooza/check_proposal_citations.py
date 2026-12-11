@@ -619,36 +619,29 @@ T1_CITED_RE = re.compile(
     r"against a pointer naming \*\*(?P<latest>[0-9a-z-]+)\*\*"
 )
 
-# How an empty uncovered-flow clause renders in check 18's sentence. Never
+# How an empty pointerless-flow list renders in check 18's sentence. Never
 # path-shaped, so it cannot be mistaken for a flow -- same convention as
 # `T1_NO_RECORD`.
 FRESHNESS_NONE = "**none**"
 
-# Check 18's coverage census of check 3, matched against the same
-# blockquote-aware collapsed text checks 9, 14, 15, 16 and 17 read. Check 3
-# can only ask "is this the current record?" of a flow that publishes a
-# `LATEST` pointer; `_pointer_stamp()` returns None for one that does not and
-# the pair is skipped in silence. This sentence states how large that skipped
-# set is and which flows are in it, so neither can drift unnoticed -- exactly
-# what check 6 does for checks 4/5, one table over.
+# Check 18 counts Section 4 row/flow pairs with and without a usable `LATEST`
+# pointer and lists the pointerless flows. Check 3 also follows explicit sim
+# supersession links in both groups.
 #
 # Deliberately free of the phrase "current `records/LATEST`", for check 17's
 # reason: spelling it that way would enrol this sentence in check 4/6's
 # pointer-claim census, where it is not a citation of anything.
 FRESHNESS_COVERAGE_RE = re.compile(
     r"of the \*\*(?P<pairs>\d+)\*\* \(spec row, evidence flow\) citation pairs "
-    r"in Section 4's table, \*\*(?P<graded>\d+)\*\* name a flow that publishes a "
-    r"`LATEST` pointer and are therefore freshness-checked by check 3; the "
-    r"remaining \*\*(?P<ungraded>\d+)\*\* name a flow that publishes none, whose "
-    r"current record nothing grades: (?P<flows>" + re.escape(FRESHNESS_NONE)
-    + r"|(?:`(?:sim|layout)/[A-Za-z0-9._-]+` \(\*\*\d+\*\* records?\)(?:, )?)+)\."
+    r"in Section 4's table, \*\*(?P<graded>\d+)\*\* cite flows whose `LATEST` pointer "
+    r"check 3 verifies\. The remaining \*\*(?P<ungraded>\d+)\*\* cite flows without "
+    r"a pointer — (?P<flows>" + re.escape(FRESHNESS_NONE)
+    + r"|(?:`(?:sim|layout)/[A-Za-z0-9._-]+` \(\*\*\d+\*\* records?\)(?:, )?)+)\. "
+    r"Check 3 also follows explicit `Supersedes` links in `sim/` flows in either group\."
 )
 
-# One flow inside that sentence's uncovered-flow clause: the flow path and how
-# many records it holds. The count is load-bearing rather than decorative -- a
-# pointerless flow holding one record is a far smaller hole than one holding
-# twelve, and it is the twelve-record case where the document is picking a
-# citation out of a set nothing re-derives.
+# Each pointerless flow is listed with its total record count, including both
+# records linked by supersession and records that support independent claims.
 FRESHNESS_FLOW_RE = re.compile(
     r"`(?P<flow>(?:sim|layout)/[A-Za-z0-9._-]+)` "
     r"\(\*\*(?P<records>\d+)\*\* records?\)"
@@ -1948,7 +1941,7 @@ _SUPERSEDES_PREFIX = r"(?:(?:\.\./)*(?:sim/[A-Za-z0-9._-]+/)?records/)?"
 RECORD_SUPERSEDES_TARGET_RE = re.compile(
     r"^(?:"
     r"`?" + _SUPERSEDES_PREFIX + r"(?P<bare>" + RECORD_STAMP + r")(?:\.md)?`?"
-    r"|\[[^\]]*\]\(" + _SUPERSEDES_PREFIX + r"(?P<link>" + RECORD_STAMP + r")\.md\)"
+    r"|\[[^\]]*\]\((?P<link>[^)\s]+)\)"
     r")(?=$|[\s,;.)\u2014\u2013-])"
 )
 
@@ -1958,7 +1951,8 @@ def _sim_supersedes_graph(block: str) -> dict[str, set[str]]:
     if not records_dir.is_dir():
         return {}
     graph: dict[str, set[str]] = {}
-    for path in sorted(records_dir.glob("*.md")):
+    records = set(records_dir.glob("*.md"))
+    for path in sorted(records):
         stamp = path.stem
         match = RECORD_SUPERSEDES_LINE_RE.search(path.read_text(errors="replace"))
         if match is None:
@@ -1966,8 +1960,13 @@ def _sim_supersedes_graph(block: str) -> dict[str, set[str]]:
         target_match = RECORD_SUPERSEDES_TARGET_RE.match(match.group(1).strip())
         if target_match is None:
             continue
-        target = target_match.group("bare") or target_match.group("link")
-        if target and target != stamp:
+        target = target_match.group("bare")
+        if target is None:
+            sibling = _resolve(path, target_match.group("link"))
+            if sibling not in records:
+                continue
+            target = sibling.stem
+        if target != stamp:
             graph.setdefault(target, set()).add(stamp)
     return graph
 
@@ -3740,10 +3739,8 @@ def _flow_record_count(top: str, block: str) -> int:
     """How many records `<top>/<block>/` holds, in that tree's own shape.
 
     A `sim/` campaign's records are `records/<stamp>.md` files; a `layout/`
-    flow's are `reports/<stamp>/` directories. Counted rather than taken on
-    trust because it is the number that says how big an ungraded citation
-    really is: one record is a flow with nothing to be stale against, twelve
-    is a flow whose cited record nothing re-derives.
+    flow's are `reports/<stamp>/` directories. Check 18 lists the total for
+    each cited flow without a pointer, including records linked by supersession.
     """
     pointer_dir = REPO_ROOT / top / block / POINTER_DIR_BY_TOP_LEVEL[top]
     if not pointer_dir.is_dir():
@@ -3754,19 +3751,10 @@ def _flow_record_count(top: str, block: str) -> int:
 
 
 def freshness_coverage(text: str) -> dict:
-    """How much of Section 4's table check 3 actually grades.
+    """Count Section 4 row/flow pairs with and without a `LATEST` pointer.
 
-    Check 3 resolves "the current record" of a cited flow from that flow's own
-    `LATEST` pointer, and skips -- silently, and correctly, since there is
-    nothing to be stale against -- any flow that publishes none. That makes
-    the *scope* of the document's headline freshness claim a volatile fact
-    about this repository's trees rather than about the document, and nothing
-    re-derived it: a row citing a pointerless campaign reads exactly like a
-    graded one.
-
-    Counted per (row, flow) pair rather than per citation, because that is the
-    unit check 3 evaluates: a row citing three stamps of one flow is one
-    verdict about one flow, not three.
+    Multiple stamps from the same flow on one row count once. Check 3 also
+    follows explicit `Supersedes` links in sim flows independently of this census.
     """
     pairs = {
         (line_number, cite.group("top"), cite.group("block"))
@@ -3802,27 +3790,31 @@ def freshness_coverage_sentence(coverage: dict) -> str:
     )
     return (
         f"of the **{coverage['pairs']}** (spec row, evidence flow) citation "
-        f"pairs in Section 4's table, **{coverage['graded']}** name a flow "
-        "that publishes a `LATEST` pointer and are therefore freshness-checked "
-        f"by check 3; the remaining **{coverage['ungraded']}** name a flow that "
-        f"publishes none, whose current record nothing grades: {flows}."
+        f"pairs in Section 4's table, **{coverage['graded']}** cite flows whose "
+        f"`LATEST` pointer check 3 verifies. The remaining **{coverage['ungraded']}** "
+        f"cite flows without a pointer — {flows}. Check 3 also follows explicit "
+        "`Supersedes` links in `sim/` flows in either group."
     )
 
 
 def check_freshness_coverage(doc: Path, text: str) -> list[str]:
-    """Check 18: the stated coverage of check 3 over Section 4 must be the real one."""
+    """Check 18: verify Section 4's stated `LATEST`-pointer coverage."""
     collapsed, offsets = _collapse_quoted_prose(text)
     misses = []
     for stated in FRESHNESS_COVERAGE_RE.finditer(collapsed):
         where = f"{doc.name}:{_line_of(text, offsets[stated.start()])}"
         actual = freshness_coverage(text)
-        for field in ("pairs", "graded", "ungraded"):
+        for field, label in (
+            ("pairs", "pairs in total"),
+            ("graded", "pairs with a pointer"),
+            ("ungraded", "pairs without a pointer"),
+        ):
             claimed = int(stated.group(field))
             if claimed != actual[field]:
                 misses.append(
                     f"{where}: the Section 4 freshness-coverage census says "
-                    f"{field}={claimed}, but this document's live census is "
-                    f"{field}={actual[field]} -- restate it from `python3 "
+                    f"the count of {label} is {claimed}, but the live count is {actual[field]} "
+                    f"-- restate it from `python3 "
                     f"docs/chipalooza/check_proposal_citations.py --stats`"
                 )
 
@@ -3841,8 +3833,8 @@ def check_freshness_coverage(doc: Path, text: str) -> list[str]:
             misses.append(
                 f"{where}: the Section 4 freshness-coverage census "
                 f"{'lists' if stated_here else 'omits'} `{flow}` at **{count}** "
-                f"record(s) as cited-but-ungraded, which is not what this "
-                f"repository's own trees report -- restate it from `python3 "
+                f"record(s) among flows without a `LATEST` pointer -- restate "
+                f"it from `python3 "
                 f"docs/chipalooza/check_proposal_citations.py --stats`"
             )
     return misses
@@ -6591,9 +6583,7 @@ def main(argv: list[str]) -> int:
                 f"{census['window']} characters after the phrase, and "
                 f"{census['narration']} name none at all"
             )
-            # And the other coverage census, about check 3 rather than checks
-            # 4/5: how much of Section 4's table names a flow whose current
-            # record is resolvable at all.
+            # Check 18 counts row/flow pairs for the pointer part of check 3.
             print(
                 f"{doc.name}: "
                 f"{freshness_coverage_sentence(freshness_coverage(doc.read_text()))}"

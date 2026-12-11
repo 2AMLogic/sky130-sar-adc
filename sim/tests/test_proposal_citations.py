@@ -808,7 +808,7 @@ class TestSpecTableFreshness(unittest.TestCase):
         )
         self.assertEqual(misses, [])
 
-    def test_flow_with_no_latest_pointer_is_skipped(self):
+    def test_pointerless_flow_without_a_superseder_passes(self):
         self.tree.add_sim_record("enob-estimate", "20260906-082749-7724af3")
         row = (
             "| ENOB | > 7.5 bit | DRAFT | informational | "
@@ -935,6 +935,9 @@ class TestSpecTableFreshness(unittest.TestCase):
             old,
             f"`{old}` (metadata correction)",
             f"[`records/{old}.md`]({old}.md) -- re-run under new PDK",
+            f"[prior](./{old}.md)",
+            f"[prior]({old}.md#environment)",
+            f"[prior](./{old}.md#environment)",
         ):
             with self.subTest(field=field):
                 tree = FixtureTree(self)
@@ -952,6 +955,36 @@ class TestSpecTableFreshness(unittest.TestCase):
                     self._sim_row("Comparator metric", "comparator-decision", old, new)
                 )
                 self.assertEqual(tree.check(current), [])
+
+    def test_supersedes_link_to_another_campaign_leaves_local_record_current(self):
+        old = "20260925-050027-0259924"
+        new = "20261106-190623-7bdf8c4"
+        self.tree.add_sim_record("local", old)
+        self.tree.add_sim_record("other", old)
+        self.tree.add_sim_record(
+            "local",
+            new,
+            supersedes=(
+                f"[prior](../../../sim/other/records/{old}.md) beside [local]({old}.md)"
+            ),
+        )
+        row = self._sim_row("Row", "local", old)
+        self.assertEqual(self.tree.check(spec_table(row)), [])
+
+    def test_either_terminal_superseder_satisfies_a_fork(self):
+        old = "20260924-041815-afcb1b5"
+        terminals = ("20260925-050027-0259924", "20261106-190623-7bdf8c4")
+        self.tree.add_sim_record("comparator-decision", old)
+        for stamp in terminals:
+            self.tree.add_sim_record("comparator-decision", stamp, supersedes=old)
+        stale = self._sim_row("Row", "comparator-decision", old)
+        misses = self.tree.check(spec_table(stale))
+        self.assertEqual(len(misses), 2, misses)
+        for stamp in terminals:
+            with self.subTest(terminal=stamp):
+                self.assertTrue(any(stamp in miss for miss in misses), misses)
+                row = self._sim_row("Row", "comparator-decision", old, stamp)
+                self.assertEqual(self.tree.check(spec_table(row)), [])
 
     def test_transitive_sim_supersedes_chain_reports_terminal_record(self):
         first = "20260924-041815-afcb1b5"
@@ -2924,7 +2957,7 @@ class TestAgainstTheRealProposal(unittest.TestCase):
         )
         # Every flow the census names must really publish no pointer, and hold
         # at least one record -- otherwise the list is naming a flow that does
-        # not exist rather than one this gate cannot grade.
+        # not exist.
         for flow, records in coverage["flows"]:
             with self.subTest(flow=flow):
                 top, block = flow.split("/", 1)
@@ -3750,19 +3783,8 @@ class TestT1Readout(unittest.TestCase):
 
 
 class TestFreshnessCoverage(unittest.TestCase):
-    """Check 18: the stated coverage of check 3 over Section 4 must be real.
-
-    Check 3 grades a row's citation only when the flow it names publishes a
-    `LATEST` pointer; a flow that publishes none is skipped, and the cell
-    reads exactly like a graded one. The proposal's own summary of the gate
-    said "every row of the table above cites the *current* record of each
-    `sim/`/`layout/` flow it draws on" while 7 of its 21 (row, flow) pairs
-    were not graded at all -- the same prose-overstates-the-gate shape check 6
-    exists for, one table over.
-
-    The load-bearing fixtures here are the two directions: a pointerless flow
-    left OUT of the stated list (the gate reading better than it is) and a
-    flow left IN after it starts publishing a pointer.
+    """Check 18 counts Section 4 row/flow pairs with and without a `LATEST`
+    pointer. Explicit sim supersession links can occur in either group.
     """
 
     GRADED = "20260917-180543-527ec73"
@@ -3771,10 +3793,9 @@ class TestFreshnessCoverage(unittest.TestCase):
 
     def setUp(self):
         self.tree = FixtureTree(self)
-        # One graded flow: a `layout/` flow that publishes a pointer.
+        # One layout flow publishes a pointer.
         self.tree.add_layout_record("cdac-array", self.GRADED, latest=True)
-        # One ungraded flow holding two records and no pointer -- the shape
-        # that matters, since the row is choosing between them unchecked.
+        # The sim flow has two records and no pointer.
         self.tree.add_sim_record("cdac-array-transfer", self.UNGRADED_A)
         self.tree.add_sim_record("cdac-array-transfer", self.UNGRADED_B)
 
@@ -3799,10 +3820,10 @@ class TestFreshnessCoverage(unittest.TestCase):
         )
         return (
             f"of the **{pairs}** (spec row, evidence flow) citation pairs in "
-            f"Section 4's table, **{graded}** name a flow that publishes a "
-            "`LATEST` pointer and are therefore freshness-checked by check 3; "
-            f"the remaining **{ungraded}** name a flow that publishes none, "
-            f"whose current record nothing grades: {rendered}.\n"
+            f"Section 4's table, **{graded}** cite flows whose `LATEST` pointer "
+            f"check 3 verifies. The remaining **{ungraded}** cite flows without "
+            f"a pointer — {rendered}. Check 3 also follows explicit `Supersedes` "
+            "links in `sim/` flows in either group.\n"
         )
 
     def _body(self, sentence: str = "") -> str:
@@ -3840,7 +3861,10 @@ class TestFreshnessCoverage(unittest.TestCase):
         )
         misses = self.tree.check(body)
         self.assertTrue(any("lists `sim/cdac-array-transfer`" in m for m in misses), misses)
-        self.assertTrue(any("graded=1" in m and "graded=3" in m for m in misses), misses)
+        self.assertTrue(
+            any("pairs with a pointer is 1, but the live count is 3" in m for m in misses),
+            misses,
+        )
 
     def test_a_drifted_record_count_is_reported_in_both_directions(self):
         """A stated count that is not the tree's own is two findings, not none."""
@@ -3869,6 +3893,9 @@ class TestFreshnessCoverage(unittest.TestCase):
         """A `--stats` paste must pass, or the documented fix does not work."""
         body = self._body()
         sentence = checker.freshness_coverage_sentence(checker.freshness_coverage(body))
+        expected = self._sentence(3, 1, 2, [("sim/cdac-array-transfer", 2)])
+        self.assertEqual(sentence + "\n", expected)
+        self.assertIsNotNone(checker.FRESHNESS_COVERAGE_RE.fullmatch(sentence))
         self.assertEqual(self.tree.check(body + sentence + "\n"), [])
 
     def test_a_document_stating_no_census_is_not_failed_for_it(self):

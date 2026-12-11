@@ -2193,7 +2193,7 @@ and therefore into the always-on headless CI job):
 checks that cited paths resolve, that each table row cites current evidence
 for every flow with a `records/LATEST` (simulation) or `reports/LATEST`
 (layout) pointer, and that any `sim/` record superseded via a sibling record's
-leading `Supersedes` field is accompanied by its terminal superseding record.
+leading `Supersedes` field is accompanied by a terminal superseding record.
 A PEX report inherits freshness from the source GDS. Its
 `layout source` line, `extract.json` (`file.path`) and PEX response
 (`layout.path` in `pex.json`, or in both `pex_zero.json` and `pex_cal.json`)
@@ -2300,16 +2300,14 @@ here rather than argued to be the same one:
 
 Check 18 counts the row/flow pairs and lists the campaigns that lack a pointer.
 
-> of the **37** (spec row, evidence flow) citation pairs in Section 4's table, **26** name a flow that publishes a `LATEST` pointer and are therefore freshness-checked by check 3; the remaining **11** name a flow that publishes none, whose current record nothing grades: `sim/cdac-array-transfer` (**11** records), `sim/comparator-decision` (**20** records), `sim/digital-functional` (**2** records), `sim/digital-sta` (**2** records), `sim/harness-corner-smoke` (**1** record), `sim/mc-smoke` (**1** record), `sim/sampling-frontend` (**4** records).
+> of the **37** (spec row, evidence flow) citation pairs in Section 4's table, **26** cite flows whose `LATEST` pointer check 3 verifies. The remaining **11** cite flows without a pointer — `sim/cdac-array-transfer` (**11** records), `sim/comparator-decision` (**20** records), `sim/digital-functional` (**2** records), `sim/digital-sta` (**2** records), `sim/harness-corner-smoke` (**1** record), `sim/mc-smoke` (**1** record), `sim/sampling-frontend` (**4** records). Check 3 also follows explicit `Supersedes` links in `sim/` flows in either group.
 
-(30 → **31** pairs and 21 → **22** freshness-checked on 2026-11-13,
+(30 → **31** pairs and 21 → **22** checked against a pointer on 2026-11-13,
 issue #841: the **Sample rate** row's new `sim/reference-drive-budget`
 citation names a flow that does publish a `records/LATEST` pointer, so it
-joins the checked set and the pointerless list is unchanged — the direction
-this gate is meant to allow. 31 → **32** pairs and 22 → **23** the same day,
+joins the set checked against a pointer. 31 → **32** pairs and 22 → **23** the same day,
 issue #847: the **Sample rate** row's new `sim/input-drive-budget` citation
-likewise names a flow that publishes a `records/LATEST` pointer, so it joins
-the checked set too and the pointerless list is again unchanged.
+also names a flow that publishes a `records/LATEST` pointer.
 comparator-decision 18 → **19** on 2026-11-21, issue #1014: the item-5
 `klt sim` noise envelope's record
 `sim/comparator-decision/records/20261121-010219-75b91e8.md` mints a new
