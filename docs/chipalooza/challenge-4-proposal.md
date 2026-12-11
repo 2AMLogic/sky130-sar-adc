@@ -2064,6 +2064,24 @@ the two differ in wording, `docs/characterization-report.md` is the
 authoritative, regenerable source; this table restates it for the Chipalooza
 audience with an explicit Challenge-brief verdict column.
 
+**Sampling cap (CDAC unit × array).** The structural pass in this row covers
+the 1.9000 µm square plate and 512 unit positions per side. The transfer bench
+reads those dimensions and weights from the netlist and tests polarity and
+monotonicity at nine corners. Layout extraction counts 1,024 unit capacitors.
+The layout record's “drawn” 8.6640 fF is DR-019's estimate from plate area and
+perimeter. [Transfer record](../../sim/cdac-array-transfer/records/20261001-120402-d24f700.md) ·
+[Layout record](../../layout/cdac-array/reports/20261027-193302-4433671f/record.md)
+
+For the same plate, the pinned Sky130 combined MiM model gives **6.8032 fF**
+at the low capacitor corner (`hl`), **8.4050 fF** at nominal (`tt`), and
+**10.2603 fF** at the high corner (`lh`). All nine points on the standard ADC
+sweep use the nominal capacitor section. These figures characterize electrical
+capacitance. DR-030 proposes the model and corners for verification, and the
+electrical pass condition is open under #1021.
+[Simulator cross-check](../../spec/cdac-mim-model-memo.md#5-simulator-cross-check) ·
+[Proposed DR-030](../../spec/decision-records/DR-030-cdac-mim-model-and-corners.md) ·
+[Issue #1021](https://github.com/2AMLogic/sky130-sar-adc/issues/1021)
+
 | Parameter | Target (min/typ/max) | Status | Verdict at Sky130 1.8 V rail | Source (dated) |
 |---|---|---|---|---|
 | Architecture | charge-redistribution SAR, differential, top-plate sampling | DRAFT (descriptive) | **MET** — implemented as described: charge-redistribution SAR (`design/cdac/cdac_array.sch`), differential throughout (no single-ended mode exists, §6, [DR-005](../../spec/decision-records/DR-005-cdac-array-design.md)), top-plate sampling (`design/sampling_frontend.sch`). Graded against the descriptive-row form of MET defined above — a topology claim against the schematics, not a bounded number at a corner | `design/sar_adc_top.sch`, `design/cdac/cdac_array.sch`, `design/sampling_frontend.sch`, `design/comparator.sch`, `design/sar_sequencer.sch`; and the bench [`sim/spec-coverage.json`](../../sim/spec-coverage.json) indexes under this row for top-plate sampling, [`sim/sampling-frontend/records/20260821-072657-433a294.md`](../../sim/sampling-frontend/records/20260821-072657-433a294.md) (in-sample settling and the post-edge delta on `TOP_P`/`TOP_N`, issue #52; tt/27C/1.8V only, an isolation check rather than a grade of this row) — cited by path since 2026-10-03, when check 37 found this campaign cited nowhere in this document |
@@ -2085,6 +2103,15 @@ audience with an explicit Challenge-brief verdict column.
 | **DRC/LVS-clean GDS, full ADC, in-repo** | brief sign-off bar | — | **PARTIAL**. **DRC MET on the pinned sky130 deck.** klt 0.6.0 reports zero violations on the October 27 GDS. The December 3 re-run (`20261203-015327-2ebfc40f`) composes a byte-identical `sar_adc_top.gds`, and klt 0.6.0 again reports zero violations on it. On that stream klt 0.8.0 reports 101 violations (91 `poly.endcap.diff.1` and 10 `via3.width.1`). **Pin declaration MET.** The extraction promotes 21 layout pins and matches all 22 reference ports. `GND` and `VGND` share the substrate return in the layout. **Device-level LVS UNMET / BLOCKED.** The flat compare matches 1,046 of 1,095 devices and reports 67 mismatches, including 66 errors. On the same netlists, klt 0.10.0 reports 66 errors with the original request and zero with an asserted `GND`/`VGND` join. Section 7 item 1 describes the diagnostic and the pinned run required for sign-off. | [December 3 assembly record](../../layout/sar-adc-top/reports/20261203-015327-2ebfc40f/record.md) (the current `reports/LATEST`: issue #1162's 2026-12-03 re-run of the flow on the pinned `klt 0.6.0` after the #1161 stage-helper refactor, whose `sar_adc_top.gds` is byte-identical to the October 27 record's), [pinned DRC](../../layout/sar-adc-top/reports/20261203-015327-2ebfc40f/drc.json), [flat LVS](../../layout/sar-adc-top/reports/20261203-015327-2ebfc40f/lvs.json), superseding [October 27 assembly record](../../layout/sar-adc-top/reports/20261027-193335-4433671f/record.md) (the previous `reports/LATEST`), [pinned DRC](../../layout/sar-adc-top/reports/20261027-193335-4433671f/drc.json), [flat LVS](../../layout/sar-adc-top/reports/20261027-193335-4433671f/lvs.json), [0.8.0 DRC on the same stream](../klt-0.8.0-evaluation/fix-via2-adjacent-enclosure-20261027.md) |
 
 ### Reproducing this table
+
+For the sampling-cap row, run `python3 spec/dr-030-support/calc.py --ngspice`
+from the repository root with the pinned PDK and ngspice-47. Compare the
+combined model's `hl`, `tt` and `lh` values with the `C_u (fF)` column of
+the November 1 top-plate sweep. That earlier run used open_pdks `c6d73a3`
+and ngspice-46. The November 21 unit-cap probe provides a nominal cross-check
+at the current pin (`f6eeac7`) and reports 8.405 fF for the 1.9000 µm plate.
+[Top-plate sweep](../../sim/top-plate-cpar/records/20261101-183325-60421e38.md) ·
+[Unit-cap probe](../../sim/cdac-bit-trial-settling/records/20261121-092027-7bf45b81.md)
 
 For comparator noise, read `inoise_diff_rms` in volts from each corner of
 the November report and multiply by 1,000 for the legacy `√2`-scaled mV rms,
