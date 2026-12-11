@@ -1,11 +1,11 @@
 # DR-031: Top-level LVS is graded with `klt lvs` `hints.short_nets` joining `GND` to `VGND` — the DR-012 substrate merge, asserted in the request, against the unmodified reference
 
-- **Status**: proposed — this record does not self-ratify. Ratification is
-  the operator's approval of the PR that carries it, on the normal two-key
-  route (EE and market reviews posted on the PR first), per the canary
-  spec/DR ratification-via-PR standing policy. It fixes a grading method
-  and no value. Until it is ratified, #103's LVS criterion stays unchecked
-  and `layout/sar-adc-top/bin/run-flow.sh`'s request carries no hint.
+- **Status**: proposed — ratification is the operator's approval of this PR
+  (after the EE and market keys approve this PR on the normal two-key
+  ratification route), per the canary spec/DR ratification-via-PR standing
+  policy. It fixes a grading method and no value. Until it is ratified,
+  #103's LVS criterion stays unchecked and
+  `layout/sar-adc-top/bin/run-flow.sh`'s request carries no hint.
 - **Date**: 2026-12-10
 - **Decided by**: Builder agent, issue #103 — proposed per the issue's
   2026-12-10 disposition (`r35-q04`, auto-selected under `--yolo`, not an
@@ -138,7 +138,7 @@ field stays `null`; the `mismatches[]` entry is the disclosure.
 
 **The pinned build cannot express it.** On `klayout-tools==0.6.0` the same
 request exits 3 with no `hints.short_nets_applied` entry. The key first
-shipped in 0.7.0; that build drops it with no error and no disclosure. Filed
+shipped in 0.7.0; 0.6.0 drops it with no error and no disclosure. Filed
 as klayout-tools#9675 and closed the same day by #9691, which makes an
 unknown key an application error — unreleased when this was written, so
 0.10.0 still accepts one silently.
@@ -154,8 +154,8 @@ re-extraction of the GDS or DRC under a newer deck (#729); the hint on a
 
 **"LVS clean against the netlist derived from `design/sar_adc_top.spice`" —
 #103's remaining criterion, T1 item 4 — is met by a `klt lvs` run that
-reports `status: "match"` with `error_count: 0` and satisfies all five of
-these:**
+reports `status: "match"` with `error_count: 0` and satisfies all the
+following conditions.**
 
 1. **The reference is unmodified.** It is the netlist
    `layout/sar-adc-top/bin/generate-lvs-reference.py` derives from
@@ -179,11 +179,88 @@ these:**
    modulo the asserted `GND` = `VGND` join. "LVS clean" unqualified, or "LVS
    clean against `design/sar_adc_top.spice`", overstates it: LVS did not
    verify that the two are one node.
+6. **The ground pads reach distinct drawn conductors.** Check the same
+   composed GDS used for the LVS extraction. Match the ERC and extraction
+   reports' `provenance.input.content_hash`. Locate both top-level pad labels
+   on their respective metal shapes and record their layers and coordinates.
+   With the sky130 conductor/via stack and both grounds declared as supplies,
+   require each pad to resolve to one island and require the two islands to
+   be distinct. A missing pad, an unresolved label, or an
+   `erc.supply_short` between the grounds fails this condition. Keep the ERC
+   report with the run. The bridge control below demonstrates the check.
+7. **The same `lvs.json` must report `power_connectivity.status != "mismatch"`.**
+   Record the status and reason. For the plain-element SPICE reference the
+   status is `unchecked` (inapplicable) because the ordinary LVS comparison
+   already includes the power and ground pins. A missing status or a
+   `mismatch` fails this condition even if the top-level status is `match`.
 
 **What this record does not do.** It sets no number, edits no row, changes
 no request file, supersedes no record, and does not check #103's criterion.
 On the pinned `klayout-tools==0.6.0` point 4 cannot be met, so signoff waits
 on #729 and the pin bump (#734, #785) and is a separate run record.
+
+### Ground-pad bridge control (2026-12-11)
+
+The December 3 extraction and the control ERC both identify
+`sar_adc_top.gds` by SHA-256
+`7f768bb1e1057db08cba2590a028e3ed0989556589f07848169f12ba4d2a9625`.
+In its placed route cell the `GND` label lies on met4 at (101.5, 170) µm
+and `VGND` on met5 at (18, −133.68) µm. A scratch copy adds a via4 at the
+analog pad and a met5 wire to the digital pad. Its only overlap with existing
+met5 is on the `VGND` rail. A drawn bridge bypasses the finite substrate
+resistance between the returns.
+
+| Input to `klt erc` | `GND` / `VGND` matched islands | `erc_status` | `erc_findings` |
+|---|---|---|---|
+| Recorded GDS | 1 / 1 | `clean` | Empty |
+| Same GDS with the bridge | 1 / 1 | `violations` | One `erc.supply_short`, `net=GND`, `other_net=VGND` |
+
+To reproduce from the repository root with the ERC pin (`klt` 0.8.0,
+KLayout 0.30.12), use the graded supply spec for both inputs. The
+`--findings-only` run exits 4 with a clean ERC result because it skips
+antenna grading. It exits 3 for the short.
+
+```bash
+block=layout/sar-adc-top
+gds="$block/reports/20261203-015327-2ebfc40f/sar_adc_top.gds"
+spec="$block/erc-reports/20261021-104830-ddc1d72/erc-supply-spec.graded.json"
+scratch=$(mktemp -d)
+erc_env=(uv run --no-project --with-requirements layout/erc-requirements.txt)
+"${erc_env[@]}" python - "$gds" "$scratch/bridged.gds" <<'PY'
+import sys
+import klayout.db as db
+
+layout = db.Layout()
+layout.read(sys.argv[1])
+top = layout.top_cell()
+
+def check_pad(name, metal, x, y):
+    point = db.DPoint(x, y).to_itype(layout.dbu)
+    area = db.Box(point, point)
+    pins = top.begin_shapes_rec_touching(layout.layer(metal, 5), area)
+    assert any(it.cell().name == "route__SAR_ADC_TOP_ROUTE" and it.shape().is_text()
+               and it.shape().text_string == name and it.trans() * it.shape().text_pos == point
+               for it in pins.each()), f"Missing pad label: {name}"
+    shapes = top.begin_shapes_rec_touching(layout.layer(metal, 20), area)
+    assert any((it.trans() * it.shape().polygon).inside(point) for it in shapes.each()), name
+
+check_pad("GND", 71, 101.5, 170)
+check_pad("VGND", 72, 18, -133.68)
+top.shapes(layout.layer(71, 44)).insert(db.DBox(101.1, 169.6, 101.9, 170.4))
+points = [(101.5, 170), (10, 170), (10, -133.68), (18, -133.68)]
+wire = db.DPath([db.DPoint(x, y) for x, y in points], 1.6, 0.8, 0.8)
+top.shapes(layout.layer(72, 20)).insert(wire)
+layout.write(sys.argv[2])
+PY
+for input in "$gds" "$scratch/bridged.gds"; do
+  report="$scratch/$(basename "$input").json"
+  rc=0
+  "${erc_env[@]}" klt erc "$input" "$spec" --top gen_compose_0 --deck sky130 \
+    --findings-only --omit-antenna-tables --format json > "$report" || rc=$?
+  case "$input:$rc" in "$gds:4"|"$scratch/bridged.gds:3") ;; *) exit 1 ;; esac
+  jq '{erc_status, erc_findings, grounds: [.nets[] | select(.name == "GND" or .name == "VGND") | [.name, .matched_islands]]}' "$report"
+done
+```
 
 ## Alternatives considered
 
@@ -225,7 +302,7 @@ on #729 and the pin bump (#734, #785) and is a separate run record.
 **No row of `spec/target-spec.md` changes**, none is added, and no value
 moves. What this record fixes is the method behind one requirement that file
 states without a method — "What T1 (bronze) will require of this block": "LVS
-match". At the top level that is read per Decisions 1–5. The tier's own item
+match". At the top level that is read per Decisions 1–7. The tier's own item
 4 (`docs/design-evidence-tiers.md` at `v0.10.0`) asks for `status: match`
 against the item-1 netlist and a `power_connectivity.status` that is not
 `"mismatch"`; it does not mention hints, and the hinted report's
@@ -251,17 +328,9 @@ not apply".
   and needs a dated update (Open items). DR-012's `21/22/22` pin readout
   becomes `21/21/21` under the hinted compare; its explanation of the
   asymmetry still describes the unhinted one.
-- **LVS does not grade the separation the ground plan rests on.** With the
-  two reference nets joined, a layout that bridged `GND` and `VGND` in drawn
-  metal would compare `match` as well. Nothing in LVS covered that bridge
-  before, because the unhinted compare never matched and the substrate joins
-  the nets regardless; but a reader of "LVS clean" may now assume it is
-  covered. The two conductors being separate is a geometric property, one
-  `klt erc` reads (`layout/sar-adc-top/erc-reports/20261021-104830-ddc1d72/`,
-  the current ERC record, which grades the `20261021-104809-ddc1d72` stream
-  rather than `reports/LATEST`: `GND` and `VGND` each one island). This
-  record does not establish which check fails if the bridge is drawn (Open
-  items).
+- **The hinted compare relies on a separate physical check.** Both ground
+  pads map to the same node in LVS. The bridge control gives one island per
+  name in both layouts. The cross-supply short finding distinguishes them.
 - **The join is this repo's assertion, and holds only while the layout keeps
   it.** It rests on DR-012's extraction fact. A later layout that isolated
   the grounds would need the hint removed, or LVS would join a reference the
@@ -279,7 +348,8 @@ not apply".
   relying on this record's 0.10.0 measurement.
 - **The `match` is narrower than the word suggests.** The MiM class is
   compared on `C` only, 28 devices per side. And `mismatch_count` is 3, not
-  0, because warnings count there: grade on `status` and `error_count`.
+  0, because warnings count there. The LVS grade also requires the power
+  status in Decision 7.
 - **It is a method, not a signoff.** The measurement is of the
   `20261203-015327-2ebfc40f` composition. #785 reports a different mismatch
   population (144) for a 0.8.0 run composed of stale children; whether the
@@ -292,12 +362,9 @@ not apply".
 - **The pinned-build signoff run** (#103's "Final signoff"). After #729 and
   the pin bump (#734, with #785's regenerated-children re-run), put the hint
   into `run-flow.sh` step 7's request, re-run the flow, and record the
-  build, request, extraction, reference, disclosed join and verdict in a new
-  run record that satisfies Decisions 1–5. Owner: #103's remainder, not the
-  PR that carries this record.
-- **Which check fails on a drawn `GND`–`VGND` bridge.** LVS with this hint
-  cannot; whether `klt erc`'s island readout does is not shown here. Owner:
-  an ERC ablation, or a later record.
+  build, request, extraction, reference, disclosed join, same-GDS pad check
+  and LVS verdict with its power status in a new run record that satisfies
+  Decisions 1–7. This evidence belongs to the final signoff work in #103.
 - **The MiM capacitors' `A` and `P`** are outside the compare.
   `options.compare_parameters` can name them; whether they then agree is
   untested. Owner: the signoff run.
