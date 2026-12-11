@@ -1,0 +1,40 @@
+
+Note: Compatibility modes selected: hs a
+
+
+Circuit: * cdac-array-transfer bit-weight probe: expanded-listing demo (issue #1118 step 0)
+
+option SCALE: Scale is set to 1e-06 for instance and model parameters
+option SCALE: Scale is set to 1e-06 for instance and model parameters
+option SCALE: Scale is set to 1e-06 for instance and model parameters
+option SCALE: Scale is set to 1e-06 for instance and model parameters
+	* cdac-array-transfer bit-weight probe: expanded-listing demo (issue #1118 step 0)
+
+  7865 : vb b 0 0
+  4167 : c.xmf256_m256.c1 b t c=    8.420331211063160e-15     m=    2.560000000000000e+02   
+  4167 : c.xmf1_m1.c1 b t c=    8.416794845867483e-15     m=    1.000000000000000e+00   
+  4167 : c.xmult256_m256.c1 b t c=    8.404394111741467e-15     m=    2.560000000000000e+02   
+  4167 : c.xmult256.c1 b t c=    8.405716681061987e-15     m=    1.000000000000000e+00   
+  4167 : c.xmf256.c1 b t c=    8.400401475182069e-15     m=    1.000000000000000e+00   
+  4167 : c.xm256.c1 b t c=    8.386228280142012e-15     m=    2.560000000000000e+02   
+  7872 : rt t 0 1e12
+     0 : .options noinit
+     0 : .options klu
+  2103 : .option scale=1.0u
+  2104 : .options parser scale=1.0u
+  4315 : .option scale=1.0u
+  4316 : .options parser scale=1.0u
+  7864 : .option rndseed=1
+  6000 : .end
+Doing analysis at TEMP = 27.000000 and TNOM = 27.000000
+
+Using KLU as Direct Linear Solver
+ Reference value :  0.00000e+00
+No. of Data Rows : 1
+@c.xmf256_m256.c1[c] = 2.155604790032e-12
+@c.xmf1_m1.c1[c] = 8.416794845867e-15
+@c.xmult256_m256.c1[c] = 2.151524892606e-12
+@c.xmult256.c1[c] = 8.405716681062e-15
+@c.xmf256.c1[c] = 8.400401475182e-15
+@c.xm256.c1[c] = 2.146874439716e-12
+Note: Simulation executed from .control section 

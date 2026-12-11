@@ -1,75 +1,16 @@
 #!/usr/bin/env python3
-"""Behavioral-accelerated ENOB estimate -- issue #29's third statistical
-row (spec/target-spec.md's DRAFT "ENOB > 9.0 bit (target), stretch > 9.5"
-row), combining real evidence from three ALREADY-RUN experiments rather than
-a fresh full-chip transient FFT simulation:
+"""Replay the historical analytical ENOB diagnostic for issue #29.
 
-  1. Ideal quantization noise -- analytic, from the ratified LSB
-     (`sigma_quant = LSB/sqrt(12)`).
-  2. Comparator input-referred noise -- the WORST-CASE (binding-corner)
-     value from issue #28's ratified full-PVT-corner campaign, re-run
-     against DR-004 Amendment A's amended comparator device set
-     (sim/comparator-decision/records/20260906-065109-eedd532.md,
-     `tt_125c_1.80v`, 0.8643 mV rms differential). That record supersedes
-     20260827-212404-e13bc1e, whose 0.9591 mV rms figure measured the
-     9-device topology issue #175 replaced.
-  3. CDAC unit-cap mismatch-driven nonlinearity -- issue #29's own Monte
-     Carlo campaign (sim/cdac-array-transfer/records/<mc-record-id>.md),
-     converted from its max|INL| distribution (in ratified LSB) back to an
-     equivalent rms noise-like contributor.
-  4. kT/C sampling noise -- analytic, same formula
-     spec/dr-003-support/calc.py already uses (kT/C, worst-case 125C
-     corner), confirming DR-003's own finding that this floor is
-     negligible relative to the other two.
+The supported inputs are run_mc.py records and their matching per-code
+mc-draws logs. Each code sampled a separate capacitor array. The historical
+calculation treats the resulting peak INL as an RMS noise term and combines
+it in quadrature with ideal quantization, comparator noise and kT/C noise.
+DR-028 withdrew this model as evidence for converter ENOB or yield.
 
-WHY THIS METHOD, NOT A TRANSIENT FFT SIM. A genuine dynamic (FFT-derived)
-ENOB claim needs a full mixed-signal transient of design/sar_adc_top.spice
-(sampling front end + CDAC array + comparator + SAR sequencer, all
-together) run for a coherent-sampled input tone, repeated per Monte Carlo
-draw -- orders of magnitude more expensive than the per-block experiments
-above (each already-run block experiment costs ~15-30 ngspice invocations;
-a full-chip transient FFT campaign at a comparable Monte Carlo N would cost
-that same N *again*, PER DRAW, for a single top-level testbench that does
-not exist yet). sim/README.md's "Linearity methodology" field explicitly
-lists `behavioral-accelerated` as a valid alternative to a dynamic-test
-(FFT) methodology precisely for this reason; this script IS that
-alternative, composing noise contributors in quadrature via the SAME
-standard ADC SNR relationship (`SNR = 6.02*ENOB + 1.76 dB`) DR-003's own
-spec/dr-003-support/calc.py already uses (there in the forward direction,
-target ENOB -> noise budget; here inverted, MEASURED noise -> achieved
-ENOB). This is a NAMED, FLAGGED simplification -- see "LIMITATIONS" below --
-not a substitute for a future full-chip dynamic-test campaign.
-
-    python3 sim/enob-estimate/run_enob.py --cdac-mc-record <record-id> --record
-
-PER-DRAW SAMPLES (issue #587). The `klt yield` sample set is one conditional
-analytical ENOB estimate per REAL CDAC mismatch draw, loaded from the source
-record's committed `mc-draws/<record-id>/draw_*.log` raw logs (the parser
-run_mc.py's `reanalyze_from_logs()` uses; no new simulation). Draw index and
-seed are carried into the record and samples document. A missing, incomplete
-or non-finite draw set is an explicit failure, never a fallback to summary
-statistics. Mean-case / worst-case headline values are kept for comparison.
-This is a conditional estimate across CDAC mismatch draws only (fixed
-comparator and kT/C terms), not a transient/FFT ENOB and not a joint MC.
-
-Requires --cdac-mc-record naming the sim/cdac-array-transfer/ Monte Carlo
-record (run_mc.py) this estimate draws its CDAC-mismatch contribution from,
-so the composite record's provenance is explicit and reproducible rather
-than silently picking "the latest" (append-only evidence, sim/README.md).
-
---target-baseline-bit / --target-stretch-bit / --target-yield (issue #129)
-let this SAME already-composed estimate be re-scored against a CANDIDATE
-REVISED ENOB target (e.g. spec/decision-records/DR-007-revised-enob-inl-dnl-targets.md's
-proposal) without re-deriving the noise budget -- default to the DRAFT spec
-row's 9.0/9.5/0.99 so an unqualified `--record` run is unchanged:
-
-    python3 sim/enob-estimate/run_enob.py --cdac-mc-record <record-id> \
-        --target-baseline-bit 7.5 --target-stretch-bit 8.0 --record
-
-Cold start (the exact invocation that minted the committed record, indexed
-by sim/spec-coverage.json for the ENOB row and checked against this
-docstring by sim/check_spec_coverage.py -- run it after the one-time
-bootstrap in docs/environment-setup.md and `source sim/env.sh`):
+The record preserves the mean-case and worst-case estimates, each draw's
+estimate, seed and index, and the source inputs. A missing, incomplete or
+non-finite draw set is an error. Historical target flags are accepted for
+command replay. Target selection awaits converter measurements in #1201.
 
     python3 sim/enob-estimate/run_enob.py --cdac-mc-record 20260828-005006-0c70212 --record
 """
@@ -284,25 +225,14 @@ def per_draw_enob(draws: list[dict], sigma_cmp_v: float, sigma_ktc_v: float, lsb
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Behavioral-accelerated ENOB estimate (issue #29)")
-    ap.add_argument("--cdac-mc-record", required=True, help="sim/cdac-array-transfer/ Monte Carlo record-id (run_mc.py) to draw the CDAC-mismatch contribution from")
+    ap = argparse.ArgumentParser(description="Historical per-code CDAC ENOB diagnostic (DR-028)")
+    ap.add_argument("--cdac-mc-record", required=True, help="source record ID from cdac-array-transfer/run_mc.py")
     ap.add_argument("--record", action="store_true")
     ap.add_argument("--note", default="")
     evidence.add_supersedes_argument(ap)
-    ap.add_argument(
-        "--target-baseline-bit", type=float, default=9.0,
-        help="candidate ENOB baseline target in bits (default: the DRAFT spec row's 9.0; issue #129's DR-007 evaluates a candidate revised value here)",
-    )
-    ap.add_argument(
-        "--target-stretch-bit", type=float, default=9.5,
-        help="candidate ENOB stretch target in bits (default: the DRAFT spec row's 9.5)",
-    )
-    ap.add_argument(
-        "--target-yield", type=float, default=0.99,
-        help="target_yield passed to klt yield (default: 0.99, matching the DRAFT spec row's convention)",
-    )
+    for flag in ("--target-baseline-bit", "--target-stretch-bit", "--target-yield"):
+        ap.add_argument(flag, type=float, help="accepted for replay of historical commands; no converter grade")
     args = ap.parse_args()
-    is_candidate = args.target_baseline_bit != 9.0 or args.target_stretch_bit != 9.5
 
     cdac = read_cdac_mc_inl(args.cdac_mc_record)
     sq = sigma_quant(LSB_V)
@@ -326,31 +256,7 @@ def main() -> int:
 
     record_id = evidence.new_record_id()
     records_dir = EXPERIMENT_DIR / "records"
-    records_dir.mkdir(parents=True, exist_ok=True)
     record_path = records_dir / f"{record_id}.md"
-
-    yield_dir = EXPERIMENT_DIR / "yield-reports"
-    yield_measurements = [
-            {
-                "name": "enob_bit",
-                "unit": "bit",
-                "samples": enob_samples,
-                "draws": [{"index": d["index"], "seed": d["seed"], "inl_max_lsb": d["inl_max_lsb"]} for d in draws],
-                "source_record": args.cdac_mc_record,
-                "limits": {"min": args.target_baseline_bit, "target_yield": args.target_yield},
-            },
-        ]
-    yield_report = evidence.run_klt_yield(
-        yield_measurements,
-        yield_dir / f"{record_id}.json",
-    )
-    yield_samples_path = yield_dir / f"{record_id}.samples.json"
-    if yield_report is None and not yield_samples_path.exists():
-        # run_klt_yield() deletes the samples document when `klt yield` is
-        # unavailable. The per-draw samples are the committed INPUT evidence
-        # either way, so persist the identical document and let the record say
-        # the verdict is absent.
-        yield_samples_path.write_text(json.dumps({"measurements": yield_measurements}, indent=2))
 
     inputs_manifest = json.dumps({
         "comparator_noise_record": COMPARATOR_NOISE_SOURCE_RECORD,
@@ -368,30 +274,12 @@ def main() -> int:
     a(f"# Record {record_id}")
     a("")
     a(f"- **Record ID**: {record_id}")
-    if is_candidate:
-        a(
-            "- **Claim**: `spec/target-spec.md#target-table` -- ENOB row, re-scored against a "
-            f"CANDIDATE REVISED target (`> {args.target_baseline_bit:g} bit` baseline / "
-            f"`> {args.target_stretch_bit:g} bit` stretch, target_yield={args.target_yield:g}) that "
-            "issue #129's `spec/decision-records/DR-007-*.md` proposes (evidence-derived, per "
-            "#29's shortfall against the original DRAFT `> 9.0`/`> 9.5` row -- see that record). "
-            "This record supplies a BEHAVIORAL-ACCELERATED ENOB estimate (not a dynamic-test "
-            "FFT measurement -- see Methodology) composed from three already-run experiments' "
-            "OWN evidence, combined in quadrature via the standard "
-            "`SNR = 6.02*ENOB + 1.76 dB` relationship, then compared against DR-007's candidate "
-            "revised target rather than the original DRAFT row."
-        )
-    else:
-        a(
-            "- **Claim**: `spec/target-spec.md#target-table` -- ENOB DRAFT target row "
-            "(`> 9.0 bit` baseline / `> 9.5 bit` stretch, target value, NOT ratified: "
-            "target-spec.md's own \"Not ratified by this record\" list names ENOB/INL-DNL "
-            "target values as still open pending this Monte-Carlo campaign, issue #29). "
-            "This record supplies a BEHAVIORAL-ACCELERATED ENOB estimate (not a dynamic-test "
-            "FFT measurement -- see Methodology) composed from three already-run experiments' "
-            "OWN evidence, combined in quadrature via the standard "
-            "`SNR = 6.02*ENOB + 1.76 dB` relationship."
-        )
+    a(
+        f"- **Claim**: Historical diagnostic using per-code CDAC draws from `{args.cdac_mc_record}`. "
+        "Each code samples a separate capacitor array. Treating the resulting peak INL as RMS noise "
+        "produces a model estimate. DR-028 withdrew this input from converter ENOB and yield grading. "
+        "The converter targets remain draft pending converter measurements (#1201)."
+    )
     a(
         "- **Netlist provenance**: derived/composite -- no new ngspice netlist is executed "
         f"by this script; it combines `{COMPARATOR_NOISE_SOURCE_RECORD}` (issue #28's ratified "
@@ -402,9 +290,7 @@ def main() -> int:
     )
     a(
         "- **Methodology**: `behavioral-accelerated` (sim/README.md's Dynamic-test/Linearity "
-        "methodology field) -- NOT a dynamic-test (FFT) measurement; see this script's module "
-        "docstring (`sim/enob-estimate/run_enob.py`) for the full derivation and why a "
-        "full-chip transient FFT campaign is out of scope here."
+        "methodology field). The diagnostic combines the terms below using `SNR = 6.02*ENOB + 1.76 dB`."
     )
     a(
         "- **Noise composition** (quadrature sum, all differential-referred rms):\n"
@@ -424,14 +310,13 @@ def main() -> int:
         f"draws (N={len(draws)}, one estimate per draw of `{args.cdac_mc_record}`). Comparator "
         "noise and kT/C are FIXED model inputs with their existing provenance; the quadrature "
         "treatment of max INL as a noise contribution is an approximation. This is neither a "
-        "transient/FFT ENOB measurement nor a joint comparator/CDAC/noise Monte Carlo population. "
-        "Supersedes the earlier two-point (mean/worst) yield sample set."
+        "transient/FFT ENOB measurement nor a joint comparator/CDAC/noise Monte Carlo population."
     )
     a(
         "- **LIMITATIONS (named, flagged simplifications, not something this record relaxes "
         "to force a pass)**: (1) no dynamic effects (settling, slewing, aperture jitter, "
         "reference-droop) are modeled -- those need a real transient FFT campaign against "
-        "design/sar_adc_top.spice, future work once a top-level testbench exists; "
+        "design/sar_adc_top.spice; "
         "(2) the CDAC INL contribution is combined as an rms noise-like term, a simplification "
         "of what is really an input-correlated (harmonic distortion) error, not white noise "
         "-- a rigorous SFDR/THD figure needs the same future FFT campaign; (3) the comparator "
@@ -443,31 +328,17 @@ def main() -> int:
     )
     if args.note:
         a(f"- **Note**: {args.note}")
-    target_label = "DR-007 candidate" if is_candidate else "DRAFT"
-    a(
-        f"- **Measured value(s)**: achieved ENOB (mean-case CDAC mismatch) = "
-        f"**{enob_mean_case:.3f} bit**; achieved ENOB (worst-case CDAC mismatch) = "
-        f"**{enob_worst_case:.3f} bit** -- both against the {target_label} target row "
-        f"`> {args.target_baseline_bit:g}` (baseline) / `> {args.target_stretch_bit:g}` (stretch), "
-        "reported INFORMATIONALLY, not as pass/fail against a ratified line."
-    )
+    a(f"- **Diagnostic estimates**: mean-case **{enob_mean_case:.3f} bit**, "
+      f"worst-case **{enob_worst_case:.3f} bit**.")
     a("")
-    a("## Composed noise budget and resulting ENOB")
+    a("## Composed noise budget and diagnostic ENOB")
     a("")
-    a(
-        f"| scenario | sigma_nonquant (mV rms) | sigma_total (mV rms) | achieved ENOB (bit) | "
-        f"vs {target_label} baseline (>{args.target_baseline_bit:g}) | "
-        f"vs {target_label} stretch (>{args.target_stretch_bit:g}) |"
-    )
-    a("|---|---|---|---|---|---|")
+    a("| scenario | sigma_nonquant (mV rms) | sigma_total (mV rms) | estimated ENOB (bit) |")
+    a("|---|---|---|---|")
     for label, inl_v, enob in (("mean-case", inl_mean_v, enob_mean_case), ("worst-case", inl_worst_v, enob_worst_case)):
         snq = total_nonquant(inl_v)
         stot = math.sqrt(sq ** 2 + snq ** 2)
-        a(
-            f"| {label} | {snq * 1000:.4f} | {stot * 1000:.4f} | {enob:.3f} | "
-            f"{'meets' if enob > args.target_baseline_bit else 'does NOT meet'} | "
-            f"{'meets' if enob > args.target_stretch_bit else 'does NOT meet'} |"
-        )
+        a(f"| {label} | {snq * 1000:.4f} | {stot * 1000:.4f} | {enob:.3f} |")
     a("")
     a("## Per-draw conditional analytical ENOB estimates (CDAC mismatch draws)")
     a("")
@@ -489,59 +360,6 @@ def main() -> int:
         "for comparison (they use the source record's reported mean and maximum of max\\|INL\\|)."
     )
     a("")
-    a("## Machine-checkable yield evidence (`klt yield`)")
-    a("")
-    if yield_report is not None:
-        a(
-            f"Sample set: {len(draws)} per-draw CONDITIONAL ANALYTICAL ENOB estimates, one per real "
-            f"CDAC mismatch Monte Carlo draw of `{args.cdac_mc_record}` (table above; draw index and seed "
-            "preserved), with the comparator and kT/C terms held fixed -- against "
-            f"the {target_label} baseline ENOB target (`> {args.target_baseline_bit:g} bit`), "
-            f"target_yield={args.target_yield:g}, 95% confidence -- INFORMATIONAL, not a ratified "
-            f"pass/fail. Full JSON report: `sim/enob-estimate/yield-reports/{record_id}.json`; samples "
-            f"document: `sim/enob-estimate/yield-reports/{record_id}.samples.json`. The yield fraction "
-            "describes CDAC-mismatch variability only, under the quadrature model; it is not a "
-            "transient/FFT ENOB measurement and not a joint comparator/CDAC/noise Monte Carlo "
-            "population, and a larger sample count does not validate the model itself."
-        )
-        a("")
-        for m in yield_report.get("measurements", []):
-            emp = m.get("yield", {}).get("empirical", {}) or {}
-            ss = m.get("sample_size", {}) or {}
-            a(
-                f"- `{m.get('name')}`: n={m.get('n')}, empirical yield={emp.get('estimate')}, "
-                f"sample-size verdict={ss.get('verdict')} (required_n_for_target={ss.get('required_n_for_target')})"
-            )
-        a("")
-        for w in yield_report.get("warnings", []):
-            a(f"- klt yield warning: {w}")
-    else:
-        a(
-            "`klt yield` did not produce a report in this environment (the native yield "
-            "extension was not installed on the minting host -- see "
-            "sim/cdac-array-transfer/run_mc.py's own note on "
-            "2AMLogic/klayout-tools#1061, already-filed packaging gap; not a new gap), so NO "
-            "yield verdict is recorded here. The per-draw sample set that `klt yield` would "
-            f"consume is persisted at `sim/enob-estimate/yield-reports/{record_id}.samples.json` "
-            "for a later run of `klt yield` against it; that report, once produced, is a new "
-            "derived record, not an edit of this one."
-        )
-    a("")
-    if is_candidate:
-        a(
-            "No spec row is relaxed to make this result pass or fail -- the target above is "
-            "DR-007's CANDIDATE REVISED value (issue #129), explicitly labeled candidate/not-"
-            "ratified throughout; it does not itself amend spec/target-spec.md (only the "
-            "operator's approval of that decision record's own ratification act does, per "
-            "CLAUDE.md's 'do not invent settled numbers to replace the drafts' rule)."
-        )
-    else:
-        a(
-            "No spec row is relaxed to make this result pass or fail -- the DRAFT targets above "
-            "are quoted verbatim from spec/target-spec.md and explicitly labeled DRAFT throughout, "
-            "per CLAUDE.md's 'do not invent settled numbers to replace the drafts' rule."
-        )
-    a("")
     lines.extend(evidence.environment_block(
         pdk_line=f"{info.variant} @ {pdk.resolved_commit(info)}" if info.found else "not resolved (post-processing record, no ngspice run)",
         ngspice_line=toolchain._ngspice_version() or "unknown",
@@ -552,13 +370,15 @@ def main() -> int:
     lines.extend(evidence.footer_lines("sim/enob-estimate/run_enob.py", args.supersedes))
 
     if args.record:
-        record_path.write_text("\n".join(lines))
+        records_dir.mkdir(parents=True, exist_ok=True)
+        with record_path.open("x") as record:
+            record.write("\n".join(lines))
         evidence.write_latest_pointer(EXPERIMENT_DIR, record_id)
         print(f"wrote {record_path}")
     else:
         print("\n".join(lines))
 
-    print(f"achieved ENOB: mean-case={enob_mean_case:.3f} bit, worst-case={enob_worst_case:.3f} bit")
+    print(f"historical diagnostic ENOB: mean-case={enob_mean_case:.3f} bit, worst-case={enob_worst_case:.3f} bit")
     return 0
 
 

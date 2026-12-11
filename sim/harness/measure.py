@@ -34,10 +34,11 @@ _LINE_RE = re.compile(r"^(?P<name>[A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?P<value>[-+0-9
 _PREFIX_LINE_RE = re.compile(r"^(?P<name>[A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?P<value>[-+0-9.eE]+)")
 
 
-def parse(log_text: str, names: list[str], *, anchored: bool = True) -> dict[str, float]:
+def parse_tokens(log_text: str, names: list[str], *, anchored: bool = True) -> dict[str, str]:
+    """Return the first finite token for each name, preserving its printed precision."""
     line_re = _LINE_RE if anchored else _PREFIX_LINE_RE
     wanted = set(names)
-    out: dict[str, float] = {}
+    out: dict[str, str] = {}
     for line in log_text.splitlines():
         m = line_re.match(line.strip())
         if not m:
@@ -50,8 +51,12 @@ def parse(log_text: str, names: list[str], *, anchored: bool = True) -> dict[str
                 continue
             if not math.isfinite(value):
                 continue
-            out[name] = value
+            out[name] = m.group("value")
     return out
+
+
+def parse(log_text: str, names: list[str], *, anchored: bool = True) -> dict[str, float]:
+    return {name: float(token) for name, token in parse_tokens(log_text, names, anchored=anchored).items()}
 
 
 def missing(parsed: dict[str, float], names: list[str]) -> list[str]:

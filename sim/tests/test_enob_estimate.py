@@ -15,11 +15,14 @@ needs caught mechanically, not by inspection."""
 
 from __future__ import annotations
 
+import io
 import math
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 SIM_DIR = Path(__file__).resolve().parent.parent
 ENOB_DIR = SIM_DIR / "enob-estimate"
@@ -159,6 +162,31 @@ class TestPerDrawEnob(unittest.TestCase):
             per_draw_enob([{"index": 0, "seed": 1, "inl_max_lsb": float("nan")}], self.CMP, self.KTC)
         with self.assertRaises(ValueError):
             per_draw_enob([], self.CMP, self.KTC)
+
+
+class TestHistoricalRecord(unittest.TestCase):
+    def test_per_code_inputs_produce_diagnostics_without_converter_verdicts(self):
+        import run_enob
+
+        for source, flags in (
+            ("20260828-005006-0c70212", ["--target-baseline-bit", "7.5", "--target-stretch-bit", "8"]),
+            ("20261001-124049-5207381", []),
+        ):
+            with self.subTest(source=source), tempfile.TemporaryDirectory() as tmp:
+                output = Path(tmp)
+                argv = ["run_enob.py", "--cdac-mc-record", source, "--record", *flags]
+                with patch.object(run_enob, "EXPERIMENT_DIR", output), patch.object(sys, "argv", argv), \
+                        patch.object(run_enob.evidence, "run_klt_yield") as grader, redirect_stdout(io.StringIO()):
+                    self.assertEqual(run_enob.main(), 0)
+                grader.assert_not_called()
+                record, = (output / "records").glob("*.md")
+                body = record.read_text()
+                self.assertIn("historical diagnostic", body.lower())
+                self.assertIn(source, body)
+                self.assertIn("| 39 | 40 |", body)
+                self.assertNotIn("meets", body)
+                self.assertNotIn("does NOT meet", body)
+                self.assertFalse((output / "yield-reports").exists())
 
 
 if __name__ == "__main__":

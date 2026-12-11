@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Monte Carlo mismatch campaign for the CDAC array's DAC transfer
-characteristic -- statistical DNL/INL evidence for
-spec/target-spec.md's DNL/INL row (issue #29; T1 item 6 / issue #16's
-re-read: "any accuracy, offset, or matching spec row is statistical; a
-corner matrix ... cannot validate it").
+"""Historical per-code CDAC mismatch diagnostic (issue #29, DR-028).
 
 Extends #53/#28's deterministic 5-code (0,128,256,384,511) transfer-curve
 experiment with device-mismatch Monte Carlo draws over a larger,
@@ -12,6 +8,10 @@ corner, following the SAME negative-control contract every other MC record
 in this repo uses (sim/README.md "Monte Carlo records"): N draws at the
 mismatch-enabled corner, N draws at the plain corner with the SAME seed
 sequence, and the plain-corner draws must reproduce identically (stdev==0).
+
+The local deck samples a different capacitor array for each code. Its
+outputs characterize that historical deck form. For mismatch linearity
+of a single array across the sampled codes, use run_mc_klt.py (DR-028).
 
     python3 sim/cdac-array-transfer/run_mc.py --check-env
     python3 sim/cdac-array-transfer/run_mc.py --n 50 --seed 1 --record
@@ -38,13 +38,14 @@ top-level differential sign structure (design/sar_adc_top.spice), which
 this array-only experiment does not exercise (same scope limitation #53's
 own record already states: "informs, but does not substantiate" the
 DNL/INL row). DNL/INL below are computed in units of the ratified ADC LSB
-(matching spec/target-spec.md's own "<=1 LSB" row), NOT this array's own
-7.03 mV code step -- see `_parse_draw()`.
+rather than the array's 7.03 mV code step -- see `_parse_draw()`.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
+import math
 import re
 import shutil
 import statistics
@@ -61,6 +62,7 @@ sys.path.insert(0, str(SIM_DIR))
 from harness import corners as corners_mod, evidence, measure, pdk, toolchain  # noqa: E402
 from harness.mc_runner import _draw_n  # noqa: E402
 from gen_fragment import gen_fragment  # noqa: E402
+from record_ids import reserve_record  # noqa: E402
 
 EXPERIMENT_DIR = Path(__file__).resolve().parent
 
@@ -70,13 +72,9 @@ TEMP_C = 27.0
 SETTLE_T = "500n"
 TRAN_STEP = "0.5n"
 
-RATIFIED_LSB_V = 3.5156e-3  # spec/target-spec.md ratified LSB (2*V_REF/2^N), DR-003 via #27
-DRAFT_INL_DNL_TARGET_LSB = 1.0  # spec/target-spec.md DRAFT target row: "INL / DNL <= +-1 LSB
-# (target)" -- NOT ratified (target-spec.md's own "Not ratified by this
-# record" list names ENOB/INL-DNL target values as still open, gated on
-# THIS issue's own MC campaign). Used below ONLY as an informational `klt
-# yield` limit, explicitly labeled DRAFT throughout the record -- never
-# presented as a pass/fail against a ratified spec/target-spec.md line.
+RATIFIED_LSB_V = 3.5156e-3  # rounded display value retained for historical #29/#498/#756 replays
+DEFINED_LSB_V = 2 * NOMINAL_SUPPLY_V / (2 ** 10)  # 3.515625 mV exact ratified formula (2*V_REF/2^N), DR-003 via #27
+CAMPAIGN_LIMIT_LSB = 1.0  # Historical #29 criterion, retained by #1118. DR-007 proposes ±2.0 LSB.
 
 # Reduced code set: major-carry PAIRS (worst-case DNL location for a
 # binary-weighted CDAC, per the McCreary & Wooley combinatorics
@@ -141,6 +139,28 @@ class Draw:
     log_text: str
 
 
+def dnl_inl_from_vdiff(vdiff: dict[int, float], lsb_v: float = RATIFIED_LSB_V) -> tuple[float, float]:
+    """Sampled peaks in ADC LSB on ADJACENT_PAIRS_MC and CODES_MC --
+    the per-draw metric shared by `_parse_draw()` (local ngspice log, using
+    the historical rounded `RATIFIED_LSB_V`) and the `klt sim` Monte Carlo
+    report path (run_mc_klt.py, using the exact `DEFINED_LSB_V = 2*V_REF/2^10`)."""
+    if any(not math.isfinite(vdiff.get(code, math.nan)) for code in CODES_MC):
+        return math.nan, math.nan
+    dnl_lsb = {}
+    for c1, c2 in ADJACENT_PAIRS_MC:
+        actual_step = vdiff[c2] - vdiff[c1]
+        dnl_lsb[(c1, c2)] = (actual_step - ARRAY_IDEAL_STEP_V) / lsb_v
+    v_lo, v_hi = vdiff[ENDPOINT_LO], vdiff[ENDPOINT_HI]
+    inl_lsb = {}
+    for code in CODES_MC:
+        line_v = v_lo + (v_hi - v_lo) * (code - ENDPOINT_LO) / (ENDPOINT_HI - ENDPOINT_LO)
+        inl_lsb[code] = (vdiff[code] - line_v) / lsb_v
+    return (
+        max((abs(v) for v in dnl_lsb.values()), default=float("nan")),
+        max((abs(v) for v in inl_lsb.values()), default=float("nan")),
+    )
+
+
 def _parse_draw(seed: int | None, log_text: str) -> Draw:
     """Compute a single draw's DNL/INL statistics from an ngspice batch
     log's text -- shared by `_one_draw()` (fresh simulation) and
@@ -151,30 +171,9 @@ def _parse_draw(seed: int | None, log_text: str) -> Draw:
     without re-running the expensive simulation."""
     names = measure_names()
     parsed = measure.parse(log_text, names)
-    vdiff = {}
-    for code in CODES_MC:
-        vp = parsed.get(f"vtop_p_{code}")
-        vn = parsed.get(f"vtop_n_{code}")
-        vdiff[code] = (vp - vn) if (vp is not None and vn is not None) else float("nan")
-
-    # DNL at each measurable adjacent-code transition: actual step minus
-    # this array's own ideal step, normalized by the RATIFIED ADC LSB (see
-    # module docstring's "UNITS" note).
-    dnl_lsb = {}
-    for c1, c2 in ADJACENT_PAIRS_MC:
-        actual_step = vdiff[c2] - vdiff[c1]
-        dnl_lsb[(c1, c2)] = (actual_step - ARRAY_IDEAL_STEP_V) / RATIFIED_LSB_V
-
-    # INL at every sampled code vs. the endpoint (code 0 -> code 511)
-    # straight line, normalized by the ratified ADC LSB.
-    v_lo, v_hi = vdiff[ENDPOINT_LO], vdiff[ENDPOINT_HI]
-    inl_lsb = {}
-    for code in CODES_MC:
-        line_v = v_lo + (v_hi - v_lo) * (code - ENDPOINT_LO) / (ENDPOINT_HI - ENDPOINT_LO)
-        inl_lsb[code] = (vdiff[code] - line_v) / RATIFIED_LSB_V
-
-    dnl_max = max((abs(v) for v in dnl_lsb.values()), default=float("nan"))
-    inl_max = max((abs(v) for v in inl_lsb.values()), default=float("nan"))
+    vdiff = {code: parsed.get(f"vtop_p_{code}", math.nan) - parsed.get(f"vtop_n_{code}", math.nan)
+             for code in CODES_MC}
+    dnl_max, inl_max = dnl_inl_from_vdiff(vdiff)
     return Draw(
         seed=seed if seed is not None else -1, vdiff=vdiff,
         dnl_max_lsb=dnl_max, inl_max_lsb=inl_max, log_text=log_text,
@@ -263,7 +262,23 @@ def run_mc(seed: int = 1, n: int = 50, corner: str = BASE_CORNER, quiet: bool = 
 _LOG_NAME_RE = re.compile(r"^(?P<kind>draw|negctrl)_(?P<idx>\d+)_seed(?P<seed>-?\d+)\.log$")
 
 
-def reanalyze_from_logs(source_record_id: str, corner: str = BASE_CORNER) -> McResult:
+def snapshot_process_corner(source_record_id: str) -> str:
+    """Process corner (`tt`, `ss`, ...) the SIMULATED deck loaded, read from the
+    `.lib` line of the root source's preserved netlist snapshot. A reanalysis
+    re-scores saved voltages, so it cannot relabel them under another corner."""
+    root, _ = simulation_environment(source_record_id)
+    snapshot = EXPERIMENT_DIR / "netlist-snapshots" / f"{root}.spice"
+    for line in snapshot.read_text().splitlines():
+        parts = line.split()
+        if len(parts) >= 3 and parts[0].lower() == ".lib":
+            section = parts[-1]
+            if not section.endswith("_mm"):
+                raise ValueError(f"{root}: snapshot loads `{section}`, not a mismatch (_mm) section")
+            return section[: -len("_mm")]
+    raise ValueError(f"{root}: no .lib section line in snapshot {snapshot}")
+
+
+def reanalyze_from_logs(source_record_id: str, corner: str | None = None) -> McResult:
     """Re-derive an McResult from a PRIOR record's already-committed
     `mc-draws/<source_record_id>/*.log` files -- NO new ngspice invocation.
     Used to re-score already-collected evidence against a DIFFERENT
@@ -277,6 +292,13 @@ def reanalyze_from_logs(source_record_id: str, corner: str = BASE_CORNER) -> McR
     if not draws_dir.is_dir():
         raise FileNotFoundError(f"no mc-draws/ directory for source record {source_record_id}: {draws_dir}")
 
+    simulated = snapshot_process_corner(source_record_id)
+    if corner is not None and corner != simulated:
+        raise ValueError(
+            f"--corner {corner} conflicts with source record {source_record_id}, whose preserved "
+            f"deck loaded `{simulated}_mm`; a reanalysis cannot relabel saved draws"
+        )
+    corner = simulated
     mismatch_corner = corners_mod.mismatch_corner_for(corner)
     by_idx: dict[str, dict[int, tuple[int, Path]]] = {"draw": {}, "negctrl": {}}
     for log_path in draws_dir.glob("*.log"):
@@ -368,71 +390,22 @@ class TargetProvenance(NamedTuple):
 def target_provenance_prose(
     target_limit_lsb: float, target_yield: float
 ) -> TargetProvenance:
-    """Target-provenance prose for a record's **Claim** line and its `klt
-    yield` target description, keyed on the LIMIT actually used -- not on
-    whether the run is a reanalysis (issue #912). At
-    `DRAFT_INL_DNL_TARGET_LSB` the target is `spec/target-spec.md`'s DRAFT
-    INL/DNL row; at any other limit it is DR-007's CANDIDATE REVISED
-    proposal. DR-007 proposes 2.0 LSB, so describing a 1.0 LSB evaluation
-    as "DR-007's proposal" would write a false provenance claim about a
-    spec target into an append-only record. Returns a `TargetProvenance`
-    (see its docstring for the three fields). Both branches' Claim bodies
-    share the single DRAFT-vs-DR-007 predicate below, so the fresh branch
-    cannot drift from the reanalysis branch's attribution (issue #948:
-    the fresh branch's claim previously hardcoded the DRAFT row's limit)."""
-    limit = f"{target_limit_lsb:g} LSB"
-    if target_limit_lsb == DRAFT_INL_DNL_TARGET_LSB:
-        claim_body = (
-            "`spec/target-spec.md#target-table` -- INL/DNL row, re-scored "
-            f"against the DRAFT target ({limit}, target_yield="
-            f"{target_yield:g}) from `spec/target-spec.md`'s own INL/DNL row "
-            "(target value, NOT ratified: target-spec.md's own \"Not ratified "
-            "by this record\" list names ENOB/INL-DNL target values as still "
-            "open pending this Monte-Carlo campaign, issue #29). This record "
-            "supplies that re-scoring: the SAME underlying DNL/INL draws, "
-            "re-evaluated against that DRAFT row's own limit, inform (do not "
-            "by themselves ratify) the row's target value."
-        )
-        target_desc = (
-            f"spec/target-spec.md's DRAFT (not ratified) INL/DNL target row (`<= +-{limit}`)"
-        )
-        fresh_claim_body = (
-            f"`spec/target-spec.md#target-table` -- DNL/INL DRAFT target row "
-            f"(`<= +-{limit}`, target value, NOT ratified: target-spec.md's own \"Not "
-            "ratified by this record\" list names ENOB/INL-DNL target values as still "
-            "open pending this Monte-Carlo campaign, issue #29). This record supplies "
-            "that campaign's DNL/INL evidence: mismatch-driven Monte Carlo statistics "
-            "of design/cdac/cdac_array.sch's own DAC transfer characteristic, in "
-            "isolation from the sampling front end, comparator, and SAR logic -- "
-            "informs, but (per #53's own precedent) does not by itself substantiate a "
-            "full end-to-end ADC DNL/INL claim (see the UNITS/scope note below)."
-        )
+    """Label the criterion used to score the historical per-code diagnostic."""
+    limit = f"`<= +-{target_limit_lsb:g} LSB`"
+    if target_limit_lsb == CAMPAIGN_LIMIT_LSB:
+        target = f"the historical #29 campaign criterion {limit}, retained by #1118"
+    elif target_limit_lsb == 2.0:
+        target = f"DR-007's DRAFT INL/DNL candidate {limit}"
     else:
-        claim_body = (
-            "`spec/target-spec.md#target-table` -- INL/DNL row, re-scored "
-            f"against a CANDIDATE REVISED target ({limit}, target_yield="
-            f"{target_yield:g}) that issue #129's `spec/decision-records/DR-007-*.md` "
-            "proposes (evidence-derived, per #29's shortfall against the original DRAFT "
-            "`<= +-1 LSB` row -- see that record). This record supplies that re-scoring: "
-            "the SAME underlying DNL/INL draws, re-evaluated against the candidate revised "
-            "bound, informs (does not by itself ratify) DR-007's proposal."
-        )
-        target_desc = (
-            f"DR-007's CANDIDATE REVISED (proposed, not ratified) INL/DNL target "
-            f"(`<= +-{limit}`)"
-        )
-        fresh_claim_body = (
-            f"issue #129's `spec/decision-records/DR-007-*.md` CANDIDATE REVISED "
-            f"(proposed, not ratified) INL/DNL target (`<= +-{limit}`, "
-            "evidence-derived per issue #29's shortfall -- see that record). This "
-            "record supplies that campaign's DNL/INL evidence: mismatch-driven Monte "
-            "Carlo statistics of design/cdac/cdac_array.sch's own DAC transfer "
-            "characteristic, in isolation from the sampling front end, comparator, "
-            "and SAR logic -- informs, but (per #53's own precedent) does not by "
-            "itself substantiate a full end-to-end ADC DNL/INL claim (see the "
-            "UNITS/scope note below)."
-        )
-    return TargetProvenance(claim_body, target_desc, fresh_claim_body)
+        target = f"the caller-selected diagnostic criterion {limit}"
+    scope = ("Each code samples a separate mismatched array. DR-028 limits the "
+             "interpretation to this per-code diagnostic. The current DRAFT "
+             "INL/DNL candidate in DR-007 is ±2.0 LSB.")
+    return TargetProvenance(
+        f"Rescored the source draws against {target} at target yield {target_yield:g}. {scope}",
+        target,
+        f"Scored new draws against {target} at target yield {target_yield:g}. {scope}",
+    )
 
 
 def reanalysis_prose_line(source_record_id: str) -> str:
@@ -455,15 +428,63 @@ def reanalysis_prose_line(source_record_id: str) -> str:
     )
 
 
+def simulation_environment(source: str) -> tuple[str, dict[str, str]]:
+    """Trace reanalysis records back to the simulator, checking copied logs at each hop."""
+    visited = set()
+    while source not in visited:
+        visited.add(source)
+        record = (EXPERIMENT_DIR / "records" / f"{source}.md").read_text()
+        section = record.split("## Environment\n", 1)[1].split("\n## ", 1)[0]
+        env = dict(line[2:].split(": ", 1) for line in section.splitlines()
+                   if line.startswith("- ") and ": " in line)
+        if "Reanalysis of" not in env:
+            return source, env
+        link = re.match(r"`sim/cdac-array-transfer/records/([\w-]+)\.md`", env["Reanalysis of"])
+        if not link:
+            raise ValueError(f"{source}: malformed Reanalysis of reference")
+        parent = link[1]
+        copies = EXPERIMENT_DIR / "mc-draws" / source
+        originals = copies.parent / parent
+        names = {p.name for p in copies.glob("*.log")}
+        if not names or names != {p.name for p in originals.glob("*.log")}:
+            raise ValueError(f"{source}: draw log set differs from {parent}")
+        for name in sorted(names):
+            if (copies / name).read_bytes() != (originals / name).read_bytes():
+                raise ValueError(f"{source}: {name} differs from {parent}")
+        source = parent
+    raise ValueError(f"{source}: cycle in Reanalysis of references")
+
+
+def draw_provenance(result: McResult) -> evidence.ProvenanceInfo:
+    record_id = evidence.new_record_id()
+    if result.source_record_id is None:
+        deck = build_netlist(pdk.resolve(), result.mismatch_corner, TEMP_C, NOMINAL_SUPPLY_V, result.seed)
+        with reserve_record(EXPERIMENT_DIR, record_id):
+            return evidence.resolve_provenance(EXPERIMENT_DIR, deck, record_id=record_id)
+
+    source, env = simulation_environment(result.source_record_id)
+    snapshot = EXPERIMENT_DIR / "netlist-snapshots" / f"{source}.spice"
+    deck = snapshot.read_bytes()
+    digest = hashlib.sha256(deck).hexdigest()
+    if env["DUT netlist sha256"].strip("`") != digest:
+        raise ValueError(f"{source}: source record and snapshot have different netlist hashes")
+    with reserve_record(EXPERIMENT_DIR, record_id):
+        (snapshot.parent / f"{record_id}.spice").write_bytes(deck)
+    return evidence.ProvenanceInfo(record_id, EXPERIMENT_DIR / "records" / f"{record_id}.md",
+                                   digest, env["PDK"], env["ngspice"])
+
+
 def write_evidence(
     result: McResult,
     note: str = "",
-    target_limit_lsb: float = DRAFT_INL_DNL_TARGET_LSB,
+    target_limit_lsb: float = CAMPAIGN_LIMIT_LSB,
     target_yield: float = 0.99,
     supersedes: str = "",
 ) -> tuple[Path, bool]:
-    sample_netlist = build_netlist(pdk.resolve(), result.mismatch_corner, TEMP_C, NOMINAL_SUPPLY_V, result.seed)
-    prov = evidence.resolve_provenance(EXPERIMENT_DIR, sample_netlist)
+    for draw in (*result.draws, *result.negctrl):
+        if not (math.isfinite(draw.dnl_max_lsb) and math.isfinite(draw.inl_max_lsb)):
+            raise ValueError(f"incomplete CDAC linearity draw at seed {draw.seed}")
+    prov = draw_provenance(result)
     record_id = prov.record_id
     record_path = prov.record_path
     netlist_sha = prov.netlist_sha
@@ -489,7 +510,11 @@ def write_evidence(
     positive_ok = dnl_stdev > 0 and inl_stdev > 0
 
     n = result.n
-    rel_se_pct = 100.0 / (2 * (n - 1)) ** 0.5 if n > 1 else float("inf")
+    if n > 1:
+        rel_se_pct = 100.0 / math.sqrt(2 * (n - 1))
+        precision = f"{rel_se_pct:.1f}%, {'within' if rel_se_pct <= 10 else 'above'} the 10% target"
+    else:
+        precision = "undefined for one draw"
 
     yield_json_path = EXPERIMENT_DIR / "yield-reports" / f"{record_id}.json"
     yield_report = evidence.run_klt_yield(
@@ -540,24 +565,16 @@ def write_evidence(
     a(
         f"- **Statistical convention**: mismatch corner `{result.mismatch_corner}`, N={n}, "
         f"seed={result.seed} (draws use seed, seed+1, ..., seed+N-1), PVT point "
-        f"process={result.corner} temp={TEMP_C}C supply={NOMINAL_SUPPLY_V}V. **Subset-corner "
-        "justification**: nominal PVT point only -- a full corner x mismatch sweep multiplies "
-        "this campaign's cost by the corner count for a second-order refinement (mismatch "
-        "sigma varies only weakly with PVT relative to its own draw-to-draw spread); combining "
-        "with the item-5 PVT corner evidence (issue #28, sim/cdac-array-transfer/records/"
-        "20260827-213107-e13bc1e.md) covers the PVT axis for this same DUT (structural sizing "
-        "+ monotonicity across the full ratified corner set) -- this record adds the mismatch "
-        "axis at the nominal corner rather than re-deriving both simultaneously."
+        f"process={result.corner} temp={TEMP_C}C supply={NOMINAL_SUPPLY_V}V. Mismatch results apply "
+        "only at this point. The historical #28 record (20260827-213107-e13bc1e) checked polarity "
+        "and monotonicity at five codes on the 1.8988 µm plate across nine deterministic PVT points."
     )
     a(
-        f"- **N justification**: target relative standard error on the estimated stdev <= 10%, "
-        f"via the standard result SE(s)/s ~= 1/sqrt(2(N-1)) for an approximately-Gaussian "
-        f"per-draw statistic; N={n} gives {rel_se_pct:.1f}%, meeting that target. This is NOT a "
-        "sample size adequate for a tight (+-1 percentage point) yield-fraction claim at 95% "
-        "confidence (that needs O(100s), see the klt yield sample-size verdict below) -- N is "
-        "sized for the distribution-shape claim this record makes, not chosen for runtime "
-        "convenience (stated honestly per sim/README.md, matching the sim/comparator-decision/ "
-        "offset record's own convention)."
+        f"- **N justification**: under a Gaussian approximation, the relative standard error of "
+        f"the estimated standard deviation is 1/sqrt(2(N-1)). At N={n} the approximation is {precision}. "
+        "The per-draw absolute peaks "
+        "have no established Gaussian sampling law here. Their actual precision is unknown. "
+        "See the klt yield sample-size verdict below for yield-fraction precision."
     )
     a(
         "- **Linearity methodology**: `reduced-code-set-major-carry`, extended Monte Carlo "
@@ -592,7 +609,7 @@ def write_evidence(
         a(f"- **Note**: {note}")
     overall_ok = negctrl_ok and positive_ok
     a(f"- **Overall**: {'PASS' if overall_ok else 'FAIL'} (harness/negative-control validity; "
-      "DNL/INL magnitude itself is reported informationally below against the DRAFT target, "
+      "DNL/INL magnitude is reported against the selected diagnostic criterion, "
       "not gated as pass/fail -- the target row is not yet ratified)")
     a("")
     a("## DNL/INL distributions (mismatch-enabled draws, worst-case per draw across the sampled code set)")
@@ -653,13 +670,6 @@ def write_evidence(
             "known, already-filed environment gap, not a new one filed by this record."
         )
         a("")
-    a(
-        "No spec row is relaxed to make this result pass or fail -- the target above is "
-        "quoted verbatim from its source (spec/target-spec.md's DRAFT row, or DR-007's "
-        "candidate revised proposal) and explicitly labeled DRAFT/candidate throughout, per "
-        "CLAUDE.md's 'do not invent settled numbers to replace the drafts' rule."
-    )
-    a("")
     extra_env = {"MC seed": str(result.seed), "MC N": str(n)}
     if result.source_record_id:
         extra_env["Reanalysis of"] = f"`sim/cdac-array-transfer/records/{result.source_record_id}.md` (no new ngspice run)"
@@ -678,14 +688,10 @@ def write_evidence(
     return record_path, overall_ok
 
 
-ANALYTIC_GAIN_3SIGMA_LSB = 1.4191  # DR-003 Item 3 as updated by DR-019: 3*32*sigma_u
-
-
 def write_gain_error_evidence(result: McResult, supersedes: str = "", note: str = "") -> tuple[Path, bool]:
-    """Mint a gain-error (mismatch half) record from a McResult, normally a
+    """Mint a two-array endpoint-span diagnostic from a McResult, normally a
     `reanalyze_from_logs()` one. Informational: no spec row is touched."""
-    sample_netlist = build_netlist(pdk.resolve(), result.mismatch_corner, TEMP_C, NOMINAL_SUPPLY_V, result.seed)
-    prov = evidence.resolve_provenance(EXPERIMENT_DIR, sample_netlist)
+    prov = draw_provenance(result)
     g = gain_error_summary(result)
     n = result.n
     neg_spans = g["plain_span_v"]
@@ -696,10 +702,6 @@ def write_gain_error_evidence(result: McResult, supersedes: str = "", note: str 
     positive_ok = g["stdev_lsb"] == g["stdev_lsb"] and g["stdev_lsb"] > 0
     ideal_span_v = 2 * NOMINAL_SUPPLY_V * (ENDPOINT_HI - ENDPOINT_LO) / 512
     sys_offset_lsb = (neg_spans[0] - ideal_span_v) / RATIFIED_LSB_V if neg_spans else float("nan")
-    ratio = g["three_sigma_lsb"] / ANALYTIC_GAIN_3SIGMA_LSB
-    lo = g["stdev_lsb"] * (1 - g["rel_se_pct"] / 100)
-    hi = g["stdev_lsb"] * (1 + g["rel_se_pct"] / 100)
-    agree = 3 * lo <= ANALYTIC_GAIN_3SIGMA_LSB <= 3 * hi
 
     L: list[str] = []
     a = L.append
@@ -707,8 +709,8 @@ def write_gain_error_evidence(result: McResult, supersedes: str = "", note: str 
     a("")
     a(f"- **Record ID**: {prov.record_id}")
     a(
-        "- **Claim**: mismatch half of the CDAC gain error -- Monte Carlo check of DR-003 Item 3's "
-        f"analytic `sigma = 32*sigma_u` (`{ANALYTIC_GAIN_3SIGMA_LSB} LSB` at 3-sigma, DR-019 `C_u`). "
+        "- **Claim**: per-code diagnostic of the span between independently sampled endpoint arrays. It is not a "
+        "single-array gain error and is not graded against DR-003 Item 3's analytic `sigma = 32*sigma_u`. "
         "Evidence for DR-022 Open item 3 (issue #756). Adds NO spec row and changes no value in "
         "`spec/target-spec.md` (DRAFT until issue #1)."
     )
@@ -726,8 +728,8 @@ def write_gain_error_evidence(result: McResult, supersedes: str = "", note: str 
     )
     a(
         "- **Gain-error definition**: per draw, `(span_mm - span_plain) / 3.5156 mV`, where `span` = "
-        "differential output at code 511 minus at code 0, `span_mm` is the `tt_mm` draw and `span_plain` "
-        "is the plain-`tt` (mismatch disabled) draw of the SAME seed. Referencing to the plain-corner span "
+        f"differential output at code 511 minus at code 0, `span_mm` is the `{result.mismatch_corner}` draw and "
+        f"`span_plain` is the plain-`{result.corner}` (mismatch disabled) draw of the SAME seed. Referencing to the plain-corner span "
         "cancels the systematic `C_par` divider term, so only the mismatch term remains; the systematic "
         f"term is reported separately below. Units: ratified ADC LSB (3.5156 mV). Scope: the array-only "
         "experiment exercises the 9-bit sub-array, whose code step is 2x the ADC LSB (see "
@@ -736,23 +738,23 @@ def write_gain_error_evidence(result: McResult, supersedes: str = "", note: str 
     )
     a(
         f"- **Negative control**: N={n} plain-`{result.corner}` draws, same seed sequence -- "
-        f"{'PASS (all plain spans identical, gain-error stdev == 0)' if negctrl_ok else 'FAIL: plain spans differ across draws'}"
+        f"{'PASS (all plain spans identical, span-deviation stdev == 0)' if negctrl_ok else 'FAIL: plain spans differ across draws'}"
     )
     a(
-        f"- **Positive control**: `{result.mismatch_corner}` gain-error stdev = {g['stdev_lsb']:.6g} LSB "
+        f"- **Positive control**: `{result.mismatch_corner}` endpoint-span stdev = {g['stdev_lsb']:.6g} LSB "
         f"({'> 0, genuine spread -- PASS' if positive_ok else 'FAIL: no spread'})"
     )
     if note:
         a(f"- **Note**: {note}")
-    a(f"- **Overall**: {'PASS' if negctrl_ok and positive_ok else 'FAIL'} (harness/negative-control validity only; the comparison to the analytic figure is informational)")
+    a(f"- **Overall**: {'PASS' if negctrl_ok and positive_ok else 'FAIL'} (checks repeatability and measurable endpoint-span spread)")
     a("")
-    a("## Gain-error statistics (mismatch-enabled draws)")
+    a("## Endpoint-span statistics (mismatch-enabled draws)")
     a("")
-    a("| N used / N | mean (LSB) | stdev (LSB, n-1) | 3-sigma (LSB) | SE on stdev | analytic 3-sigma (LSB) | measured 3-sigma / analytic |")
-    a("|---|---|---|---|---|---|---|")
+    a("| N used / N | mean (LSB) | stdev (LSB, n-1) | 3-sigma (LSB) | SE on stdev |")
+    a("|---|---|---|---|---|")
     a(
         f"| {g['n_used']} / {n} | {g['mean_lsb']:+.5f} | {g['stdev_lsb']:.5f} | {g['three_sigma_lsb']:.4f} | "
-        f"~{g['rel_se_pct']:.1f}% (1/sqrt(2(N-1))) | {ANALYTIC_GAIN_3SIGMA_LSB} | {ratio:.3f} |"
+        f"~{g['rel_se_pct']:.1f}% (1/sqrt(2(N-1))) |"
     )
     a("")
     a(f"- Draws excluded for a missing endpoint: {g['missing_seeds'] if g['missing_seeds'] else 'none'}.")
@@ -770,22 +772,21 @@ def write_gain_error_evidence(result: McResult, supersedes: str = "", note: str 
     a("## Interpretation (checked against the raw draws below)")
     a("")
     a(
-        f"At `{result.corner}`/{TEMP_C}C/{NOMINAL_SUPPLY_V}V, N={g['n_used']}, seed={result.seed}, the measured "
-        f"mismatch gain-error stdev is {g['stdev_lsb']:.4f} LSB (3-sigma {g['three_sigma_lsb']:.4f} LSB; with the "
-        f"~{g['rel_se_pct']:.0f}% standard error on the stdev, 3-sigma spans about {3 * lo:.4f}-{3 * hi:.4f} LSB), "
-        f"against the analytic {ANALYTIC_GAIN_3SIGMA_LSB} LSB. The analytic figure is "
-        f"{'SUPPORTED' if agree else 'NOT supported'} by this measurement at the sampled corner: the measured "
-        f"3-sigma is {ratio:.3f}x the analytic value ({1 / ratio:.0f}x smaller). "
+        f"At `{result.corner}`/{TEMP_C}C/{NOMINAL_SUPPLY_V}V, N={g['n_used']}, seed={result.seed}, the span "
+        f"between the code-0 and code-511 levels, each taken from a separately sampled capacitor array, "
+        f"has stdev {g['stdev_lsb']:.4f} LSB (3-sigma {g['three_sigma_lsb']:.4f} LSB). "
+        "This record issues NO verdict on single-array gain error. Measuring endpoint covariance requires "
+        "both endpoints on one array per draw. DR-019 quoted 1.4191 LSB from DR-003 Item 3's historical "
+        "budget arithmetic. Substituting its drawn-side unit mismatch into that historical budget arithmetic "
+        "gives 3 × 32 × 0.014737 = 1.4148 LSB at 3σ (not a loaded-ratio span sensitivity). "
+        "DR-022 selected 1.42 LSB for the systematic gain-error allocation. "
         "Resolution caveat: ngspice prints each `.meas` level to 6 significant digits, so the spans are quantized "
-        "at 10 uV = 0.0028 LSB; the measured stdev is only ~3 quantization steps, so its last digits are "
-        "resolution-limited, which does not affect the ~50x gap to the analytic figure. "
-        "This record does not establish why the two differ and does not claim the analytic figure is wrong for "
-        "any other definition of gain error; it only reports what this span-referred metric measured."
+        "at 10 uV = 0.0028 LSB and the last digits of the stdev are resolution-limited."
     )
     a("")
-    a("## Per-draw gain error (mismatch-enabled)")
+    a("## Per-draw endpoint-span deviation (mismatch-enabled)")
     a("")
-    a("| draw | seed | span_mm (V) | span_plain (V) | gain error (LSB) |")
+    a("| draw | seed | span_mm (V) | span_plain (V) | span deviation (ADC LSB) |")
     a("|---|---|---|---|---|")
     for i, (d, p) in enumerate(zip(result.draws, result.negctrl)):
         a(f"| {i} | {d.seed} | {span_v(d):.7f} | {span_v(p):.7f} | {gain_error_lsb(d, p):+.5f} |")
@@ -793,10 +794,6 @@ def write_gain_error_evidence(result: McResult, supersedes: str = "", note: str 
     extra_env = {"MC seed": str(result.seed), "MC N": str(n)}
     if result.source_record_id:
         extra_env["Reanalysis of"] = f"`sim/cdac-array-transfer/records/{result.source_record_id}.md` (no new ngspice run)"
-        extra_env["Tool-version caveat"] = (
-            "the PDK/ngspice lines above describe the host that re-parsed the logs; the draws themselves were "
-            "simulated under the SOURCE record's environment (see its Environment block). Not controlled for here."
-        )
     L.extend(evidence.environment_block(
         pdk_line=prov.pdk_line, ngspice_line=prov.ng_version, netlist_sha256=prov.netlist_sha, extra=extra_env,
     ))
@@ -812,7 +809,11 @@ def main() -> int:
     ap.add_argument("--record", action="store_true")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--n", type=int, default=50)
-    ap.add_argument("--corner", default=BASE_CORNER)
+    ap.add_argument(
+        "--corner", default=None,
+        help=f"process corner for a fresh run (default: {BASE_CORNER}); with --reanalyze it is derived "
+             "from the source snapshot and a conflicting value is rejected",
+    )
     ap.add_argument("--note", default="")
     evidence.add_supersedes_argument(ap)
     ap.add_argument("--quiet", action="store_true")
@@ -828,15 +829,15 @@ def main() -> int:
     )
     ap.add_argument(
         "--gain-error", action="store_true",
-        help="with --reanalyze --record: mint the mismatch gain-error record (issue #756) instead of the DNL/INL one",
+        help="with --reanalyze --record: report the spread of the two independently sampled endpoints (issue #756)",
     )
     ap.add_argument(
-        "--target-limit-lsb", type=float, default=DRAFT_INL_DNL_TARGET_LSB,
-        help="candidate INL/DNL |limit| in ratified LSB for the klt yield evaluation (default: the DRAFT spec row's 1.0)",
+        "--target-limit-lsb", type=float, default=CAMPAIGN_LIMIT_LSB,
+        help="candidate INL/DNL |limit| in ratified LSB for the klt yield evaluation (default: historical campaign criterion of 1.0 LSB)",
     )
     ap.add_argument(
         "--target-yield", type=float, default=0.99,
-        help="target_yield passed to klt yield (default: 0.99, matching the DRAFT spec row's convention)",
+        help="target_yield passed to klt yield (default: 0.99)",
     )
     args = ap.parse_args()
 
@@ -851,7 +852,7 @@ def main() -> int:
             for i, d in enumerate(result.draws):
                 print(f"  draw {i} (seed={d.seed}, {result.mismatch_corner}): DNLmax={d.dnl_max_lsb:.4f} LSB INLmax={d.inl_max_lsb:.4f} LSB")
     else:
-        result = run_mc(seed=args.seed, n=args.n, corner=args.corner, quiet=args.quiet)
+        result = run_mc(seed=args.seed, n=args.n, corner=args.corner or BASE_CORNER, quiet=args.quiet)
     exit_code = 0
     if args.record and args.gain_error:
         record_path, ok = write_gain_error_evidence(result, supersedes=args.supersedes, note=args.note)

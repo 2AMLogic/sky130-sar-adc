@@ -422,83 +422,52 @@ ROWS: tuple[Row, ...] = (
         spec_row="ENOB",
         status="DRAFT (target value)",
         conditions=(
-            "Behavioral-accelerated composite (NOT a dynamic-test/FFT "
-            "measurement): comparator noise term taken from the RATIFIED full-"
-            "PVT corner campaign's worst-case binding corner (`tt_125c_1.80v`, "
-            "not re-simulated); CDAC mismatch nonlinearity from a `tt_mm` "
-            "Monte Carlo campaign, N=40, base seed=1 (draws seed..seed+N-1), "
-            "PVT point tt/27C/1.8V; kT/C sampling noise analytic at the 125 C "
-            "worst case; quantization noise analytic (LSB/sqrt(12))."
+            "Whole-converter coherent sine on the schematic, tt/27 °C/1.8 V, "
+            "32 samples at 1 MS/s, 218.75 kHz input, 0.25 V_REF peak differential "
+            "amplitude (−12.04 dBFS), with device noise and mismatch disabled. "
+            "Larger tones encounter the near-full-scale saturation recorded in DR-021."
         ),
         verdict=(
-            "DOES NOT MEET the DRAFT baseline target (>9.0 bit), informationally: "
-            "8.506 bit (mean-case CDAC mismatch) / 7.755 bit (worst-case). Target "
-            "not ratified -- not a pass/fail against a ratified line."
+            "ENOB is not established and the row is not graded by the cited record. "
+            "That record is an informational single-point cross-check with noise and "
+            "mismatch disabled; read its gap to the ideal-quantizer control, not an "
+            "absolute ENOB. Converter ENOB across the target conditions and its "
+            "yield remain open (#1201)."
         ),
         notes=(
-            "Excludes dynamic effects (settling, slewing, aperture jitter, "
-            "reference droop -- needs a future top-level transient/FFT "
-            "campaign), treats CDAC INL as an rms noise-like term rather than "
-            "input-correlated distortion, reuses the comparator's REDUCED SUB-"
-            "MODEL noise figure, and deliberately excludes comparator offset. "
-            "Re-run this pass (issue #175) against the amended comparator noise "
-            "figure (0.8643 mV rms, down from 0.9591 mV rms) -- achieved ENOB "
-            "moved from 8.491/7.749 to 8.506/7.755 bit; the pass/fail outcome is "
-            "unchanged. See the cited record's own LIMITATIONS field for the "
-            "full list. "
-            "CITATION DELIBERATELY NOT RE-POINTED PAST DR-019 (issue #505): the "
-            "cited record composes the PRE-DR-019 unit cap. A post-resize "
-            "re-composition of this same campaign exists -- "
-            "sim/enob-estimate/records/20261001-141249-7487784.md, this "
-            "campaign's current records/LATEST, minted by issue #498 -- reading "
-            "8.507 bit mean-case / 7.755 bit worst-case on the ratified "
-            "post-DR-019 C_u = 8.664 fF, i.e. +0.001 bit mean-case and no "
-            "change worst-case. It is NOT cited here because it grades DR-007's "
-            "CANDIDATE REVISED target row (`> 7.5` bit baseline / `> 8.0` bit "
-            "stretch, proposed via issue #129, ratification still open) while "
-            "this row's verdict grades the original un-evidenced DRAFT `> 9.0` / "
-            "`> 9.5` row, as the cited record does. Re-pointing would therefore "
-            "move which target line this table grades the ENOB row against, onto "
-            "an unratified candidate -- a decision record's job, not a "
-            "citation's (CLAUDE.md: agents do not relax a spec line to make a "
-            "result pass). Note that spec/target-spec.md's Target table already "
-            "carries DR-007's candidate numbers as the ENOB row's value, so the "
-            "`> 9.0` figure this verdict reports now survives there only as that "
-            "row's own was-`> 9.0`/`> 9.5` history; the inl-dnl row below "
-            "likewise still grades its own pre-DR-007 `<= +-1 LSB` value, so "
-            "re-pointing this row alone would leave the report's two statistical "
-            "rows graded against two different revisions of the same table. Both "
-            "move together when DR-007 is ratified or superseded; until then this "
-            "drift is recorded here rather than closed. generate.py's mechanical "
-            "freshness check cannot flag it on its own, because run_enob.py has "
-            "no --supersedes flag -- the newer record's displacement of the cited "
-            "one lives in that record's prose Note field instead of its "
-            "Supersedes field (issue #502)."
+            "At the tone amplitude, the converter gives 8.345 bits and the ideal "
+            "quantizer 8.161 bits (+0.184 bit on this 32-sample plan). Full-scale normalization "
+            "gives 10.330 and 10.160 bits respectively. For the converter this extrapolates "
+            "the quarter-scale tone into the known saturation region. The historical pre-DR-019 "
+            "composite estimated 8.506/7.755 "
+            "bits (mean-/worst-case CDAC mismatch). It treated INL from separately "
+            "sampled arrays at each code as RMS noise. DR-028 withdrew that evidence "
+            "from the ENOB grade. DR-007's >7.5-bit baseline and >8.0-bit stretch are draft."
         ),
-        sim_citations=("sim/enob-estimate/records/20260906-082749-7724af3.md",),
+        sim_citations=(
+            "sim/full-conversion-transient/records/20261106-193045-7bdf8c4.md",
+            "sim/enob-estimate/records/20260906-082749-7724af3.md",
+        ),
     ),
     Row(
         id="inl-dnl",
         spec_row="INL / DNL",
         status="DRAFT (target value)",
         conditions=(
-            "Monte Carlo: `tt_mm` corner, N=40, base seed=1, PVT point "
-            "tt/27C/1.8V, 22-code reduced set covering every major-carry "
-            "transition of the 9-bit sub-array. Combined with (not replacing) "
-            "the deterministic structural/monotonicity PVT campaign for the "
-            "same DUT, run across the full ratified 9-point corner set."
+            "Historical per-code CDAC diagnostic at tt_mm/27 °C/1.8 V, N=40, base seed 1, "
+            "22 sub-array codes. Each code samples a separate P/N array."
         ),
         verdict=(
-            "DOES NOT MEET the DRAFT target (<= +-1 LSB, target_yield=0.99), "
-            "informationally: empirical yield 0.8250 [0.6722, 0.9266] (DNL) / "
-            "0.9250 [0.7961, 0.9843] (INL) at 95% CI, N=40. klt yield's own "
-            "sample-size verdict on both is 'insufficient' for a tight yield-"
-            "fraction claim. Target not ratified."
+            "Single-array yield and full-converter linearity remain open. The legacy "
+            "per-code deck gave pass fractions of 0.8250 for DNL and 0.9250 for INL "
+            "against ±1 ADC LSB. DR-028 withdrew those fractions from the yield grade."
         ),
         notes=(
-            "The array-only 9-bit sub-array's own code step is 2x the ratified "
-            "ADC LSB; DNL/INL are reported in ratified-LSB units per the cited "
-            "record's own UNITS/scope note, not the array's native step."
+            "The 9-point deterministic transfer record checks polarity and monotonicity "
+            "at five codes. The DR-007 draft ±2 LSB candidate admits DNL at or below "
+            "−1 LSB, so it cannot guarantee positive code widths or monotonicity. "
+            "Converter-wide peak errors and positive widths require measurements across "
+            "all 1,024 converter codes at the claimed conditions."
         ),
         sim_citations=(
             "sim/cdac-array-transfer/records/20261115-014818-7adcfe77.md",
@@ -517,7 +486,10 @@ ROWS: tuple[Row, ...] = (
             "point, not that a reference-generator circuit meets a tolerance "
             "(none is ratified)."
         ),
-        verdict="PASS (structural + functional/monotonicity check, 9/9 corners)",
+        verdict=(
+            "PASS. Geometry and weights checked once. Polarity and monotonicity checked "
+            "at five codes (0, 128, 256, 384, 511) at each of nine corners."
+        ),
         notes="See spec/decision-records/DR-003-numeric-spec-derivation.md for the full derivation.",
         sim_citations=("sim/cdac-array-transfer/records/20261001-120402-d24f700.md",),
     ),
@@ -526,7 +498,10 @@ ROWS: tuple[Row, ...] = (
         spec_row="LSB (differential)",
         status="RATIFIED",
         conditions="Full ratified corner set, 9 OAT points (same record as `V_REF` above).",
-        verdict="PASS (structural + functional/monotonicity check, 9/9 corners)",
+        verdict=(
+            "PASS. Geometry and weights checked once. Polarity and monotonicity checked "
+            "at five codes (0, 128, 256, 384, 511) at each of nine corners."
+        ),
         notes=(
             "3.5156 mV differential; used as the reporting unit for the INL/DNL "
             "row above and the ENOB row's quantization-noise term."
@@ -538,20 +513,22 @@ ROWS: tuple[Row, ...] = (
         spec_row="Sampling cap (CDAC unit × array)",
         status="RATIFIED",
         conditions=(
-            "sim: structural check (unit-cap geometry + per-side weight totals) "
-            "at every corner of the ratified sim record. layout: drawn/extracted "
-            "physical geometry, DRC + LVS against design/cdac/cdac_array.sch, "
-            "plus `klt precheck` on BOTH the 1 nm database grid and sky130's "
-            "5 nm manufacturing grid (gating since DR-019), single-point (no "
-            "corner sweep -- DRC/LVS/precheck are corner-invariant structural "
-            "checks, not PVT-dependent measurements)."
+            "The cited transfer record checked unit-cap geometry and per-side weight "
+            "totals once, then checked polarity and monotonicity at five codes at each of nine PVT points. "
+            "The current fragment check verifies both `m` and `mult` against "
+            "each bit index and the unit termination on both sides at all five codes. "
+            "Layout DRC, LVS against design/cdac/cdac_array.sch and grid prechecks "
+            "are corner-independent."
         ),
         verdict=(
-            "PASS (sim structural check, 9/9 corners) + PASS (layout: DRC clean, "
-            "LVS match, unit-cap count 1024 = 512/side x 2, common-centroid "
-            "checks all pass, precheck passes on both the 1 nm database grid "
-            "and sky130's 5 nm manufacturing grid). Drawn unit cap 8.6640 fF "
-            "vs. ratified C_u ~= 8.66 fF."
+            "PASS for drawn geometry and array population (1.9000 µm square unit, "
+            "512 units per side). Layout checks passed for DRC, "
+            "LVS, the count of 1,024 unit capacitors, common-centroid placement "
+            "and alignment to the 1 nm database and 5 nm manufacturing grids. "
+            "The 8.6640 fF sizing estimate "
+            "comes from drawn geometry. The [Step 0 plain-tt control]"
+            "(../sim/cdac-array-transfer/diagnostics/20261206-171805-e4744edf/summary.json) "
+            "measured 8.4050 fF per unit on the nominal `f6eeac7` combined card."
         ),
         notes=(
             "Layout evidence is independent, physical confirmation of the "
@@ -918,7 +895,7 @@ BLIND_SPOTS = (
         "DR-004."
     ),
     (
-        "ENOB is a behavioral-accelerated composite, not a dynamic-test "
+        "The historical ENOB composite is a behavioral estimate, separate from the dynamic-test "
         "(FFT) measurement: it excludes settling, slewing, aperture jitter "
         "and reference droop; treats CDAC INL as an rms noise-like term "
         "rather than input-correlated distortion; and deliberately "
@@ -932,16 +909,16 @@ BLIND_SPOTS = (
         "input error by design, per sim/README.md."
     ),
     (
-        "Both statistical-row Monte Carlo campaigns (CDAC N=40, comparator "
-        "offset N=24) are sized only for a distribution-SHAPE claim "
-        "(~10-15% relative standard error on the estimated stdev), not for "
-        "a tight yield-fraction claim at 95% confidence -- `klt yield`'s "
-        "own sample-size verdict on the CDAC measurements is 'insufficient' "
-        "(5547 samples needed for `dnl_max_lsb`, 2666 for `inl_max_lsb`, at "
-        "+-0.01). Neither campaign's `klt yield` report declares a "
-        "`negative_control` (the harness-level negative control described "
-        "in each record's own 'Negative control' section is separate from, "
-        "and does not substitute for, this `klt yield`-level declaration)."
+        "The historical N=40 CDAC sample used separate arrays per code. Even for "
+        "Gaussian samples, the relative standard error approximation for the estimated "
+        "standard deviation is 11.3% at N=40. Its applicability to per-draw absolute "
+        "peaks is unverified. The historical yield report estimates 5,547 DNL and "
+        "2,666 INL samples for its requested ±0.01 precision. With mismatch disabled, the "
+        "N=40 CDAC peak DNL and INL standard deviations were both zero. Enabling mismatch "
+        "gave 0.3080 and 0.2059 ADC LSB, respectively (CDAC record 20261115-014818-7adcfe77). "
+        "The N=24 comparator offset standard deviation likewise rose from zero to 3.2121 mV "
+        "(offset record 20260906-082728-7724af3). These controls demonstrate mismatch activity. "
+        "The CDAC yield envelope lacks a seeded, known-bad variant to test detection of degraded yield."
     ),
     (
         "`dnl_max_lsb`'s N=40 sample set fails an Anderson-Darling "
