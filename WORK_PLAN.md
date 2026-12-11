@@ -1,7 +1,7 @@
 # Work Plan
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-08T01:26:12Z (snapshot; compare against live labels)_
+_Generated: 2026-12-10T19:57:31Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -29,13 +29,12 @@ _None._
 - **#811**: Re-run multi-corner/MC sim records via klt sim under open_pdks f6eeac7 as superseding records (#709 split)
 - **#1014**: T1 item 5 (analog): cite spec_row-tagged klt sim envelopes for the ratified analog rows as a 5.analog manifest entry *(held)*
 - **#1021**: T1 item 5 (analog): grade V_REF, LSB and sampling cap as full ratified claims, not just top-plate voltages
-- **#1262**: Reconcile sky130 MiM capacitance and mismatch models for the ratified CDAC plate
 
 ## Ready
 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-- **#1262**: Reconcile sky130 MiM capacitance and mismatch models for the ratified CDAC plate
+_None._
 
 ## Issues with Open PRs (Not Dispatchable)
 
@@ -61,14 +60,14 @@ Issues currently being built (`loom:building`).
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#1049**: Record CDAC stimulus and transfer checks and declare three spec coverage gaps *(held)*
+_None._
 
 ## Approved (Awaiting Merge)
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
 - **#798**: sim: re-mint digital-partition campaign for met2 re-routed sar_sequencer
-- **#1260**: chore(loom): resync installed Loom to v0.20.108
+- **#842**: docs(spec): state PDK-sourced absolute limits in DR-026 and report them in the proposal — closes #834
 
 ## Proposed
 
@@ -91,7 +90,6 @@ Issues carrying `loom:curated`.
 - **#1118**: CDAC MC deck: bit weights omit the card's mult parameter; re-derive DR-027 sizing (from PR #1036 EE review) *(curated)*
 - **#1213**: Verify the differential input reference in the embedded comparator AC noise bench *(curated)* *(held)*
 - **#1215**: Preserve earlier simulation reports when a stale-report fingerprint repeats *(curated)* *(held)*
-- **#1262**: Reconcile sky130 MiM capacitance and mismatch models for the ratified CDAC plate *(curated)*
 
 ## Proposed (Architect / Hermit)
 
@@ -111,13 +109,13 @@ Issues carrying `loom:curated`.
 |------|-------|
 | Operator merge-risk holds | 0 |
 | Very important | 1 |
-| Important | 12 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 1 |
+| Important | 11 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
 | In Progress (`loom:building`) | 7 |
 | Held, no other bucket | 19 |
-| PRs awaiting review | 1 |
+| PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 2 |
-| Curated | 18 |
+| Curated | 17 |
 | Architect / Hermit proposals | 5 |
 | Active epics | 1 |
 <!-- guide:plan-body:end -->

@@ -102,6 +102,8 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 CHIPALOOZA_DIR = REPO_ROOT / "docs" / "chipalooza"
+sys.path.insert(0, str(REPO_ROOT / "sim"))
+from harness.corners import RATIFIED_PROCESS_CORNERS, oat_grid, parse_corner_id
 
 # Top-level directories whose paths this repo owns, and can therefore resolve.
 # A reference whose first segment is not one of these belongs to some other
@@ -1046,6 +1048,23 @@ LIBERTY_CORNER_ID_RE = re.compile(
     r"(?P<process>tt|ss|ff|sf|fs)_(?P<temp>n?\d+)C_(?P<supply>\d+v\d+)"
 )
 
+# The top-plate runner's header lists requested IDs, including incomplete runs.
+# Only the numeric rows in its per-corner summary are completed measurements.
+TOP_PLATE_TABLE_RE = re.compile(
+    r"^\| corner \| C_u \(fF\) \| C_par mean \(fF\) \|[^\n]*\n"
+    r"(?P<rows>(?:\|[^\n]*(?:\n|$))+)",
+    re.MULTILINE,
+)
+SAMPLING_MATRIX_RE = re.compile(
+    r"^- \*\*(?:Corner matrix run|Corner/point matrix)\*\*: (?P<body>[^\n]*)",
+    re.MULTILINE,
+)
+SAMPLING_TABLE_RE = re.compile(
+    r"^(?P<header>\| Point \| (?:Code \| )?Corner \| VINP \| VINN \|[^\n]*)\n"
+    r"(?P<rows>(?:\|[^\n]*(?:\n|$))+)",
+    re.MULTILINE,
+)
+
 # What the census renders when every cited record declares the full grid --
 # i.e. when the blanket sentence this check exists for would be true. Spelled
 # out rather than left as an empty clause, so the true case is a statement
@@ -1065,10 +1084,12 @@ CORNER_GRID_CENSUS_RE = re.compile(
     r"of the \*\*(?P<pairs>\d+)\*\* \(spec row, `sim/` record\) citation pairs "
     r"in Section 4's table, \*\*(?P<full>\d+)\*\* name a record that declares "
     r"the full \*\*(?P<points>\d+)\*\*-point grid, \*\*(?P<subset>\d+)\*\* name "
-    r"one that declares a smaller PVT point set, and \*\*(?P<unstated>\d+)\*\* "
+    r"one whose declared points omit at least one grid point, and \*\*(?P<unstated>\d+)\*\* "
     r"name one that declares no PVT point set of its own: (?P<records>"
     + re.escape(CORNER_GRID_NONE)
-    + r"|(?:" + _CORNER_GRID_ENTRY + r"(?:, )?)+)\."
+    + r"|(?:"
+    + _CORNER_GRID_ENTRY
+    + r"(?:, )?)+)\."
 )
 
 # One record inside that sentence's exception clause: the record it names and
@@ -5000,10 +5021,33 @@ def stated_corner_grid(text: str) -> dict | None:
     }
 
 
+def _sampling_table_points(
+    record: str, table: re.Match
+) -> list[tuple[str, float, float]]:
+    """The sampling benches vary process and input, at fixed temperature and supply."""
+    header = SAMPLING_MATRIX_RE.search(record)
+    if header is None:
+        return []
+    conditions = {
+        (float(point["temp"]), float(point["supply"]))
+        for point in RECORD_CORNER_TRIPLE_RE.finditer(header["body"])
+    }
+    if len(conditions) != 1:
+        return []
+    temp, supply = conditions.pop()
+    column = _row_cells(table["header"]).index("Corner")
+    points = []
+    for row in table["rows"].splitlines():
+        cells = _row_cells(row)
+        if len(cells) > column and cells[column] in RATIFIED_PROCESS_CORNERS:
+            points.append((cells[column], temp, supply))
+    return points
+
+
 def declared_pvt_points(record: str) -> dict | None:
     """The PVT point set a `sim/` record declares for itself, or None.
 
-    Read the record's own corner matrix, statistical point or Liberty results.
+    Read the record's own corner declaration or measured results.
     A derived record may inherit its inputs' coverage and declare none itself.
     """
     matrix = RECORD_CORNER_MATRIX_RE.search(record)
@@ -5047,11 +5091,25 @@ def declared_pvt_points(record: str) -> dict | None:
                             float(corner["supply"].replace("v", ".")),
                         )
                     )
-    if not triples:
+    sampling = SAMPLING_TABLE_RE.search(record)
+    if sampling is not None:
+        triples.extend(_sampling_table_points(record, sampling))
+
+    top_plate = TOP_PLATE_TABLE_RE.search(record)
+    if top_plate is not None:
+        for row in top_plate["rows"].splitlines():
+            cells = _row_cells(row)
+            if len(cells) >= 2 and re.fullmatch(r"\d+(?:\.\d+)?", cells[1]):
+                try:
+                    triples.append(parse_corner_id(cells[0].strip("`")))
+                except ValueError:
+                    continue
+    if not triples and top_plate is None:
         return None
-    points = sorted(set(triples))
+    points = set(triples)
     return {
         "points": len(points),
+        "coordinates": points,
         "process": tuple(sorted({point[0] for point in points})),
         "temps": tuple(sorted({point[1] for point in points})),
         "supplies": tuple(sorted({point[2] for point in points})),
@@ -5085,20 +5143,30 @@ def corner_grid_census(text: str) -> dict | None:
     }
     counts = {"full": 0, "subset": 0, "unstated": 0}
     records: dict[str, int | None] = {}
+    # DR-003 centers the one-at-a-time grid on TT, 27 °C and 1.80 V.
+    required = set(
+        oat_grid("tt", 27.0, 1.8, grid["process"], grid["temps"], grid["supplies"])
+    )
     for _line, block, stamp in pairs:
         body = _sim_record_text(block, stamp)
         declared = declared_pvt_points(body) if body is not None else None
         path = f"sim/{block}/records/{stamp}.md"
-        if declared is not None and (
-            declared["points"] == grid["points"]
-            and declared["process"] == grid["process"]
-            and declared["temps"] == grid["temps"]
-            and declared["supplies"] == grid["supplies"]
-        ):
+        if declared is None:
+            counts["unstated"] += 1
+            records[path] = None
+            continue
+        if "coordinates" in declared:
+            covers_grid = required <= declared["coordinates"]
+        else:
+            covers_grid = all(
+                declared[key] == grid[key]
+                for key in ("points", "process", "temps", "supplies")
+            )
+        if covers_grid:
             counts["full"] += 1
             continue
-        counts["subset" if declared is not None else "unstated"] += 1
-        records[path] = declared["points"] if declared is not None else None
+        counts["subset"] += 1
+        records[path] = declared["points"]
     return {
         "pairs": len(pairs),
         "points": grid["points"],
@@ -5129,8 +5197,8 @@ def corner_grid_sentence(census: dict) -> str:
         f"of the **{census['pairs']}** (spec row, `sim/` record) citation pairs "
         f"in Section 4's table, **{census['full']}** name a record that "
         f"declares the full **{census['points']}**-point grid, "
-        f"**{census['subset']}** name one that declares a smaller PVT point "
-        f"set, and **{census['unstated']}** name one that declares no PVT "
+        f"**{census['subset']}** name one whose declared points omit at least one grid point, "
+        f"and **{census['unstated']}** name one that declares no PVT "
         f"point set of its own: {records}."
     )
 
