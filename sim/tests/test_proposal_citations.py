@@ -5287,8 +5287,8 @@ class TestCornerGridCensus(unittest.TestCase):
         return (
             f"of the **{pairs}** (spec row, `sim/` record) citation pairs in "
             f"Section 4's table, **{full}** name a record that declares the "
-            f"full **{points}**-point grid, **{subset}** name one that "
-            f"declares a smaller PVT point set, and **{unstated}** name one "
+            f"full **{points}**-point grid, **{subset}** name one "
+            f"whose declared points omit at least one grid point, and **{unstated}** name one "
             f"that declares no PVT point set of its own: {rendered}.\n"
         )
 
@@ -5353,6 +5353,12 @@ class TestCornerGridCensus(unittest.TestCase):
                     checker.declared_pvt_points(record),
                     {
                         "points": 4,
+                        "coordinates": {
+                            ("tt", 25.0, 1.8),
+                            ("tt", 100.0, 1.8),
+                            ("ss", 100.0, 1.6),
+                            ("ff", -40.0, 1.95),
+                        },
                         "process": ("ff", "ss", "tt"),
                         "temps": (-40.0, 25.0, 100.0),
                         "supplies": (1.6, 1.8, 1.95),
@@ -5373,6 +5379,55 @@ class TestCornerGridCensus(unittest.TestCase):
             [("sim/digital-sta/records/20261029-185629-5bb0e1e-sdf.md", None)],
             census,
         )
+
+    def test_top_plate_sweep_must_cover_each_ratified_point(self):
+        ids = [f"{process}_27c_1.80v" for process in self.PROCESS]
+        ids += ["tt_-40c_1.80v", "tt_125c_1.80v", "tt_27c_1.62v", "tt_27c_1.98v"]
+        ids += [f"{rc}_27c_1.80v" for rc in ("ll", "hh", "hl", "lh")]
+        path = f"sim/top-plate-cpar/records/{self.FULL}.md"
+        body = spec_table(f"| Gain error | — | DRAFT | Informational | `{path}` |")
+        for missing in (False, True):
+            with self.subTest(missing=missing):
+                completed = len(ids) - int(missing)
+                rows = []
+                for cid in ids:
+                    value = (
+                        "INCOMPLETE" if missing and cid == "tt_27c_1.62v" else "8.405"
+                    )
+                    rows.append(f"| `{cid}` | {value} | |")
+                record = (
+                    f"- **Corners**: {completed}/{len(ids)} complete: {', '.join(ids)}\n\n"
+                    "| corner | C_u (fF) | C_par mean (fF) |\n|---|---|---|\n"
+                    + "\n".join(rows)
+                )
+                self.tree.add_sim_record("top-plate-cpar", self.FULL, corners=record)
+                census = checker.corner_grid_census(body + "\n" + self.GRID)
+                self.assertEqual(census["full"], int(not missing))
+                self.assertEqual(
+                    census["records"], [(path, completed)] if missing else []
+                )
+
+    def test_sampling_point_tables_count_pvt_once_per_process(self):
+        frontend = """\
+| Point | Corner | VINP | VINN |
+|---|---|---|---|
+| a | tt | 0.2 | 1.6 |
+| b | tt | 1.6 | 0.2 |"""
+        handoff = """\
+| Point | Code | Corner | VINP | VINN |
+|---|---|---|---|---|
+| a | one | tt | 0.2 | 1.6 |
+| a | alt | tt | 0.2 | 1.6 |
+| b | one | ss | 1.6 | 0.2 |"""
+        for header, rows, expected in (
+            ("Corner matrix run", frontend, {("tt", 27.0, 1.8)}),
+            ("Corner/point matrix", handoff, {("tt", 27.0, 1.8), ("ss", 27.0, 1.8)}),
+        ):
+            with self.subTest(header=header):
+                record = f"- **{header}**: test points at tt/27C/1.8V\n\n{rows}"
+                self.assertEqual(
+                    checker.declared_pvt_points(record)["coordinates"], expected
+                )
 
     def test_census_of_a_known_table_is_computed_per_row_record_pair(self):
         census = checker.corner_grid_census(self._body())

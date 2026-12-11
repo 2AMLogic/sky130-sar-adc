@@ -1295,10 +1295,7 @@ by weakening the claim instead of stating the exceptions.
    the grid sentence existing, so deleting the inconvenient numbers is not a
    way to keep the blanket claim.
 
-**Three record shapes, all of them real.** A record declares its PVT points
-in one of three forms, and keying on only the first would misreport five
-records that *do* declare a single nominal point as declaring nothing -- in a
-check whose whole subject is overstatement:
+The checker reads PVT coverage from the following declarations and result tables.
 
 - `- **Corner matrix run**: process=[...], temperature_c=[...],
   supply_v=[...] (9 points, ...)`, written by
@@ -1306,13 +1303,20 @@ check whose whole subject is overstatement:
 - `- **Point/corner matrix**: `tt`/27C/1.8V only ...`, the mechanism-budget
   drivers' line;
 - `... PVT point process=tt temp=27.0C supply=1.8V`, inside the Monte Carlo
-  drivers' **Statistical convention** line -- stated there because the axis
-  those campaigns sample is mismatch, not PVT.
+  drivers' **Statistical convention** line.
+- The Liberty corner column in the digital macro results tables. Repeated
+  runs of the same corner count once.
+- The process column in the sampling front-end and CDAC handoff test-point
+  tables, using the temperature and supply in the record's matrix header.
+- The top-plate capacitance summary. Each numeric unit-capacitance row
+  identifies a completed corner. The sweep header also lists requested
+  corners whose results may be incomplete.
 
-A record matching none of the three declares no PVT point set of its own,
-which is a real answer rather than a parse failure: `sim/enob-estimate/`
-runs no ngspice at all and inherits its binding corner from the records it
-composes.
+For records with individual coordinates, the checker looks for every
+ratified process, temperature and supply combination in the one-at-a-time
+grid. A sweep can cover all nine and include additional capacitor corners.
+A record with no recognized declaration has no point count in the census.
+For example, the ENOB estimate inherits its inputs' coverage.
 
 **First live firing, and what it establishes about the census's unit
 (2026-09-25, issue #417).** The check failed on `main` inside two minutes of
