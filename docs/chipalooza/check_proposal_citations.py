@@ -1940,9 +1940,61 @@ def _pex_source_stamp(block: str, stamp: str) -> str | None:
     return match.group("stamp")
 
 
+RECORD_STAMP = STAMP + r"(?:-[a-z][a-z0-9-]*)?"
+RECORD_SUPERSEDES_LINE_RE = re.compile(
+    r"^\s*-\s*\*\*Supersedes\*\*:\s*(.+)$", re.MULTILINE
+)
+_SUPERSEDES_PREFIX = r"(?:(?:\.\./)*(?:sim/[A-Za-z0-9._-]+/)?records/)?"
+RECORD_SUPERSEDES_TARGET_RE = re.compile(
+    r"^(?:"
+    r"`?" + _SUPERSEDES_PREFIX + r"(?P<bare>" + RECORD_STAMP + r")(?:\.md)?`?"
+    r"|\[[^\]]*\]\(" + _SUPERSEDES_PREFIX + r"(?P<link>" + RECORD_STAMP + r")\.md\)"
+    r")(?=$|[\s,;.)\u2014\u2013-])"
+)
+
+
+def _sim_supersedes_graph(block: str) -> dict[str, set[str]]:
+    records_dir = REPO_ROOT / "sim" / block / "records"
+    if not records_dir.is_dir():
+        return {}
+    graph: dict[str, set[str]] = {}
+    for path in sorted(records_dir.glob("*.md")):
+        stamp = path.stem
+        match = RECORD_SUPERSEDES_LINE_RE.search(path.read_text(errors="replace"))
+        if match is None:
+            continue
+        target_match = RECORD_SUPERSEDES_TARGET_RE.match(match.group(1).strip())
+        if target_match is None:
+            continue
+        target = target_match.group("bare") or target_match.group("link")
+        if target and target != stamp:
+            graph.setdefault(target, set()).add(stamp)
+    return graph
+
+
+def _terminal_superseding_stamps(stamp: str, graph: dict[str, set[str]]) -> set[str]:
+    if stamp not in graph:
+        return set()
+    visited = {stamp}
+    stack = list(graph[stamp])
+    terminals: set[str] = set()
+    while stack:
+        cur = stack.pop()
+        if cur in visited:
+            continue
+        visited.add(cur)
+        nxt = graph.get(cur)
+        if not nxt:
+            terminals.add(cur)
+        else:
+            stack.extend(nxt)
+    return terminals
+
+
 def check_spec_table_freshness(doc: Path, text: str) -> list[str]:
     """Check 3: every Section 4 verdict row cites current evidence."""
     misses = []
+    supersedes_graphs: dict[str, dict[str, set[str]]] = {}
     for line_number, row in spec_table_rows(text):
         cited_stamps: dict[tuple[str, str], set[str]] = {}
         for cite in EVIDENCE_PATH_RE.finditer(row):
@@ -1951,19 +2003,43 @@ def check_spec_table_freshness(doc: Path, text: str) -> list[str]:
         parameter = row.strip("|").split("|")[0].strip().replace("**", "")
         for (top, block), stamps in sorted(cited_stamps.items()):
             current = _pointer_stamp(top, block)
-            if current is None or current in stamps:
-                continue
-            if top == "layout" and any(
-                _pex_source_stamp(block, s) == current for s in stamps
+            latest_missed = False
+            if (
+                current is not None
+                and current not in stamps
+                and not (
+                    top == "layout"
+                    and any(_pex_source_stamp(block, s) == current for s in stamps)
+                )
             ):
-                continue
-            misses.append(
-                f"{doc.name}:{line_number}: spec row \"{parameter}\" cites "
-                f"`{top}/{block}/` only at superseded record(s) "
-                f"{', '.join('`' + s + '`' for s in sorted(stamps))} -- that "
-                f"flow's current "
-                f"{POINTER_DIR_BY_TOP_LEVEL[top]}/LATEST is `{current}`"
-            )
+                latest_missed = True
+                misses.append(
+                    f'{doc.name}:{line_number}: spec row "{parameter}" cites '
+                    f"`{top}/{block}/` only at superseded record(s) "
+                    f"{', '.join('`' + s + '`' for s in sorted(stamps))} -- that "
+                    f"flow's current "
+                    f"{POINTER_DIR_BY_TOP_LEVEL[top]}/LATEST is `{current}`"
+                )
+            if top == "sim":
+                if block not in supersedes_graphs:
+                    supersedes_graphs[block] = _sim_supersedes_graph(block)
+                graph = supersedes_graphs[block]
+                missing_by_terminal: dict[str, set[str]] = {}
+                for stamp in sorted(stamps):
+                    terminals = _terminal_superseding_stamps(stamp, graph)
+                    if not terminals or (terminals & stamps):
+                        continue
+                    for terminal in sorted(terminals):
+                        if latest_missed and terminal == current:
+                            continue
+                        missing_by_terminal.setdefault(terminal, set()).add(stamp)
+                for terminal, superseded in sorted(missing_by_terminal.items()):
+                    misses.append(
+                        f'{doc.name}:{line_number}: spec row "{parameter}" cites '
+                        f"`sim/{block}/` record(s) "
+                        f"{', '.join('`' + s + '`' for s in sorted(superseded))} "
+                        f"without citing superseding record `{terminal}`"
+                    )
     return misses
 
 

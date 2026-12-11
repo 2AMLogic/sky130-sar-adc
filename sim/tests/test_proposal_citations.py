@@ -120,6 +120,7 @@ class FixtureTree:
         excursion_dut: str = "a" * 64,
         excursion_undecoupled: bool = True,
         excursion_prose: str = "",
+        supersedes: str | None = None,
     ):
         records = self.root / "sim" / campaign / "records"
         records.mkdir(parents=True, exist_ok=True)
@@ -267,6 +268,8 @@ class FixtureTree:
                 body += f"| `{corner}` |" + " 2.097 |" * len(power_terms)
                 body += f" {total:.3f} |\n"
             body += "\n## Findings\n\n- fixture\n"
+        if supersedes is not None:
+            body += f"\n- **Supersedes**: {supersedes}\n"
         (records / f"{stamp}.md").write_text(body)
         if latest:
             (records / "LATEST").write_text(f"{stamp}.md\n")
@@ -917,6 +920,136 @@ class TestSpecTableFreshness(unittest.TestCase):
                 envelope.unlink()
                 self.assertTrue(self.tree.check(body))
                 envelope.write_text(original)
+
+    def _sim_row(self, parameter: str, campaign: str, *stamps: str) -> str:
+        cites = " ".join(
+            f"[`sim/{campaign}/records/{s}.md`](../../sim/{campaign}/records/{s}.md)"
+            for s in stamps
+        )
+        return f"| {parameter} | target | DRAFT | informational | {cites} |"
+
+    def test_superseded_sim_record_in_pointerless_flow_is_reported(self):
+        old = "20260925-050027-0259924"
+        new = "20261106-190623-7bdf8c4"
+        for field in (
+            old,
+            f"`{old}` (metadata correction)",
+            f"[`records/{old}.md`]({old}.md) -- re-run under new PDK",
+        ):
+            with self.subTest(field=field):
+                tree = FixtureTree(self)
+                tree.add_sim_record("comparator-decision", old)
+                tree.add_sim_record("comparator-decision", new, supersedes=field)
+                stale = spec_table(
+                    self._sim_row("Comparator metric", "comparator-decision", old)
+                )
+                misses = tree.check(stale)
+                self.assertEqual(len(misses), 1, misses)
+                self.assertIn('spec row "Comparator metric"', misses[0])
+                self.assertIn(old, misses[0])
+                self.assertIn(new, misses[0])
+                current = spec_table(
+                    self._sim_row("Comparator metric", "comparator-decision", old, new)
+                )
+                self.assertEqual(tree.check(current), [])
+
+    def test_transitive_sim_supersedes_chain_reports_terminal_record(self):
+        first = "20260924-041815-afcb1b5"
+        second = "20260925-050027-0259924"
+        third = "20261106-190623-7bdf8c4"
+        self.tree.add_sim_record("comparator-decision", first)
+        self.tree.add_sim_record("comparator-decision", second, supersedes=first)
+        self.tree.add_sim_record("comparator-decision", third, supersedes=second)
+        misses = self.tree.check(
+            spec_table(
+                self._sim_row("Comparator metric", "comparator-decision", first, second)
+            )
+        )
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn(third, misses[0])
+        self.assertEqual(
+            self.tree.check(
+                spec_table(
+                    self._sim_row(
+                        "Comparator metric", "comparator-decision", first, second, third
+                    )
+                )
+            ),
+            [],
+        )
+
+    def test_superseded_sim_subchain_in_pointered_flow_is_reported(self):
+        dc_latest = "20261011-112119-188e94c"
+        sine_old = "20261011-110009-320dbc6"
+        sine_new = "20261106-193045-7bdf8c4"
+        self.tree.add_sim_record("full-conversion-transient", dc_latest, latest=True)
+        self.tree.add_sim_record("full-conversion-transient", sine_old)
+        self.tree.add_sim_record(
+            "full-conversion-transient", sine_new, supersedes=sine_old
+        )
+        stale = spec_table(
+            self._sim_row("ENOB", "full-conversion-transient", dc_latest, sine_old)
+        )
+        misses = self.tree.check(stale)
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn(sine_new, misses[0])
+        current = spec_table(
+            self._sim_row(
+                "ENOB", "full-conversion-transient", dc_latest, sine_old, sine_new
+            )
+        )
+        self.assertEqual(self.tree.check(current), [])
+
+    def test_supersedes_prose_mentions_do_not_mark_unrelated_records_superseded(self):
+        old = "20260905-201703-f012255"
+        new = "20260908-074408-80df05e"
+        unrelated = "20260907-052526-f589273"
+        self.tree.add_sim_record("vcm-drive-budget", old)
+        self.tree.add_sim_record("vcm-drive-budget", unrelated)
+        self.tree.add_sim_record(
+            "vcm-drive-budget",
+            new,
+            supersedes=(
+                f"[`records/{old}.md`]({old}.md) -- unrelated record "
+                f"({unrelated}) is not superseded by this record"
+            ),
+        )
+        self.assertEqual(
+            self.tree.check(
+                spec_table(self._sim_row("Sample rate", "vcm-drive-budget", unrelated))
+            ),
+            [],
+        )
+        misses = self.tree.check(
+            spec_table(self._sim_row("Sample rate", "vcm-drive-budget", old))
+        )
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn(new, misses[0])
+
+    def test_pointered_flow_does_not_duplicate_miss_when_latest_is_superseder(self):
+        old = "20260906-211700-00d26af"
+        new = "20260908-051436-6ccd72d"
+        self.tree.add_sim_record("sampling-acquisition-settling", old)
+        self.tree.add_sim_record(
+            "sampling-acquisition-settling", new, latest=True, supersedes=old
+        )
+        misses = self.tree.check(
+            spec_table(
+                self._sim_row("Sample rate", "sampling-acquisition-settling", old)
+            )
+        )
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn(new, misses[0])
+
+    def test_supersedes_cycle_terminates_cleanly(self):
+        first = "20260906-000001-aaaaaaa"
+        second = "20260906-000002-bbbbbbb"
+        self.tree.add_sim_record("cycle-demo", first, supersedes=second)
+        self.tree.add_sim_record("cycle-demo", second, supersedes=first)
+        self.assertEqual(
+            self.tree.check(spec_table(self._sim_row("Row", "cycle-demo", first))),
+            [],
+        )
 
 
 class TestPointerClaims(unittest.TestCase):

@@ -116,12 +116,20 @@ This is the load-bearing check. In the Section 4 spec table, each row is one
 graded verdict, and each row must cite the *current* evidence for every flow
 it draws on: for each `layout/<block>/` or `sim/<campaign>/` flow a row
 cites, at least one of that row's cited record stamps must be what the flow's
-own `LATEST` pointer resolves to. A row may additionally cite superseded
+own `LATEST` pointer resolves to (or, for a layout PEX report, a report whose
+extracted GDS matches that current layout report's `drc.json` input). For every
+cited `sim/<campaign>/records/<stamp>.md` record, check 3 also follows leading
+`- **Supersedes**:` links within that campaign's `records/` directory and
+requires the row to cite the terminal superseding record when one exists. This
+covers both pointerless campaigns (such as `sim/comparator-decision`,
+`sim/cdac-array-transfer`, and `sim/sampling-frontend`) and distinct sub-chains
+inside pointered campaigns (such as the coherent-sine pilot under
+`sim/full-conversion-transient`). A row may additionally cite superseded
 records (this document's style is to keep the supersession trail visible, and
 that is not a defect) -- what it may not do is cite *only* superseded ones,
 which is exactly the drift PR #239, #242, #276 and #282 each had to correct
-after the fact. Flows with no `LATEST` pointer are skipped: there is nothing
-to be stale against.
+after the fact. Pointerless flows still have no `LATEST` pointer to catch new
+distinct-claim records or re-runs that leave `Supersedes` unset (`(none)`).
 
 ### Check 4 -- pointer freshness (`check_pointer_claims`)
 
@@ -719,11 +727,13 @@ same shape can arise in any campaign whose records answer more than one
 question. Making the uncovered set visible is the honest gate; making it
 empty by fiat is not.
 
-**What this check deliberately does NOT cover.** It says nothing about
-whether an ungraded citation is *stale* -- it cannot, which is the point:
-that judgement is exactly what no pointer file exists to make. A green check
-18 says "the table's ungraded set is the size and membership this document
-states", not "every citation in the table is current".
+**What this check deliberately does NOT cover.** It tracks `LATEST`-pointer
+coverage, not `Supersedes`-chain coverage. Check 3 follows explicit leading
+`- **Supersedes**:` links on every `sim/` campaign even without a `LATEST`
+pointer, but pointerless flows still have no pointer to detect a new
+distinct-claim record or a re-run whose `Supersedes` field is `(none)`. A green
+check 18 says "the table's pointerless set is the size and membership this
+document states", not "every unlinked re-run in those flows has been cited".
 
 ### Check 19 -- Section 5 bench-plan interface parity (`check_test_plan_ports`)
 
