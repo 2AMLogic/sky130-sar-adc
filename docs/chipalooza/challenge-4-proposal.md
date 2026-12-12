@@ -8600,30 +8600,25 @@ tracker already owns.
     request #1121 merges, the citation gate fails on them until this item is
     rewritten to what the tree then holds.
 
-20. **Four open issues are parked on the pull requests of items 16 and 18,
-    each linked from that pull request's own thread, and at the heads those
-    items record each branch has already moved on what its follow-ups
-    reported (added 2026-12-05, issue #121).** Items 15 to 19 record the five
-    open pull requests that carry a proposed decision record. By park record,
-    two of the five have follow-up issues parked on the pull request itself:
-    three on #842 (item 16) and one on #1049 (item 18). The others are already
-    named here: #1122 is parked on #1121 and item 19 records it, #1031 and
-    #1032 are parked on #1016, the issue behind #1036, and §4's INL / DNL row
-    names them, and nothing is parked on #1219. Until this update no passage
-    of this document named #844, #1050, #1197 or #1051. Each of the four is
-    open, labeled `loom:blocked` and nothing else, and parked by its Curator
-    with its pull request named as the blocker. None carries `loom:operator`,
-    so what items 16 and 18 say of the `loom:operator` issues stands. On
-    2026-12-05 none of
-    the four had a subject on `main`: `spec/decision-records/` held no
-    `DR-026` file, `spec/target-spec.md` had no absolute-limits section, and
-    the `_comment` block of `sim/spec-coverage.json` still has 38 lines and no
-    `ratified-gap` entry. PR #842 (`e798a131`, 2026-12-11) has since landed
-    `DR-026` and `spec/target-spec.md`'s absolute-limits section on `main`,
-    and two of the three #842 follow-ups (#1197 and #1050) have closed (see
-    item 24). What follows is each issue's own statement of what
-    it reported, then what the branch held at the head read on 2026-12-05,
-    not adopted as a finding of this document.
+20. **Four follow-up issues were parked on #842 and #1049 on 2026-12-05
+    (items 16 and 18, issue #121).** At the heads those items record, each
+    branch had already moved on what its follow-ups reported. Items 15 to 19
+    record the five pull requests that carried a proposed decision record on
+    2026-12-05. The park records named three follow-ups on #842 (#844, #1050,
+    and #1197) and one on #1049 (#1051). Each was linked from its pull request
+    thread and carried only `loom:blocked`. Item 19 also records #1122 on
+    #1121, and §4's INL / DNL row names #1031 and #1032 on #1016, the issue
+    behind #1036. No issue was parked on #1219 at that snapshot.
+
+    On 2026-12-05 `spec/decision-records/` held no `DR-026` file,
+    `spec/target-spec.md` had no absolute-limits section, and the `_comment`
+    block of `sim/spec-coverage.json` had 38 lines and no `ratified-gap` entry.
+    PR #842 (`e798a131`, 2026-12-11) has since landed `DR-026` and
+    `spec/target-spec.md`'s absolute-limits section on `main`,
+    and two of its follow-ups (#1197 and #1050) had closed by 2026-12-12.
+    On that date #844 remained open with `loom:building` (see item 24), and
+    #1051 remained open and blocked on #1049. The entries below record each
+    issue's report and the contents of the branch head read on 2026-12-05.
 
     - **The three issues parked on #842, read live on 2026-12-05.**
       [#844](https://github.com/2AMLogic/sky130-sar-adc/issues/844), "DR-026:
@@ -8772,9 +8767,10 @@ tracker already owns.
       followed "owns closing the gap". On this tree the block has 38 lines,
       its `unbenched` entry is complete, and there is no `ratified-gap` entry
       to misplace.
-    - **Why no verdict in this document moves.** Nothing the four ask for has
-      reached `main`, and each is parked on a pull request that is unmerged;
-      #842 is in addition held for ratification (item 16). §2.2.2's row stays
+    - **Why no verdict in this document moves.** On 2026-12-05 the changes
+      requested by the four follow-ups were still off `main`. Both #842 and
+      #1049 were unmerged, and #842 was held for ratification (item 16).
+      After #842's merge and the two follow-up closures, §2.2.2's row stays
       **PARTIAL**, item 12(a) stays open, §4's `V_REF`, `LSB (differential)`
       and *Sampling cap (CDAC unit × array)* rows stay as item 18 records
       them, and no spec row is relaxed. Whether a branch's change answers the
@@ -8786,8 +8782,7 @@ tracker already owns.
 
     This item's sole "(not in this tree)" marker
     (`spec/decision-records/DR-026-absolute-maximum-ratings.md`) was removed
-    when PR #842 merged onto `main` (`e798a131`, 2026-12-11; see item 24), so
-    zero absence markers remain in this item.
+    when PR #842 merged onto `main` (`e798a131`, 2026-12-11; see item 24).
 
 21. **Items 15 and 19 describe heads both pull requests have left, and the
     125 °C disabled-control residual of item 19 now has its own issue

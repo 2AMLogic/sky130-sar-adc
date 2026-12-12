@@ -49,7 +49,12 @@ ITEM_MARKER_COUNT_RE = re.compile(
 )
 DOC_TOTAL_RE = re.compile(
     r'\*\*(?P<count>\d+)\*\*\s+"\(not\s+in\s+this\s+tree\)"\s+'
-    r"assertions?\s+remains?\s+across\s+this\s+document\b",
+    r"assertions?\s+remains?\s+across\s+this\s+document\b"
+    r"(?:\s*\((?P<breakdown>[^()]*)\))?",
+)
+BREAKDOWN_ENTRY_RE = re.compile(
+    r"(?P<count>\d+)\s+in\s+items?\s+"
+    r"(?P<items>\d+(?:(?:,\s*(?:and\s+)?|\s+and\s+)\d+)*)"
 )
 STALE_BRANCH_PHRASE_RE = re.compile(
     r"without\s+an\s+absence\s+marker\s+because\s+this\s+branch\s+carries\s+them\b",
@@ -134,14 +139,61 @@ def check_item_marker_counts(proposal_text: str) -> list[str]:
     return misses
 
 
-def check_document_marker_total(proposal_text: str) -> list[str]:
+def check_marker_breakdown(
+    breakdown: str | None, actual_counts: dict[int, int]
+) -> list[str]:
+    if not breakdown:
+        return ["Section 7 marker summary is missing its per-item breakdown"]
+
+    misses: list[str] = []
+    reported_items: set[int] = set()
+    # A comma followed by another count starts an entry. Commas between item
+    # numbers belong to the same entry, such as "0 in items 15, 16, and 20".
+    for entry in re.split(r";|,(?=\s*\d+\s+in\s+items?\b)", breakdown):
+        match = BREAKDOWN_ENTRY_RE.fullmatch(entry.strip())
+        if not match:
+            misses.append(
+                f"Section 7 marker summary has an invalid entry: {entry.strip()!r}"
+            )
+            continue
+
+        declared = int(match.group("count"))
+        for item in re.findall(r"\d+", match.group("items")):
+            item_num = int(item)
+            if item_num in reported_items:
+                misses.append(f"Section 7 marker summary repeats item {item_num}")
+                continue
+            reported_items.add(item_num)
+            actual = actual_counts.get(item_num)
+            if actual is None:
+                misses.append(f"Section 7 marker summary names unknown item {item_num}")
+            elif declared != actual:
+                misses.append(
+                    f"Section 7 marker summary for item {item_num}: declares "
+                    f"{declared}, but absent_claims() finds {actual}"
+                )
+
+    for item_num, actual in sorted(actual_counts.items()):
+        if actual and item_num not in reported_items:
+            misses.append(
+                f"Section 7 marker summary omits item {item_num}, "
+                f"where absent_claims() finds {actual}"
+            )
+    return misses
+
+
+def check_document_marker_summary(proposal_text: str) -> list[str]:
     misses: list[str] = []
     body = section_7_body(proposal_text)
     actual_total = len(checker.absent_claims(proposal_text))
+    actual_counts = {
+        num: len(checker.absent_claims(text))
+        for num, text in section_7_items(proposal_text).items()
+    }
     breakdown = ", ".join(
         f"item {num}: {count}"
-        for num, text in sorted(section_7_items(proposal_text).items())
-        if (count := len(checker.absent_claims(text))) > 0
+        for num, count in sorted(actual_counts.items())
+        if count > 0
     )
     matches = list(DOC_TOTAL_RE.finditer(body))
     if not matches:
@@ -159,6 +211,7 @@ def check_document_marker_total(proposal_text: str) -> list[str]:
                 f"remain across this document, but absent_claims() finds "
                 f"{actual_total} ({breakdown or 'none'})"
             )
+        misses.extend(check_marker_breakdown(match.group("breakdown"), actual_counts))
     return misses
 
 
@@ -192,7 +245,7 @@ def check_present_tense_dr_absences(proposal_text: str, repo_root: Path) -> list
 def check_all(proposal_text: str, repo_root: Path) -> list[str]:
     return (
         check_item_marker_counts(proposal_text)
-        + check_document_marker_total(proposal_text)
+        + check_document_marker_summary(proposal_text)
         + check_stale_branch_phrasing(proposal_text)
         + check_present_tense_dr_absences(proposal_text, repo_root)
     )
@@ -226,12 +279,20 @@ class TestProposalAbsentMarkers(unittest.TestCase):
             "\n"
             '    The one "(not in this tree)" marker is deliberate.\n'
             "\n"
+            "18. **Second item.** Paths `spec/decision-records/DR-030-example.md` "
+            "(not in this tree) and `spec/decision-records/DR-031-example.md` "
+            "(not in this tree).\n"
+            "\n"
+            "20. **Merged item.** Its path is now in the tree.\n"
+            "\n"
             "22. **Historical merge note.** Item 21 says this tree's "
             "`spec/decision-records/` holds no `DR-029` file. Each was true "
             "when written.\n"
             "\n"
-            "24. **Reconciliation.** **1** "
-            '"(not in this tree)" assertion remains across this document.\n'
+            "24. **Reconciliation.** **3** "
+            '"(not in this tree)" assertions remain across this document '
+            "(1 in item 17, 2 in item 18; 0 in items 20, 22,\n"
+            "    and 24).\n"
             "\n"
             "## 8. Licensing\n"
         )
@@ -290,18 +351,40 @@ class TestProposalAbsentMarkers(unittest.TestCase):
         )
 
     def test_document_total_mismatch_fails(self) -> None:
-        bad = self._valid_doc().replace("**1**", "**34**")
-        misses = check_document_marker_total(bad)
+        bad = self._valid_doc().replace("**3**", "**34**")
+        misses = check_document_marker_summary(bad)
         self.assertEqual(len(misses), 1, misses)
         self.assertIn("**34**", misses[0])
-        self.assertIn("finds 1", misses[0])
+        self.assertIn("finds 3", misses[0])
+
+    def test_wrong_breakdown_fails_even_when_document_total_is_correct(self) -> None:
+        bad = self._valid_doc().replace(
+            "1 in item 17, 2 in item 18", "2 in item 17, 1 in item 18"
+        )
+        misses = check_all(bad, self.root)
+        self.assertEqual(len(misses), 2, misses)
+        self.assertIn("item 17: declares 2", misses[0])
+        self.assertIn("item 18: declares 1", misses[1])
+
+    def test_grouped_count_is_checked_for_each_item(self) -> None:
+        bad = self._valid_doc().replace("0 in items 20", "1 in items 20")
+        misses = check_all(bad, self.root)
+        self.assertEqual(len(misses), 3, misses)
+        for item_num, miss in zip((20, 22, 24), misses, strict=True):
+            self.assertIn(f"item {item_num}: declares 1", miss)
+
+    def test_omitted_nonzero_item_fails(self) -> None:
+        bad = self._valid_doc().replace(", 2 in item 18", "")
+        misses = check_all(bad, self.root)
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn("omits item 18", misses[0])
 
     def test_missing_or_commented_document_total_fails(self) -> None:
         bad = self._valid_doc().replace(
-            '24. **Reconciliation.** **1** "(not in this tree)" assertion remains across this document.',
-            '<!-- **1** "(not in this tree)" assertion remains across this document -->',
+            '**3** "(not in this tree)" assertions remain across this document',
+            '<!-- **3** "(not in this tree)" assertions remain across this document -->',
         )
-        misses = check_document_marker_total(bad)
+        misses = check_document_marker_summary(bad)
         self.assertEqual(len(misses), 1, misses)
         self.assertIn("states no visible", misses[0])
 
