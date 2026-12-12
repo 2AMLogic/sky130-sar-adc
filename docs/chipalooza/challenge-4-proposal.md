@@ -259,8 +259,11 @@ opened genuinely new gaps that were invisible while the rules were unpublished
 are carried as §7 item 12 — and the first two as issues #834 and #835 — rather
 than folded into §4, because none of them is a spec row. Of those three, the
 plot-summary gap is the one this pass closes: #835's rendering step landed as
-§7 item 13, and item 12(b) now records it as closed; the absolute-limits gap
-(#834) and the mid-design ratification exposure stay open. The two conflicts
+§7 item 13, and item 12(b) now records it as closed; #834 has since closed via
+PR #842 (merged 2026-12-11, landing `DR-026`'s device model-validity bounds and
+drive windows in §4 and `spec/target-spec.md`), while ADC pin stress ratings,
+the remaining open rows in item 12(a) / item 24, and the mid-design
+ratification exposure stay open. The two conflicts
 §2.2.1 found are tracked as #836, routed to an operator.
 
 ### 2.2.3 Per-pad special requirements (added 2026-11-13): what `get-involved.html` asks for and `rules-4.html` does not
@@ -3160,7 +3163,9 @@ tracker already owns.
    supplied by the request. The repository’s pinned klt 0.6.0 ignored the
    hint and reported 66 errors. [Diagnostic and requests](../../spec/decision-records/DR-031-top-level-lvs-ground-join-hint.md#the-2026-12-10-diagnostic)
 
-   Issue #103 requires ratification of DR-031, completion of the layout pin
+   Issue #103 requires ratification of DR-031 (submitted for two-key
+   ratification in open PR #1272 after PR #1266 merged without triggering the
+   hold), completion of the layout pin
    work under #729, and a fresh extraction and LVS run on the pinned build
    that records the asserted join and a zero-error match. The brief also
    requires post-layout PVT results for the assembled ADC. [Final signoff on #103](https://github.com/2AMLogic/sky130-sar-adc/issues/103)
@@ -7738,7 +7743,10 @@ tracker already owns.
 
 12. **Three brief requirements that no spec row covers (added 2026-11-13,
     issue #121 criterion 4, second pass; detail in §2.2.2).** Each is tracked:
-    (a) #834 — **addressed in part, 2026-11-13; see below**, (b) #835 — closed by this pass, item 13 — (c) no
+    (a) #834 — **closed 2026-12-11 via PR #842 (`e798a131`), landing DR-026's
+    device model-validity bounds while ADC pin stress ratings and the
+    remaining open rows below stay open** (see also item 24 and follow-up #844
+    / PR #1275), (b) #835 — closed by this pass, item 13 — (c) no
     separate issue — it is a standing note on this document's own two DRAFT
     rows rather than a unit of work.
 
@@ -8006,9 +8014,10 @@ tracker already owns.
       "the conversion `sqrt(2) × inoise_total` in volts RMS". This document
       files nothing and decides nothing. It records where the question sits.
 
-    The two paths are cited without an absence marker because this branch
-    carries them. The passages above that describe a state "as `main` holds
-    it" are dated 2026-12-04 and describe the pre-merge position.
+    The two paths are cited without an absence marker because PR #1219 merged
+    them onto `main` (`4acf219f`, 2026-12-05; see item 22). The passages above
+    that describe a state "as `main` holds it" are dated 2026-12-04 and
+    describe the pre-merge position.
 
 16. **The absolute-limits gap in item 12(a) has a proposed record on a held
     pull request (added 2026-12-04, issue #121).** §2.2.2's content-list row
@@ -8101,11 +8110,11 @@ tracker already owns.
       of its drive windows. This document files nothing and decides nothing.
       It records where the question sits.
 
-    The two paths are cited without an absence marker because this branch
-    carries them. The passages above that describe the tree as having no
-    absolute-limits section, and the record and the new supply-impedance
-    record as absent, are dated 2026-12-04 and describe the pre-merge
-    position of `main`.
+    The two paths are cited without an absence marker because PR #842 merged
+    them onto `main` (`e798a131`, 2026-12-11; see item 24). The passages above
+    that describe the tree as having no absolute-limits section, and the
+    record and the new supply-impedance record as absent, are dated 2026-12-04
+    and describe the pre-merge position of `main`.
 
 17. **The "DR-027 candidate" of §4's Sample rate row is a proposed record on
     a pull request now with the operator (added 2026-12-04, issue #121).**
@@ -8246,9 +8255,10 @@ tracker already owns.
     `signoff/t1-report.json` already lists `v_ref`, `lsb` and `sampling_cap`
     under `declared_gaps` for item `5.analog` naming #1021. Until this update
     no passage of this document named #1021, its pull request or the proposed
-    decision record on that branch. This tree's `spec/decision-records/` holds
-    no `DR-026` file, so item 4's decision-record status readout is complete
-    as it stands.
+    decision record on that branch. On 2026-12-05 `spec/decision-records/`
+    held no `DR-026` file; PR #842 (`e798a131`, 2026-12-11; item 24) has since
+    landed `spec/decision-records/DR-026-absolute-maximum-ratings.md`, while
+    #1049's colliding `DR-026` file remains off `main`.
 
     - **The issue and its pull request, read live on 2026-12-05.**
       [#1021](https://github.com/2AMLogic/sky130-sar-adc/issues/1021), "T1
@@ -8291,21 +8301,23 @@ tracker already owns.
       *Sampling cap (CDAC unit × array)* from **MET** to **PARTIAL**, adding a
       `DR-026` line to item 4's decision-record status readout, and updating
       the check-18, check-25, check-26 and check-28 censuses.
-    - **The `DR-026` numbering collision with PR #842 (item 16).** Two open
-      pull requests each carry a different `proposed` record numbered
-      `DR-026`: #842 (item 16) carries
-      `spec/decision-records/DR-026-absolute-maximum-ratings.md`
-      (dated 2026-11-13), while #1049 carries
+    - **The `DR-026` numbering collision with PR #842 (item 16).** Two
+      pull requests each carried a different `proposed` record numbered
+      `DR-026`: #842 (item 16, merged `e798a131`, 2026-12-11; see item 24)
+      landed `spec/decision-records/DR-026-absolute-maximum-ratings.md`
+      (dated 2026-11-13), while #1049 still carries
       `spec/decision-records/DR-026-cdac-row-tolerance-decisions.md`
-      (not in this tree) (dated 2026-11-22). Neither file is on `main`, so the
-      citation gate's check 15 sees neither today. If both merge while still
-      `proposed`, two `DR-026` files sit under `spec/decision-records/`; check
-      15's bare-number rule fires only when same-numbered records disagree
-      about status, so it would not fire while both read `proposed`, and bare
-      `DR-026` references (including item 16's) would read as ambiguous until
-      one record is renumbered or each reference names its file. This document
-      renumbers nothing; it distinguishes the two files by path and records
-      the collision.
+      (not in this tree) (dated 2026-11-22).
+      `spec/decision-records/DR-026-absolute-maximum-ratings.md` is now on
+      `main` and listed in item 4's check-15 readout, while #1049's file
+      remains off `main`. If #1049 also merges while both read
+      `proposed`, two `DR-026` files will sit under `spec/decision-records/`;
+      check 15's bare-number rule fires only when same-numbered records
+      disagree about status, so it would not fire while both read `proposed`,
+      and bare `DR-026` references (including item 16's) would read as
+      ambiguous until #1049's record is renumbered or each reference names its
+      file. This document renumbers nothing; it distinguishes the two files by
+      path and records the collision.
     - **What the record and indexed replay claim.** These are their statements
       at `c0643d5d`, recorded with their source and not adopted as findings of
       this document. The record's Decided-by line states "merging the PR that
@@ -8393,9 +8405,11 @@ tracker already owns.
       renumbers nothing and decides nothing. It records where the question
       sits.
 
-    The eight "(not in this tree)" markers are deliberate. On the day either
-    pull request merges, the citation gate fails on the markers naming its
-    files until this item is rewritten to what the tree then holds.
+    The seven "(not in this tree)" markers are deliberate (updated from eight
+    after PR #842 merged `spec/decision-records/DR-026-absolute-maximum-ratings.md`
+    onto `main`; see item 24). On the day pull request #1049 merges, the
+    citation gate fails on the markers naming its files until this item is
+    rewritten to what the tree then holds.
 
 19. **The CDAC Monte Carlo deck weighting (`MF=` vs. `mult=`) and signoff
     withdrawal of the legacy `6.analog` yield envelopes sit in a proposed
@@ -8586,26 +8600,25 @@ tracker already owns.
     request #1121 merges, the citation gate fails on them until this item is
     rewritten to what the tree then holds.
 
-20. **Four open issues are parked on the pull requests of items 16 and 18,
-    each linked from that pull request's own thread, and at the heads those
-    items record each branch has already moved on what its follow-ups
-    reported (added 2026-12-05, issue #121).** Items 15 to 19 record the five
-    open pull requests that carry a proposed decision record. By park record,
-    two of the five have follow-up issues parked on the pull request itself:
-    three on #842 (item 16) and one on #1049 (item 18). The others are already
-    named here: #1122 is parked on #1121 and item 19 records it, #1031 and
-    #1032 are parked on #1016, the issue behind #1036, and §4's INL / DNL row
-    names them, and nothing is parked on #1219. Until this update no passage
-    of this document named #844, #1050, #1197 or #1051. Each of the four is
-    open, labeled `loom:blocked` and nothing else, and parked by its Curator
-    with its pull request named as the blocker. None carries `loom:operator`,
-    so what items 16 and 18 say of the `loom:operator` issues stands. None of
-    the four has a subject on this tree: `spec/decision-records/` holds no
-    `DR-026` file, `spec/target-spec.md` has no absolute-limits section, and
-    the `_comment` block of `sim/spec-coverage.json` has 38 lines and no
-    `ratified-gap` entry. What follows is each issue's own statement of what
-    it reported, then what the branch holds at the head, read on 2026-12-05
-    and not adopted as a finding of this document.
+20. **Four follow-up issues were parked on #842 and #1049 on 2026-12-05
+    (items 16 and 18, issue #121).** At the heads those items record, each
+    branch had already moved on what its follow-ups reported. Items 15 to 19
+    record the five pull requests that carried a proposed decision record on
+    2026-12-05. The park records named three follow-ups on #842 (#844, #1050,
+    and #1197) and one on #1049 (#1051). Each was linked from its pull request
+    thread and carried only `loom:blocked`. Item 19 also records #1122 on
+    #1121, and §4's INL / DNL row names #1031 and #1032 on #1016, the issue
+    behind #1036. No issue was parked on #1219 at that snapshot.
+
+    On 2026-12-05 `spec/decision-records/` held no `DR-026` file,
+    `spec/target-spec.md` had no absolute-limits section, and the `_comment`
+    block of `sim/spec-coverage.json` had 38 lines and no `ratified-gap` entry.
+    PR #842 (`e798a131`, 2026-12-11) has since landed `DR-026` and
+    `spec/target-spec.md`'s absolute-limits section on `main`,
+    and two of its follow-ups (#1197 and #1050) had closed by 2026-12-12.
+    On that date #844 remained open with `loom:building` (see item 24), and
+    #1051 remained open and blocked on #1049. The entries below record each
+    issue's report and the contents of the branch head read on 2026-12-05.
 
     - **The three issues parked on #842, read live on 2026-12-05.**
       [#844](https://github.com/2AMLogic/sky130-sar-adc/issues/844), "DR-026:
@@ -8754,9 +8767,10 @@ tracker already owns.
       followed "owns closing the gap". On this tree the block has 38 lines,
       its `unbenched` entry is complete, and there is no `ratified-gap` entry
       to misplace.
-    - **Why no verdict in this document moves.** Nothing the four ask for has
-      reached `main`, and each is parked on a pull request that is unmerged;
-      #842 is in addition held for ratification (item 16). §2.2.2's row stays
+    - **Why no verdict in this document moves.** On 2026-12-05 the changes
+      requested by the four follow-ups were still off `main`. Both #842 and
+      #1049 were unmerged, and #842 was held for ratification (item 16).
+      After #842's merge and the two follow-up closures, §2.2.2's row stays
       **PARTIAL**, item 12(a) stays open, §4's `V_REF`, `LSB (differential)`
       and *Sampling cap (CDAC unit × array)* rows stay as item 18 records
       them, and no spec row is relaxed. Whether a branch's change answers the
@@ -8766,9 +8780,9 @@ tracker already owns.
       verify the three passages there and close this issue." This document
       files nothing and closes nothing. It records where each question sits.
 
-    The one "(not in this tree)" marker is deliberate. On the day pull
-    request #842 merges, the citation gate fails on it until this item is
-    rewritten to what the tree then holds.
+    This item's sole "(not in this tree)" marker
+    (`spec/decision-records/DR-026-absolute-maximum-ratings.md`) was removed
+    when PR #842 merged onto `main` (`e798a131`, 2026-12-11; see item 24).
 
 21. **Items 15 and 19 describe heads both pull requests have left, and the
     125 °C disabled-control residual of item 19 now has its own issue
@@ -9605,16 +9619,107 @@ tracker already owns.
       decision has no issue of its own. This bullet adds itself and edits
       nothing else, so no verdict moves, for the reasons the next bullet
       gives.
-    - **Why no verdict in this document moves.** The record is
-      `proposed` and #842 is unmerged, so §2.2.2's row stays **PARTIAL**
-      and item 12(a) stays open, as on `main`. The ruling is itself "not
-      a relaxation of the limits", and no limit, window or spec row is
-      relaxed here. §4's `V_REF`, *LSB (differential)* and Corners rows
-      stay as `main` holds them, **RATIFIED** and **MET**. The tenth
-      open item describes a conflict with two of them in the branch's
-      own terms; this document grades nothing against it. This item
-      edits nothing outside itself and adds no absence marker, so the 34
-      stay. Acceptance criterion 3 remains unmet, held on #103.
+    - **Why no verdict moved in the 2026-12-06/07 passes (superseded as to
+      #842's merge status by item 24).** At those snapshots the record read
+      `proposed` and #842 was unmerged, so §2.2.2's row stayed **PARTIAL**
+      and item 12(a) stayed open on `main`. The ruling was itself "not
+      a relaxation of the limits", and no limit, window or spec row was
+      relaxed. §4's `V_REF`, *LSB (differential)* and Corners rows
+      stayed as `main` held them, **RATIFIED** and **MET**. The tenth
+      open item described a conflict with two of them in the branch's
+      own terms; this document graded nothing against it. The 2026-12-07
+      bullet above added one "(not in this tree)" marker (naming #1049's
+      `DR-026` file from the digest), taking the document total from 34 to
+      35 before PR #842's merge removed four markers (see item 24).
+      Acceptance criterion 3 remained unmet, held on #103.
+
+24. **Pull request #842 merged (`DR-026` is now on `main`), its follow-ups
+    moved, and Section 7's absence-marker counts are reconciled (added
+    2026-12-12, issue #121).** Items 16, 18, 20 and 23 described
+    [#842](https://github.com/2AMLogic/sky130-sar-adc/pull/842) as an open,
+    held pull request with `DR-026` absent from `main`. That pull request
+    merged at 2026-12-11T23:33:07Z (merge commit `e798a131`, head `ed68cd84`),
+    closing [#834](https://github.com/2AMLogic/sky130-sar-adc/issues/834).
+
+    - **What #842 put on `main` and where ratification stands.** On
+      2026-12-09T23:21:46Z the operator posted a `clear the hold —` ruling at
+      head `609c3ab02253` (`EE=approve`), approving and ratifying `DR-026`'s
+      PDK-sourced bounds with disclosure
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7569175579)).
+      The merge landed
+      [`spec/decision-records/DR-026-absolute-maximum-ratings.md`](../../spec/decision-records/DR-026-absolute-maximum-ratings.md),
+      [`sim/supply-impedance-sensitivity/records/20261204-090452-2b960af0.md`](../../sim/supply-impedance-sensitivity/records/20261204-090452-2b960af0.md),
+      [`spec/target-spec.md`](../../spec/target-spec.md)'s `## Absolute limits`
+      section, and the proposal updates in §2.2.2, §4 (`### Absolute limits`,
+      Power, and the PVT corner-grid census), item 4's status readout, item
+      12(a), and §8's provenance census (**127** of **132**). The committed `DR-026` file's `- **Status**:`
+      line still literally reads `proposed` (reflected in item 4's check-15
+      readout), while Champion's pre-merge evaluation at `ed68cd84` cites the
+      2026-12-09 operator ruling as ratifying the record with disclosure and
+      records the 24-hour post-merge veto window (2026-12-11T23:33:07Z to
+      2026-12-12T23:33:07Z, with no revert on `main` as of `cd5f96a7`). At
+      2026-12-11T23:34Z, right after merge, automated EE (`request-changes`)
+      and market (`escalate`) key reviews also posted at `ed68cd84` raising
+      open items already disclosed in `DR-026`, plus EE F2 (`RST_B` reset
+      PFETs X15/X26 `VGS = RST_B - VPWR`) and EE F3 (sampling-frontend PEX
+      bench driving `SAMPLE` high to 1.80 V at `VDD = 1.62 V`).
+    - **Disposition of item 20's three #842 follow-ups (read live
+      2026-12-12).**
+      [#1197](https://github.com/2AMLogic/sky130-sar-adc/issues/1197) closed
+      2026-12-11T23:44:59Z after verifying the breakdown-voltage wording on
+      `main` at `e798a131`.
+      [#1050](https://github.com/2AMLogic/sky130-sar-adc/issues/1050) closed
+      2026-12-12T00:15:42Z as not planned (already covered by #842 prior to
+      merge; bootstrap and summing-node qualification remain open under
+      `DR-026` Open items 6 and 9).
+      [#844](https://github.com/2AMLogic/sky130-sar-adc/issues/844) remains
+      open (`loom:building`) with PR
+      [#1275](https://github.com/2AMLogic/sky130-sar-adc/pull/1275) (`loom:pr`,
+      `loom:blocked` on ratification hold, head `0d59fa4d`, Judge approved and
+      EE key `approve`, market key pending) appending the dated file-count and
+      §7-wording correction note to `DR-026`.
+    - **Other post-2026-12-07 milestones and unmerged-PR state (read live
+      2026-12-12).**
+      [`spec/decision-records/DR-030-cdac-mim-model-and-corners.md`](../../spec/decision-records/DR-030-cdac-mim-model-and-corners.md)
+      (`proposed`) merged via PR #1264 (`45d6d41a`, 2026-12-08, closing #1262;
+      electrical capacitance results placed beside §4's table in PR #1269).
+      [`spec/decision-records/DR-031-top-level-lvs-ground-join-hint.md`](../../spec/decision-records/DR-031-top-level-lvs-ground-join-hint.md)
+      (`proposed`) merged via PR #1266 (`f887e2cb`, 2026-12-10, `Part of #103`;
+      December 10 LVS diagnostic recorded in §4 and §7 item 1 in PR #1268),
+      and open PR [#1272](https://github.com/2AMLogic/sky130-sar-adc/pull/1272)
+      (`loom:pr`, `loom:blocked`, head `02d3e251`, Judge approved on two
+      runtimes and EE key `approve`, market key pending) resubmits `DR-031`
+      for two-key ratification after PR #1266 auto-merged without triggering
+      the hold. #1213 (`DR-029`) closed 2026-12-10T21:26:24Z via operator
+      ruling `r36-q07`, and #1239 closed 2026-12-07T06:11:07Z after PR #1242
+      (`a75855b8`). The three open pull requests carrying absent paths remain
+      unmerged: #1036 (`51de0d87`, `loom:operator`, `DR-027`), #1049
+      (`b49e0d5c`, `CONFLICTING`, `loom:changes-requested`/`loom:blocked`/
+      `loom:operator`, still carrying item 18's colliding `DR-026` file while
+      `DR-026-absolute-maximum-ratings.md` is now on `main`), and #1121
+      (`e4df91eb`, `CONFLICTING`, `loom:changes-requested`/`loom:blocked`/
+      `loom:operator`, `DR-028`). Champion's hold digest (#94, updated
+      2026-12-12T11:23:47Z) lists five open pull requests (#1272, #1273, #1275,
+      #1049, #1121).
+    - **Absence-marker reconciliation (guarded by
+      `sim/tests/test_proposal_absent_markers.py`).** PR #842 removed four
+      markers (two in item 16, one in item 18, one in item 20) from the 35
+      present after item 23's 2026-12-07 bullet: **31** "(not in this tree)"
+      assertions remain across this document (2 in item 9, 5 in item 17, 7 in
+      item 18, 14 in item 19, 2 in item 21, 1 in item 23; 0 in items 15, 16,
+      and 20). Items 15 and 16 no longer carry stale "because this branch
+      carries them" phrasing, and items 18 and 20 no longer assert in present
+      tense that `spec/decision-records/` holds no `DR-026` file.
+    - **Criterion-4 live re-check and why no §4 verdict moves.** Re-fetched on
+      2026-12-12: all thirteen Chipalooza pages in §2.2.7 match their recorded
+      byte lengths, SHA-256 prefixes and `Last-Modified` headers (`rules-4.html`
+      13 704 bytes, `120db18a`). `sky130_ocd_chipalooza` `main` stays at
+      `408929052ca2` and `sg13cmos5l_ocd_chipalooza` `tapeout_nov_2026` stays
+      at `2ef5a86964b4` (`gf180mcu_ocd_chipalooza` `main` moved `64299a0d8c8c`
+      → `cce087421f37`, not re-read). §2.2.2 stays **PARTIAL**, no §4 verdict
+      moves, no spec row is relaxed, and acceptance criterion 3 remains unmet,
+      held on #103 (`DR-031` ratification in PR #1272, #729 DRC triage /
+      layout pin work, fresh pinned-build LVS, and full-ADC post-layout PVT).
 
 
 None of the above is treated as blocking the *existence* of this document —
