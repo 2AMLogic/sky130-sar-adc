@@ -152,8 +152,8 @@ structure's *0–4* dedicated pads, which `rules-4.html` does not repeat.)
 | `RST_B` | in | digital control input | 1 | Active-low asynchronous reset into the ring sequencer |
 | `DOUT9..DOUT0` | out | digital test output (budget: ≤12) | 10 | Raw decision register, `DOUT9` = MSB. See §5 step 2 for the offset-binary decode. |
 | `BUSY` | out | digital test output | 1 | High through the ten bit trials and end-of-conversion period. Its falling edge marks the start of acquisition. |
-| `VPWR`, `VGND` | supply | 1.8 V digital rail + its return | — (rails, not slot line items) | The **digital** supply for the two `sky130_fd_sc_hd` standard-cell macros (`sar_sequencer`, `seln_inverters`). Added to the block's interface on 2026-09-24 by issue #355 / [DR-010](../../spec/decision-records/DR-010-digital-supply-domain-partition.md): the rails are deliberately **not** tied to `VDD`/`GND` *in metal* on-die (digital switching is coincident with the comparator decision by construction, so a shared metal rail would put the standard-cell bank's switching current on the comparator's own supply), and before #355 they reached no top-level supply at all — which `klt erc` graded as a structural power-delivery failure (§3, §7 item 9). Same 1.8 V supply point as `VDD`; the star point between the two domains is off-die. `VGND` and `GND` are nevertheless **one electrical node** in bulk sky130 (see the `GND` row) |
-| `GND` | supply | analog return | — (rail, not a slot line item) | The **analog** return: the node `sampling_frontend`, `cdac_array` and `comparator` all return through. Added to the block's interface on 2026-09-24 by issue #362 / [DR-012](../../spec/decision-records/DR-012-analog-ground-pad.md) — before it, `VDD` was a port and its return was not, so the block had `.GLOBAL GND` and no terminal a package could bond to. The pad is the **p-substrate node's own drawn front-side terminal, not a second node**: bulk sky130 offers no isolation, and this block's own composed extraction reports `GND` and `VGND` as one net (`GND|VGND|VSS`, 692 devices — the third label is `cdac_array`'s own ground terminal, drawn by issue #377 / [DR-013](../../spec/decision-records/DR-013-analog-ground-mesh.md), joining the same node, not a new one). Two ground pads on one node is the intended shape — two bond points, so the digital return travels off-die rather than through the die's substrate past the comparator |
+| `VPWR`, `VGND` | supply | 1.8 V digital rail + its return | — (rails, not slot line items) | The **digital** supply for the two `sky130_fd_sc_hd` standard-cell macros (`sar_sequencer`, `top_glue`) and DR-017's digital on-die decoupling pair (`Cdecap_d`, placed as `decap_d0`/`decap_d1` by issue #440); issue #401 replaced the retired `seln_inverters` bank in the composition on 2026-10-01. Added to the block's interface on 2026-09-24 by issue #355 / [DR-010](../../spec/decision-records/DR-010-digital-supply-domain-partition.md): the rails are deliberately **not** tied to `VDD`/`GND` *in metal* on-die (digital switching is coincident with the comparator decision by construction, so a shared metal rail would put the standard-cell bank's switching current on the comparator's own supply), and before #355 they reached no top-level supply at all — which `klt erc` graded as a structural power-delivery failure (§3, §7 item 9). Same 1.8 V supply point as `VDD`; the star point between the two domains is off-die. `VGND` and `GND` are nevertheless **one electrical node** in bulk sky130 (see the `GND` row) |
+| `GND` | supply | analog return | — (rail, not a slot line item) | The **analog** return: the node `sampling_frontend`, `cdac_array`, `comparator`, `halflsb_offset` and DR-017's analog on-die decoupling pair (`Cdecap_a`) all return through. Added to the block's interface on 2026-09-24 by issue #362 / [DR-012](../../spec/decision-records/DR-012-analog-ground-pad.md) — before it, `VDD` was a port and its return was not, so the block had `.GLOBAL GND` and no terminal a package could bond to. The pad is the **p-substrate node's own drawn front-side terminal, not a second node**: bulk sky130 offers no isolation, and this block's own composed extraction reports `GND` and `VGND` as one net (`GND|VGND|VSS`, 884 devices on `layout/sar-adc-top/reports/LATEST`, `20261203-015327-2ebfc40f` — up from 692 before #440 placed the four decoupling unit cells (696) and #401 replaced `seln_inverters` with `top_glue` and `halflsb_offset`; the third label is `cdac_array`'s own ground terminal, drawn by issue #377 / [DR-013](../../spec/decision-records/DR-013-analog-ground-mesh.md), joining the same node, not a new one). Two ground pads on one node is the intended shape — two bond points, so the digital return travels off-die rather than through the die's substrate past the comparator |
 
 **Totals against the assumed budget, machine-checked** (check 10 of the
 [citation gate](check_proposal_citations.py), added 2026-09-17): **2** of ≤24
@@ -950,11 +950,16 @@ sizes; the other two (`Choff_n`, `Choff_p`) predate it. What each group is:
   [DR-017](../../spec/decision-records/DR-017-on-die-decoupling-budget.md)'s
   per-domain on-die decoupling, one across `VDD`/`GND` and one across
   `VPWR`/`VGND`. They are not switched by any conversion event and are not
-  part of DR-009's network. **They exist in `design/` only**: no
-  `layout/sar-adc-top/` composition places them yet, so every DRC/LVS record
-  under that directory predates them (DR-017's own "Open items", and §7 Item
-  1's LVS device-count discussion). Together with the eight above they are
-  the only analog devices this design draws outside a sub-block.
+  part of DR-009's network. When issue #431 first added them to
+  `design/sar_adc_top.sch` (2026-09-25), they existed in `design/` only; issue
+  #440 (2026-09-26, `20260926-081248-203cca3`) placed all four 46.9 × 46.9 µm
+  `capm` unit cells (`decap_a0`/`decap_a1` and `decap_d0`/`decap_d1`, 8.870 pF
+  per domain, 7.84 % of the current 290.500 × 386.200 µm composed die) in
+  `layout/sar-adc-top/`, and issue #465 widened the via2/via3 tie cuts in
+  those four decoupling ties to 2×2 arrays (7.172 / 6.863 Ω domain ESR on
+  `layout/sar-adc-top/reports/LATEST`, `20261203-015327-2ebfc40f`; see §7 Item
+  1). Together with the eight above they are the only analog devices this
+  design draws outside a sub-block.
 
 **None of those 33 cells is a `SELn<i>` inverter.** Issue #56's original
 integration drew `SELn<i> = NOT(DOUT<i>)` as nine dedicated `inv_1`
@@ -965,9 +970,12 @@ offset-binary code. This census is gated rather than narrated because the
 document did not notice: §3 and §7 below each described the top level's glue
 as "the nine `SELn<i> = NOT(DOUT<i>)` glue inverters" for two weeks after
 DR-008 landed, and nothing in the citation gate could see it — check 10
-grades the *port list*, which DR-008 did not move. See §7 Item 1 for what
-that same staleness still costs `layout/seln-inverters/` and the composed
-top-level GDS, which is a layout gap rather than a documentation one.
+grades the *port list*, which DR-008 did not move. That layout gap closed on
+2026-10-01 under issue #401 (PR #500), which retired `layout/seln-inverters/`
+from the top-level composition and replaced it with `layout/top-glue/` (33
+standard cells) and `layout/halflsb-offset/` (8 primitives), checked against
+`design/sar_adc_top.spice` by `layout/sar-adc-top/bin/check-composition-parity.py`
+(`npm run check:composition-parity`; see §7 Item 1).
 
 **Physical readiness, stated plainly**: schematic capture is complete and
 regenerates cleanly for every sub-block and the assembled top level. Layout
@@ -1008,13 +1016,15 @@ of the assembled ADC remain open under #103.
 [citation gate](check_proposal_citations.py), added 2026-09-25: until this
 pass this sentence carried its own copy of that label, which had been stale
 since the escalation, while §7's copy stayed current). All four of
-#103's original sub-block dependencies are closed, and #103 has since
-shipped a fifth composition-level block it needs directly,
+#103's original sub-block dependencies are closed. #103 initially shipped a
+fifth composition-level block,
 `layout/seln-inverters/` (nine `sky130_fd_sc_hd__inv_1` instances laying out
 `SELn<i> = NOT(DOUT<i>)`; DRC-clean and LVS-clean **against its own
-hand-written gate-level netlist**, PR #166 — but that netlist is issue #56's
-top-level glue, which DR-008 superseded on 2026-09-11 and which the census
-above shows the current schematic no longer contains; see §7 Item 1). That
+hand-written gate-level netlist**, PR #166 — issue #56's top-level glue, which
+DR-008 superseded on 2026-09-11 and which issue #401 replaced in the
+composition on 2026-10-01 with `layout/top-glue/` and `layout/halflsb-offset/`,
+leaving six composed sub-blocks plus the retired inverter bank; see the gated
+readouts below and §7 Item 1). That
 same PR's floorplan/routing
 investigation — direct KLayout-API inspection of every sub-block's own
 committed GDS geometry, not just each block's published pin-position table —
@@ -1033,10 +1043,14 @@ blocked when that gap closed, on its own not-yet-landed dependency re-check
 against #165's closure — but every top-level pin,
 including these 18 plus `VDD`, has now been independently verified to have
 real, externally-reachable conductor, so the composition/routing plan has
-been ready to execute since. It no longer waits on an operator ruling; it
-waits on a `klayout-tools` release (§7 Item 1, 2026-10-03 update) (see
-`layout/sar-adc-top/README.md` for the full per-pin geometry investigation).
-All roll up under the layout epic #25.
+been ready to execute since. #103 now requires two-key ratification of
+[DR-031](../../spec/decision-records/DR-031-top-level-lvs-ground-join-hint.md)
+(open PR #1272), completion of the layout pin work under #729, and a fresh
+extraction and LVS run on the pinned build, plus full-ADC post-layout PVT
+results for the brief (§7 Item 1; see `layout/sar-adc-top/README.md` for the
+full per-pin geometry investigation). All rolled up under layout epic #25
+(closed 2026-09-15 as superseded, with #103 carrying the remaining top-level
+sign-off scope).
 
 **Sub-block sign-off readouts, machine-checked** (added 2026-09-17). Every
 "DRC-clean and LVS-clean" in the paragraph above was, until this pass, prose —
@@ -1783,8 +1797,8 @@ verified directly, moved by 0.05 µm in x0 only at the #326 re-composition,
 where the external `VDD` pin's own met4 landing pad widened, and is
 byte-identical again across the 2026-09-19 re-run), which §4's Area
 row and its two sign-off-bar rows are re-pointed onto below. **No §4 verdict moves**: DRC/LVS-clean GDS
-stays UNMET/BLOCKED (67 mismatches on the current record, `20261027-183429-b96026c2` — 66 errors and one
-warning — 68 on `20261003-041400-571f036` and on `20261021-104926-ddc1d72` (66 errors and two warnings), 67 on `20261001-211249-1ca34e6` and on #401's record before it, 89 on the two
+stays UNMET/BLOCKED (67 mismatches on the current record, `20261203-015327-2ebfc40f` — 66 errors and one
+warning, same on `20261027-193335-4433671f` and `20261027-183429-b96026c2` — 68 on `20261003-041400-571f036` and on `20261021-104926-ddc1d72` (66 errors and two warnings), 67 on `20261001-211249-1ca34e6` and on #401's record before it, 89 on the two
 2026-09-26 records, 88 on each of the three 2026-09-24 records and 98 on every record
 from `20260915-234004-76f48b9` through 2026-09-23 — better than the 124 this paragraph once
 cited, but still not clean), and post-layout PVT stays
@@ -3049,8 +3063,10 @@ neither a rail dropped from this list nor one invented in it survives CI.
    the bench arrangement mirrors the simulated one rather than inventing a
    second convention. **Do not bond `GND` and `VGND` together at the socket.**
    On-die they are already one node — bulk sky130 offers no isolation, and this
-   composition's own extraction reports them as the single net `GND|VGND`
-   (692 devices, per DR-012's "Verified, not assumed") — so a package-level
+   composition's own extraction reports them as the single net `GND|VGND|VSS`
+   (884 devices on `layout/sar-adc-top/reports/LATEST`, `20261203-015327-2ebfc40f`;
+   was `GND|VGND`, 692 devices in DR-012's pre-#377/#440/#401 "Verified, not assumed"
+   baseline) — so a package-level
    short between them changes nothing electrically *and* destroys the one thing
    the split buys: a digital return that travels off-die instead of through the
    substrate past the comparator. A board that ties them makes DR-010's
@@ -3386,7 +3402,8 @@ tracker already owns.
    `SAR_ADC_TOP_ROUTE`, PR #227's collision fix) — every `bbox_um` and
    `offset_um` value, including the top-level `gen_compose_0` bounding box
    §4 quotes, is identical between them. PR #227's rename therefore moved
-   no geometry, and the ≈ 0.108 mm² readout stands on the current record.
+   no geometry, and the ≈ 0.108 mm² readout stood on the then-current record
+   (before #401 moved the composed box to ≈ 0.112 mm²; see §4's Area row).
    No met/unmet verdict in §4 changes. #103 is unaffected: re-verified live
    this pass, it remains open and `loom:blocked` for the
    klayout-tools-release reason above.
@@ -3655,7 +3672,7 @@ tracker already owns.
    view 1876/1878/1911 --repo 2AMLogic/klayout-tools`). §4's two sign-off-bar
    rows are re-pointed onto this record; **no verdict in §4 moves as a
    result** — DRC/LVS-clean GDS stays UNMET/BLOCKED (67 mismatches on the
-   current record, `20261027-183429-b96026c2`, 68 on `20261003-041400-571f036` and `20261021-104926-ddc1d72`, 67 on the two 2026-10-01 records, 89 on the two 2026-09-26
+   current record, `20261203-015327-2ebfc40f`, same on `20261027-193335-4433671f` and `20261027-183429-b96026c2`, 68 on `20261003-041400-571f036` and `20261021-104926-ddc1d72`, 67 on the two 2026-10-01 records, 89 on the two 2026-09-26
    records, 88 on each of the three 2026-09-24 records, 98 on every
    record from `20260915-234004-76f48b9` through
    2026-09-23 —
@@ -4042,8 +4059,9 @@ tracker already owns.
    graded against what is *released*, not what is merged — so **no §4
    verdict moves**: "DRC/LVS-clean GDS, full ADC" stays PARTIAL — DRC MET,
    LVS DEVICE MATCH UNMET/BLOCKED (88 mismatches on the record current at this
-   pass, `20260924-234053-66dca3c`, and 89 on the current record since #440's
-   2026-09-26 decoupling placement — the whole-request compare
+   pass, `20260924-234053-66dca3c`, 89 on the 2026-09-26 records after #440's
+   decoupling placement, and 67 mismatches on the current record,
+   `20261203-015327-2ebfc40f` — the whole-request compare
    that is this flow's actual signoff attempt at either count), unaffected either way since
    the never-adopted `--abstract-cells` shape is not what grades this row.
    What changes is only the blocker's own bookkeeping: both upstream issues
@@ -4106,7 +4124,8 @@ tracker already owns.
    **No §4 verdict moves, and nothing about #103's own state changes.**
    "DRC/LVS-clean GDS, full ADC" stays **PARTIAL — DRC MET, PIN DECLARATION
    MET, LVS DEVICE MATCH UNMET/BLOCKED** at 67 mismatches on the current
-   record, `20261027-183429-b96026c2` (68 on the two records that carry the extra warning; 89 on `20260926-081248-203cca3`, the record this update reads the
+   record, `20261203-015327-2ebfc40f` (same on `20261027-193335-4433671f` and
+   `20261027-183429-b96026c2`; 68 on the two records that carry the extra warning; 89 on `20260926-081248-203cca3`, the record this update reads the
    capacitor-class field out of) — and "Post-layout PVT simulation, full ADC" stays **UNMET**; per
    this item's established practice the rows stay graded against what is
    *released*, and nothing has been. #103 was re-read live this pass and
@@ -6846,7 +6865,8 @@ tracker already owns.
      why the caveat had to be retired by changing the geometry. What DR-012
      does **not** claim: that `GND` and `VGND` are two electrical nodes. Bulk
      sky130 has no isolation between them and the composed extraction reports
-     them as one net (`GND|VGND|VSS` on the current record, 692 devices); the two pads are two bond
+     them as one net (`GND|VGND|VSS` on the current record (`20261203-015327-2ebfc40f`),
+     884 devices — up from 692 before #440 and #401); the two pads are two bond
      points on one node, which is what keeps the digital return off-die.
    - **The ground plan's benefit was reasoned, not measured — and as of this
      pass it is measured, at a stated scope (added 2026-09-25, closed
