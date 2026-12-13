@@ -190,6 +190,12 @@ def normalize_prose(text: str) -> str:
     return " ".join(text.replace("−", "-").replace("`", "").replace("**", "").split())
 
 
+def voltage_interval_pattern(lower: str, quantity: str, upper: str) -> str:
+    # A word boundary alone can split a signed decimal at its sign or point.
+    # Allow sentence punctuation after the upper endpoint.
+    return rf"(?<![\w.,+-]){lower} ≤ {quantity} ≤ {upper}\b(?![.,]\d)"
+
+
 def check_table_parity(dr26_decision: str, spec_abs: str) -> list[str]:
     misses: list[str] = []
     dr_rows = parse_markdown_table_rows(dr26_decision)
@@ -262,7 +268,8 @@ def check_key_figures_parity(
     clock = rf"[Bb]etween VGND and VPWR, at most {core} above VGND\b"
     vdd_crossing = rf"\bVDD - VGND ≤ {core}\b"
     vpwr_crossing = rf"\bVPWR - GND ≤ {core}\b"
-    fixed_gate = rf"\b0 ≤ VREFP - VGND ≤ {core}\b"
+    zero = r"[+-]?0(?:\.0+)?"
+    fixed_gate = voltage_interval_pattern(zero, "VREFP - VGND", core)
     mim_formula = rf"abs\(Vplate1 - Vplate2\) ≤ {mim}\b"
     output_window = "VGND ≤ Vout ≤ VPWR"
     output_span = rf"span ≤\s*{core}\b"
@@ -331,8 +338,8 @@ def check_key_figures_parity(
         prop_doc, output_label,
         normalize_prose(proposal_outputs.group()) if proposal_outputs else "",
         rf"between the instantaneous powered rails with VPWR - VGND ≤ {core}\b",
-        rf"-{core} ≤ Vout - VPWR ≤ 0\b",
-        rf"\b0 ≤ Vout - VGND ≤ {core}\b",
+        voltage_interval_pattern(f"-{core}", "Vout - VPWR", zero),
+        voltage_interval_pattern(zero, "Vout - VGND", core),
     )
 
     grid = figure["grid_top_supply"]
@@ -788,6 +795,21 @@ class TestProposalAbsoluteLimits(unittest.TestCase):
         self.assert_drift_detected(
             1, "[−1.95, 0] V for the PFET", "[1.95, 0] V for the PFET", "DOUT9..DOUT0/BUSY"
         )
+
+    def test_proposal_voltage_inequalities_use_the_entire_endpoint(self) -> None:
+        for original, incorrect, finding in (
+            ("Vout − VPWR ≤ 0", "Vout − VPWR ≤ 0.5 V", "DOUT9..DOUT0/BUSY"),
+            ("0 ≤ Vout − VGND", "−1.0 ≤ Vout − VGND", "DOUT9..DOUT0/BUSY"),
+            ("0 ≤ VREFP − VGND", "−1.0 ≤ VREFP − VGND", "VREFP/VREFN"),
+        ):
+            with self.subTest(incorrect=incorrect):
+                self.assert_drift_detected(2, original, incorrect, finding)
+
+    def test_signed_decimal_zero_is_a_valid_endpoint(self) -> None:
+        dr26, spec, proposal, netlist = self._fixture_texts()
+        proposal = proposal.replace("Vout − VPWR ≤ 0", "Vout − VPWR ≤ +0.00 V")
+        proposal = proposal.replace("0 ≤ Vout − VGND", "−0.00 ≤ Vout − VGND")
+        self.assertEqual(check_all(dr26, spec, proposal, netlist), [])
 
     def test_clock_margins_cannot_swap_between_rails(self) -> None:
         original = "`min(CLK − VGND)` = −3.771 mV and `min(VPWR − CLK)` = −4.566 mV."
