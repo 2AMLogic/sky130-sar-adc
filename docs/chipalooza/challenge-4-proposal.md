@@ -6750,7 +6750,7 @@ tracker already owns.
    **Update (2026-12-03, issue #1162): still `stale`, now against `reports/LATEST` = `20261203-015327-2ebfc40f`.** `run-erc.sh` was again not re-run, so `erc-reports/LATEST` still grades `20261021-104809-ddc1d72`; the readout above is restated from `--stats`, and no ERC claim is made about the issue #1162 `sar_adc_top.gds`, which is byte-identical to the issue #738 one (`cmp`) but was not compared to the graded one.
 
    **Update (2026-12-13, issue #121): the later streams are now compared
-   with the graded one; the word stays `stale`.** The three updates above
+   with the graded one.** The three updates above
    each left a later `sar_adc_top.gds` "not compared to the graded one".
    [`compare_gds_streams.py`](compare_gds_streams.py), on KLayout 0.30.12,
    the engine `layout/requirements.txt` pins, compares two GDS files layer
@@ -6764,10 +6764,11 @@ tracker already owns.
      layout/sar-adc-top/reports/20261203-015327-2ebfc40f/sar_adc_top.gds
    ```
 
-   The first file is the one `erc-reports/LATEST` grades (`sha256:a2b58035…`);
-   the second is the stream that `reports/LATEST` names (`sha256:7f768bb1…`).
-   `sim/tests/test_compare_gds_streams.py` holds the figures below to the
-   two files and to the two pointers.
+   ERC record `20261021-104830-ddc1d72` grades the first stream
+   (`sha256:a2b58035…`). Layout record `20261203-015327-2ebfc40f` holds the
+   second stream (`sha256:7f768bb1…`). `sim/tests/test_compare_gds_streams.py`
+   checks the figures below against these records. The live readout above
+   follows the `LATEST` pointers through check 16.
 
    - **2 of the 39 layer/datatype pairs differ, and only by added
      conductor.** 9 hold no shape in either file and 28 hold the same
@@ -6780,8 +6781,8 @@ tracker already owns.
      the same layer. The added metal widened conductor that was already
      drawn: it formed no new polygon on either layer and joined none that
      were separate there.
-   - **Nothing else moved.** The cut layers (`licon1`, `mcon`, `via`,
-     `via2`, `via3`, `via4` and `con`) hold the same shapes in both files,
+   - **Nothing else moved.** The graded ERC spec's cut layers (`licon1`, `mcon`, `via`,
+     `via2`, `via3` and `via4`) hold the same shapes in both files,
      and all 4465 text labels agree in layer, string and position.
    - **The additions come in two steps.** From the graded file to
      `20261027-183429-b96026c2` (commit `8c00f826`, issue #733's via1
@@ -6790,26 +6791,26 @@ tracker already owns.
      `b1019837`, issue #738's met2 pad widening at via2 cuts) they gain the
      other 40.0620 µm² on `met2`, with the shape count unchanged. The
      December 3 record holds the same shapes as that one on every layer.
-   - **The two records' own extractions agree.** In
+   - **The two records report matching extraction fields.** In
      `20261021-104809-ddc1d72/extract.json` and
      `20261203-015327-2ebfc40f/extract.json` the 2121 devices (544 `nfet`,
-     543 `pfet`, 1034 `cap_mim`) are the same in class, parameters and
-     instance path, and every device terminal sits on the same net in both:
-     the 554 nets pair up one for one, each with the same terminals, device
-     count and label positions. Apart from the `net_id` counters and the
-     auto-numbered names of unnamed nets, the two tables hold the same rows.
-     Neither lists a single-terminal net or dead metal.
+     543 `pfet`, 1034 `cap_mim`) agree in class, parameters, instance path
+     and the names reported for their terminals. The 554 net rows agree in
+     name, device count, pin fields and label positions. Both comparisons
+     ignore auto-numbered names of unnamed nets, and the row comparison also
+     ignores `net_id` counters. Neither extraction lists a single-terminal
+     net or dead metal. Some display names, including `A|X` and `D|X`, appear
+     on multiple rows. Terminals report only those names, so the tables
+     cannot identify the individual net for each terminal with a repeated name.
+     Both extracts report one substrate row named `GND|VGND|VSS` with 884
+     devices. The ERC spec checks `GND` and `VGND` as separate supplies.
 
-   **What the comparison settles, and what it leaves open.** Every shape of
-   the graded file is still drawn in the current one, so whatever joined the
-   four supplies into one island each there joins them here too: the
-   difference cannot have split a supply. It could, in principle, have
-   bridged two nets, and a gate whose net gained metal accumulates more
-   antenna area. The extraction agreement rules out the first for every net
-   that reaches a device. The second is not read here. `klt erc` was not run
-   on the current stream, `erc-reports/LATEST` still grades the older file,
-   and check 16's word remains `stale`. The comparison narrows what a
-   `run-erc.sh` re-run has to find. It is not that run.
+   **Scope of the comparison.** The December stream retains all conductor
+   from the graded file, so the additions cannot split an existing supply
+   island. The extraction tables leave cross-net bridges unresolved, and
+   added metal can increase antenna area on a net that reaches a gate.
+   Establishing the December stream's ERC verdict requires an ERC run on
+   that stream.
 
 **Update (2026-10-21, issue #708): the word is still `stale`, for a different reason.** `erc-reports/LATEST` now names `20261021-104830-ddc1d72`, which grades `reports/20261021-104809-ddc1d72/sar_adc_top.gds`, while `reports/LATEST` names `20261021-104926-ddc1d72`. The two `sar_adc_top.gds` files are byte-identical (`cmp`), so this is a record-stamp mismatch rather than a different layout; the gate compares the stamp first, so the readout stays `stale` until `run-erc.sh` is re-run against the newest record.
 

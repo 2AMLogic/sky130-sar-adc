@@ -70,11 +70,16 @@ def _layer_key(key):
     return tuple(int(part) for part in key.split("/"))
 
 
+def _area_um2(region, scale):
+    # Region.area() rounds to whole database-unit squares.
+    return sum(polygon.area2() for polygon in region.each_merged()) * (scale / 2)
+
+
 def _side(shapes, merged, scale):
     return {
         "shapes": shapes,
         "merged": merged.count(),
-        "area_um2": merged.area() * scale,
+        "area_um2": _area_um2(merged, scale),
     }
 
 
@@ -94,19 +99,23 @@ def compare(a_path, b_path):
     scale = meta_a["dbu_um"] ** 2
     empty = (0, kdb.Region())
     layers = []
+    differing_layers = []
     for key in sorted(set(stream_a) | set(stream_b), key=_layer_key):
         shapes_a, merged_a = stream_a.get(key, empty)
         shapes_b, merged_b = stream_b.get(key, empty)
+        xor = merged_a ^ merged_b
+        if not xor.is_empty():
+            differing_layers.append(key)
         added = merged_b - merged_a
         layers.append(
             {
                 "layer": key,
                 "a": _side(shapes_a, merged_a, scale),
                 "b": _side(shapes_b, merged_b, scale),
-                "xor_area_um2": (merged_a ^ merged_b).area() * scale,
-                "only_a_area_um2": (merged_a - merged_b).area() * scale,
-                "only_b_area_um2": added.area() * scale,
-                "added_detached_area_um2": added.not_interacting(merged_a).area() * scale,
+                "xor_area_um2": _area_um2(xor, scale),
+                "only_a_area_um2": _area_um2(merged_a - merged_b, scale),
+                "only_b_area_um2": _area_um2(added, scale),
+                "added_detached_area_um2": _area_um2(added.not_interacting(merged_a), scale),
             }
         )
     return {
@@ -117,7 +126,7 @@ def compare(a_path, b_path):
         "empty_layers": sum(
             1 for row in layers if row["a"]["shapes"] == 0 and row["b"]["shapes"] == 0
         ),
-        "differing_layers": [row["layer"] for row in layers if row["xor_area_um2"] > 0],
+        "differing_layers": differing_layers,
         "only_a_area_um2": sum(row["only_a_area_um2"] for row in layers),
         "only_b_area_um2": sum(row["only_b_area_um2"] for row in layers),
         "added_detached_area_um2": sum(row["added_detached_area_um2"] for row in layers),

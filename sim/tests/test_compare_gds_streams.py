@@ -6,9 +6,8 @@ the file ``erc-reports/LATEST`` last graded. Its 2026-12-13 update compares
 them with ``docs/chipalooza/compare_gds_streams.py`` and quotes figures that
 this module re-derives from three places:
 
-- pointers and digests: which record ``reports/LATEST`` and
-  ``erc-reports/LATEST`` name, and the sha256 prefixes of the two GDS files;
-- the two records' own ``extract.json`` tables (device and net agreement);
+- the cited ERC and layout records and the sha256 prefixes of their streams;
+- the two records' own ``extract.json`` tables (reported device and net fields);
 - the geometry itself (per-layer shape counts and areas), which needs the
   ``klayout`` module.
 
@@ -30,24 +29,27 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CHIPALOOZA_DIR = REPO_ROOT / "docs" / "chipalooza"
 sys.path.insert(0, str(CHIPALOOZA_DIR))
 
+import check_proposal_citations as citations  # noqa: E402
 import compare_gds_streams as comparer  # noqa: E402
 
-try:  # the module under test imports klayout lazily, so this import is safe
+try:
     import klayout.db as kdb
 except ImportError:  # pragma: no cover - environment-dependent
     kdb = None
 
 PROPOSAL_PATH = CHIPALOOZA_DIR / "challenge-4-proposal.md"
 TOP_DIR = REPO_ROOT / "layout" / "sar-adc-top"
+HISTORICAL_ERC = "20261021-104830-ddc1d72"
+HISTORICAL_LAYOUT = "20261203-015327-2ebfc40f"
 START = "**Update (2026-12-13, issue #121): the later streams are now compared"
-END = "It is not that run."
+END = "that stream."
 MET1, MET2 = "68/20", "69/20"
-CUT_LAYERS = ("66/44", "67/44", "68/44", "69/44", "70/44", "71/44", "67/16")
 GEOMETRY_GROUPS = frozenset(
     {"layer pairs", "met1", "met2", "merged polygons", "labels", "first addition",
      "second addition"}
@@ -62,8 +64,8 @@ GEOMETRY_KEYS = (
 )
 
 
-def _read(path: Path) -> str:
-    return path.read_text(encoding="utf-8").strip()
+def _read_json(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def _area(value: float) -> str:
@@ -122,10 +124,11 @@ def groups(facts: dict) -> list[tuple[str, str, str]]:
         ),
         (
             "digests",
-            r"`erc-reports/LATEST` grades \(`sha256:[0-9a-f]+…`\); the second is the stream that"
-            r" `reports/LATEST` names \(`sha256:[0-9a-f]+…`\)",
-            "`erc-reports/LATEST` grades (`sha256:" + facts["graded_sha8"] + "…`); the second is"
-            " the stream that `reports/LATEST` names (`sha256:" + facts["current_sha8"] + "…`)",
+            r"ERC record `[^`]+` grades the first stream \(`sha256:[0-9a-f]+…`\)\. "
+            r"Layout record `[^`]+` holds the second stream \(`sha256:[0-9a-f]+…`\)\.",
+            f"ERC record `{facts['erc_record']}` grades the first stream"
+            f" (`sha256:{facts['graded_sha8']}…`). Layout record `{facts['layout_record']}`"
+            f" holds the second stream (`sha256:{facts['current_sha8']}…`).",
         ),
         (
             "command paths",
@@ -140,10 +143,18 @@ def groups(facts: dict) -> list[tuple[str, str, str]]:
         ),
         (
             "nets",
-            r"the \d+ nets pair up one for one, each with the same terminals, device count"
-            r" and label positions\.",
-            f"the {facts['nets']} nets pair up one for one, each with the same terminals,"
-            " device count and label positions.",
+            r"The \d+ net rows agree in name, device count, pin fields and label positions\.",
+            f"The {facts['nets']} net rows agree in name, device count, pin fields and label positions.",
+        ),
+        (
+            "substrate",
+            r"one substrate row named `GND\|VGND\|VSS` with \d+ devices\.",
+            f"one substrate row named `GND|VGND|VSS` with {facts['substrate_devices']} devices.",
+        ),
+        (
+            "cut layers",
+            r"The graded ERC spec's cut layers \([^)]+\) hold the same shapes in both files,",
+            f"The graded ERC spec's cut layers ({facts['cut_names']}) hold the same shapes in both files,",
         ),
     ]
 
@@ -165,91 +176,85 @@ def problems(text: str, facts: dict, skip: frozenset[str] = frozenset()) -> list
 
 def paragraph(text: str) -> str:
     """The 2026-12-13 update as one line, or an assertion that it is missing or ambiguous."""
-    starts, ends = [m.start() for m in re.finditer(re.escape(START), text)], text.find(END)
-    if len(starts) != 1 or ends < starts[0]:
+    starts = [m.start() for m in re.finditer(re.escape(START), text)]
+    if len(starts) != 1:
         raise AssertionError("the 2026-12-13 stream-comparison update is missing or ambiguous")
-    lines = [line.strip() for line in text[starts[0] : ends + len(END)].splitlines()]
+    end = text.index(END, starts[0])
+    lines = [line.strip() for line in text[starts[0] : end + len(END)].splitlines()]
     return re.sub(r"\s+", " ", " ".join(lines))
 
 
-def step_records(text: str) -> dict[str, str]:
+def step_records(text: str) -> dict[str, tuple[str, str]]:
     """Issue number -> (record id, commit) for the two additions the paragraph names."""
     found = re.findall(r"`(\d{8}-\d{6}-[0-9a-f]+)` \(commit `([0-9a-f]+)`, issue #(\d+)", text)
     return {issue: (record, commit) for record, commit, issue in found}
 
 
-def pointer_facts() -> dict:
-    reports, erc_reports = TOP_DIR / "reports", TOP_DIR / "erc-reports"
-    current_gds = reports / _read(reports / "LATEST") / "sar_adc_top.gds"
-    erc_dir = erc_reports / _read(erc_reports / "LATEST")
-    erc = json.loads((erc_dir / "erc.json").read_text(encoding="utf-8"))
-    graded_gds = REPO_ROOT / erc["file"]
+def comparison_facts(top_dir: Path = TOP_DIR) -> dict:
+    """Read the two records cited in the December 13 update."""
+    root = top_dir.parents[1]
+    current_gds = top_dir / "reports" / HISTORICAL_LAYOUT / "sar_adc_top.gds"
+    erc_dir = top_dir / "erc-reports" / HISTORICAL_ERC
+    erc = _read_json(erc_dir / "erc.json")
+    graded_gds = root / erc["file"]
+    cuts = _read_json(erc_dir / "erc-supply-spec.graded.json")["vias"]
+    cut_names = [f"`{via['name']}`" for via in cuts]
     return {
+        "erc_record": erc_dir.name,
+        "layout_record": current_gds.parent.name,
         "erc_input_hash": erc["provenance"]["input"]["content_hash"],
         "graded_gds_path": graded_gds,
         "current_gds_path": current_gds,
         "graded_sha8": hashlib.sha256(graded_gds.read_bytes()).hexdigest()[:8],
         "current_sha8": hashlib.sha256(current_gds.read_bytes()).hexdigest()[:8],
-        "graded_gds": graded_gds.relative_to(REPO_ROOT).as_posix(),
-        "current_gds": current_gds.relative_to(REPO_ROOT).as_posix(),
+        "graded_gds": graded_gds.relative_to(root).as_posix(),
+        "current_gds": current_gds.relative_to(root).as_posix(),
+        "cut_layers": {via["layer"] for via in cuts},
+        "cut_names": ", ".join(cut_names[:-1]) + " and " + cut_names[-1],
     }
 
 
-def _is_auto_numbered(name: str) -> bool:
-    return name.startswith("\\$")
+def _reported_name(name: str) -> str | None:
+    return None if name.startswith("\\$") else name
 
 
-def _net_tables(data: dict) -> tuple[dict, dict]:
-    """(canonical net key -> [(name, net_id)], (device index, terminal) -> that key).
-
-    The key carries everything the paragraph says the two tables share, so
-    only the `net_id` counters and the auto-numbered names are left out.
-    """
-    by_terminal = {}
-    rows = collections.defaultdict(list)
-    for index, device in enumerate(data["devices"]):
-        for terminal, net in device["nets"].items():
-            by_terminal.setdefault(net, []).append((index, terminal))
-    terminal_keys = {}
-    for net in data["nets"]:
-        terminals = tuple(sorted(by_terminal[net["name"]]))
-        key = (
-            None if _is_auto_numbered(net["name"]) else net["name"],
-            terminals,
+def _net_rows(data: dict) -> collections.Counter:
+    """Count rows by reported fields, preserving repeated display names."""
+    return collections.Counter(
+        (
+            _reported_name(net["name"]),
             net["device_count"],
             net["pin"],
             net["pin_index"],
             tuple(sorted((p["text"], p["x_um"], p["y_um"]) for p in net["label_positions_um"])),
         )
-        rows[key].append((net["name"], net["net_id"]))
-        terminal_keys.update({pair: key for pair in terminals})
-    return rows, terminal_keys
+        for net in data["nets"]
+    )
 
 
-def extraction_facts(graded_gds: Path, current_gds: Path) -> dict:
-    a = json.loads((graded_gds.parent / "extract.json").read_text(encoding="utf-8"))
-    b = json.loads((current_gds.parent / "extract.json").read_text(encoding="utf-8"))
-    rows_a, keys_a = _net_tables(a)
-    rows_b, keys_b = _net_tables(b)
+def extraction_facts(a: dict, b: dict) -> dict:
+    [substrate] = [net for net in a["nets"] if net["name"] == "GND|VGND|VSS"]
 
     def devices_without_nets(data: dict) -> list:
         return [{k: v for k, v in device.items() if k != "nets"} for device in data["devices"]]
 
-    same_device_list = len(a["devices"]) == len(b["devices"]) and all(
-        set(dev_a["nets"]) == set(dev_b["nets"]) for dev_a, dev_b in zip(a["devices"], b["devices"])
-    )
+    def terminal_names(data: dict) -> list:
+        # Terminals carry display names, which can name more than one net row.
+        return [
+            {terminal: _reported_name(name) for terminal, name in device["nets"].items()}
+            for device in data["devices"]
+        ]
+
     return {
         "devices": a["device_count"],
         "nfet": a["device_counts"]["nfet"],
         "pfet": a["device_counts"]["pfet"],
         "cap_mim": a["device_counts"]["sky130_fd_pr__model__cap_mim"],
         "nets": len(a["nets"]),
+        "substrate_devices": substrate["device_count"],
         "same_devices": devices_without_nets(a) == devices_without_nets(b),
-        "same_tables": set(rows_a) == set(rows_b)
-        and all(len(rows_a[key]) == len(rows_b[key]) for key in rows_a)
-        and len(a["nets"]) == len(b["nets"]),
-        "terminals_on_same_net": same_device_list
-        and all(keys_a[pair] == keys_b[pair] for pair in keys_a),
+        "same_tables": _net_rows(a) == _net_rows(b),
+        "same_terminal_names": terminal_names(a) == terminal_names(b),
         "no_single_terminal_or_dead_metal": not any(
             data["single_terminal_nets"] or data["dead_metal"] for data in (a, b)
         ),
@@ -258,14 +263,9 @@ def extraction_facts(graded_gds: Path, current_gds: Path) -> dict:
 
 def geometry_facts(facts: dict, text: str) -> dict:
     steps = step_records(text)
-    graded, step1, step2, current = (
-        TOP_DIR / "reports" / record / "sar_adc_top.gds"
-        for record in (
-            Path(facts["graded_gds"]).parent.name,
-            steps["733"][0],
-            steps["738"][0],
-            Path(facts["current_gds"]).parent.name,
-        )
+    graded, current = facts["graded_gds_path"], facts["current_gds_path"]
+    step1, step2 = (
+        graded.parents[1] / steps[issue][0] / "sar_adc_top.gds" for issue in ("733", "738")
     )
 
     def row(report: dict, layer: str) -> dict:
@@ -273,6 +273,7 @@ def geometry_facts(facts: dict, text: str) -> dict:
 
     whole = comparer.compare(graded, current)
     met1, met2 = row(whole, MET1), row(whole, MET2)
+    differing = set(whole["differing_layers"])
     first, second, third = (
         comparer.compare(graded, step1),
         comparer.compare(step1, step2),
@@ -285,7 +286,7 @@ def geometry_facts(facts: dict, text: str) -> dict:
         "pairs_empty": whole["empty_layers"],
         "pairs_same": sum(
             1 for r in whole["layers"]
-            if r["xor_area_um2"] == 0 and (r["a"]["shapes"] or r["b"]["shapes"])
+            if r["layer"] not in differing and (r["a"]["shapes"] or r["b"]["shapes"])
         ),
         "met1_shapes_a": met1["a"]["shapes"],
         "met1_shapes_b": met1["b"]["shapes"],
@@ -311,12 +312,10 @@ def geometry_facts(facts: dict, text: str) -> dict:
         "added_touches_graded": whole["added_detached_area_um2"] == 0,
         "texts_identical": whole["texts_identical"]
         and whole["text_count_a"] == whole["text_count_b"],
-        "cut_layers_same": all(row(whole, layer)["xor_area_um2"] == 0 for layer in CUT_LAYERS),
-        "only_met1_and_met2_grew": sorted(whole["differing_layers"]) == sorted([MET1, MET2])
-        and all(
-            r["only_b_area_um2"] == 0
-            for r in whole["layers"] if r["layer"] not in (MET1, MET2)
-        ),
+        "cut_layers_same": facts["cut_layers"] <= {r["layer"] for r in whole["layers"]}
+        and differing.isdisjoint(facts["cut_layers"]),
+        "only_met1_and_met2_grew": differing == {MET1, MET2}
+        and all(r["only_b_area_um2"] > 0 for r in (met1, met2)),
     }
 
 
@@ -337,7 +336,9 @@ FIXTURE_FACTS = {
     "met2_area_b": 4.0, "met2_gain": 1.5, "met1_merged": 4, "met2_merged": 5, "labels": 100,
     "step1_met1": 1.0, "step1_met2": 0.25, "step2_met2": 0.5, "graded_sha8": "0123abcd",
     "current_sha8": "89abcdef", "graded_gds": "a/graded.gds", "current_gds": "b/current.gds",
+    "erc_record": "erc-record", "layout_record": "layout-record",
     "devices": 30, "nfet": 11, "pfet": 10, "cap_mim": 9, "nets": 20,
+    "substrate_devices": 12, "cut_names": "`mcon` and `via`",
 }
 
 
@@ -366,23 +367,76 @@ class TreeFactsTest(unittest.TestCase):
     """Facts the proposal paragraph states, re-derived without the KLayout engine."""
 
     def setUp(self) -> None:
-        self.facts = pointer_facts()
-        self.facts.update(
-            extraction_facts(self.facts.pop("graded_gds_path"), self.facts.pop("current_gds_path"))
+        self.facts = comparison_facts()
+        self.graded_extract, self.current_extract = (
+            _read_json(self.facts[key].with_name("extract.json"))
+            for key in ("graded_gds_path", "current_gds_path")
         )
+        self.extraction = extraction_facts(self.graded_extract, self.current_extract)
 
     def test_the_graded_file_is_the_one_the_erc_record_hashed(self) -> None:
         graded = REPO_ROOT / self.facts["graded_gds"]
         self.assertEqual(self.facts["erc_input_hash"], "sha256:" + hashlib.sha256(graded.read_bytes()).hexdigest())
 
     def test_the_extractions_agree_as_stated(self) -> None:
-        for key in ("same_devices", "same_tables", "terminals_on_same_net",
+        for key in ("same_devices", "same_tables", "same_terminal_names",
                     "no_single_terminal_or_dead_metal"):
-            self.assertTrue(self.facts[key], key)
+            self.assertTrue(self.extraction[key], key)
 
-    def test_the_paragraph_matches_pointers_and_extractions(self) -> None:
+    def test_reordering_duplicate_names_preserves_rows_and_terminal_names(self) -> None:
+        self.current_extract["nets"].reverse()
+        self.assertEqual(extraction_facts(self.graded_extract, self.current_extract), self.extraction)
+
+        duplicate = next(net for net in self.current_extract["nets"] if net["name"] == "D|X")
+        duplicate["device_count"] += 1
+        changed = extraction_facts(self.graded_extract, self.current_extract)
+        self.assertFalse(changed["same_tables"])
+        self.assertTrue(changed["same_terminal_names"])
+
+    def test_the_paragraph_matches_cited_records_and_extractions(self) -> None:
         text = paragraph(PROPOSAL_PATH.read_text(encoding="utf-8"))
-        self.assertEqual(problems(text, self.facts, skip=GEOMETRY_GROUPS), [])
+        self.assertEqual(problems(text, self.facts | self.extraction, skip=GEOMETRY_GROUPS), [])
+
+    def test_live_erc_can_catch_up_without_changing_the_historical_comparison(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            top = root / TOP_DIR.relative_to(REPO_ROOT)
+            reports, erc_reports = top / "reports", top / "erc-reports"
+            reports.mkdir(parents=True)
+            erc_reports.mkdir()
+            for key in ("graded_gds_path", "current_gds_path"):
+                record = self.facts[key].parent
+                (reports / record.name).symlink_to(record, target_is_directory=True)
+            historical_erc = TOP_DIR / "erc-reports" / HISTORICAL_ERC
+            (erc_reports / HISTORICAL_ERC).symlink_to(historical_erc, target_is_directory=True)
+            (reports / "LATEST").write_text(HISTORICAL_LAYOUT + "\n", encoding="utf-8")
+            erc_latest = erc_reports / "LATEST"
+            erc_latest.write_text(HISTORICAL_ERC + "\n", encoding="utf-8")
+
+            with mock.patch.object(citations, "REPO_ROOT", root):
+                before = comparison_facts(top)
+                stale = citations.erc_readout(TOP_DIR.name)
+                self.assertEqual(stale["status"], "stale")
+
+                refreshed = erc_reports / "20261213-100000-abcdef12"
+                refreshed.mkdir()
+                report = _read_json(historical_erc / "erc.json")
+                report["file"] = self.facts["current_gds"]
+                report["provenance"]["input"]["content_hash"] = (
+                    "sha256:" + hashlib.sha256(self.facts["current_gds_path"].read_bytes()).hexdigest()
+                )
+                (refreshed / "erc.json").write_text(json.dumps(report), encoding="utf-8")
+                erc_latest.write_text(refreshed.name + "\n", encoding="utf-8")
+
+                current = citations.erc_readout(TOP_DIR.name)
+                self.assertEqual(current["status"], "current")
+                self.assertEqual(current["graded"], HISTORICAL_LAYOUT)
+                old_readout = "> " + citations.erc_sentence(TOP_DIR.name, stale)
+                new_readout = "> " + citations.erc_sentence(TOP_DIR.name, current)
+                self.assertTrue(citations.check_erc_readout(PROPOSAL_PATH, old_readout))
+                self.assertEqual(citations.check_erc_readout(PROPOSAL_PATH, new_readout), [])
+
+            self.assertEqual(comparison_facts(top), before)
 
 
 class CommitAttributionTest(unittest.TestCase):
@@ -408,14 +462,15 @@ class CommitAttributionTest(unittest.TestCase):
 class GeometryTest(unittest.TestCase):
     def setUp(self) -> None:
         self.text = paragraph(PROPOSAL_PATH.read_text(encoding="utf-8"))
-        self.facts = pointer_facts()
-        self.facts.update(
-            extraction_facts(self.facts.pop("graded_gds_path"), self.facts.pop("current_gds_path"))
-        )
+        self.facts = comparison_facts()
 
     def test_the_paragraph_matches_both_files(self) -> None:
         self.facts.update(geometry_facts(self.facts, self.text))
-        self.assertEqual(problems(self.text, self.facts), [])
+        extraction = extraction_facts(*(
+            _read_json(self.facts[key].with_name("extract.json"))
+            for key in ("graded_gds_path", "current_gds_path")
+        ))
+        self.assertEqual(problems(self.text, self.facts | extraction), [])
 
     def test_the_claimed_properties_hold(self) -> None:
         geo = geometry_facts(self.facts, self.text)
@@ -433,6 +488,37 @@ class GeometryTest(unittest.TestCase):
 
     def test_script_self_test_passes(self) -> None:
         self.assertEqual(comparer.self_test(), [])
+
+    def test_half_database_unit_square_survives_both_comparison_directions(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            plain, changed = Path(tmp) / "plain.gds", Path(tmp) / "changed.gds"
+            layout = kdb.Layout()
+            layout.dbu = 0.001
+            shapes = layout.create_cell("top").shapes(layout.layer(68, 20))
+            shapes.insert(kdb.Box(10, 10, 12, 12))
+            layout.write(str(plain))
+            shapes.insert(kdb.Polygon([kdb.Point(0, 0), kdb.Point(1, 0), kdb.Point(0, 1)]))
+            layout.write(str(changed))
+
+            half_square = layout.dbu ** 2 / 2
+            for a, b, removed, added in (
+                (plain, changed, 0.0, half_square),
+                (changed, plain, half_square, 0.0),
+            ):
+                with self.subTest(removed=removed, added=added):
+                    report = comparer.compare(a, b)
+                    self.assertEqual(report["differing_layers"], [MET1])
+                    [layer] = report["layers"]
+                    self.assertAlmostEqual(layer["a"]["area_um2"], 8 * half_square + removed, places=14)
+                    self.assertAlmostEqual(layer["b"]["area_um2"], 8 * half_square + added, places=14)
+                    self.assertAlmostEqual(layer["xor_area_um2"], half_square, places=14)
+                    for key, expected in (
+                        ("only_a_area_um2", removed),
+                        ("only_b_area_um2", added),
+                        ("added_detached_area_um2", added),
+                    ):
+                        self.assertAlmostEqual(layer[key], expected, places=14)
+                        self.assertAlmostEqual(report[key], expected, places=14)
 
 
 @unittest.skipIf(kdb is None, "the `klayout` python module is not importable")
