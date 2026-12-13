@@ -7523,8 +7523,9 @@ tracker already owns.
     harness wiring. [Committed package deck](../../sim/supply-impedance-sensitivity/corners/20261106-224934-31f2f3f/package__tt_27c_1.80v.cir#L344-L353)
 
 10. **The repository's own T1 evidence-tier scorecard is machine-graded, and
-    it reads 3 of 22 — stated here because this document had been quoting one
-    row of it and not the total.** Items 1–9 above each name a specific gap.
+    it reads 13 of 22 — stated here because this document had been quoting one
+    row of it and not the total (originally 3 of 22 when this item was added
+    on 2026-09-24).** Items 1–9 above each name a specific gap.
     This item names the *scorecard that counts them*, which until this pass
     appeared in this document only obliquely: item 9 quotes
     [`signoff/t1-report.json`](../../signoff/t1-report.json)'s two item-11
@@ -7573,8 +7574,8 @@ tracker already owns.
     #103's PR #534 moved `layout/sar-adc-top/reports/LATEST` to
     `20261003-041400-571f036`, while `signoff/block-manifest.json` still cites
     `20261001-211249-1ca34e6`. The manifest is not re-pointed in that PR, and
-    `t1-report.json` is not re-rendered. So the 3-of-22 grade above is the grade
-    of the superseded record, read on the current tree. Re-pointing would not
+    `t1-report.json` is not re-rendered. So the then-current 3-of-22 grade was
+    the grade of the superseded record, read on that tree. Re-pointing would not
     obviously move a row. The new record's flat `lvs.json`, the shape item 4
     grades, is still `mismatch` (68 entries, the same 66 errors), and its
     `drc.json` is clean, as was its predecessor's. Item 11's ERC citation is
@@ -7596,8 +7597,9 @@ tracker already owns.
     other eight of the nine PVT points are declared gaps, the analysis is of the
     partition boundary only, and the functional run covers the routed
     `sar_sequencer` netlist rather than the later schematic (issue #680). No §4
-    verdict moves because of it. The earlier "Three of twenty-two" bullet below
-    describes an earlier grade and is left as written.
+    verdict moves because of it. The earlier 3-of-22 breakdown below has since
+    been reconciled to the committed report (2026-12-13); this update preserves
+    the 2026-10-17 milestone.
 
     **Update (2026-11-20, issue #1015): the failed list gains a sixth cited
     row, `6 analog`.** The manifest now declares the block's statistical rows
@@ -7611,31 +7613,66 @@ tracker already owns.
     does not move (13 of 22): `check_failed` is a more informative reason
     than the `no_evidence` it replaces, not a different verdict. What the
     citations assert and what would turn each row `met` are stated in
-    [`signoff/README.md`](../../signoff/README.md) "Item 6". The
-    "`check_failed` is not `no_evidence`" bullet below said "four rows" and
-    "the other fifteen unmet rows cite nothing at all"; as of this update
-    six rows cite evidence that was read and failed, and three cite
-    nothing. The bullet is left as written for the same reason as the
-    "Three of twenty-two" one.
+    [`signoff/README.md`](../../signoff/README.md) "Item 6". On 2026-11-20
+    (before issue #1014 moved `5 analog` from `no_evidence` to
+    `partial_coverage`), six rows cited evidence that was read and failed and
+    three cited nothing; the reconciled breakdown below reflects the current
+    committed report.
+
+    **Update (2026-12-13, issue #121): reconciled this item's heading, closing
+    grade, and bullets against `signoff/t1-report.json`.** Between 2026-09-24
+    and 2026-11-23 the committed report moved from 3 of 22 to **13 of 22**
+    (`8 digital` via issue #619's [`docs/characterization-report-digital.md`](../../docs/characterization-report-digital.md);
+    `1 analog`, `2 analog`, `2 digital`, `9 analog`, `9 digital`, `10 analog`,
+    `10 digital` via issue #676's artifact-anchored generic envelopes, while
+    `1 digital` entered `check_failed` because `layout/sar-sequencer/netlist/sar_sequencer.v`
+    trails `design/sar_sequencer.sch`, issue #680; `7 digital` via issue #679's
+    SDF-annotated `sar_sequencer` functional run; and `5 digital` expanded to
+    five citations including issue #1023's behavioral `klt sim` envelope
+    `sim/sar-sequencer-behavioral/corners/20261121-073156-75b91e85/report.json`
+    deriving `resolution_n`), and issue #1014 moved `5 analog` from
+    `no_evidence` to `partial_coverage` by citing
+    `sim/comparator-decision/klt-sim/20261121-010219-75b91e8/report.json`
+    (`comparator_noise` derived). Check 17 updated the quoted readout above,
+    while this item's heading, closing paragraph, and bullets stayed at the
+    2026-09-24 / 2026-11-20 prose. They are reconciled below and guarded by
+    `sim/tests/test_proposal_t1_and_plots.py`.
 
     Four things that readout states, each read out of the committed report
     rather than asserted here:
 
-    - **Three of twenty-two.** The checklist is eleven T1 items graded once
-      per partition (analog, digital), so 22 rows. The three met are item 3
-      (*DRC clean*) on both partitions and item 8 (*Characterization report*)
-      on the analog partition. Every other row is `unmet`, and the manifest
-      leaves them that way deliberately rather than borrowing an unrelated
-      passing envelope to turn one green.
-    - **`check_failed` is not `no_evidence`, and the readout keeps them
-      apart.** Four rows — item 4 (*LVS clean*) and item 11 (*Power delivery,
-      structural*), on both partitions — cite real evidence that was read and
-      graded and did not pass. The other fifteen unmet rows cite nothing at
-      all. "The ERC ran, the supplies are continuous, and the item still is
-      not met" (item 9 above) is a materially different statement from
-      silence, and it is the one the gate now holds this document to: a row
-      that starts failing and is left out of the list is a CI failure, and so
-      is a listed row that has since started passing.
+    - **13 of 22 met.** The checklist is eleven T1 items graded once per
+      partition (analog, digital), so 22 rows. On the committed report, the 13
+      `met` rows are `1 analog`, `2 analog`, `2 digital`, `3 analog`,
+      `3 digital`, `5 digital`, `7 digital`, `8 analog`, `8 digital`,
+      `9 analog`, `9 digital`, `10 analog`, `10 digital` (Design sources on
+      analog; Layout, DRC clean, Characterization report via
+      [`docs/characterization-report.md`](../../docs/characterization-report.md)
+      and [`docs/characterization-report-digital.md`](../../docs/characterization-report-digital.md),
+      Testbenches shipped, and Repo hygiene on both partitions; plus
+      provisional Full corner verification on digital across five citations
+      including `resolution_n` derived, and partial-annotation SDF Post-layout
+      verification on digital — see
+      [`signoff/README.md`](../../signoff/README.md) for the scope caveats on
+      each). The remaining 9 rows stay `unmet` deliberately rather than
+      borrowing an unrelated passing envelope to turn one green.
+    - **Unmet rows split across `check_failed`, `partial_coverage`, and
+      `no_evidence`.** On the committed report, **6** `check_failed` rows —
+      `1 digital`, `4 analog`, `4 digital`, `6 analog`, `11 analog`,
+      `11 digital` — cite real evidence that was read and graded and did not
+      pass; **1** `partial_coverage` row — `5 analog` — cites
+      `sim/comparator-decision/klt-sim/20261121-010219-75b91e8/report.json`
+      (`comparator_noise` derived) while carrying 4 declared gaps (`v_ref`,
+      `lsb`, `sampling_cap`, `corners`) and 7 unratified DRAFT rows; and **2**
+      `no_evidence` rows — `6 digital`, `7 analog` — cite nothing (`6 digital`
+      waits on spec ratification for `not_applicable`, and `7 analog` waits on a
+      composed-block `klt pex` report under #103). "The ERC ran, the supplies
+      are continuous, and the item still is not met" (item 9 above) is a
+      materially different statement from silence, and check 17 plus
+      `sim/tests/test_proposal_t1_and_plots.py` hold this item to the
+      committed report's exact met and unmet partition: a row moving between
+      `met`, `check_failed`, `partial_coverage`, and `no_evidence` is a CI
+      failure until this breakdown moves with it.
     - **Block tier `none`.** `klt signoff` awards no tier, which follows from
       T1 not being complete — the T2/T3/T4 rows render `tier_not_supported`.
       Stating the word is what makes a tier appearing later a visible change
@@ -7652,7 +7689,7 @@ tracker already owns.
       `stale` if either has moved.
 
     **No §4 verdict moves because of this item**, and none is claimed to. A
-    3-of-22 T1 grade is not a brief verdict; it is this repository's own
+    13-of-22 T1 grade is not a brief verdict; it is this repository's own
     checklist reporting the same gaps §7 items 1–9 already name, counted. The
     two sign-off-bar rows stay UNMET and PARTIAL exactly as written, for the
     same reasons stated there.
@@ -7894,8 +7931,12 @@ tracker already owns.
     derived from the 5-code transfer bench, whose own record states that DR-003
     defers the DNL/INL budget to the Monte Carlo campaign. (Both Monte Carlo
     series — max|INL| and max|DNL| — are re-derived from that campaign's own 40
-    committed raw draw logs by its own parser, not from the yield report's
-    persisted samples path, which is a scratch file.) The *first* half of the
+    committed raw draw logs by its own parser rather than from the yield
+    report's persisted samples path; that path was a scratch file on the
+    pre-#912 `20261001-124049-5207381` envelope and is now the committed file
+    `sim/cdac-array-transfer/yield-reports/20261115-014818-7adcfe77.samples.json`,
+    guarded alongside the five-plot inventory by
+    `sim/tests/test_proposal_t1_and_plots.py`.) The *first* half of the
     same brief sentence — "avoid
     unnecessary data dumps" — is untouched: the committed raw artifacts under
     `sim/` stay as they are, since changing that would change the append-only
