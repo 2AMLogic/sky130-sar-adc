@@ -2007,8 +2007,7 @@ Which rows those **34** pairs sit under, and what each costs
 - **Resolution `N`** (**2** pairs) — records without a declared PVT point
   set (`20261106-193256-8d6bce2` and `20261123-004316-7795dae0`) cover
   behavioral sequencing and a correction that repeats no simulation. The
-  row is **RATIFIED** and **MET** on the two nine-point campaigns listed
-  in its Source cell.
+  row is **RATIFIED** and **MET** on the nine-point campaigns it cites.
 - **Kickback** (**4** pairs) — single-point records
   (`20260924-041815-afcb1b5`, `20260925-050027-0259924`,
   `20260925-182138-23ad4d8`, `20261106-190623-7bdf8c4`) cover
@@ -2017,8 +2016,8 @@ Which rows those **34** pairs sit under, and what each costs
   Consequences §5 requires a full-corner campaign before ratification.
 - **Corners** (**1** pair) — single-point record
   ([`sim/mc-smoke/records/20260814-021002-98d9186.md`](../../sim/mc-smoke/records/20260814-021002-98d9186.md))
-  checks mismatch plumbing at `tt_mm`/27 °C/1.80 V. The Source cell also cites
-  the nine-point corner-runner self-test. The row is **RATIFIED** and **MET**.
+  checks mismatch plumbing at `tt_mm`/27 °C/1.80 V. The row also cites the
+  nine-point corner-runner self-test and is **RATIFIED** and **MET**.
 - **Sample rate** (**4** pairs) — single-point records
   (`sim/cdac-bit-trial-settling/records/20260905-220919-bbf06dd.md`,
   `sim/sampling-acquisition-settling/records/20260906-202424-cb7e7aa.md`,
@@ -2026,7 +2025,7 @@ Which rows those **34** pairs sit under, and what each costs
   first-pass mechanism budgets. The two-point record
   ([`sim/sampling-cdac-handoff/records/20260824-231304-144edeb.md`](../../sim/sampling-cdac-handoff/records/20260824-231304-144edeb.md))
   documents the pre-#236 handoff. The current results for mechanisms (a)–(d)
-  come from nine-point campaigns cited in the Source cell. The acquisition
+  come from nine-point campaigns cited in the row. The acquisition
   discussion also reports the first-pass 23.43 mV residual measured at
   `tt`/27 °C/1.8 V (§7 Item 2).
 - **ENOB** (**10** pairs) — records without a declared PVT point set
@@ -2040,9 +2039,11 @@ Which rows those **34** pairs sit under, and what each costs
   `tt`/27 °C/1.80 V. The row is informational pending a ratified target.
 - **INL / DNL** (**4** pairs) — single-point records
   (`20260828-005006-0c70212`, `20260828-022618-f36913e`,
-  `20261001-124049-5207381`, `20261115-014818-7adcfe77`) document
-  `sim/cdac-array-transfer/` Monte Carlo runs. Each run samples mismatch
-  at the nominal PVT point (`tt_mm`, 27 °C, 1.80 V, N=40). The row is
+  `20261001-124049-5207381`, `20261115-014818-7adcfe77`) document two
+  `sim/cdac-array-transfer/` Monte Carlo campaigns. The first and third
+  records each report 40 mismatch draws at `tt_mm`, 27 °C, 1.80 V. The
+  second re-scores the first campaign's draws, and the fourth reuses the
+  third record's draws to regenerate its yield report. The row is
   informational pending a ratified target.
 - **Power** (**5** pairs) — single-point records
   ([`20260925-073912-0e385e5`](../../sim/supply-impedance-sensitivity/records/20260925-073912-0e385e5.md),
@@ -2053,7 +2054,7 @@ Which rows those **34** pairs sit under, and what each costs
   in issue #1183. The December record supplies the row's nominal-corner
   ideal and package power comparison. The min/typ/max ADC-core power figures
   come from a separate nine-point `sim/full-conversion-transient/` campaign
-  in the Source cell. The nine-point `sim/digital-partition/` record reports
+  cited in the row. The nine-point `sim/digital-partition/` record reports
   the digital rail alone. The
   [September 26 grid](../../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md)
   compared five supply networks across the ratified points (§2.2.3).
@@ -2067,7 +2068,7 @@ None of this moves a verdict. Across those **9** rows carrying the **34**
 non-full-grid pairs: **5** are graded UNMEASURED or Informational only,
 **1** is graded UNMET, **1** is a DRAFT descriptive row graded MET, and
 **2** are RATIFIED rows graded MET (`Resolution N` and `Corners`, each backed
-by full 9-point records in the same Source cell). What the old blanket sentence
+by full 9-point records cited in its row). What the old blanket sentence
 cost was a reader's right to take one sentence at the top of the table as
 speaking for every row beneath it.
 

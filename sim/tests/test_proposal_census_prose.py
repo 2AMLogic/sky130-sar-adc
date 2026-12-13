@@ -10,7 +10,7 @@ adjacent present-tense summaries unguarded when the tree advances:
   derived no-PVT-point-set records, ten pairs across four rows graded
   UNMEASURED or Informational only), whereas check 28's live census grades 34
   non-full-grid pairs (29 subset-grid + 5 no-PVT-point-set) across 9 rows,
-  including two RATIFIED MET rows backed by full-grid records in the same cell.
+  including two RATIFIED MET rows that also cite full-grid records.
 - Section 4's "Reproducing this table" rationale still stated present-tense
   Check 13 (`≈ 0.108 mm²`) and Check 15 (`all ten records ... DR-001 and
   DR-003 accepted, the other eight proposed`) figures from September 2026,
@@ -300,8 +300,7 @@ def load_corner_grid_state(proposal_text: str, repo_root: Path) -> dict:
             is_ratified = status_kind == "RATIFIED"
             is_draft = status_kind == "DRAFT"
 
-            seen: set[tuple[str, str]] = set()
-            row_cited: set[str] = set()
+            cited_records: set[Path] = set()
             row_records_by_points: dict[int, set[str]] = {}
             row_subset = 0
             row_unstated = 0
@@ -309,12 +308,11 @@ def load_corner_grid_state(proposal_text: str, repo_root: Path) -> dict:
             for cite in checker.EVIDENCE_PATH_RE.finditer(row):
                 if cite.group("top") != "sim":
                     continue
-                key = (cite.group("block"), cite.group("stamp"))
-                if key in seen:
+                block, stamp = cite.group("block"), cite.group("stamp")
+                record = Path("sim", block, "records", f"{stamp}.md")
+                if record in cited_records:
                     continue
-                seen.add(key)
-                block, stamp = key
-                row_cited.add(stamp)
+                cited_records.add(record)
                 body = checker._sim_record_text(block, stamp)
                 declared = (
                     checker.declared_pvt_points(body) if body is not None else None
@@ -355,7 +353,7 @@ def load_corner_grid_state(proposal_text: str, repo_root: Path) -> dict:
                     "ratified": is_ratified,
                     "draft": is_draft,
                     "records_by_points": row_records_by_points,
-                    "cited_stamps": row_cited,
+                    "cited_records": cited_records,
                     "full_cited": row_full,
                 }
 
@@ -608,20 +606,23 @@ def check_section4_corner_grid_prose(proposal_text: str, state: dict) -> list[st
                 f"({stated_bullets[row_name]}), which has 0 non-full-grid pairs"
             )
 
+    doc = checker.REPO_ROOT / PROPOSAL_PATH.relative_to(REPO_ROOT)
     for bullet in bullets:
         row = _normalize_row_name(bullet["row"])
         info = state["nonfull_by_row"].get(row)
-        if info is None or "cited_stamps" not in info:
+        if info is None or "cited_records" not in info:
             continue
+        cited_records = info["cited_records"]
         for link in BULLET_LINK_TARGET_RE.finditer(bullet["body"]):
-            label_stamps = set(BULLET_STAMP_RE.findall(link["label"]))
-            if not label_stamps:
+            label = link["label"].strip("` ")
+            if not BULLET_STAMP_RE.search(label):
                 continue  # descriptive cross-reference, not a record identifier
             dest = link["dest"].strip()
-            label = link["label"].strip("` ")
-            if set(BULLET_STAMP_RE.findall(dest)) != label_stamps or (
-                label.startswith(("sim/", "layout/"))
-                and dest.removeprefix("../").removeprefix("../") != label
+            target = checker._resolve(doc, dest)
+            if not any(
+                label in (record.stem, record.as_posix())
+                and target == checker.REPO_ROOT / record
+                for record in cited_records
             ):
                 misses.append(
                     f"Section 4 corner-grid bullet `{row}` links `{label}` "
@@ -629,7 +630,7 @@ def check_section4_corner_grid_prose(proposal_text: str, state: dict) -> list[st
                 )
         body = BULLET_LINK_RE.sub(r"\1", bullet["body"])
         named = set(BULLET_STAMP_RE.findall(body))
-        foreign = sorted(named - info["cited_stamps"])
+        foreign = sorted(named - {record.stem for record in cited_records})
         if foreign:
             misses.append(
                 f"Section 4 corner-grid bullet `{row}` names record(s) {foreign} that the row does not cite"
@@ -896,12 +897,9 @@ def check_section8_provenance_prose(proposal_text: str, state: dict) -> list[str
 
 
 def check_proposal_census_prose(proposal_text: str, repo_root: Path) -> list[str]:
-    misses: list[str] = []
-    misses.extend(
-        check_section4_corner_grid_prose(
-            proposal_text, load_corner_grid_state(proposal_text, repo_root)
-        )
-    )
+    corner_state = load_corner_grid_state(proposal_text, repo_root)
+    with _checker_repo_root(repo_root.resolve()):
+        misses = check_section4_corner_grid_prose(proposal_text, corner_state)
     misses.extend(
         check_section4_repro_prose(proposal_text, load_repro_summary_state(repo_root))
     )
@@ -929,7 +927,12 @@ def _sample_corner_state() -> dict:
                 "ratified": False,
                 "draft": True,
                 "records_by_points": {1: {"20260821-072657-433a294"}},
-                "cited_stamps": {"20260821-072657-433a294", "20260912-004028-9aaf1ca"},
+                "cited_records": {
+                    Path("sim/sampling-frontend/records/20260821-072657-433a294.md"),
+                    Path(
+                        "sim/sar-sequencer-behavioral/records/20260912-004028-9aaf1ca.md"
+                    ),
+                },
             },
             "Resolution N": {
                 "nonfull": 2,
@@ -976,10 +979,14 @@ def _sample_corner_state() -> dict:
                     0: {"20260906-082749-7724af3"},
                     1: {"20261010-070734-f968286"},
                 },
-                "cited_stamps": {
-                    "20260906-082749-7724af3",
-                    "20261010-070734-f968286",
-                    "20261011-021527-8d0c19a",
+                "cited_records": {
+                    Path("sim/enob-estimate/records/20260906-082749-7724af3.md"),
+                    Path(
+                        "sim/full-conversion-transient/records/20261010-070734-f968286.md"
+                    ),
+                    Path(
+                        "sim/full-conversion-transient/records/20261011-021527-8d0c19a.md"
+                    ),
                 },
             },
             "INL / DNL": {
@@ -1214,6 +1221,28 @@ class TestCornerGridProse(unittest.TestCase):
         )
         misses = check_section4_corner_grid_prose(doc, _sample_corner_state())
         self.assertTrue(any("which is not that record" in m for m in misses), misses)
+
+    def test_record_link_rejects_same_id_netlist(self) -> None:
+        record = Path(
+            "sim/full-conversion-transient/records/20261010-070734-f968286.md"
+        )
+        netlist = record.parents[1] / "netlist-snapshots" / f"{record.stem}.spice"
+        self.assertTrue((REPO_ROOT / record).is_file())
+        self.assertTrue((REPO_ROOT / netlist).is_file())
+        original = f"[`{record}`](../../{record})"
+        proposal = _valid_corner_proposal()
+        self.assertIn(original, proposal)
+        for label in (record.stem, record.as_posix()):
+            with self.subTest(label=label):
+                link = f"[`{label}`](../../{record})"
+                correct = proposal.replace(original, link)
+                state = _sample_corner_state()
+                self.assertEqual(check_section4_corner_grid_prose(correct, state), [])
+                wrong = correct.replace(link, f"[`{label}`](../../{netlist})")
+                misses = check_section4_corner_grid_prose(wrong, state)
+                self.assertTrue(
+                    any("which is not that record" in m for m in misses), misses
+                )
 
     def test_commented_out_breakdown_fails(self) -> None:
         doc = (
@@ -1454,11 +1483,13 @@ class TestLiveTree(unittest.TestCase):
 
         enob = corner_state["nonfull_by_row"]["ENOB"]
         victim = min(set().union(*enob["records_by_points"].values()))
+        enob_stamps = {record.stem for record in enob["cited_records"]}
         foreign = min(
-            stamp
+            record.stem
             for name, info in corner_state["nonfull_by_row"].items()
             if name != "ENOB"
-            for stamp in info["cited_stamps"] - enob["cited_stamps"]
+            for record in info["cited_records"]
+            if record.stem not in enob_stamps
         )
         self.assertIn(victim, enob_bullet["body"])
         swapped = _mutate_group(
