@@ -7909,8 +7909,8 @@ tracker already owns.
     issue #121 criterion 4, second pass; detail in §2.2.2).** Each is tracked:
     (a) #834 — **closed 2026-12-11 via PR #842 (`e798a131`), landing DR-026's
     device model-validity bounds while ADC pin stress ratings and the
-    remaining open rows below stay open** (see also item 24 and follow-up #844
-    / PR #1275), (b) #835 — closed by this pass, item 13 — (c) no
+    remaining open rows below stay open** (see also item 24; follow-up #844
+    closed 2026-12-13 via PR #1275, `c4f925da`), (b) #835 — closed by this pass, item 13 — (c) no
     separate issue — it is a standing note on this document's own two DRAFT
     rows rather than a unit of work.
 
@@ -8784,7 +8784,8 @@ tracker already owns.
     PR #842 (`e798a131`, 2026-12-11) has since landed `DR-026` and
     `spec/target-spec.md`'s absolute-limits section on `main`,
     and two of its follow-ups (#1197 and #1050) had closed by 2026-12-12.
-    On that date #844 remained open with `loom:building` (see item 24), and
+    On that date #844 remained open with `loom:building` (since closed
+    2026-12-13 via PR #1275, `c4f925da`; see item 24), and
     #1051 remained open and blocked on #1049. The entries below record each
     issue's report and the contents of the branch head read on 2026-12-05.
 
@@ -9825,14 +9826,15 @@ tracker already owns.
       readout), while Champion's pre-merge evaluation at `ed68cd84` cites the
       2026-12-09 operator ruling as ratifying the record with disclosure and
       records the 24-hour post-merge veto window (2026-12-11T23:33:07Z to
-      2026-12-12T23:33:07Z, with no revert on `main` as of `cd5f96a7`). At
+      2026-12-12T23:33:07Z — now closed with no revert on `main` as of
+      `0b1e46b0`). At
       2026-12-11T23:34Z, right after merge, automated EE (`request-changes`)
       and market (`escalate`) key reviews also posted at `ed68cd84` raising
       open items already disclosed in `DR-026`, plus EE F2 (`RST_B` reset
       PFETs X15/X26 `VGS = RST_B - VPWR`) and EE F3 (sampling-frontend PEX
       bench driving `SAMPLE` high to 1.80 V at `VDD = 1.62 V`).
-    - **Disposition of item 20's three #842 follow-ups (read live
-      2026-12-12).**
+    - **Disposition of item 20's three #842 follow-ups (reconciled live
+      2026-12-13; all three closed).**
       [#1197](https://github.com/2AMLogic/sky130-sar-adc/issues/1197) closed
       2026-12-11T23:44:59Z after verifying the breakdown-voltage wording on
       `main` at `e798a131`.
@@ -9840,14 +9842,30 @@ tracker already owns.
       2026-12-12T00:15:42Z as not planned (already covered by #842 prior to
       merge; bootstrap and summing-node qualification remain open under
       `DR-026` Open items 6 and 9).
-      [#844](https://github.com/2AMLogic/sky130-sar-adc/issues/844) remains
-      open (`loom:building`) with PR
-      [#1275](https://github.com/2AMLogic/sky130-sar-adc/pull/1275) (`loom:pr`,
-      `loom:blocked` on ratification hold, head `0d59fa4d`, Judge approved and
-      EE key `approve`, market key pending) appending the dated file-count and
-      §7-wording correction note to `DR-026`.
+      [#844](https://github.com/2AMLogic/sky130-sar-adc/issues/844) closed
+      2026-12-13T09:58:06Z (`COMPLETED`) via PR
+      [#1275](https://github.com/2AMLogic/sky130-sar-adc/pull/1275) (merged
+      2026-12-13T09:58:05Z, merge commit `c4f925da`, head `0d59fa4d`), after
+      operator ruling `r41-f03` (`clear the hold —`, 2026-12-13T07:19:02Z,
+      [comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1275#issuecomment-7668083720),
+      EE key `approve`, ratifying without the market key because no ADC rating
+      changes). The merge appended
+      [DR-026's Correction note (2026-12-11, issue #844)](../../spec/decision-records/DR-026-absolute-maximum-ratings.md#correction-note-2026-12-11-issue-844)
+      without altering earlier text: it identifies `8380` as the original
+      worker's unverified observation and `8374` as the Curator worker's
+      unpacked-tree count matching the reviewer (from `8381` total after
+      excluding six KLayout `.cpython-313.pyc` bytecode caches and one empty
+      stray file `libs.tech/ngspice/0.9)`), confirms both keyword sweeps still
+      returned `0` files and the documentation-file count still returned `17`
+      on that worker, and corrects `"§7 gains item 12"` to `"§7 item 12(a) is
+      updated"` (noting PR #837 `56f0a0c8` introduced item 12 before PR #842
+      `e798a131`). This correction note, along with parity across `DR-026`,
+      `spec/target-spec.md` `## Absolute limits`, §4 `### Absolute limits`, and
+      `design/sar_adc_top.spice`'s live `28` `cap_mim_m3_1` / `21` `dfrtp_1`
+      (`84` `special_nfet_01v8`) device counts, is now guarded offline by
+      `sim/tests/test_proposal_absolute_limits.py`.
     - **Other post-2026-12-07 milestones and unmerged-PR state (read live
-      2026-12-12).**
+      2026-12-13).**
       [`spec/decision-records/DR-030-cdac-mim-model-and-corners.md`](../../spec/decision-records/DR-030-cdac-mim-model-and-corners.md)
       (`proposed`) merged via PR #1264 (`45d6d41a`, 2026-12-08, closing #1262;
       electrical capacitance results placed beside §4's table in PR #1269).
@@ -9855,20 +9873,28 @@ tracker already owns.
       (`proposed`) merged via PR #1266 (`f887e2cb`, 2026-12-10, `Part of #103`;
       December 10 LVS diagnostic recorded in §4 and §7 item 1 in PR #1268),
       and open PR [#1272](https://github.com/2AMLogic/sky130-sar-adc/pull/1272)
-      (`loom:pr`, `loom:blocked`, head `02d3e251`, Judge approved on two
-      runtimes and EE key `approve`, market key pending) resubmits `DR-031`
-      for two-key ratification after PR #1266 auto-merged without triggering
-      the hold. #1213 (`DR-029`) closed 2026-12-10T21:26:24Z via operator
-      ruling `r36-q07`, and #1239 closed 2026-12-07T06:11:07Z after PR #1242
-      (`a75855b8`). The three open pull requests carrying absent paths remain
-      unmerged: #1036 (`51de0d87`, `loom:operator`, `DR-027`), #1049
-      (`b49e0d5c`, `CONFLICTING`, `loom:changes-requested`/`loom:blocked`/
-      `loom:operator`, still carrying item 18's colliding `DR-026` file while
+      (`MERGEABLE`, `loom:pr`, `loom:blocked`, head `02d3e251`, Judge approved
+      on two runtimes and EE key `approve`) resubmits `DR-031` for two-key
+      ratification after PR #1266 auto-merged without triggering the hold; on
+      2026-12-13T07:19:15Z the operator posted `clear the hold —` ruling
+      `r41-f05`
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1272#issuecomment-7668086341)),
+      ratifying `02d3e251` without the market key because `DR-031` sets no
+      specification value, leaving #1272 awaiting Champion hold release and
+      merge. PR #1273 (`chore(loom): resync installed Loom to v0.20.125`)
+      merged 2026-12-13T07:47:42Z (`bb0189fa`). #1213 (`DR-029`) closed
+      2026-12-10T21:26:24Z via operator ruling `r36-q07`, and #1239 closed
+      2026-12-07T06:11:07Z after PR #1242 (`a75855b8`). The three open pull
+      requests carrying absent paths remain unmerged: #1036 (`51de0d87`,
+      `CONFLICTING`, `loom:operator`, `DR-027`), #1049 (`b49e0d5c`,
+      `CONFLICTING`, `loom:changes-requested`/`loom:blocked`/`loom:operator`,
+      still carrying item 18's colliding `DR-026` file while
       `DR-026-absolute-maximum-ratings.md` is now on `main`), and #1121
       (`e4df91eb`, `CONFLICTING`, `loom:changes-requested`/`loom:blocked`/
       `loom:operator`, `DR-028`). Champion's hold digest (#94, updated
-      2026-12-12T11:23:47Z) lists five open pull requests (#1272, #1273, #1275,
-      #1049, #1121).
+      2026-12-13T03:54:44Z) listed four open held pull requests (#1049, #1121,
+      #1272, #1275) and #1273 as released awaiting merge; #1273 and #1275 have
+      since merged and #1272 received `r41-f05`.
     - **Absence-marker reconciliation (guarded by
       `sim/tests/test_proposal_absent_markers.py`).** PR #842 removed four
       markers (two in item 16, one in item 18, one in item 20) from the 35
@@ -9879,14 +9905,14 @@ tracker already owns.
       carries them" phrasing, and items 18 and 20 no longer assert in present
       tense that `spec/decision-records/` holds no `DR-026` file.
     - **Criterion-4 live re-check and why no §4 verdict moves.** Re-fetched on
-      2026-12-12: all thirteen Chipalooza pages in §2.2.7 match their recorded
+      2026-12-13: all thirteen Chipalooza pages in §2.2.7 match their recorded
       byte lengths, SHA-256 prefixes and `Last-Modified` headers (`rules-4.html`
       13 704 bytes, `120db18a`). `sky130_ocd_chipalooza` `main` stays at
-      `408929052ca2` and `sg13cmos5l_ocd_chipalooza` `tapeout_nov_2026` stays
-      at `2ef5a86964b4` (`gf180mcu_ocd_chipalooza` `main` moved `64299a0d8c8c`
-      → `cce087421f37`, not re-read). §2.2.2 stays **PARTIAL**, no §4 verdict
+      `408929052ca2`, `sg13cmos5l_ocd_chipalooza` `tapeout_nov_2026` stays at
+      `2ef5a86964b4`, and `gf180mcu_ocd_chipalooza` `main` stays at
+      `cce087421f37` (not re-read). §2.2.2 stays **PARTIAL**, no §4 verdict
       moves, no spec row is relaxed, and acceptance criterion 3 remains unmet,
-      held on #103 (`DR-031` ratification in PR #1272, #729 DRC triage /
+      held on #103 (`DR-031` ratification merge in PR #1272, #729 DRC triage /
       layout pin work, fresh pinned-build LVS, and full-ADC post-layout PVT).
 
 
