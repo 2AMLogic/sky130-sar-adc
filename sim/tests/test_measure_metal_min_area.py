@@ -40,7 +40,8 @@ RUNNING IT
 Needs the `klayout` Python module -- but, unlike the script itself, **no PDK**:
 the rule table is supplied inline instead of being read out of `sky130A_mr.drc`,
 and the GDS is synthesised in a temp dir. CI's headless `checks` job installs
-the pinned engine into a throwaway venv and runs exactly this module (see
+the pinned engine into a throwaway venv and runs this module there, beside
+`test_compare_gds_streams.py` (see
 `.github/workflows/ci.yml`); `npm run test:unit`'s klayout-free interpreter
 skips it. Locally, either of these works::
 
