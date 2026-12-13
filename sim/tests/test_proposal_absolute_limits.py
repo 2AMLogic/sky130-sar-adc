@@ -34,6 +34,7 @@ PROPOSAL_PATH = REPO_ROOT / "docs" / "chipalooza" / "challenge-4-proposal.md"
 TOP_NETLIST_PATH = REPO_ROOT / "design" / "sar_adc_top.spice"
 
 SPECIAL_NFETS_PER_DFRTP1 = 4
+FILE_OR_DEVICE_COUNT = r"(?<![\w.,])(-?(?:\d{1,3}(?:,\d{3})+|\d+))"
 
 STRIP_COMMENTS_AND_FENCES_RE = re.compile(
     r"<!--.*?(?:-->|\Z)"
@@ -82,14 +83,8 @@ CORRECTION_NOTE_LINK_RE = re.compile(
     re.IGNORECASE,
 )
 
-PROPOSAL_REQUIRED_BOUNDED_GROUPS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("VDD", re.compile(r"-\s+\*\*`VDD`\s*\(analog supply\)\*\*")),
-    ("VPWR", re.compile(r"-\s+\*\*`VPWR`\s*\(digital supply\)\*\*")),
-    ("VINP/VINN/VCM", re.compile(r"-\s+\*\*`VINP`,\s*`VINN`\s+and\s+`VCM`\*\*")),
-    ("VREFP/VREFN", re.compile(r"-\s+\*\*`VREFP`,\s*`VREFN`\*\*")),
-    ("CLK/RST_B", re.compile(r"-\s+\*\*`CLK`,\s*`RST_B`\*\*")),
-    ("DOUT9..DOUT0/BUSY", re.compile(r"\*\*`DOUT9\.\.DOUT0`\s+and\s+`BUSY`\*\*")),
-    ("MiM capacitors", re.compile(r"-\s+\*\*MiM capacitors\.\*\*")),
+PROPOSAL_BULLET_RE = re.compile(
+    r"^- \*\*([^\n]+?)\*\*(.*?)(?=^\S|\Z)", re.MULTILINE | re.DOTALL
 )
 
 PROPOSAL_REQUIRED_OPEN_TOPICS: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -124,7 +119,7 @@ def parse_markdown_table_rows(section_text: str) -> list[list[str]]:
         if not cells:
             continue
         first = cells[0].lower()
-        if first.startswith("---") or first.startswith("pin / quantity"):
+        if first.startswith(("---", "pin / quantity")):
             continue
         rows.append(cells)
     return rows
@@ -191,8 +186,8 @@ def extract_key_figures_from_dr26(dr26_text: str, dr26_decision: str) -> dict[st
     return figures
 
 
-def normalize_minus(text: str) -> str:
-    return text.replace("−", "-")
+def normalize_prose(text: str) -> str:
+    return " ".join(text.replace("−", "-").replace("`", "").replace("**", "").split())
 
 
 def check_table_parity(dr26_decision: str, spec_abs: str) -> list[str]:
@@ -213,6 +208,9 @@ def check_table_parity(dr26_decision: str, spec_abs: str) -> list[str]:
         return misses
 
     for idx, (dr_row, spec_row) in enumerate(zip(dr_rows, spec_rows), start=1):
+        if len(dr_row) < 2 or len(spec_row) < 2:
+            misses.append(f"Absolute-limits table row {idx} is missing a limit cell")
+            continue
         dr_key = normalize_row_key(dr_row[0])
         spec_key = normalize_row_key(spec_row[0])
         if dr_key != spec_key:
@@ -233,7 +231,6 @@ def check_table_parity(dr26_decision: str, spec_abs: str) -> list[str]:
 def check_key_figures_parity(
     dr26_text: str, dr26_decision: str, spec_abs: str, proposal_abs: str
 ) -> list[str]:
-    misses: list[str] = []
     figures = extract_key_figures_from_dr26(dr26_text, dr26_decision)
     expected_keys = {
         "core_fet_ceiling",
@@ -250,33 +247,139 @@ def check_key_figures_parity(
     }
     missing_from_dr = sorted(expected_keys - figures.keys())
     if missing_from_dr:
-        misses.append(
+        return [
             "DR-026 is missing expected key absolute-limit figures: "
             + ", ".join(missing_from_dr)
-        )
+        ]
 
-    spec_norm = normalize_minus(spec_abs)
-    prop_norm = normalize_minus(proposal_abs)
-    for key, value in sorted(figures.items()):
-        val_norm = normalize_minus(value)
-        if val_norm not in spec_norm:
-            misses.append(
-                f"spec/target-spec.md `## Absolute limits` omits DR-026 {key} ({value})"
-            )
-        if val_norm not in prop_norm:
-            misses.append(
-                f"challenge-4-proposal.md `### Absolute limits` omits DR-026 {key} ({value})"
-            )
+    figure = {key: re.escape(normalize_prose(value)) for key, value in figures.items()}
+    core = figure["core_fet_ceiling"]
+    core_volts = re.escape(
+        normalize_prose(figures["core_fet_ceiling"]).removesuffix(" V")
+    )
+    mim = figure["mim_ceiling"]
+    analog = rf"0 to {core} above GND, never above VDD\b"
+    clock = rf"[Bb]etween VGND and VPWR, at most {core} above VGND\b"
+    vdd_crossing = rf"\bVDD - VGND ≤ {core}\b"
+    vpwr_crossing = rf"\bVPWR - GND ≤ {core}\b"
+    fixed_gate = rf"\b0 ≤ VREFP - VGND ≤ {core}\b"
+    mim_formula = rf"abs\(Vplate1 - Vplate2\) ≤ {mim}\b"
+    output_window = "VGND ≤ Vout ≤ VPWR"
+    output_span = rf"span ≤\s*{core}\b"
+
+    bullets = {
+        normalize_prose(label): normalize_prose(body)
+        for label, body in PROPOSAL_BULLET_RE.findall(proposal_abs)
+    }
+    proposal_outputs = re.search(
+        r"^For `DOUT9\.\.DOUT0`[^\n]*(?:\n(?!\s*\n)[^\n]+)*",
+        proposal_abs,
+        re.MULTILINE,
+    )
+    prop_doc = "challenge-4-proposal.md `### Absolute limits`"
+    spec_doc = "spec/target-spec.md `## Absolute limits`"
+    misses: list[str] = []
+
+    def require(document: str, label: str, statement: str, *patterns: str) -> None:
+        for pattern in patterns:
+            if not re.search(pattern, statement):
+                misses.append(f"{document}: {label} disagrees with DR-026 (expected /{pattern}/)")
+
+    rows_by_document = {
+        document: {
+            normalize_row_key(row[0]): normalize_prose(" ".join(row[1:3]))
+            for row in parse_markdown_table_rows(section)
+        }
+        for document, section in (
+            ("DR-026 `## Decision`", dr26_decision),
+            (spec_doc, spec_abs),
+        )
+    }
+
+    # Require each bound in its own limit cell or bullet.
+    pin_windows = (
+        ("VDD core_fet_ceiling", ("vdd",), "VDD (analog supply)", rf"0 to {core} above GND\b", (vdd_crossing,)),
+        ("VPWR core_fet_ceiling", ("vpwr",), "VPWR (digital supply)", rf"0 to {core} above VGND\b", (vpwr_crossing,)),
+        ("VINP/VINN/VCM", ("vinp, vinn", "vcm"), "VINP, VINN and VCM", analog, ()),
+        ("VREFP/VREFN", ("vrefp, vrefn",), "VREFP, VREFN", analog, (fixed_gate,)),
+        ("CLK/RST_B", ("clk, rst_b",), "CLK, RST_B", clock, ()),
+    )
+    output_label = "DOUT9..DOUT0/BUSY"
+    for document, rows in rows_by_document.items():
+        for label, keys, _, opening, constraints in pin_windows:
+            for key in keys:
+                require(document, label, rows.get(key, ""), rf"^{opening}", *constraints)
+        mim_row = next((row for key, row in rows.items() if "cap_mim_m3_1" in key), "")
+        require(document, "MiM mim_ceiling", mim_row, rf"^{mim_formula}")
+        require(document, output_label, rows.get("dout9..dout0, busy", ""), output_window, output_span)
+
+    for label, _, bullet, opening, constraints in pin_windows:
+        require(prop_doc, label, bullets.get(bullet, ""), rf"^— {opening}", *constraints)
+    require(prop_doc, "MiM mim_ceiling", bullets.get("MiM capacitors.", ""), mim_formula)
+
+    spec_rows = rows_by_document[spec_doc]
+    require(
+        spec_doc, output_label, spec_rows.get("dout9..dout0, busy", ""),
+        rf"\bVout - VPWR in \[-{core_volts}, 0\] V for the PFET\b",
+        rf"\bVout - VGND in \[0, {core_volts}\] V for the NFET\b",
+    )
+    require(
+        prop_doc, output_label, bullets.get("CLK, RST_B", ""),
+        r"\bFor DOUT9\.\.DOUT0 and BUSY, this powered rail window\b",
+    )
+    require(
+        prop_doc, output_label,
+        normalize_prose(proposal_outputs.group()) if proposal_outputs else "",
+        rf"between the instantaneous powered rails with VPWR - VGND ≤ {core}\b",
+        rf"-{core} ≤ Vout - VPWR ≤ 0\b",
+        rf"\b0 ≤ Vout - VGND ≤ {core}\b",
+    )
+
+    grid = figure["grid_top_supply"]
+    alloc = figure["die_return_alloc"]
+    clk_low = figure["clk_vgnd_margin"]
+    clk_high = figure["vpwr_clk_margin"]
+    pex_schem = figure["boost_p_pex_schem"]
+    pex_ext = figure["boost_p_pex_ext"]
+    vrefp = figure["vrefp_excursion"]
+    vrefn = figure["vrefn_excursion"]
+    rstb = figure["rstb_excursion"]
+    prop_return = bullets.get("Die-return offset.", "")
+    spec_return = spec_rows.get("vgnd - gnd at the die pins", "")
+    spec_prose = normalize_prose(spec_abs)
+
+    for document, statement in ((spec_doc, spec_return), (prop_doc, prop_return)):
+        require(document, "die_return_alloc", statement, rf"[Hh]istorical allocation of {alloc}\b")
+        require(document, "clk_vgnd_margin", statement, rf"min\(CLK - VGND\) = {clk_low}\b")
+        require(document, "vpwr_clk_margin", statement, rf"min\(VPWR - CLK\) = {clk_high}\b")
+
+    require(spec_doc, "grid_top_supply", spec_prose, rf"supply points are 1\.62, 1\.80 and {grid}\b")
+    require(prop_doc, "grid_top_supply", normalize_prose(proposal_abs), rf"grid's top supply point, {grid}\b")
+    require(
+        spec_doc, "bootstrap schematic/extracted peaks", spec_rows.get("internal bootstrap nodes", ""),
+        rf"(?<![\w.+-]){pex_schem} schematic, {pex_ext} extracted\b",
+    )
+    require(
+        prop_doc, "bootstrap schematic/extracted peaks", bullets.get("Open, with no number stated", ""),
+        rf"(?<![\w.+-]){pex_schem} schematic and {pex_ext} extracted\b",
+    )
+    require(
+        spec_doc, "clock lower/upper margins", spec_prose,
+        rf"clock margins of {clk_low} at the lower bound and {clk_high} at the upper bound\b",
+    )
+    require(
+        spec_doc, "VREFP/VREFN/RST_B excursions", spec_prose,
+        rf"fixed drives missed by {vrefp} mV \(VREFP\), {vrefn} mV \(VREFN\) and {rstb} mV \(RST_B\)",
+    )
+    require(
+        prop_doc, "VREFP/VREFN/RST_B excursions", prop_return,
+        rf"VREFP, VREFN and RST_B cross their chosen die-pin windows by {vrefp}, {vrefn} and {rstb} mV respectively\b",
+    )
     return misses
 
 
 def check_proposal_abs_coverage(proposal_abs: str) -> list[str]:
     misses: list[str] = []
-    for label, pattern in PROPOSAL_REQUIRED_BOUNDED_GROUPS:
-        if not pattern.search(proposal_abs):
-            misses.append(
-                f"challenge-4-proposal.md `### Absolute limits` omits bounded pin/device group {label}"
-            )
     open_bullet = PROPOSAL_OPEN_BULLET_RE.search(proposal_abs)
     if not open_bullet:
         misses.append(
@@ -299,33 +402,43 @@ def check_netlist_device_counts(
     dr26_decision: str,
     spec_abs: str,
     proposal_abs: str,
+    correction_summary: str,
 ) -> list[str]:
     misses: list[str] = []
     mim_count = len(MIM_INSTANCE_RE.findall(netlist_text))
     dfrtp1_count = len(DFRTP1_INSTANCE_RE.findall(netlist_text))
     special_nfet_count = dfrtp1_count * SPECIAL_NFETS_PER_DFRTP1
 
-    mim_pat = re.compile(rf"\b(?:all\s+)?{mim_count}\s+`sky130_fd_pr__cap_mim_m3_1`\s+instance\s+lines\b", re.IGNORECASE)
+    count = FILE_OR_DEVICE_COUNT
+    mim_pat = re.compile(rf"{count} (?:sky130_fd_pr__)?cap_mim_m3_1\b", re.IGNORECASE)
     special_pat = re.compile(
-        rf"(?:\({special_nfet_count}\s+devices\s+in\s+`dfrtp_1`|\b{special_nfet_count}\s+`?sky130_fd_pr__special_nfet_01v8`?|\b{special_nfet_count}\s+special\s+NFETs\b)",
+        rf"{count} (?:devices in dfrtp_1|(?:sky130_fd_pr__)?special_nfet_01v8|special NFETs)\b",
         re.IGNORECASE,
     )
+    dfrtp_pat = re.compile(rf"{count} dfrtp_1\b", re.IGNORECASE)
 
-    for doc_name, text in (
-        ("DR-026 `## Decision`", dr26_decision),
-        ("spec/target-spec.md `## Absolute limits`", spec_abs),
-        ("challenge-4-proposal.md `### Absolute limits`", proposal_abs),
-    ):
-        if not mim_pat.search(text):
-            misses.append(
-                f"{doc_name} does not state the live netlist count of {mim_count} "
-                "`sky130_fd_pr__cap_mim_m3_1` instance lines"
-            )
-        if not special_pat.search(text):
-            misses.append(
-                f"{doc_name} does not state the live netlist count of {special_nfet_count} "
-                f"`special_nfet_01v8` devices ({dfrtp1_count} `dfrtp_1` × {SPECIAL_NFETS_PER_DFRTP1})"
-            )
+    sections = (
+        ("DR-026 `## Decision`", dr26_decision, True),
+        ("spec/target-spec.md `## Absolute limits`", spec_abs, True),
+        ("challenge-4-proposal.md `### Absolute limits`", proposal_abs, True),
+        ("challenge-4-proposal.md §7 item 24", correction_summary, False),
+    )
+    claims = (
+        (mim_pat, mim_count, "`sky130_fd_pr__cap_mim_m3_1`"),
+        (special_pat, special_nfet_count, "`special_nfet_01v8`"),
+        (dfrtp_pat, dfrtp1_count, "`dfrtp_1`"),
+    )
+    for doc_name, text, require_counts in sections:
+        prose = normalize_prose(text)
+        for pattern, expected, model in claims:
+            matches = list(pattern.finditer(prose))
+            if not matches and require_counts and pattern != dfrtp_pat:
+                misses.append(f"{doc_name} omits the live netlist count of {expected} {model}")
+            for match in matches:
+                if int(match.group(1).replace(",", "")) != expected:
+                    misses.append(
+                        f"{doc_name} states {match.group()!r}, but the live netlist has {expected} {model}"
+                    )
     return misses
 
 
@@ -345,34 +458,19 @@ def section_7_items(proposal_text: str) -> dict[int, str]:
     return items
 
 
-def parse_dr26_correction_note(dr26_text: str) -> dict[str, str] | None:
-    match = CORRECTION_NOTE_RE.search(strip_invisible(dr26_text))
-    if not match:
-        return None
-    body = match.group(1)
-    extracted: dict[str, str] = {}
-    patterns = {
-        "orig_count": r"`(\d+)`\s+total",
-        "curator_total": r"returned\s+\*\*(\d+)\*\*",
-        "unpacked_count": r"identifying\s+`(\d+)`\s+as\s+the\s+unpacked-tree\s+count",
-        "doc_count": r"still\s+returned\s+\*\*(\d+)\*\*",
-    }
-    for key, pattern in patterns.items():
-        m = re.search(pattern, body)
-        if m:
-            extracted[key] = m.group(1)
-    return extracted
+def correction_note_summary(items: dict[int, str]) -> str:
+    bullets = re.split(r"\n[ \t]+- \*\*", items.get(24, ""))
+    return next((bullet for bullet in bullets if CORRECTION_NOTE_LINK_RE.search(bullet)), "")
 
 
 def check_correction_note_reconciliation(
-    dr26_text: str, proposal_text: str
+    dr26_text: str, items: dict[int, str], summary: str
 ) -> list[str]:
-    note = parse_dr26_correction_note(dr26_text)
+    note = CORRECTION_NOTE_RE.search(strip_invisible(dr26_text))
     if note is None:
         return []
 
     misses: list[str] = []
-    items = section_7_items(proposal_text)
     for item_num, item_text in sorted(items.items()):
         for match in STALE_844_OPEN_RE.finditer(item_text):
             misses.append(
@@ -380,40 +478,32 @@ def check_correction_note_reconciliation(
                 f"Correction note on main, but prose still states {match.group(0)!r}"
             )
 
-    sec7_visible = "\n".join(items.values())
-    if not CORRECTION_NOTE_LINK_RE.search(sec7_visible):
+    if not summary:
         misses.append(
             "Section 7 does not reference DR-026's appended "
             "`## Correction note (2026-12-11, issue #844)`"
         )
         return misses
 
-    matching_items = [
-        text
-        for text in items.values()
-        if CORRECTION_NOTE_LINK_RE.search(text)
-    ]
-    note_context = "\n".join(matching_items)
-    for key, label in (
-        ("orig_count", "original worker count"),
-        ("curator_total", "Curator total count"),
-        ("unpacked_count", "unpacked-tree count"),
-        ("doc_count", "documentation-file count"),
+    dr_prose = normalize_prose(note.group(1))
+    note_context = normalize_prose(summary)
+    number = FILE_OR_DEVICE_COUNT
+    for label, source_pattern, summary_pattern in (
+        ("original worker count", rf"earlier draft's {number} total", rf"{number} as the original worker's unverified observation"),
+        ("Curator total count", rf"returned {number} \(a third total count\)", rf"\(from {number} total"),
+        ("unpacked-tree count", rf"identifying {number} as the unpacked-tree count", rf"{number} as the Curator worker's unpacked-tree count"),
+        ("documentation-file count", rf"documentation-file count .*? still returned {number}", rf"documentation-file count still returned {number}"),
+        ("zero keyword-sweep hits", rf"keyword sweeps still returned zero matches \({number} files\)", rf"keyword sweeps still returned {number} files"),
     ):
-        expected = note.get(key)
-        if expected and not re.search(rf"\b{re.escape(expected)}\b", note_context):
+        expected = re.search(source_pattern, dr_prose)
+        observed = re.search(summary_pattern, note_context)
+        if not expected:
+            misses.append(f"DR-026's #844 correction note omits the {label}")
+        elif not observed or int(observed.group(1).replace(",", "")) != int(expected.group(1).replace(",", "")):
             misses.append(
-                f"Section 7's DR-026 #844 correction-note summary omits "
-                f"the {label} ({expected})"
+                f"Section 7's DR-026 #844 correction-note summary must state "
+                f"the {label} ({expected.group(1)})"
             )
-    if not re.search(
-        r"(?:(?:`0`|\b0)\s+(?:files|hits)\b|\bzero\s+matches\b)",
-        note_context,
-        re.IGNORECASE,
-    ):
-        misses.append(
-            "Section 7's DR-026 #844 correction-note summary omits the zero keyword-sweep hits result"
-        )
     if not re.search(r"item\s+12\(a\)\s+is\s+updated", note_context, re.IGNORECASE):
         misses.append(
             "Section 7's DR-026 #844 correction-note summary omits the "
@@ -434,23 +524,36 @@ def check_all(
     if misses:
         return misses
     assert dr_dec is not None and spec_abs is not None and prop_abs is not None
+    items = section_7_items(proposal_text) if CORRECTION_NOTE_RE.search(strip_invisible(dr26_text)) else {}
+    summary = correction_note_summary(items)
     return (
         check_table_parity(dr_dec, spec_abs)
         + check_key_figures_parity(dr26_text, dr_dec, spec_abs, prop_abs)
         + check_proposal_abs_coverage(prop_abs)
-        + check_netlist_device_counts(netlist_text, dr_dec, spec_abs, prop_abs)
-        + check_correction_note_reconciliation(dr26_text, proposal_text)
+        + check_netlist_device_counts(netlist_text, dr_dec, spec_abs, prop_abs, summary)
+        + check_correction_note_reconciliation(dr26_text, items, summary)
     )
 
 
 class TestProposalAbsoluteLimits(unittest.TestCase):
     def _fixture_texts(self) -> tuple[str, str, str, str]:
+        pin_rows = (
+            "| `VPWR` (digital supply) | 0 to `1.95 V` above `VGND` | `VPWR − GND ≤ 1.95 V`; 84 special NFETs remain open |\n"
+            "| 3a. `VINP`, `VINN` | 0 to `1.95 V` above `GND`, never above `VDD` | model |\n"
+            "| 3b. `VCM` | 0 to `1.95 V` above `GND`, never above `VDD` | model |\n"
+            "| `VREFP`, `VREFN` | 0 to `1.95 V` above `GND`, never above `VDD`. Keep `0 ≤ VREFP − VGND ≤ 1.95 V`. | model |\n"
+            "| `CLK`, `RST_B` | Between `VGND` and `VPWR`, at most `1.95 V` above `VGND` | model |\n"
+            "| `DOUT9..DOUT0`, `BUSY` | `VGND ≤ Vout ≤ VPWR` on powered rails with span ≤1.95 V. "
+            "`Vout − VPWR` in [−1.95, 0] V for the PFET and `Vout − VGND` in [0, 1.95] V for the NFET. | model |\n"
+        )
+        clock_margins = "`min(CLK − VGND)` = −3.771 mV and `min(VPWR − CLK)` = −4.566 mV."
         dr26 = (
             "# DR-026\n\n"
             "## Decision\n\n"
             "| Pin / quantity | Limit | Basis |\n"
             "|---|---|---|\n"
-            "| `VDD` (analog supply) | 0 to **1.95 V** above `GND` | model |\n"
+            "| `VDD` (analog supply) | 0 to **1.95 V** above `GND` | `VDD − VGND ≤ 1.95 V` |\n"
+            f"{pin_rows}"
             "| All 28 `sky130_fd_pr__cap_mim_m3_1` instance lines | `abs(Vplate1 − Vplate2) ≤ 5.0 V` | model |\n"
             "| Pin undershoot below the domain return | **OPEN — no PDK-published rating** | open |\n"
             "| Internal bootstrap nodes (`G_P`/`G_N`) | **OPEN** — TT/27 °C/1.98 V (3.45918 V schematic, 2.98896 V extracted) | open |\n"
@@ -463,10 +566,11 @@ class TestProposalAbsoluteLimits(unittest.TestCase):
             "| `VREFP` | 1.800 V | 5.19 mV |\n"
             "| `VREFN` | 0 V | 4.51 mV |\n"
             "| `RST_B` | 1.800 V | 5.34 mV |\n"
-            "`min(CLK − VGND)` = −3.771 mV and `min(VPWR − CLK)` = −4.566 mV.\n\n"
+            f"{clock_margins}\n\n"
             "## Correction note (2026-12-11, issue #844)\n\n"
-            "1. The earlier draft's `8380` total ... returned **8381** ... "
-            "identifying `8374` as the unpacked-tree count ... still returned **17**.\n"
+            "1. The earlier draft's `8380` total ... returned **8381** (a third total count), "
+            "identifying `8374` as the unpacked-tree count. Both keyword sweeps still returned "
+            "**zero matches (0 files)** and the documentation-file count (`*.md`) still returned **17**.\n"
             '2. Corrected to "§7 item 12(a) is updated".\n'
         )
         spec = (
@@ -474,41 +578,52 @@ class TestProposalAbsoluteLimits(unittest.TestCase):
             "## Absolute limits — PROPOSED 2026-11-13 (DR-026 via #834)\n\n"
             "| Pin / quantity | Limit | Kind |\n"
             "|---|---|---|\n"
-            "| `VDD` (analog supply) | 0 to `1.95 V` above `GND` | span |\n"
+            "| `VDD` (analog supply) | 0 to `1.95 V` above `GND` | `VDD − VGND ≤ 1.95 V` |\n"
+            f"{pin_rows}"
             "| All 28 `sky130_fd_pr__cap_mim_m3_1` instance lines | `abs(Vplate1 − Vplate2) ≤ 5.0 V` | model |\n"
             "| Pin undershoot below the domain return | **open — no PDK-published rating** | — |\n"
             "| Internal bootstrap nodes (`G_P`/`G_N`) | **open** — 3.45918 V schematic, 2.98896 V extracted | open |\n"
-            "| `VGND` − `GND` at the die pins | **open** | ±15 mV historical allocation |\n"
+            "| `VGND` − `GND` at the die pins | **open** | "
+            f"Historical allocation of ±15 mV. {clock_margins} |\n"
             "| `sky130_fd_pr__special_nfet_01v8` (84 devices in `dfrtp_1` on `VPWR`) | **open — bound not carried by DR-026** | — |\n\n"
-            "1.98 V exceeds 1.95 V; −3.771 mV; −4.566 mV; "
-            "5.19 mV, 4.51 mV, 5.34 mV.\n\n"
+            "The ratified supply points are `1.62`, `1.80` and `1.98 V`.\n"
+            "The clock margins of −3.771 mV at the lower bound and −4.566 mV at the upper bound were informational.\n"
+            "The fixed drives missed by 5.19 mV (`VREFP`), 4.51 mV (`VREFN`) and 5.34 mV (`RST_B`).\n\n"
             "## What T1\n"
         )
         proposal = (
             "## 4. Target specification\n\n"
             "### Absolute limits\n\n"
-            "- **`VDD` (analog supply)** — 0 to `1.95 V` above `GND`.\n"
-            "- **`VPWR` (digital supply)** — 0 to `1.95 V` above `VGND`; 84 special NFETs open.\n"
-            "- **`VINP`, `VINN` and `VCM`** — 0 to `1.95 V`.\n"
-            "- **`VREFP`, `VREFN`** — 0 to `1.95 V`.\n"
-            "- **`CLK`, `RST_B`** — between `VGND` and `VPWR`. For **`DOUT9..DOUT0` and `BUSY`**, powered rail window.\n"
+            "The grid's top supply point, `1.98 V`, exceeds the published ceiling.\n\n"
+            "- **`VDD` (analog supply)** — 0 to `1.95 V` above `GND`; `VDD − VGND ≤ 1.95 V`.\n"
+            "- **`VPWR` (digital supply)** — 0 to `1.95 V` above `VGND`; `VPWR − GND ≤ 1.95 V`. 84 special NFETs remain open.\n"
+            "- **`VINP`, `VINN` and `VCM`** — 0 to `1.95 V` above `GND`, never above `VDD`.\n"
+            "- **`VREFP`, `VREFN`** — 0 to `1.95 V` above `GND`, never above `VDD`. Keep `0 ≤ VREFP − VGND ≤ 1.95 V`.\n"
+            "- **`CLK`, `RST_B`** — between `VGND` and `VPWR`, at most `1.95 V` above `VGND`.\n"
+            "  For **`DOUT9..DOUT0` and `BUSY`**, this powered rail window applies.\n"
             "- **MiM capacitors.** `abs(Vplate1 − Vplate2) ≤ 5.0 V` on all 28 `sky130_fd_pr__cap_mim_m3_1` instance lines.\n"
             "- **Die-return offset.** The limit for the current design with compliant\n"
-            "  pin drives is **open**; historical **±15 mV**, "
-            "5.19, 4.51 and 5.34 mV, `min(CLK − VGND)` = −3.771 mV and `min(VPWR − CLK)` = −4.566 mV.\n"
+            "  pin drives is **open**; historical allocation of **±15 mV**. "
+            "`VREFP`, `VREFN` and `RST_B` cross their chosen die-pin windows by 5.19, 4.51 and 5.34 mV respectively.\n"
+            f"  {clock_margins}\n"
             "- **Open, with no number stated**: pin undershoot below the domain return; "
             "operating temperature; storage temperature; ESD (HBM/CDM) plus latch-up current; "
             "internal bootstrap nodes (**3.45918 V schematic and 2.98896 V extracted**); "
             "84 `sky130_fd_pr__special_nfet_01v8` devices; `TOP_P` / `TOP_N`; "
             "`sky130_fd_pr__res_generic_po`.\n\n"
-            "Grid top `1.98 V`.\n\n"
+            "For `DOUT9..DOUT0` and `BUSY`, let the output lie between the instantaneous powered rails with `VPWR − VGND ≤ 1.95 V`.\n"
+            "The PFET requires `−1.95 V ≤ Vout − VPWR ≤ 0`. The NFET requires `0 ≤ Vout − VGND ≤ 1.95 V`.\n\n"
             "---\n\n"
             "## 7. Open items\n\n"
             "20. **Follow-ups.** On 2026-12-12 #844 remained open (see item 24).\n\n"
             "24. **Reconciliation.** PR #1275 merged, closing #844 and appending "
             "[DR-026's Correction note](../../spec/decision-records/DR-026-absolute-maximum-ratings.md#correction-note-2026-12-11-issue-844) "
-            "(original 8380 unverified, Curator 8381 with 8374 unpacked files, 0 hits, 17 docs, "
-            'and "§7 gains item 12" corrected to "§7 item 12(a) is updated").\n\n'
+            "without altering earlier text. It identifies 8380 as the original worker's unverified observation "
+            "and 8374 as the Curator worker's unpacked-tree count (from 8381 total), confirms both keyword "
+            "sweeps still returned 0 files and the documentation-file count still returned 17, "
+            'and corrects "§7 gains item 12" to "§7 item 12(a) is updated".\n'
+            "    The live netlist has `28` `cap_mim_m3_1` / `21` `dfrtp_1` (`84` `special_nfet_01v8`).\n"
+            "    - **Other updates.** See item 17.\n\n"
             "## 8. Licensing\n"
         )
         netlist = (
@@ -543,7 +658,7 @@ class TestProposalAbsoluteLimits(unittest.TestCase):
             "",
         )
         misses = check_all(dr26, bad_spec, proposal, netlist)
-        self.assertTrue(any("6 rows, but spec/target-spec.md" in m for m in misses), misses)
+        self.assertTrue(any("12 rows, but spec/target-spec.md" in m for m in misses), misses)
 
     def test_drifted_ceiling_in_proposal_fails(self) -> None:
         dr26, spec, proposal, netlist = self._fixture_texts()
@@ -561,15 +676,16 @@ class TestProposalAbsoluteLimits(unittest.TestCase):
         dr26, spec, proposal, netlist = self._fixture_texts()
         bad_netlist = netlist + "XC28 n1 n2 sky130_fd_pr__cap_mim_m3_1 W=1.9 L=1.9 MF=1\n"
         misses = check_all(dr26, spec, proposal, bad_netlist)
-        self.assertEqual(len(misses), 3, misses)
+        self.assertEqual(len(misses), 4, misses)
         self.assertTrue(all("29 `sky130_fd_pr__cap_mim_m3_1`" in m for m in misses), misses)
 
     def test_dfrtp1_count_drift_fails_special_nfet_check(self) -> None:
         dr26, spec, proposal, netlist = self._fixture_texts()
         bad_netlist = netlist + "Xff21 clk d q vgnd vgnd vpwr vpwr sky130_fd_sc_hd__dfrtp_1\n"
         misses = check_all(dr26, spec, proposal, bad_netlist)
-        self.assertEqual(len(misses), 3, misses)
-        self.assertTrue(all("88 `special_nfet_01v8`" in m for m in misses), misses)
+        self.assertEqual(len(misses), 8, misses)
+        self.assertEqual(sum("88 `special_nfet_01v8`" in m for m in misses), 7, misses)
+        self.assertEqual(sum("22 `dfrtp_1`" in m for m in misses), 1, misses)
 
     def test_stale_844_remains_open_fails(self) -> None:
         dr26, spec, proposal, netlist = self._fixture_texts()
@@ -610,13 +726,13 @@ class TestProposalAbsoluteLimits(unittest.TestCase):
 
     def test_missing_correction_note_number_fails(self) -> None:
         dr26, spec, proposal, netlist = self._fixture_texts()
-        bad_proposal = proposal.replace("8374 unpacked files", "unpacked files")
+        bad_proposal = proposal.replace("8374 as the Curator", "the Curator")
         misses = check_all(dr26, spec, bad_proposal, netlist)
         self.assertTrue(any("unpacked-tree count (8374)" in m for m in misses), misses)
 
     def test_missing_zero_hits_in_correction_note_summary_fails(self) -> None:
         dr26, spec, proposal, netlist = self._fixture_texts()
-        bad_proposal = proposal.replace("0 hits, ", "")
+        bad_proposal = proposal.replace("0 files", "1 file")
         misses = check_all(dr26, spec, bad_proposal, netlist)
         self.assertTrue(any("zero keyword-sweep hits" in m for m in misses), misses)
 
@@ -630,7 +746,7 @@ class TestProposalAbsoluteLimits(unittest.TestCase):
         dr26, spec, proposal, netlist = self._fixture_texts()
         bad_spec = spec.replace("1.95 V", "1.92 V")
         misses = check_all(dr26, bad_spec, proposal, netlist)
-        self.assertTrue(any("spec/target-spec.md `## Absolute limits` omits DR-026 core_fet_ceiling" in m for m in misses), misses)
+        self.assertTrue(any("spec/target-spec.md `## Absolute limits`: VDD core_fet_ceiling" in m for m in misses), misses)
 
     def test_no_correction_note_in_dr26_skips_correction_note_gate(self) -> None:
         dr26, spec, proposal, netlist = self._fixture_texts()
@@ -640,6 +756,65 @@ class TestProposalAbsoluteLimits(unittest.TestCase):
             "DR-026-absolute-maximum-ratings.md",
         )
         self.assertEqual(check_all(dr26_without_note, spec, proposal_without_note, netlist), [])
+
+
+    def assert_drift_detected(
+        self, document: int, original: str, replacement: str, *findings: str
+    ) -> None:
+        texts = list(self._fixture_texts())
+        self.assertEqual(texts[document].count(original), 1, original)
+        texts[document] = texts[document].replace(original, replacement)
+        misses = check_all(*texts)
+        for finding in findings:
+            self.assertIn(finding, "\n".join(misses))
+
+    def test_one_pin_limit_drifts_while_other_pins_keep_the_ceiling(self) -> None:
+        for document, statement in (
+            (1, "| `VDD` (analog supply) | 0 to `1.95 V` above `GND` |"),
+            (2, "- **`VDD` (analog supply)** — 0 to `1.95 V` above `GND`;"),
+        ):
+            with self.subTest(document=document):
+                self.assert_drift_detected(document, statement, statement.replace("1.95", "2.50"), "VDD")
+
+    def test_reference_input_bound_keeps_its_unit_and_rail(self) -> None:
+        original = "Keep `0 ≤ VREFP − VGND ≤ 1.95 V`."
+        for incorrect in ("0 ≤ VREFP − VGND ≤ 1.95 mV", "0 ≤ VREFP − GND ≤ 1.95 V"):
+            with self.subTest(incorrect=incorrect):
+                self.assert_drift_detected(
+                    2, original, f"Keep `{incorrect}`.", "VREFP/VREFN"
+                )
+
+    def test_output_transistor_span_keeps_its_signed_endpoint(self) -> None:
+        self.assert_drift_detected(
+            1, "[−1.95, 0] V for the PFET", "[1.95, 0] V for the PFET", "DOUT9..DOUT0/BUSY"
+        )
+
+    def test_clock_margins_cannot_swap_between_rails(self) -> None:
+        original = "`min(CLK − VGND)` = −3.771 mV and `min(VPWR − CLK)` = −4.566 mV."
+        swapped = "`min(CLK − VGND)` = −4.566 mV and `min(VPWR − CLK)` = −3.771 mV."
+        self.assert_drift_detected(2, original, swapped, "clk_vgnd_margin", "vpwr_clk_margin")
+
+    def test_duplicate_special_nfet_counts_cannot_disagree(self) -> None:
+        original = "84 devices in `dfrtp_1` on `VPWR`"
+        self.assert_drift_detected(1, original, original.replace("84", "83"), "83", "84", "special_nfet_01v8")
+
+    def test_correction_summary_device_count_uses_the_live_netlist(self) -> None:
+        self.assert_drift_detected(
+            2, "`21` `dfrtp_1`", "`20` `dfrtp_1`", "§7 item 24", "20 dfrtp_1", "21 `dfrtp_1`"
+        )
+
+    def test_correction_note_documentation_count_cannot_match_item_number(self) -> None:
+        original = "documentation-file count still returned 17"
+        self.assert_drift_detected(
+            2, original, original.replace("17", "18"), "documentation-file count (17)"
+        )
+
+    def test_correction_note_total_and_unpacked_counts_cannot_swap(self) -> None:
+        original = "8374 as the Curator worker's unpacked-tree count (from 8381 total)"
+        swapped = original.replace("8374", "8,381").replace("8381", "8,374")
+        self.assert_drift_detected(
+            2, original, swapped, "Curator total count (8381)", "unpacked-tree count (8374)"
+        )
 
 
 class TestLiveTree(unittest.TestCase):
