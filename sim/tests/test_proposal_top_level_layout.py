@@ -29,12 +29,16 @@ from __future__ import annotations
 
 import json
 import re
+import runpy
 import tempfile
 import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PROPOSAL_PATH = REPO_ROOT / "docs" / "chipalooza" / "challenge-4-proposal.md"
+STD_CELL_MACROS = runpy.run_path(
+    str(REPO_ROOT / "layout" / "sar-adc-top" / "bin" / "build_layout.py")
+)["STD_CELL_MACROS"]
 
 STRIP_COMMENTS_AND_FENCES_RE = re.compile(
     r"<!--.*?(?:-->|\Z)"
@@ -61,6 +65,10 @@ COUNT_WORDS: dict[str, int] = {
     "five": 5,
 }
 BACKTICK_IDENT_RE = re.compile(r"`([A-Za-z0-9_]+)`")
+DECAP_PLACEMENTS_RE = re.compile(
+    r"\bplaced\s+(?P<count>\w+)\s+decoupling\s+unit\s+cells\s*\((?P<cells>[^)]+)\)",
+    re.IGNORECASE,
+)
 
 EXTRACTION_GROUND_NET_RE = re.compile(
     r"(?:(?:composed|composition's\s+own)\s+extraction\s+reports\s+[^.\n]{0,80}?"
@@ -92,7 +100,8 @@ DECAP_UNPLACED_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 CURRENT_RECORD_STAMP_RE = re.compile(
-    r"\bon\s+the\s+current\s+record\s*(?:,\s*|\(\s*)`(?P<stamp>\d{8}-\d{6}-[0-9a-f]+)`",
+    r"\bon\s+(?:the\s+current\s+record|`layout/sar-adc-top/reports/LATEST`)"
+    r"\s*(?:,\s*|\(\s*)`(?P<stamp>\d{8}-\d{6}-[0-9a-f]+)`",
     re.IGNORECASE,
 )
 SHORTHAND_MISMATCH_CURRENT_RE = re.compile(
@@ -146,8 +155,7 @@ def load_top_level_artifacts(repo_root: Path) -> dict:
     decap_blocks = [
         b["id"]
         for b in compose.get("blocks", [])
-        if b.get("generator") == "cap_array"
-        or str(b.get("id", "")).startswith("decap_")
+        if b.get("generator") == "cap_array" and b["id"].startswith("decap_")
     ]
     bbox = compose["bbox_um"]
     area_mm2 = ((bbox["x1"] - bbox["x0"]) * (bbox["y1"] - bbox["y0"])) / 1_000_000.0
@@ -175,6 +183,10 @@ def load_top_level_artifacts(repo_root: Path) -> dict:
     }
 
 
+def stated_count(token: str) -> int | None:
+    return int(token) if token.isdigit() else COUNT_WORDS.get(token.lower())
+
+
 def check_vpwr_vgnd_macro_list(proposal_text: str, repo_root: Path) -> list[str]:
     artifacts = load_top_level_artifacts(repo_root)
     sec2 = section_body(proposal_text, 2)
@@ -200,25 +212,24 @@ def check_vpwr_vgnd_macro_list(proposal_text: str, repo_root: Path) -> list[str]
     misses: list[str] = []
     count_token = macro_match.group("count")
     if count_token is not None:
-        expected_count = (
-            int(count_token)
-            if count_token.isdigit()
-            else COUNT_WORDS.get(count_token.lower())
-        )
+        expected_count = stated_count(count_token)
         if expected_count is not None and len(set(named)) != expected_count:
             misses.append(
                 f"Section 2.2 `VPWR`, `VGND` row declares {count_token} "
                 f"standard-cell macro(s), but lists {len(set(named))} distinct "
                 f"identifier(s): {named}"
             )
-    for macro in named:
-        if macro not in artifacts["cell_blocks"]:
-            misses.append(
-                f"Section 2.2 `VPWR`, `VGND` row names standard-cell macro "
-                f"`{macro}`, which is not composed in "
-                f"`layout/sar-adc-top/reports/{artifacts['latest_id']}/compose.json` "
-                f"(composed cell blocks: {sorted(artifacts['cell_blocks'])})"
-            )
+    if sorted(named) != sorted(STD_CELL_MACROS):
+        misses.append(
+            f"Section 2.2 `VPWR`, `VGND` row lists {named} as standard-cell "
+            f"macros, but the layout declares {list(STD_CELL_MACROS)}"
+        )
+    unplaced = set(STD_CELL_MACROS) - artifacts["cell_blocks"]
+    if unplaced:
+        misses.append(
+            f"Standard-cell macros {sorted(unplaced)} are missing from "
+            f"`layout/sar-adc-top/reports/{artifacts['latest_id']}/compose.json`"
+        )
     return misses
 
 
@@ -226,7 +237,13 @@ def check_merged_ground_net_claims(proposal_text: str, repo_root: Path) -> list[
     artifacts = load_top_level_artifacts(repo_root)
     expected_net = artifacts["ground_net_name"]
     expected_count = artifacts["ground_net_devices"]
-    visible = visible_text(proposal_text)
+    # GFM removes the escape on pipes inside table cells before rendering code.
+    visible = re.sub(
+        r"^\|.*$",
+        lambda row: row[0].replace(r"\|", "|"),
+        visible_text(proposal_text),
+        flags=re.MULTILINE,
+    )
 
     matches = list(EXTRACTION_GROUND_NET_RE.finditer(visible))
     if not matches:
@@ -238,6 +255,20 @@ def check_merged_ground_net_claims(proposal_text: str, repo_root: Path) -> list[
         ]
 
     misses: list[str] = []
+    row = re.search(
+        r"^\|[ \t]*`GND`[ \t]*\|.*$", section_body(proposal_text, 2), re.MULTILINE
+    )
+    cells = (
+        re.split(r"(?<!\\)\|", row[0].rstrip().removeprefix("|").removesuffix("|"))
+        if row
+        else []
+    )
+    if len(cells) != 5:
+        misses.append("Section 2.2 `GND` pad-table row must have five columns")
+    elif not EXTRACTION_GROUND_NET_RE.search(cells[-1].replace(r"\|", "|")):
+        misses.append(
+            "Section 2.2 `GND` Notes cell is missing the merged net and device count"
+        )
     for match in matches:
         net = match.group("net1") or match.group("net2")
         count = int(match.group("count1") or match.group("count2"))
@@ -259,12 +290,25 @@ def check_merged_ground_net_claims(proposal_text: str, repo_root: Path) -> list[
 
 def check_decap_placement_claims(proposal_text: str, repo_root: Path) -> list[str]:
     artifacts = load_top_level_artifacts(repo_root)
-    if not artifacts["decap_blocks"]:
-        return []
+    placed = artifacts["decap_blocks"]
     sec3 = section_body(proposal_text, 3)
     misses: list[str] = []
+    claim = DECAP_PLACEMENTS_RE.search(sec3)
+    if not claim:
+        misses.append(
+            "Section 3 is missing the decoupling unit cell count and placement list"
+        )
+    else:
+        named = BACKTICK_IDENT_RE.findall(claim["cells"])
+        count = stated_count(claim["count"])
+        if count != len(placed) or sorted(named) != sorted(placed):
+            misses.append(
+                f"Section 3 claims {claim['count']} decoupling unit cells {named}, but "
+                f"`layout/sar-adc-top/reports/{artifacts['latest_id']}/compose.json` "
+                f"places {len(placed)}: {sorted(placed)}"
+            )
     for label, pattern in DECAP_UNPLACED_PATTERNS:
-        if pattern.search(sec3):
+        if placed and pattern.search(sec3):
             misses.append(
                 f"Section 3 {label}, but "
                 f"`layout/sar-adc-top/reports/{artifacts['latest_id']}/compose.json` "
@@ -362,7 +406,8 @@ class TestProposalTopLevelLayout(unittest.TestCase):
         report_dir = self.root / "layout" / "sar-adc-top" / "reports" / self.LATEST
         report_dir.mkdir(parents=True)
         (report_dir.parent / "LATEST").write_text(f"{self.LATEST}\n", encoding="utf-8")
-        (report_dir / "compose.json").write_text(
+        self.compose_path = report_dir / "compose.json"
+        self.compose_path.write_text(
             json.dumps(
                 {
                     "bbox_um": {"x0": -30.25, "y0": -161.6, "x1": 260.25, "y1": 224.6},
@@ -373,11 +418,14 @@ class TestProposalTopLevelLayout(unittest.TestCase):
                         {"id": "sar_sequencer", "source": "cell"},
                         {"id": "top_glue", "source": "cell"},
                         {"id": "halflsb_offset", "source": "cell"},
-                        {
-                            "id": "decap_a0",
-                            "source": "generator_report",
-                            "generator": "cap_array",
-                        },
+                        *[
+                            {
+                                "id": name,
+                                "source": "generator_report",
+                                "generator": "cap_array",
+                            }
+                            for name in ("decap_a0", "decap_a1", "decap_d0", "decap_d1")
+                        ],
                     ],
                 }
             ),
@@ -416,19 +464,23 @@ class TestProposalTopLevelLayout(unittest.TestCase):
             "| `VPWR`, `VGND` | supply | rail | — | Digital supply for the two "
             "`sky130_fd_sc_hd` standard-cell macros (`sar_sequencer`, `top_glue`). |\n"
             "| `GND` | supply | return | — | This block's own composed extraction "
-            "reports `GND` and `VGND` as one net (`GND|VGND|VSS`, 884 devices — "
+            r"reports `GND` and `VGND` as one net (`GND\|VGND\|VSS`, 884 devices "
+            f"on `layout/sar-adc-top/reports/LATEST`, `{self.LATEST}` — "
             "was 692 devices before #440/#401). |\n"
             "\n"
             "## 3. Functional description\n"
             "\n"
             "DR-017 decoupling caps are placed in `layout/sar-adc-top/`.\n"
+            "Issue #440 (`20260926-081248-203cca3`) placed four decoupling unit cells\n"
+            "(`decap_a0`/`decap_a1` and `decap_d0`/`decap_d1`). "
+            f"The measured ESR is on `layout/sar-adc-top/reports/LATEST`, `{self.LATEST}`.\n"
             "Stays UNMET/BLOCKED (67 mismatches on the current record, "
             f"`{self.LATEST}`).\n"
             "\n"
             "## 5. Test-plan outline\n"
             "\n"
             "This composition's own extraction reports them as the single net "
-            "`GND|VGND|VSS` (884 devices on `layout/sar-adc-top/reports/LATEST`; "
+            f"`GND|VGND|VSS` (884 devices on `layout/sar-adc-top/reports/LATEST`, `{self.LATEST}`; "
             "was `GND|VGND`, 692 devices in DR-012's pre-#377/#440/#401 baseline).\n"
             "\n"
             "## 7. Open items\n"
@@ -453,8 +505,20 @@ class TestProposalTopLevelLayout(unittest.TestCase):
             "(`sar_sequencer`, `top_glue`)", "(`sar_sequencer`)"
         )
         misses = check_vpwr_vgnd_macro_list(bad, self.root)
+        self.assertTrue(any("declares two" in miss for miss in misses), misses)
+
+    def test_analog_cell_cannot_replace_a_digital_macro(self) -> None:
+        bad = self._valid_doc().replace("`top_glue`", "`comparator`")
+        misses = check_vpwr_vgnd_macro_list(bad, self.root)
         self.assertEqual(len(misses), 1, misses)
-        self.assertIn("declares two", misses[0])
+        self.assertIn("comparator", misses[0])
+        self.assertIn("top_glue", misses[0])
+
+    def test_unescaped_ground_net_splits_the_notes_cell(self) -> None:
+        bad = self._valid_doc().replace(r"GND\|VGND\|VSS", "GND|VGND|VSS")
+        misses = check_merged_ground_net_claims(bad, self.root)
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn("five columns", misses[0])
 
     def test_stale_ground_net_device_count_fails(self) -> None:
         bad = self._valid_doc().replace("884 devices", "692 devices")
@@ -490,13 +554,43 @@ class TestProposalTopLevelLayout(unittest.TestCase):
         misses = check_decap_placement_claims(bad, self.root)
         self.assertEqual(len(misses), 3, misses)
 
+    def test_missing_decap_placements_fail(self) -> None:
+        compose = json.loads(self.compose_path.read_text())
+        for missing in ({"decap_a0"}, {"decap_a0", "decap_a1", "decap_d0", "decap_d1"}):
+            with self.subTest(missing=missing):
+                blocks = [b for b in compose["blocks"] if b["id"] not in missing]
+                self.compose_path.write_text(json.dumps({**compose, "blocks": blocks}))
+                misses = check_decap_placement_claims(self._valid_doc(), self.root)
+                self.assertTrue(misses)
+                self.assertIn("decap_a0", " ".join(misses))
+
+    def test_wrong_decap_placement_list_or_count_fails(self) -> None:
+        for old, new in (("`decap_a1`", "`decap_d1`"), ("placed four", "placed three")):
+            with self.subTest(new=new):
+                bad = self._valid_doc().replace(old, new)
+                self.assertTrue(check_decap_placement_claims(bad, self.root))
+
     def test_stale_current_record_stamp_fails(self) -> None:
         bad = self._valid_doc().replace(self.LATEST, "20261027-183429-b96026c2")
         misses = check_current_record_prose_claims(bad, self.root)
-        self.assertEqual(len(misses), 3, misses)
+        self.assertEqual(len(misses), 6, misses)
         for miss in misses:
             self.assertIn("20261027-183429-b96026c2", miss)
             self.assertIn(self.LATEST, miss)
+
+    def test_explicit_latest_citations_fail_individually(self) -> None:
+        doc = self._valid_doc()
+        citation = f"`layout/sar-adc-top/reports/LATEST`, `{self.LATEST}`"
+        starts = [m.start() for m in re.finditer(re.escape(citation), doc)]
+        self.assertEqual(len(starts), 3)
+        for start in starts:
+            with self.subTest(start=start):
+                bad = doc[:start] + doc[start:].replace(
+                    self.LATEST, "20261027-183429-b96026c2", 1
+                )
+                misses = check_current_record_prose_claims(bad, self.root)
+                self.assertEqual(len(misses), 1, misses)
+                self.assertIn("20261027-183429-b96026c2", misses[0])
 
     def test_shorthand_stale_mismatch_count_on_current_record_fails(self) -> None:
         bad = self._valid_doc().replace(
