@@ -98,7 +98,8 @@ CORNER_CLOSING_SUMMARY_RE = re.compile(
     r"\*\*(?P<unm_info>\d+)\*\*\s+are\s+graded\s+UNMEASURED\s+or\s+Informational\s+only,\s+"
     r"\*\*(?P<unmet>\d+)\*\*\s+is\s+graded\s+UNMET,\s+"
     r"\*\*(?P<draft_met>\d+)\*\*\s+is\s+a\s+DRAFT\s+descriptive\s+row\s+graded\s+MET,\s+and\s+"
-    r"\*\*(?P<rat_met>\d+)\*\*\s+are\s+RATIFIED\s+rows\s+graded\s+MET",
+    r"\*\*(?P<rat_met>\d+)\*\*\s+are\s+RATIFIED\s+rows\s+graded\s+MET"
+    r"(?:\s*\((?P<named>[^)]*)\))?",
     re.IGNORECASE,
 )
 CORNER_REPEAT_UNSTATED_RE = re.compile(
@@ -114,6 +115,8 @@ CORNER_REPEAT_PAIRS_RE = re.compile(
 BULLET_STAMP_RE = re.compile(r"\d{8}-\d{6}-[0-9a-f]+(?:-[a-z][a-z0-9-]*(?=\.md\b))?")
 # Only the visible label of a Markdown link belongs to the enumeration.
 BULLET_LINK_RE = re.compile(r"\[([^\]]*)\]\([^)]*\)")
+# A link presented as a record identifier must open the record it displays.
+BULLET_LINK_TARGET_RE = re.compile(r"\[(?P<label>[^\]]*)\]\((?P<dest>[^)]*)\)")
 SEC8_RECORD_PATH_RE = re.compile(
     r"(?:sim/[A-Za-z0-9._-]+/records/[A-Za-z0-9._-]+\.md"
     r"|layout/[A-Za-z0-9._-]+/(?:reports|erc-reports)/[A-Za-z0-9._-]+/record\.md)"
@@ -292,14 +295,17 @@ def load_corner_grid_state(proposal_text: str, repo_root: Path) -> dict:
             verdict_cell = cells[3]
             verdict_match = LEADING_VERDICT_RE.search(verdict_cell)
             verdict_kind = verdict_match.group(1) if verdict_match else "UNKNOWN"
-            is_ratified = "RATIFIED" in status_cell.upper()
-            is_draft = "DRAFT" in status_cell.upper()
+            # The leading word only: "DRAFT (not ratified ...)" is a draft row.
+            status_kind = checker._status_kind(status_cell)
+            is_ratified = status_kind == "RATIFIED"
+            is_draft = status_kind == "DRAFT"
 
             seen: set[tuple[str, str]] = set()
             row_cited: set[str] = set()
             row_records_by_points: dict[int, set[str]] = {}
             row_subset = 0
             row_unstated = 0
+            row_full = 0
             for cite in checker.EVIDENCE_PATH_RE.finditer(row):
                 if cite.group("top") != "sim":
                     continue
@@ -327,6 +333,7 @@ def load_corner_grid_state(proposal_text: str, repo_root: Path) -> dict:
                         for k in ("points", "process", "temps", "supplies")
                     )
                 if covers:
+                    row_full += 1
                     continue
                 subset_count += 1
                 row_subset += 1
@@ -349,6 +356,7 @@ def load_corner_grid_state(proposal_text: str, repo_root: Path) -> dict:
                     "draft": is_draft,
                     "records_by_points": row_records_by_points,
                     "cited_stamps": row_cited,
+                    "full_cited": row_full,
                 }
 
     verdict_buckets = Counter()
@@ -605,6 +613,20 @@ def check_section4_corner_grid_prose(proposal_text: str, state: dict) -> list[st
         info = state["nonfull_by_row"].get(row)
         if info is None or "cited_stamps" not in info:
             continue
+        for link in BULLET_LINK_TARGET_RE.finditer(bullet["body"]):
+            label_stamps = set(BULLET_STAMP_RE.findall(link["label"]))
+            if not label_stamps:
+                continue  # descriptive cross-reference, not a record identifier
+            dest = link["dest"].strip()
+            label = link["label"].strip("` ")
+            if set(BULLET_STAMP_RE.findall(dest)) != label_stamps or (
+                label.startswith(("sim/", "layout/"))
+                and dest.removeprefix("../").removeprefix("../") != label
+            ):
+                misses.append(
+                    f"Section 4 corner-grid bullet `{row}` links `{label}` "
+                    f"to `{dest}`, which is not that record"
+                )
         body = BULLET_LINK_RE.sub(r"\1", bullet["body"])
         named = set(BULLET_STAMP_RE.findall(body))
         foreign = sorted(named - info["cited_stamps"])
@@ -667,6 +689,32 @@ def check_section4_corner_grid_prose(proposal_text: str, state: dict) -> list[st
                 f"Section 4 corner-grid closing summary states {stated_closing}, "
                 f"expected {expected_closing} (verdict buckets: {vb})"
             )
+        if closing.group("named") is not None:
+            named_rows = {
+                _normalize_row_name(n)
+                for n in re.findall(r"`([^`]+)`", closing.group("named"))
+            }
+            ratified_met = {
+                name
+                for name, info in state["nonfull_by_row"].items()
+                if info["verdict"] == "MET" and info["ratified"]
+            }
+            if named_rows != ratified_met:
+                misses.append(
+                    f"Section 4 corner-grid closing summary names {sorted(named_rows)} "
+                    f"as the RATIFIED rows graded MET, expected {sorted(ratified_met)}"
+                )
+            if re.search(r"\bfull\b", closing.group("named"), re.IGNORECASE):
+                unbacked = sorted(
+                    name
+                    for name in named_rows & ratified_met
+                    if not state["nonfull_by_row"][name].get("full_cited")
+                )
+                if unbacked:
+                    misses.append(
+                        f"Section 4 corner-grid closing summary claims full-grid backing "
+                        f"for {unbacked}, but those rows cite no full-grid record"
+                    )
 
     return misses
 
@@ -890,6 +938,7 @@ def _sample_corner_state() -> dict:
                 "verdict": "MET",
                 "ratified": True,
                 "draft": False,
+                "full_cited": 2,
             },
             "Kickback": {
                 "nonfull": 4,
@@ -906,6 +955,7 @@ def _sample_corner_state() -> dict:
                 "verdict": "MET",
                 "ratified": True,
                 "draft": False,
+                "full_cited": 2,
             },
             "Sample rate": {
                 "nonfull": 4,
@@ -984,14 +1034,15 @@ def _valid_corner_proposal() -> str:
         "- **ENOB** (**10** pairs) — records without a declared PVT point set "
         "(`20260906-082749-7724af3`) are derived. "
         "Single-point records "
-        "([`sim/full-conversion-transient/records/20261010-070734-f968286.md`](../x.md)) "
+        "([`sim/full-conversion-transient/records/20261010-070734-f968286.md`]"
+        "(../../sim/full-conversion-transient/records/20261010-070734-f968286.md)) "
         "cover coherent-sine traces. See also [a prose link](../y/20260926-050045-8e62675.md).\n"
         "- **INL / DNL** (**4** pairs) — mismatch MC records.\n"
         "- **Power** (**5** pairs) — supply-impedance sensitivity records.\n"
         "- **Post-layout PVT simulation, full ADC** (**2** pairs) — digital SDF records.\n\n"
         "Across those **9** rows carrying the **34** non-full-grid pairs: "
         "**5** are graded UNMEASURED or Informational only, **1** is graded UNMET, "
-        "**1** is a DRAFT descriptive row graded MET, and **2** are RATIFIED rows graded MET.\n\n"
+        "**1** is a DRAFT descriptive row graded MET, and **2** are RATIFIED rows graded MET (`Resolution N` and `Corners`, each backed by full 9-point records).\n\n"
         "The verdict column below states one of five kinds.\n"
     )
 
@@ -1143,6 +1194,27 @@ class TestCornerGridProse(unittest.TestCase):
         misses = check_section4_corner_grid_prose(doc, _sample_corner_state())
         self.assertTrue(any("closing summary" in m for m in misses), misses)
 
+    def test_closing_summary_must_name_the_ratified_met_rows(self) -> None:
+        doc = _valid_corner_proposal().replace(
+            "(`Resolution N` and `Corners`", "(`Sample rate` and `Power`"
+        )
+        misses = check_section4_corner_grid_prose(doc, _sample_corner_state())
+        self.assertTrue(any("closing summary names" in m for m in misses), misses)
+
+    def test_closing_summary_full_grid_claim_needs_a_full_grid_citation(self) -> None:
+        state = _sample_corner_state()
+        state["nonfull_by_row"]["Resolution N"]["full_cited"] = 0
+        misses = check_section4_corner_grid_prose(_valid_corner_proposal(), state)
+        self.assertTrue(any("cite no full-grid record" in m for m in misses), misses)
+
+    def test_misdirected_record_link_fails(self) -> None:
+        doc = _valid_corner_proposal().replace(
+            "(../../sim/full-conversion-transient/records/20261010-070734-f968286.md)",
+            "(../../sim/full-conversion-transient/records/20260906-202424-cb7e7aa.md)",
+        )
+        misses = check_section4_corner_grid_prose(doc, _sample_corner_state())
+        self.assertTrue(any("which is not that record" in m for m in misses), misses)
+
     def test_commented_out_breakdown_fails(self) -> None:
         doc = (
             "## 4. Target specification\n\n<!--\n"
@@ -1275,8 +1347,8 @@ class TestNamedRecordsAndRepeatedFigures(unittest.TestCase):
             .replace("{derived}", single)
         )
         misses = check_section4_corner_grid_prose(doc, _sample_corner_state())
-        self.assertEqual(len(misses), 2, misses)
-        self.assertTrue(all("`ENOB` lists" in m for m in misses), misses)
+        lists = [m for m in misses if "`ENOB` lists" in m]
+        self.assertEqual(len(lists), 2, misses)
 
     def test_substituted_shortfall_record_fails(self) -> None:
         doc = _valid_section8_proposal().replace(
@@ -1401,6 +1473,58 @@ class TestLiveTree(unittest.TestCase):
                 for m in check_section4_corner_grid_prose(swapped, corner_state)
             ),
             "substituting a record the ENOB row does not cite must fail the guard",
+        )
+
+        closing = CORNER_CLOSING_SUMMARY_RE.search(block.string, *block.span(1))
+        self.assertIsNotNone(closing)
+        self.assertIsNotNone(closing["named"], "live closing summary names its rows")
+        ratified_met = sorted(
+            n
+            for n, info in corner_state["nonfull_by_row"].items()
+            if info["verdict"] == "MET" and info["ratified"]
+        )
+        self.assertTrue(ratified_met)
+        for name in ratified_met:
+            self.assertGreater(
+                corner_state["nonfull_by_row"][name]["full_cited"], 0, name
+            )
+        wrong_rows = next(
+            n for n in corner_state["nonfull_by_row"] if n not in ratified_met
+        )
+        mutated_named = _mutate_group(
+            proposal_text,
+            closing,
+            "named",
+            closing["named"].replace(ratified_met[0], wrong_rows, 1),
+        )
+        self.assertTrue(
+            any(
+                "closing summary names" in m
+                for m in check_section4_corner_grid_prose(mutated_named, corner_state)
+            ),
+            "naming a non-RATIFIED/MET row in the closing summary must fail the guard",
+        )
+
+        link = next(
+            m
+            for bullet in CORNER_ROW_BULLET_RE.finditer(block.string, *block.span(1))
+            for m in BULLET_LINK_TARGET_RE.finditer(bullet["body"])
+            if BULLET_STAMP_RE.search(m["label"])
+        )
+        other_stamp = "20260906-202424-cb7e7aa"
+        self.assertNotIn(other_stamp, link["dest"])
+        retargeted = (
+            proposal_text[: block.start(1)]
+            + block[1].replace(link["dest"], f"../../sim/x/records/{other_stamp}.md", 1)
+            + proposal_text[block.end(1) :]
+        )
+        self.assertNotEqual(retargeted, proposal_text)
+        self.assertTrue(
+            any(
+                "which is not that record" in m
+                for m in check_section4_corner_grid_prose(retargeted, corner_state)
+            ),
+            "retargeting a live record link must fail the guard",
         )
 
         check15 = CHECK15_PARAGRAPH_RE.search(sec4.string, *sec4.span(1))
