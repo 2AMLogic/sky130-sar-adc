@@ -196,11 +196,14 @@ name: CI
 #     all claim the same top-level module name, so one shared interpreter would
 #     let the first one cached in `sys.modules` answer the next one's
 #     `from gen_blocks import ...`.
-#   - `sim/tests/test_measure_metal_min_area.py` (issue #363) runs as its own
-#     step of `checks` below rather than inside `check:ci`, because it is this
-#     repo's only unit test that needs the KLayout *engine* -- `npm run
-#     test:unit`'s interpreter has no `klayout` module and skips it. It needs
-#     no PDK (inline rule table, synthesised GDS), so the step just installs
+#   - `sim/tests/test_measure_metal_min_area.py` (issue #363) and
+#     `sim/tests/test_compare_gds_streams.py` (issue #121) run as their own
+#     step of `checks` below rather than inside `check:ci`, because they are
+#     this repo's only unit tests that need the KLayout *engine* -- `npm run
+#     test:unit`'s interpreter has no `klayout` module and skips their
+#     engine-gated classes (the second module's pointer and extraction tests
+#     still run there). They need
+#     no PDK (inline rule table, synthesised GDS, committed GDS), so the step just installs
 #     layout/requirements.txt's own `klayout==` pin into a throwaway venv. It
 #     pins the region construction `docs/chipalooza/measure_metal_min_area.py`
 #     uses: the pre-#363 `Region().insert(iter)` form under-merged, because
@@ -392,20 +395,23 @@ jobs:
       - name: npm run check:ci
         run: npm run check:ci
 
-      # sim/tests/test_measure_metal_min_area.py is the ONE unit test in this
-      # repo that needs the KLayout engine, so `npm run test:unit`'s
-      # interpreter skips it and it would otherwise never run anywhere
+      # sim/tests/test_measure_metal_min_area.py and
+      # sim/tests/test_compare_gds_streams.py are the unit tests in this
+      # repo that need the KLayout engine, so `npm run test:unit`'s
+      # interpreter skips their engine-gated classes and they would otherwise
+      # never run anywhere
       # (issue #363: the measurement it pins was wrong for four days precisely
-      # because nothing cross-checked it). It needs NO PDK -- the rule table is
-      # supplied inline and the GDS is synthesised in a temp dir -- so it
-      # belongs in this headless job rather than the PDK-gated `pdk-smoke` one.
+      # because nothing cross-checked it). They need NO PDK -- the rule table is
+      # supplied inline, the one GDS is synthesised in a temp dir and the other
+      # two are committed under layout/sar-adc-top/reports/ -- so they
+      # belong in this headless job rather than the PDK-gated `pdk-smoke` one.
       #
       # The engine pin is READ from layout/requirements.txt rather than
       # restated here, so this step cannot drift from the version that mints
       # the evidence. Installed into a venv rather than `pip install --user`,
       # for the same reason `signoff-check` below does: the
       # runner's interpreter may be externally managed (PEP 668).
-      - name: Region-construction regression test (pinned KLayout engine, no PDK)
+      - name: KLayout-engine regression tests (pinned engine, no PDK)
         run: |
           KLAYOUT_PIN="$(grep -E '^klayout==' layout/requirements.txt)"
           echo "Installing $KLAYOUT_PIN"
@@ -414,6 +420,9 @@ jobs:
           /tmp/venv-klayout/bin/python -m unittest discover \
             --start-directory sim/tests --top-level-directory sim/tests \
             --pattern 'test_measure_metal_min_area.py' --verbose
+          /tmp/venv-klayout/bin/python -m unittest discover \
+            --start-directory sim/tests --top-level-directory sim/tests \
+            --pattern 'test_compare_gds_streams.py' --verbose
 
   signoff-check:
     name: T1 tier-report staleness gate (klt signoff --manifest)
