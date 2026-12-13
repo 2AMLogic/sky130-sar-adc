@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import re
 import unittest
+from collections import Counter
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -62,14 +63,6 @@ ITEM_HEADING_RE = re.compile(r"^(\d+)\.[ \t]+\*\*", re.MULTILINE)
 CORRECTION_NOTE_RE = re.compile(
     r"^##[ \t]+Correction note \(2026-12-11,\s*issue #844\)[ \t]*\n(.*?)(?=^##[ \t]|\Z)",
     re.MULTILINE | re.DOTALL,
-)
-MIM_INSTANCE_RE = re.compile(
-    r"^\s*[xXcC]\S+.*\bsky130_fd_pr__cap_mim_m3_1\b",
-    re.MULTILINE,
-)
-DFRTP1_INSTANCE_RE = re.compile(
-    r"^\s*[xX]\S+.*\bsky130_fd_sc_hd__dfrtp_1\b",
-    re.MULTILINE,
 )
 OPEN_LIMIT_RE = re.compile(r"^\*\*open\b", re.IGNORECASE)
 STALE_844_OPEN_RE = re.compile(
@@ -404,6 +397,29 @@ def check_proposal_abs_coverage(proposal_abs: str) -> list[str]:
     return misses
 
 
+def spice_model_counts(netlist: str) -> Counter[tuple[str, str]]:
+    """Count X and C cards by device letter and model, folding xschem's '+' lines."""
+    cards: list[str] = []
+    for raw in netlist.splitlines():
+        line = re.split(r";|//|(?:^|\s)\$", raw, maxsplit=1)[0].strip()
+        if not line or line.startswith("*"):
+            continue
+        if line.startswith("+") and cards:
+            cards[-1] += " " + line[1:].strip()
+        else:
+            cards.append(line)
+
+    counts: Counter[tuple[str, str]] = Counter()
+    for card in cards:
+        letter = card[0].lower()
+        if letter in ("x", "c"):
+            # The model is the last positional field before any parameter assignments.
+            positional = re.split(r"\s+(?:params:|[^\s=]+\s*=)", card.lower(), maxsplit=1)[0]
+            model = positional.split()[-1]
+            counts[letter, model] += 1
+    return counts
+
+
 def check_netlist_device_counts(
     netlist_text: str,
     dr26_decision: str,
@@ -412,8 +428,10 @@ def check_netlist_device_counts(
     correction_summary: str,
 ) -> list[str]:
     misses: list[str] = []
-    mim_count = len(MIM_INSTANCE_RE.findall(netlist_text))
-    dfrtp1_count = len(DFRTP1_INSTANCE_RE.findall(netlist_text))
+    counts = spice_model_counts(netlist_text)
+    mim_model = "sky130_fd_pr__cap_mim_m3_1"
+    mim_count = counts["x", mim_model] + counts["c", mim_model]
+    dfrtp1_count = counts["x", "sky130_fd_sc_hd__dfrtp_1"]
     special_nfet_count = dfrtp1_count * SPECIAL_NFETS_PER_DFRTP1
 
     count = FILE_OR_DEVICE_COUNT
@@ -693,6 +711,30 @@ class TestProposalAbsoluteLimits(unittest.TestCase):
         self.assertEqual(len(misses), 8, misses)
         self.assertEqual(sum("88 `special_nfet_01v8`" in m for m in misses), 7, misses)
         self.assertEqual(sum("22 `dfrtp_1`" in m for m in misses), 1, misses)
+
+    def test_added_device_reports_same_drift_across_spice_spellings(self) -> None:
+        dr26, spec, proposal, netlist = self._fixture_texts()
+        for pins, model, params in (
+            ("XChoff_extra BOT_OFF_N TOP_N", "sky130_fd_pr__cap_mim_m3_1", " W=1.9 L=1.9"),
+            ("xring_extra CLK PH_SAMPLE RST_B VGND VGND VPWR VPWR PH_B9", "sky130_fd_sc_hd__dfrtp_1", ""),
+        ):
+            card = f"{pins} {model}{params}\n"
+            expected = check_all(dr26, spec, proposal, netlist + card)
+            self.assertTrue(expected, card)
+            for separator in (" ", "\n+ ", "\n* wrapped instance\n+ "):
+                for spelling in (model, model.upper()):
+                    with self.subTest(model=spelling, separator=separator):
+                        card = f"{pins}{separator}{spelling}{params}\n"
+                        self.assertEqual(check_all(dr26, spec, proposal, netlist + card), expected)
+
+    def test_spice_census_counts_only_the_model_field(self) -> None:
+        model = "sky130_fd_pr__cap_mim_m3_1"
+        deck = (
+            f"Creal top bot\n+ {model.upper()}\n+ W=1.9 L=1.9\n"
+            f"* Xdisabled top bot {model}\n"
+            f"Xother {model} bot other_cell params: label={model} $ {model}\n"
+        )
+        self.assertEqual(spice_model_counts(deck), {("c", model): 1, ("x", "other_cell"): 1})
 
     def test_stale_844_remains_open_fails(self) -> None:
         dr26, spec, proposal, netlist = self._fixture_texts()
