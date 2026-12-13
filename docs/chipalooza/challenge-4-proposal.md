@@ -1981,59 +1981,96 @@ the race landing and adds no fix of its own. Nothing about it stays open; the
 both-directions rule is what made a two-minute merge race visible at all,
 rather than leaving the census quietly one record behind.
 
-**No cited record hides this — the sentence above them did.** Each of the
-eight single-point records states its own subset-corner justification in its
-own header (the phrase is the harness's, not this document's), and the two
-that declare no PVT point set of their own are derived re-analyses that run
-no ngspice at all: `sim/enob-estimate/` composes the comparator campaign's
-binding-corner noise figure with the already-committed CDAC mismatch draws,
-and inherits whatever coverage those carry. Which rows the ten pairs sit
-under, and what each costs:
+**No cited record hides this — the sentence above them did.** Across the
+**34** non-full-grid pairs (**29** subset-grid and **5** declaring no PVT point
+set) across **9** rows (26 single-point, 1 two-point, and 2 four-point;
+originally 10 pairs — 8 single-point and 2 derived — when this breakdown was
+first written on 2026-09-25): **16** of the 29 subset-grid records carry a
+`Subset-corner justification` header (the phrase is the harness's, not this
+document's), while the other **13** declare their single-corner,
+four-Liberty-corner, or harness-smoke scope directly in their own headers
+(`Point/corner matrix`, `Corner matrix run`, `Statistical convention`, or
+`Provenance`). The **5** records declaring no PVT point set of their own are
+**3** `sim/enob-estimate/` derived re-analyses that run no ngspice at all
+(composing comparator noise with committed CDAC mismatch draws and inheriting
+whatever coverage those carry) and **2** `sim/sar-sequencer-behavioral/`
+records, a behavioral sequencing check and an append-only correction.
+Which rows those **34** pairs sit under, and what each costs
+(reconciled 2026-12-13 and guarded dynamically by
+`sim/tests/test_proposal_census_prose.py`):
 
-- **Sample rate** (3 pairs) — the three mechanism budgets it cites at their
-  single-corner first pass (`sim/cdac-bit-trial-settling/`,
-  `sim/sampling-acquisition-settling/`, `sim/sequencer-logic-delay/`) are
-  each cited *alongside* the 9-point campaign that superseded them, and that
-  campaign is in the same Source cell. **No figure this row reports rests on
-  a single-corner record** — its own verdict cell reads every (a)–(d)
-  mechanism figure off the full grid, and the first-pass records are cited
-  for the supersession trail (§7 Item 2). The benign three of the ten.
-- **Kickback** (2 pairs) — both cited comparator runs are single-point
-  (`tt`/27 °C/1.8 V). This row already says so in its own cell ("**Single
-  corner only** … a first-pass baseline, not a corner campaign"), and
-  [DR-011](../../spec/decision-records/DR-011-comparator-kickback-target-row.md)
-  Consequences §5 already obliges a full-corner campaign before the row
-  could be ratified. Informational only either way.
-- **ENOB** (2 pairs) and **INL / DNL** (2 pairs) — the ENOB records are the
-  two derived re-analyses above; the two INL/DNL records are Monte Carlo
-  mismatch campaigns at the nominal PVT point (`tt_mm`, 27 °C, 1.8 V, N=40),
-  which sample the *mismatch* axis rather than the PVT one and say so in
-  their own statistical convention. Both rows are Informational only — no
-  ratified line exists to grade either against — and **neither states its
-  corner coverage in its own cell**, which is precisely what the blanket
-  sentence was covering for. Stated here rather than added to four cells.
-- **Power** (1 pair) — the pair is the September 25 record
-  [`20260925-073912-0e385e5`](../../sim/supply-impedance-sensitivity/records/20260925-073912-0e385e5.md),
-  which the Power row cited when this list was written (`6693881cd`,
-  2026-09-25). That run is single-point: it measures a *difference* between
-  four supply-return networks (`ideal`, `package-r-only`, `package`,
-  `substrate`) driving one stimulus at one corner (`tt`, 27 °C, 1.80 V), and
-  this row cites it non-gating, for completeness. The count is that run's,
-  not the campaign's (scope attributed to its records 2026-12-03, issue
-  #1183): the [September 26 grid](../../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md)
-  compared five networks at the nine ratified PVT points, and the
-  [November 6 run](../../sim/supply-impedance-sensitivity/records/20261106-205217-9c9a7c9.md)
-  `205217-9c9a7c9` compared three networks at that same nominal point. §2.2.3
-  cites both. The Power row also cites the December 4 nominal comparison
-  of the ideal and package networks for the clock-margin measurement. Each record is informational — it grades nothing against a ratified
-  line — and none supplies the row's µW figures: those come from the separate
-  nine-point `sim/full-conversion-transient/` campaign beside them in the
-  Source cell.
+- **Architecture** (**2** pairs) — single-point records
+  (`20260821-072657-433a294`, `20261106-193500-8d6bce2`) test the
+  sampling front end in isolation at `tt`/27 °C/1.80 V. The row is a DRAFT
+  descriptive topology claim graded **MET** on the schematics. The
+  isolation bench is non-gating.
+- **Resolution `N`** (**2** pairs) — records without a declared PVT point
+  set (`20261106-193256-8d6bce2` and `20261123-004316-7795dae0`) cover
+  behavioral sequencing and a correction that repeats no simulation. The
+  row is **RATIFIED** and **MET** on the nine-point campaigns it cites.
+- **Kickback** (**4** pairs) — single-point records
+  (`20260924-041815-afcb1b5`, `20260925-050027-0259924`,
+  `20260925-182138-23ad4d8`, `20261106-190623-7bdf8c4`) cover
+  `sim/comparator-decision/` kickback at `tt`/27 °C/1.80 V. The row is
+  informational. [DR-011](../../spec/decision-records/DR-011-comparator-kickback-target-row.md)
+  Consequences §5 requires a full-corner campaign before ratification.
+- **Corners** (**1** pair) — single-point record
+  ([`sim/mc-smoke/records/20260814-021002-98d9186.md`](../../sim/mc-smoke/records/20260814-021002-98d9186.md))
+  checks mismatch plumbing at `tt_mm`/27 °C/1.80 V. The row also cites the
+  nine-point corner-runner self-test and is **RATIFIED** and **MET**.
+- **Sample rate** (**4** pairs) — single-point records
+  (`sim/cdac-bit-trial-settling/records/20260905-220919-bbf06dd.md`,
+  `sim/sampling-acquisition-settling/records/20260906-202424-cb7e7aa.md`,
+  `sim/sequencer-logic-delay/records/20260906-192230-1b5c996.md`) document
+  first-pass mechanism budgets. The two-point record
+  ([`sim/sampling-cdac-handoff/records/20260824-231304-144edeb.md`](../../sim/sampling-cdac-handoff/records/20260824-231304-144edeb.md))
+  documents the pre-#236 handoff. The current results for mechanisms (a)–(d)
+  come from nine-point campaigns cited in the row. The acquisition
+  discussion also reports the first-pass 23.43 mV residual measured at
+  `tt`/27 °C/1.8 V (§7 Item 2).
+- **ENOB** (**10** pairs) — records without a declared PVT point set
+  (`20260906-082749-7724af3`, `20261001-141249-7487784`,
+  `20261008-233032-8bc3d1f`) are derived `sim/enob-estimate/` re-analyses.
+  Single-point records (`20261010-070734-f968286`, `20261010-204225-57a55c1`,
+  `20261011-021527-8d0c19a`, `20261011-022915-877794b`,
+  `20261011-023419-877794b`, `20261011-110009-320dbc6`,
+  `20261106-193045-7bdf8c4`) cover the `sim/full-conversion-transient/`
+  coherent-sine captures, traces, solver controls, and PDK re-runs at
+  `tt`/27 °C/1.80 V. The row is informational pending a ratified target.
+- **INL / DNL** (**4** pairs) — single-point records
+  (`20260828-005006-0c70212`, `20260828-022618-f36913e`,
+  `20261001-124049-5207381`, `20261115-014818-7adcfe77`) document two
+  `sim/cdac-array-transfer/` Monte Carlo campaigns. The first and third
+  records each report 40 mismatch draws at `tt_mm`, 27 °C, 1.80 V. The
+  second re-scores the first campaign's draws, and the fourth reuses the
+  third record's draws to regenerate its yield report. The row is
+  informational pending a ratified target.
+- **Power** (**5** pairs) — single-point records
+  ([`20260925-073912-0e385e5`](../../sim/supply-impedance-sensitivity/records/20260925-073912-0e385e5.md),
+  `20260925-204633-7339971`, `20261106-200009-13a2d50`,
+  [`20261106-205217-9c9a7c9`](../../sim/supply-impedance-sensitivity/records/20261106-205217-9c9a7c9.md),
+  and `20261204-090452-2b960af0`) cover supply-impedance sensitivity at
+  `tt`/27 °C/1.80 V. They are cited for context, with scope documented
+  in issue #1183. The December record supplies the row's nominal-corner
+  ideal and package power comparison. The min/typ/max ADC-core power figures
+  come from a separate nine-point `sim/full-conversion-transient/` campaign
+  cited in the row. The nine-point `sim/digital-partition/` record reports
+  the digital rail alone. The
+  [September 26 grid](../../sim/supply-impedance-sensitivity/records/20260926-050045-8e62675.md)
+  compared five supply networks across the ratified points (§2.2.3).
+- **Post-layout PVT simulation, full ADC** (**2** pairs) — four-point records
+  (`sim/digital-functional/records/20261029-185640-5bb0e1e-sdf.md` and
+  `sim/digital-sta/records/20261029-185629-5bb0e1e-sdf.md`) cover digital
+  SDF at stock Liberty corners. The row is graded **UNMET** because no
+  full-ADC post-layout PVT simulation has run.
 
-None of this moves a verdict — the four rows carrying those ten pairs are
-graded UNMEASURED or Informational only already, for reasons that have
-nothing to do with corner count. What it cost was a reader's right to take
-one sentence at the top of the table as speaking for every row beneath it.
+None of this moves a verdict. Across those **9** rows carrying the **34**
+non-full-grid pairs: **5** are graded UNMEASURED or Informational only,
+**1** is graded UNMET, **1** is a DRAFT descriptive row graded MET, and
+**2** are RATIFIED rows graded MET (`Resolution N` and `Corners`, each backed
+by full 9-point records cited in its row). What the old blanket sentence
+cost was a reader's right to take one sentence at the top of the table as
+speaking for every row beneath it.
 
 The verdict column below states one of five kinds, per this issue's own
 acceptance criterion ("every spec row states met/unmet... no row is
@@ -2775,12 +2812,14 @@ from whichever record `reports/LATEST` resolves to. Figures are compared as
 `dbu_um` use, rather than with a numeric tolerance, so a `--stats` paste can
 never be rejected by a rounding edge case.
 
-**No verdict moves because of check 13 either**: the readout states the same
-bounding box and the same ≈ 0.108 mm² the Area row already carried, which is
-why it could be added without re-grading anything. That row remains
-*informational only* — this is a raw `klt gen-compose` extent, not an
-LVS-clean sign-off-grade area figure, and `spec/target-spec.md` states no area
-line to grade it against.
+**No verdict moves because of check 13 either**: when added on 2026-09-17, the
+readout stated the same bounding box and ≈ 0.108 mm² the Area row already
+carried, which is why it could be added without re-grading anything; since
+issue #401's re-composition, the Area readout above now states **290.500** µm ×
+**386.200** µm ≈ **0.112** mm² (guarded by
+`sim/tests/test_proposal_census_prose.py`). That row remains *informational
+only* — this is a raw `klt gen-compose` extent, not an LVS-clean sign-off-grade
+area figure, and `spec/target-spec.md` states no area line to grade it against.
 
 **Check 14 then grades the composed record's own inputs** (added 2026-09-18),
 which is the one thing checks 3–13 structurally cannot see: each of those
@@ -2812,12 +2851,15 @@ spec file that also reads `DRAFT`, with both checks green, while the record
 they rest on has already been ratified. Check 15 recomputes every
 `spec/decision-records/` record's status from the record itself and compares it
 against the readout §7 Item 4 now states, both directions. **No row in this
-table is re-graded by it**: all ten records report the same statuses this
-document already assumed — DR-001 and DR-003 `accepted`, the other eight
-`proposed` — so the two DR-007-gated rows (ENOB, INL/DNL) stay *Informational
-only*, exactly as before. What changes is that DR-007's eventual ratification
-now fails CI at the moment the record moves, rather than at the later moment
-someone edits `spec/target-spec.md`.
+table is re-graded by it**: on 2026-09-18 all ten records then on disk reported
+the same statuses this document assumed — DR-001 and DR-003 `accepted`, the
+other eight `proposed`. Reconciled against the live directory (guarded by
+`sim/tests/test_proposal_census_prose.py`), `spec/decision-records/` holds
+**30** decision records: **3** `accepted` (`DR-001`, `DR-003`, `DR-022`) and
+**27** `proposed` — so the two DR-007-gated rows (ENOB, INL/DNL) stay
+*Informational only*, exactly as before. What changes is that DR-007's eventual
+ratification now fails CI at the moment the record moves, rather than at the
+later moment someone edits `spec/target-spec.md`.
 
 ### Absolute limits
 
@@ -9968,7 +10010,7 @@ and is not claimed to be met.
 
   **Update (2026-11-06, issue #564):** the new `sim/cdac-array-transfer/records/20261106-180843-15ea2ea.md` records the `klt sim` pilot (status `error`, NOT RUN: runner/client version mismatch) and names both an `ngspice` version (`ngspice-46`) and a 40-hex `open_pdks` commit (`f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`, as reported by the batch receipt), so it counts as pinned. It moves the totals 100 → **101** records and 96 → **97** pinned; because the record is a NOT RUN record, the pin describes the worker environment, not a completed measurement. No earlier record was rewritten.
 
-  **Update (2026-11-06, issue #811):** the new `sim/cdac-array-transfer/records/20261106-190301-7bdf8c4.md` records the `klt sim` batch-route probe under a 0.9.0 client. It names an `ngspice` version (`ngspice-46`) but only an abbreviated `open_pdks` stamp (`f6eeac7d...`), not a 40-hex commit, so it does not count as pinned. It moves the totals 101 → **102** records and leaves the pinned count at **97**; no flow newly pins the commit. No earlier record was rewritten.
+  **Update (2026-11-06, issue #811):** the new `sim/cdac-array-transfer/records/20261106-190301-7bdf8c4.md` records the `klt sim` batch-route probe under a 0.9.0 client. It names `ngspice-46`. The run report carried no PDK stamp, so the record falls short of the 40-hex `open_pdks` pinning criterion. It moves the totals 101 → **102** records and leaves the pinned count at **97**; no flow newly pins the commit. No earlier record was rewritten.
 
   **Update (2026-11-06, issue #810):** nine new records re-run the single-corner local slice under `open_pdks` `f6eeac7` as superseding records (comparator-decision `kickback`, coherent-sine, sar-sequencer-behavioral, sampling-frontend, four supply-impedance runs, and the solver audit); each names an `ngspice` version and a 40-hex `open_pdks` commit, so each counts as pinned. They move the totals 102 → **111** records and 97 → **106** pinned. No earlier record was rewritten.
 
@@ -9981,8 +10023,22 @@ and is not claimed to be met.
   name no `ngspice` version, so the census counts neither as pinned. The STA
   record does name an `open_pdks` commit, and says it differs from
   `sim/pdk.json`'s pin; the functional record names no PDK revision beyond the
-  Verilog models it extracts. All 94 records that name an `ngspice` version
-  also name the commit.
+  Verilog models it extracts. On that date all 94 records naming an `ngspice`
+  version also named the commit.
+
+  **Current shortfall breakdown (reconciled 2026-12-13, guarded by
+  `sim/tests/test_proposal_census_prose.py`).** Currently **5** of the **132**
+  `sim/` records fall short of the first column: **4** non-ngspice digital
+  records (`sim/digital-functional/records/20261017-193811-9522693.md`,
+  `sim/digital-functional/records/20261029-185640-5bb0e1e-sdf.md`,
+  `sim/digital-sta/records/20261017-194050-9522693.md`, and
+  `sim/digital-sta/records/20261029-185629-5bb0e1e-sdf.md`) plus **1** ngspice
+  record without a 40-hex commit (`sim/cdac-array-transfer/records/20261106-190301-7bdf8c4.md`).
+  **127** of **128** ngspice records are pinned. On the `layout/` side,
+  **1** of **122** records names no `klt` version
+  (`layout/comparator/reports/20260906-144802-eace0b6/record.md`,
+  a comparator PEX timing-probe record) and **38** of 122 name no 40-hex
+  `open_pdks` commit across **7** flows.
 
   **Both columns moved together at the 2026-10-01 re-composition (issue
   #501)**, which is what #420's fix looks like from here: that pass minted one
@@ -10038,21 +10094,23 @@ and is not claimed to be met.
   `layout/seln-inverters/` flow's `bin/render-record.py`; no entry point
   changed how it resolves the commit.)
 
-  The tenth entry point is `layout/top-glue/`'s `bin/render-record.py`
-  (PR #402), which resolves the commit by calling the same shared
+  When added (PR #402), `layout/top-glue/`'s `bin/render-record.py` became the
+  tenth entry point; it resolves the commit by calling the same shared
   `_record_common.render_pnr_drc_lvs_record` helper #420 fixed, so it pins
   without a change of its own. Its two committed records
   (`20260925-043546-0259924`, `20260925-045851-0259924`) were minted before
   #420 landed and name only the PDK variant. That is why the layout record
   count rose by two while the `open_pdks`-commit count stayed at 38.
 
-  The eleventh is `layout/halflsb-offset/`'s `bin/render-record.py` (issue
-  #495), which resolves it by calling `_record_common_strict`'s
-  `resolve_pdk_info_strict` — the strict-discipline counterpart #474 extracted —
-  so it too pins without a change of its own. Unlike top-glue's, its one
-  committed record was minted after that helper existed and *does* name the
-  commit, which is why this landing moves the record census in both columns
-  (73 → 74 records, 38 → 39 naming the commit) rather than only the first.
+  When added (issue #495), `layout/halflsb-offset/`'s `bin/render-record.py`
+  became the eleventh entry point (before issue #782 removed
+  `layout/seln-inverters/`'s renderer to return the total to 10); it resolves
+  the commit by calling `_record_common_strict`'s `resolve_pdk_info_strict` —
+  the strict-discipline counterpart #474 extracted — so it too pins without a
+  change of its own. Unlike top-glue's, its first committed record was minted
+  after that helper existed and *does* name the commit, which is why that
+  landing moved the record census in both columns (73 → 74 records, 38 → 39
+  naming the commit) rather than only the first.
 
   The second reason is unchanged and is not #407's to close: **`klt`'s own
   provenance stamps no PDK at all** for the invocations these flows use —
@@ -10069,11 +10127,14 @@ and is not claimed to be met.
   **The two censuses above are deliberately not the same number, and moved at
   different times.** Records are append-only and are not re-minted
   (`CLAUDE.md`), so #420 could not and did not change any record already in
-  the tree: the **34 of 67** figure is a statement about history, and each
-  flow's share of it retires only as that flow next re-runs. Until then the
-  record census stays where it is while the renderer census reads 9 of 9 —
-  which is precisely why both are stated. Neither moves a Section 4 verdict,
-  and no verdict above is graded as though any of this were otherwise.
+  the tree: when first written on 2026-09-25, the 34-of-67 record census sat
+  beside a 9-of-9 renderer census, and each flow's share of pre-#420 records
+  retires only as that flow next re-runs. Reconciled against the live tree
+  (guarded by `sim/tests/test_proposal_census_prose.py`), the live **84 of
+  122** figure (**38** pre-#420 / pre-rebase historical records still naming
+  none) sits beside a renderer census reading **10 of 10** — which is precisely
+  why both are stated. Neither moves a Section 4 verdict, and no verdict above
+  is graded as though any of this were otherwise.
 
   **That retirement-by-re-run is visible in the numbers above, and is the
   whole of why they moved this pass.** Issue #465's via-array change re-ran
