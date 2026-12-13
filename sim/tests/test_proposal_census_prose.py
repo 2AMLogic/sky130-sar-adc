@@ -81,9 +81,18 @@ CORNER_JUST_SPLIT_RE = re.compile(
 CORNER_UNSTATED_CAMPAIGN_RE = re.compile(
     r"\*\*(?P<count>\d+)\*\*\s+`sim/(?P<campaign>[a-z0-9-]+)/`"
 )
-CORNER_ROW_PAIR_IN_BULLET_RE = re.compile(
-    r"\*\*(?P<row>[^*\n]+?)\*\*\s+\((?:\*\*)?(?P<count>\d+)(?:\*\*)?\s+pairs?\)"
+CORNER_ROW_BULLET_RE = re.compile(
+    r"^[ \t]*-[ \t]+\*\*(?P<row>[^*\n]+?)\*\*\s+\((?:\*\*)?(?P<count>\d+)(?:\*\*)?\s+pairs?\)"
+    r"(?P<body>.*?)(?=^[ \t]*-[ \t]+\*\*|^[ \t]*$|\Z)",
+    re.MULTILINE | re.DOTALL,
 )
+CORNER_RECORD_GROUP_RE = re.compile(
+    r"(?:(?P<points>single|two|four)-point\s+records?"
+    r"|records?\s+without\s+a\s+declared\s+PVT\s+point\s+set)"
+    r"\s+\((?P<records>[^)]*)\)",
+    re.IGNORECASE,
+)
+CORNER_POINT_COUNTS = {"single": 1, "two": 2, "four": 4, "": 0}
 CORNER_CLOSING_SUMMARY_RE = re.compile(
     r"Across\s+those\s+\*\*(?P<rows>\d+)\*\*\s+rows\s+carrying\s+the\s+\*\*(?P<nonfull>\d+)\*\*\s+non-full-grid\s+pairs:\s+"
     r"\*\*(?P<unm_info>\d+)\*\*\s+are\s+graded\s+UNMEASURED\s+or\s+Informational\s+only,\s+"
@@ -103,15 +112,11 @@ CORNER_REPEAT_PAIRS_RE = re.compile(
 # A record stamp as a bullet names it: bare, or as a link/path stem (with the
 # optional `-sdf`-style suffix that the evidence-path grammar also accepts).
 BULLET_STAMP_RE = re.compile(r"\d{8}-\d{6}-[0-9a-f]+(?:-[a-z][a-z0-9-]*(?=\.md\b))?")
-# A markdown link whose visible text is prose (no stamp) is a cross-reference,
-# not part of the bullet's record enumeration.
-PROSE_LINK_RE = re.compile(r"\[(?![^\]]*\d{8}-\d{6})[^\]]*\]\([^)]*\)")
+# Only the visible label of a Markdown link belongs to the enumeration.
+BULLET_LINK_RE = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 SEC8_RECORD_PATH_RE = re.compile(
     r"(?:sim/[A-Za-z0-9._-]+/records/[A-Za-z0-9._-]+\.md"
     r"|layout/[A-Za-z0-9._-]+/(?:reports|erc-reports)/[A-Za-z0-9._-]+/record\.md)"
-)
-SEC8_ABBREVIATED_PIN_RE = re.compile(
-    r"abbreviated\s+`(?P<prefix>[0-9a-f]{7,39})\.\.\.`", re.IGNORECASE
 )
 STALE_CORNER_PROSE_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (
@@ -171,14 +176,19 @@ STALE_CHECK15_TEN_RE = re.compile(
 )
 DR_NUM_RE = re.compile(r"\bDR-\d+\b")
 
+SEC8_SHORTFALL_PARAGRAPH_RE = re.compile(
+    r"\*\*Current\s+shortfall\s+breakdown\b.*?\*\*(?P<body>.*?)(?=\n[ \t]*\n|\Z)",
+    re.DOTALL,
+)
 SEC8_SHORTFALL_SUMMARY_RE = re.compile(
     r"Currently\s+\*\*(?P<sim_short>\d+)\*\*\s+of\s+the\s+\*\*(?P<sim_total>\d+)\*\*\s+`sim/`\s+records\s+"
     r"fall\s+short\s+of\s+the\s+first\s+column:\s+"
-    r"\*\*(?P<non_ng>\d+)\*\*\s+non-ngspice\s+digital\s+records\s+.*?plus\s+"
+    r"\*\*(?P<non_ng>\d+)\*\*\s+non-ngspice\s+digital\s+records\s+\((?P<non_ng_paths>[^)]*)\)\s+plus\s+"
     r"\*\*(?P<ng_unpinned>\d+)\*\*\s+ngspice\s+record(?:s)?\s+without\s+a\s+40-hex\s+commit\s+"
-    r"\([^)]*?\*\*(?P<ng_pinned>\d+)\*\*\s+of\s+\*\*(?P<ng_total>\d+)\*\*\s+ngspice\s+records\s+pinned\);\s+"
+    r"\((?P<unpinned_ng_paths>`[^`\n]+`(?:,?\s+(?:and\s+)?`[^`\n]+`)*)\)\.\s+"
+    r"\*\*(?P<ng_pinned>\d+)\*\*\s+of\s+\*\*(?P<ng_total>\d+)\*\*\s+ngspice\s+records\s+are\s+pinned\.\s+"
     r"on\s+the\s+`layout/`\s+side,\s+\*\*(?P<no_klt>\d+)\*\*\s+of\s+\*\*(?P<lay_total>\d+)\*\*\s+records?\s+"
-    r"names?\s+no\s+`klt`\s+version\s+.*?and\s+\*\*(?P<no_pdk>\d+)\*\*\s+of\s+(?P<lay_total2>\d+)\s+"
+    r"names?\s+no\s+`klt`\s+version\s+\((?P<no_klt_paths>[^)]*)\)\s+and\s+\*\*(?P<no_pdk>\d+)\*\*\s+of\s+(?P<lay_total2>\d+)\s+"
     r"name\s+no\s+40-hex\s+`open_pdks`\s+commit\s+across\s+\*\*(?P<flows>\d+)\*\*\s+flows",
     re.IGNORECASE | re.DOTALL,
 )
@@ -233,7 +243,7 @@ def visible_text(proposal_text: str) -> str:
     )
 
 
-def section_body(proposal_text: str, section_num: int) -> str:
+def section_match(proposal_text: str, section_num: int) -> re.Match[str]:
     visible = visible_text(proposal_text)
     pattern = re.compile(
         SECTION_RE_TEMPLATE.format(num=section_num), re.MULTILINE | re.DOTALL
@@ -243,7 +253,11 @@ def section_body(proposal_text: str, section_num: int) -> str:
         raise AssertionError(
             f"proposal has no visible Section {section_num} (`## {section_num}. ...`)"
         )
-    return match.group(1)
+    return match
+
+
+def section_body(proposal_text: str, section_num: int) -> str:
+    return section_match(proposal_text, section_num).group(1)
 
 
 def _normalize_row_name(raw: str) -> str:
@@ -283,7 +297,7 @@ def load_corner_grid_state(proposal_text: str, repo_root: Path) -> dict:
 
             seen: set[tuple[str, str]] = set()
             row_cited: set[str] = set()
-            row_nonfull_stamps: set[str] = set()
+            row_records_by_points: dict[int, set[str]] = {}
             row_subset = 0
             row_unstated = 0
             for cite in checker.EVIDENCE_PATH_RE.finditer(row):
@@ -303,7 +317,7 @@ def load_corner_grid_state(proposal_text: str, repo_root: Path) -> dict:
                     unstated_count += 1
                     row_unstated += 1
                     unstated_by_campaign[block] += 1
-                    row_nonfull_stamps.add(stamp)
+                    row_records_by_points.setdefault(0, set()).add(stamp)
                     continue
                 if "coordinates" in declared:
                     covers = required <= declared["coordinates"]
@@ -316,8 +330,9 @@ def load_corner_grid_state(proposal_text: str, repo_root: Path) -> dict:
                     continue
                 subset_count += 1
                 row_subset += 1
-                row_nonfull_stamps.add(stamp)
-                subset_by_points[int(declared["points"])] += 1
+                points = int(declared["points"])
+                row_records_by_points.setdefault(points, set()).add(stamp)
+                subset_by_points[points] += 1
                 if body is not None and SUBSET_JUSTIFICATION_RE.search(body):
                     with_justification += 1
                 else:
@@ -332,7 +347,7 @@ def load_corner_grid_state(proposal_text: str, repo_root: Path) -> dict:
                     "verdict": verdict_kind,
                     "ratified": is_ratified,
                     "draft": is_draft,
-                    "nonfull_stamps": row_nonfull_stamps,
+                    "records_by_points": row_records_by_points,
                     "cited_stamps": row_cited,
                 }
 
@@ -402,10 +417,9 @@ def load_provenance_state(repo_root: Path) -> dict:
         sim_paths = sorted(repo_root.glob(checker.PROVENANCE_SIM_GLOB))
         ng_total = 0
         ng_pinned = 0
-        ng_unpinned = 0
-        non_ng = 0
-        shortfall_paths: set[str] = set()
-        unpinned_ng_hex: dict[str, set[str]] = {}
+        non_ng_paths: set[str] = set()
+        unpinned_ng_paths: set[str] = set()
+        no_klt_paths: set[str] = set()
         for p in sim_paths:
             txt = p.read_text(encoding="utf-8")
             rel = p.relative_to(repo_root).as_posix()
@@ -416,30 +430,22 @@ def load_provenance_state(repo_root: Path) -> dict:
                 if has_pdk:
                     ng_pinned += 1
                 else:
-                    ng_unpinned += 1
-                    shortfall_paths.add(rel)
-                    unpinned_ng_hex[rel] = {
-                        h
-                        for line in txt.splitlines()
-                        if "pdk" in line.lower()
-                        for h in re.findall(r"\b[0-9a-f]{7,39}\b", line)
-                    }
+                    unpinned_ng_paths.add(rel)
             else:
-                non_ng += 1
-                shortfall_paths.add(rel)
+                non_ng_paths.add(rel)
         for p in sorted(
             q for glob in checker.PROVENANCE_LAYOUT_GLOBS for q in repo_root.glob(glob)
         ):
             if not checker.PROVENANCE_KLT_RE.search(p.read_text(encoding="utf-8")):
-                shortfall_paths.add(p.relative_to(repo_root).as_posix())
+                no_klt_paths.add(p.relative_to(repo_root).as_posix())
     return {
         "sim_total": prov["sim_records"],
         "sim_pinned": prov["sim_pinned"],
         "sim_shortfall": prov["sim_records"] - prov["sim_pinned"],
-        "sim_non_ngspice": non_ng,
+        "sim_non_ngspice": len(non_ng_paths),
         "sim_ngspice_total": ng_total,
         "sim_ngspice_pinned": ng_pinned,
-        "sim_ngspice_unpinned": ng_unpinned,
+        "sim_ngspice_unpinned": len(unpinned_ng_paths),
         "layout_total": prov["layout_records"],
         "layout_klt": prov["layout_klt"],
         "layout_no_klt": prov["layout_records"] - prov["layout_klt"],
@@ -448,8 +454,9 @@ def load_provenance_state(repo_root: Path) -> dict:
         "layout_unpinned_flows": len(prov["unpinned"]),
         "renderer_pinning": rend["pinning"],
         "renderer_total": rend["entry_points"],
-        "shortfall_paths": shortfall_paths,
-        "unpinned_ng_hex": unpinned_ng_hex,
+        "non_ng_paths": non_ng_paths,
+        "unpinned_ng_paths": unpinned_ng_paths,
+        "no_klt_paths": no_klt_paths,
     }
 
 
@@ -562,15 +569,12 @@ def check_section4_corner_grid_prose(proposal_text: str, state: dict) -> list[st
 
     stated_bullets: dict[str, int] = {}
     duplicate_rows: list[str] = []
-    for line in block.splitlines():
-        if not re.match(r"^[ \t]*-\s+", line):
-            continue
-        for m in CORNER_ROW_PAIR_IN_BULLET_RE.finditer(line):
-            row_name = _normalize_row_name(m.group("row"))
-            count = int(m.group("count"))
-            if row_name in stated_bullets:
-                duplicate_rows.append(row_name)
-            stated_bullets[row_name] = count
+    bullets = list(CORNER_ROW_BULLET_RE.finditer(block))
+    for bullet in bullets:
+        row_name = _normalize_row_name(bullet["row"])
+        if row_name in stated_bullets:
+            duplicate_rows.append(row_name)
+        stated_bullets[row_name] = int(bullet["count"])
     if duplicate_rows:
         misses.append(
             f"Section 4 corner-grid breakdown lists duplicate row bullet(s): {duplicate_rows}"
@@ -596,25 +600,42 @@ def check_section4_corner_grid_prose(proposal_text: str, state: dict) -> list[st
                 f"({stated_bullets[row_name]}), which has 0 non-full-grid pairs"
             )
 
-    for bullet in re.split(r"\n(?=[ \t]*-\s+\*\*)", block)[1:]:
-        pair = CORNER_ROW_PAIR_IN_BULLET_RE.search(bullet)
-        if not pair:
-            continue
-        info = state["nonfull_by_row"].get(_normalize_row_name(pair.group("row")))
+    for bullet in bullets:
+        row = _normalize_row_name(bullet["row"])
+        info = state["nonfull_by_row"].get(row)
         if info is None or "cited_stamps" not in info:
             continue
-        named = set(BULLET_STAMP_RE.findall(PROSE_LINK_RE.sub(" ", bullet)))
-        row = _normalize_row_name(pair.group("row"))
-        absent = sorted(info["nonfull_stamps"] - named)
+        body = BULLET_LINK_RE.sub(r"\1", bullet["body"])
+        named = set(BULLET_STAMP_RE.findall(body))
         foreign = sorted(named - info["cited_stamps"])
-        if absent:
-            misses.append(
-                f"Section 4 corner-grid bullet `{row}` does not name its non-full-grid record(s) {absent}"
-            )
         if foreign:
             misses.append(
                 f"Section 4 corner-grid bullet `{row}` names record(s) {foreign} that the row does not cite"
             )
+        stated_by_points: dict[int, set[str]] = {}
+        for group in CORNER_RECORD_GROUP_RE.finditer(body):
+            points = CORNER_POINT_COUNTS[(group["points"] or "").lower()]
+            stated_by_points.setdefault(points, set()).update(
+                BULLET_STAMP_RE.findall(group["records"])
+            )
+        unclassified = named - set().union(*stated_by_points.values())
+        if unclassified:
+            misses.append(
+                f"Section 4 corner-grid bullet `{row}` names records outside its coverage lists "
+                f"{sorted(unclassified)}"
+            )
+        expected_by_points = info["records_by_points"]
+        for points in sorted(stated_by_points.keys() | expected_by_points.keys()):
+            stated = stated_by_points.get(points, set())
+            expected = expected_by_points.get(points, set())
+            if stated != expected:
+                label = (
+                    f"{points} PVT point(s)" if points else "no declared PVT point set"
+                )
+                misses.append(
+                    f"Section 4 corner-grid bullet `{row}` lists {sorted(stated)} under "
+                    f"{label}, expected {sorted(expected)}"
+                )
 
     closing = CORNER_CLOSING_SUMMARY_RE.search(block)
     if not closing:
@@ -738,7 +759,10 @@ def check_section8_provenance_prose(proposal_text: str, state: dict) -> list[str
         if pat.search(sec8):
             misses.append(f"Section 8 carries {label}")
 
-    shortfall = SEC8_SHORTFALL_SUMMARY_RE.search(sec8)
+    paragraph = SEC8_SHORTFALL_PARAGRAPH_RE.search(sec8)
+    shortfall = (
+        SEC8_SHORTFALL_SUMMARY_RE.search(paragraph["body"]) if paragraph else None
+    )
     if not shortfall:
         misses.append(
             "Section 8 does not state the reconciled shortfall breakdown for both `sim/` "
@@ -776,29 +800,16 @@ def check_section8_provenance_prose(proposal_text: str, state: dict) -> list[str
                 f"Section 8 shortfall summary states {stated_sf}, expected {expected_sf}"
             )
 
-    if shortfall and "shortfall_paths" in state:
-        named_paths = set(SEC8_RECORD_PATH_RE.findall(shortfall.group(0)))
-        if named_paths != state["shortfall_paths"]:
-            misses.append(
-                f"Section 8 shortfall paragraph names records {sorted(named_paths)}, "
-                f"expected exactly the live shortfall records {sorted(state['shortfall_paths'])}"
-            )
-        abbreviated = SEC8_ABBREVIATED_PIN_RE.search(shortfall.group(0))
-        hexes = state.get("unpinned_ng_hex", {})
-        if hexes:
-            if not abbreviated:
+        for group, label in (
+            ("non_ng_paths", "non-ngspice digital"),
+            ("unpinned_ng_paths", "ngspice without a 40-hex commit"),
+            ("no_klt_paths", "layout without a klt version"),
+        ):
+            named_paths = set(SEC8_RECORD_PATH_RE.findall(shortfall[group]))
+            if named_paths != state[group]:
                 misses.append(
-                    "Section 8 shortfall paragraph does not state the abbreviated pin of the unpinned ngspice record"
-                )
-            elif not any(
-                h.startswith(abbreviated.group("prefix"))
-                or abbreviated.group("prefix").startswith(h)
-                for hs in hexes.values()
-                for h in hs
-            ):
-                misses.append(
-                    f"Section 8 states abbreviated pin `{abbreviated.group('prefix')}...`, "
-                    f"which the unpinned ngspice record(s) {sorted(hexes)} do not carry"
+                    f"Section 8 shortfall paragraph names {sorted(named_paths)} as records "
+                    f"{label}, expected {sorted(state[group])}"
                 )
 
     two_c = SEC8_TWO_CENSUSES_RE.search(sec8)
@@ -869,7 +880,7 @@ def _sample_corner_state() -> dict:
                 "verdict": "MET",
                 "ratified": False,
                 "draft": True,
-                "nonfull_stamps": {"20260821-072657-433a294"},
+                "records_by_points": {1: {"20260821-072657-433a294"}},
                 "cited_stamps": {"20260821-072657-433a294", "20260912-004028-9aaf1ca"},
             },
             "Resolution N": {
@@ -911,9 +922,9 @@ def _sample_corner_state() -> dict:
                 "verdict": "Informational only",
                 "ratified": False,
                 "draft": True,
-                "nonfull_stamps": {
-                    "20260906-082749-7724af3",
-                    "20261010-070734-f968286",
+                "records_by_points": {
+                    0: {"20260906-082749-7724af3"},
+                    1: {"20261010-070734-f968286"},
                 },
                 "cited_stamps": {
                     "20260906-082749-7724af3",
@@ -965,14 +976,16 @@ def _valid_corner_proposal() -> str:
         "The **5** records declaring no PVT point set of their own are "
         "**3** `sim/enob-estimate/` derived records and **2** `sim/sar-sequencer-behavioral/` records. "
         "Which rows those **34** pairs sit under, and what each costs:\n\n"
-        "- **Architecture** (**2** pairs) — isolation record `20260821-072657-433a294`.\n"
+        "- **Architecture** (**2** pairs) — single-point record (`20260821-072657-433a294`) tests isolation.\n"
         "- **Resolution `N`** (**2** pairs) — behavioral and correction records.\n"
         "- **Kickback** (**4** pairs) — single-corner baselines.\n"
         "- **Corners** (**1** pair) — mismatch smoke self-test.\n"
         "- **Sample rate** (**4** pairs) — first-pass mechanism budgets.\n"
-        "- **ENOB** (**10** pairs) — derived `20260906-082749-7724af3` and coherent-sine "
-        "[`sim/full-conversion-transient/records/20261010-070734-f968286.md`](../x.md) records, "
-        "beside the full-grid `20261011-021527-8d0c19a` and [a prose link](../y/20260926-050045-8e62675.md).\n"
+        "- **ENOB** (**10** pairs) — records without a declared PVT point set "
+        "(`20260906-082749-7724af3`) are derived. "
+        "Single-point records "
+        "([`sim/full-conversion-transient/records/20261010-070734-f968286.md`](../x.md)) "
+        "cover coherent-sine traces. See also [a prose link](../y/20260926-050045-8e62675.md).\n"
         "- **INL / DNL** (**4** pairs) — mismatch MC records.\n"
         "- **Power** (**5** pairs) — supply-impedance sensitivity records.\n"
         "- **Post-layout PVT simulation, full ADC** (**2** pairs) — digital SDF records.\n\n"
@@ -1034,20 +1047,21 @@ def _sample_provenance_state() -> dict:
         "layout_unpinned_flows": 7,
         "renderer_pinning": 10,
         "renderer_total": 10,
-        "shortfall_paths": set(_SHORTFALL_PATHS),
-        "unpinned_ng_hex": {_SHORTFALL_PATHS[4]: {"f6eeac7d"}},
+        "non_ng_paths": set(_SHORTFALL_PATHS[:4]),
+        "unpinned_ng_paths": {_SHORTFALL_PATHS[4]},
+        "no_klt_paths": {_SHORTFALL_PATHS[5]},
     }
 
 
 def _valid_section8_proposal() -> str:
     return (
         "## 8. Licensing and EDA flow\n\n"
-        "  Currently **5** of the **132** `sim/` records fall short of the first column: "
+        "  **Current shortfall breakdown.** Currently **5** of the **132** `sim/` records fall short of the first column: "
         f"**4** non-ngspice digital records (`{_SHORTFALL_PATHS[0]}`, `{_SHORTFALL_PATHS[1]}`, "
         f"`{_SHORTFALL_PATHS[2]}`, and `{_SHORTFALL_PATHS[3]}`) "
-        f"plus **1** ngspice record without a 40-hex commit (`{_SHORTFALL_PATHS[4]}`, "
-        "which carries an abbreviated `f6eeac7d...` stamp; **127** of **128** ngspice records pinned); "
-        f"on the `layout/` side, **1** of **122** records names no `klt` version "
+        f"plus **1** ngspice record without a 40-hex commit (`{_SHORTFALL_PATHS[4]}`). "
+        "**127** of **128** ngspice records are pinned. "
+        f"On the `layout/` side, **1** of **122** records names no `klt` version "
         f"(`{_SHORTFALL_PATHS[5]}`) and **38** of 122 "
         "name no 40-hex `open_pdks` commit across **7** flows.\n\n"
         "  **The two censuses above are deliberately not the same number, and moved at different times.** "
@@ -1068,7 +1082,7 @@ class TestCornerGridProse(unittest.TestCase):
 
     def test_stale_20260925_phrases_fail(self) -> None:
         doc = _valid_corner_proposal().replace(
-            "isolation record",
+            "tests isolation",
             "Each of the eight single-point records; Which rows the ten pairs sit under; "
             "the four rows carrying those ten pairs; the two that declare no PVT point set of their own are derived "
             "`20260821-072657-433a294`.",
@@ -1238,17 +1252,31 @@ class TestNamedRecordsAndRepeatedFigures(unittest.TestCase):
     def test_substituted_record_not_cited_by_row_fails(self) -> None:
         misses = self._corner("`20260906-082749-7724af3`", "`20260828-024246-f36913e`")
         self.assertTrue(
-            any("does not name its non-full-grid" in m for m in misses), misses
+            any("under no declared PVT point set" in m for m in misses), misses
         )
         self.assertTrue(any("that the row does not cite" in m for m in misses), misses)
 
     def test_dropping_a_nonfull_record_fails(self) -> None:
         misses = self._corner(
-            "isolation record `20260821-072657-433a294`", "isolation record"
+            "single-point record (`20260821-072657-433a294`)", "isolation record"
         )
         self.assertTrue(
-            any("does not name its non-full-grid" in m for m in misses), misses
+            any("`Architecture` lists [] under 1 PVT point" in m for m in misses),
+            misses,
         )
+
+    def test_enob_records_swapped_between_coverage_groups_fail(self) -> None:
+        derived = "20260906-082749-7724af3"
+        single = "20261010-070734-f968286"
+        doc = (
+            _valid_corner_proposal()
+            .replace(derived, "{derived}")
+            .replace(single, derived)
+            .replace("{derived}", single)
+        )
+        misses = check_section4_corner_grid_prose(doc, _sample_corner_state())
+        self.assertEqual(len(misses), 2, misses)
+        self.assertTrue(all("`ENOB` lists" in m for m in misses), misses)
 
     def test_substituted_shortfall_record_fails(self) -> None:
         doc = _valid_section8_proposal().replace(
@@ -1256,31 +1284,45 @@ class TestNamedRecordsAndRepeatedFigures(unittest.TestCase):
             "sim/cdac-array-transfer/records/20261106-180843-15ea2ea.md",
         )
         misses = check_section8_provenance_prose(doc, _sample_provenance_state())
-        self.assertTrue(
-            any("shortfall paragraph names records" in m for m in misses), misses
-        )
+        self.assertTrue(any("shortfall paragraph names" in m for m in misses), misses)
 
-    def test_wrong_abbreviated_pin_fails(self) -> None:
-        doc = _valid_section8_proposal().replace("`f6eeac7d...`", "`c6d73a35...`")
+    def test_shortfall_records_swapped_between_categories_fail(self) -> None:
+        digital, unpinned = _SHORTFALL_PATHS[0], _SHORTFALL_PATHS[4]
+        doc = (
+            _valid_section8_proposal()
+            .replace(digital, "{digital}")
+            .replace(unpinned, digital)
+            .replace("{digital}", unpinned)
+        )
         misses = check_section8_provenance_prose(doc, _sample_provenance_state())
-        self.assertTrue(any("abbreviated pin" in m for m in misses), misses)
+        self.assertEqual(len(misses), 2, misses)
+        self.assertTrue(all("shortfall paragraph names" in m for m in misses), misses)
+
+    def test_shortfall_does_not_attribute_a_pdk_stamp_to_the_run(self) -> None:
+        record = f"`{_SHORTFALL_PATHS[4]}`"
+        for stamp in ("f6eeac7d", "c6d73a35", "20261001", "f6eeac7ddeadbeef"):
+            with self.subTest(stamp=stamp):
+                doc = _valid_section8_proposal().replace(
+                    record, f"{record}, which carries an abbreviated `{stamp}...` stamp"
+                )
+                misses = check_section8_provenance_prose(
+                    doc, _sample_provenance_state()
+                )
+                self.assertTrue(any("shortfall breakdown" in m for m in misses), misses)
 
 
-def _mutate_group(text: str, pattern: re.Pattern[str], group: str, new: str) -> str:
-    """Replace one named group of the first match; fail loudly if nothing changed.
-
-    Matching on the live prose's own grammar (not a hard-coded literal) keeps the
-    mutation tests tracking the document through reflows and count changes.
-    """
-    match = pattern.search(text)
-    if not match:
-        raise AssertionError(
-            f"live proposal no longer matches {pattern.pattern[:60]}..."
-        )
-    mutated = text[: match.start(group)] + new + text[match.end(group) :]
-    if mutated == text:
-        raise AssertionError("mutation did not change the proposal text")
-    return mutated
+def _mutate_group(
+    text: str, match: re.Match[str] | None, group: str, new: str | None = None
+) -> str:
+    """Replace a matched passage, or increment a count parsed from it."""
+    if match is None:
+        raise AssertionError(f"live proposal no longer matches the {group!r} mutation")
+    if new is None:
+        new = str(int(match[group]) + 1)
+    if new == match[group]:
+        raise AssertionError(f"mutation did not change the {group!r} text")
+    # visible_text masks hidden text without changing its offsets.
+    return text[: match.start(group)] + new + text[match.end(group) :]
 
 
 class TestLiveTree(unittest.TestCase):
@@ -1306,11 +1348,15 @@ class TestLiveTree(unittest.TestCase):
         self.assertGreater(prov_state["sim_total"], 0)
         self.assertGreater(prov_state["layout_total"], 0)
 
-        enob_bullet_re = re.compile(r"\*\*ENOB\*\*\s+\(\*\*(?P<n>\d+)\*\*\s+pairs?\)")
-        enob_n = int(enob_bullet_re.search(proposal_text).group("n"))
-        mutated_corner = _mutate_group(
-            proposal_text, enob_bullet_re, "n", str(enob_n + 1)
+        sec4 = section_match(proposal_text, 4)
+        block = CORNER_BREAKDOWN_BLOCK_RE.search(sec4.string, *sec4.span(1))
+        self.assertIsNotNone(block)
+        enob_bullet = next(
+            bullet
+            for bullet in CORNER_ROW_BULLET_RE.finditer(block.string, *block.span(1))
+            if _normalize_row_name(bullet["row"]) == "ENOB"
         )
+        mutated_corner = _mutate_group(proposal_text, enob_bullet, "count")
         self.assertTrue(
             any(
                 "ENOB" in m
@@ -1324,10 +1370,7 @@ class TestLiveTree(unittest.TestCase):
             (CORNER_REPEAT_PAIRS_RE, "non-full-grid pair count"),
         ):
             mutated = _mutate_group(
-                proposal_text,
-                regex,
-                "count",
-                str(int(regex.search(proposal_text).group("count")) + 1),
+                proposal_text, regex.search(block.string, *block.span(1)), "count"
             )
             self.assertTrue(
                 any(
@@ -1338,22 +1381,20 @@ class TestLiveTree(unittest.TestCase):
             )
 
         enob = corner_state["nonfull_by_row"]["ENOB"]
-        victim = min(enob["nonfull_stamps"])
+        victim = min(set().union(*enob["records_by_points"].values()))
         foreign = min(
             stamp
             for name, info in corner_state["nonfull_by_row"].items()
             if name != "ENOB"
             for stamp in info["cited_stamps"] - enob["cited_stamps"]
         )
-        enob_start = proposal_text.index("**ENOB** (**")
-        enob_end = enob_start + proposal_text[enob_start:].index("\n- **")
-        self.assertIn(victim, proposal_text[enob_start:enob_end])
-        swapped = (
-            proposal_text[:enob_start]
-            + proposal_text[enob_start:enob_end].replace(victim, foreign, 1)
-            + proposal_text[enob_end:]
+        self.assertIn(victim, enob_bullet["body"])
+        swapped = _mutate_group(
+            proposal_text,
+            enob_bullet,
+            "body",
+            enob_bullet["body"].replace(victim, foreign, 1),
         )
-        self.assertNotEqual(swapped, proposal_text)
         self.assertTrue(
             any(
                 "ENOB" in m
@@ -1362,22 +1403,25 @@ class TestLiveTree(unittest.TestCase):
             "substituting a record the ENOB row does not cite must fail the guard",
         )
 
+        check15 = CHECK15_PARAGRAPH_RE.search(sec4.string, *sec4.span(1))
+        self.assertIsNotNone(check15)
         mutated_dr = _mutate_group(
             proposal_text,
-            re.compile(r"`spec/decision-records/`\s+holds\s+\*\*(?P<n>\d+)\*\*"),
-            "n",
-            str(repro_state["dr_total"] + 1),
+            CHECK15_DR_SUMMARY_RE.search(check15.string, *check15.span(1)),
+            "total",
         )
         self.assertTrue(
             check_section4_repro_prose(mutated_dr, repro_state),
             "mutating the live Section 4 Check 15 DR total must fail the guard",
         )
 
+        sec8 = section_match(proposal_text, 8)
+        two_c = SEC8_TWO_CENSUSES_RE.search(sec8.string, *sec8.span(1))
+        self.assertIsNotNone(two_c)
         mutated_s8 = _mutate_group(
             proposal_text,
-            SEC8_CURRENT_COMPARISON_RE,
+            SEC8_CURRENT_COMPARISON_RE.search(two_c.string, *two_c.span(1)),
             "lay_pdk",
-            str(prov_state["layout_pdk"] + 1),
         )
         self.assertTrue(
             any(
@@ -1387,23 +1431,24 @@ class TestLiveTree(unittest.TestCase):
             "mutating the live Section 8 layout census must fail the guard",
         )
 
-        unpinned = min(prov_state["unpinned_ng_hex"])
-        other = min(
-            p
-            for p in (
-                q.relative_to(REPO_ROOT).as_posix()
-                for q in REPO_ROOT.glob(checker.PROVENANCE_SIM_GLOB)
-            )
-            if p not in prov_state["shortfall_paths"]
+        paragraph = SEC8_SHORTFALL_PARAGRAPH_RE.search(sec8.string, *sec8.span(1))
+        self.assertIsNotNone(paragraph)
+        shortfall = SEC8_SHORTFALL_SUMMARY_RE.search(
+            paragraph.string, *paragraph.span("body")
         )
-        self.assertIn(unpinned, proposal_text)
-        # The shortfall paragraph is the last place the record is named.
-        head, _sep, tail = proposal_text.rpartition(unpinned)
-        mutated_path = head + other + tail
-        self.assertNotEqual(mutated_path, proposal_text)
+        self.assertIsNotNone(shortfall)
+        unpinned = min(prov_state["unpinned_ng_paths"])
+        other = min(prov_state["non_ng_paths"])
+        self.assertIn(unpinned, shortfall["unpinned_ng_paths"])
+        mutated_path = _mutate_group(
+            proposal_text,
+            shortfall,
+            "unpinned_ng_paths",
+            shortfall["unpinned_ng_paths"].replace(unpinned, other, 1),
+        )
         self.assertTrue(
             any(
-                "shortfall paragraph names records" in m
+                "as records ngspice without a 40-hex commit" in m
                 for m in check_section8_provenance_prose(mutated_path, prov_state)
             ),
             "substituting the live unpinned ngspice record must fail the guard",
