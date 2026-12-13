@@ -925,3 +925,45 @@ and 6). Keeping 1.80 V die rails requires a superseding decision on a
 smaller `V_REF` and its derived LSB. Qualify the selected supply and
 reference span, settling and minimum pin margins together across the
 required corners.
+
+## Correction note (2026-12-11, issue #844)
+
+This note is appended without altering earlier text in this record. No decision,
+bound, open item or conclusion changes.
+
+1. **Installed-PDK file count (`Context`).** The earlier draft's `8380` total
+   from `find . -type f | wc -l` was the original worker's observation against
+   the pinned `sky130A` install (`~/.ciel/sky130A` →
+   `…/sky130/versions/f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7/sky130A`), while
+   the reviewing worker observed `8374` at the same pin. On 2026-11-13 the
+   Curator's worker measured the same pin (`readlink -f ~/.ciel/sky130A`, then
+   from that directory):
+   - `find . -type f | wc -l` returned **8381** (a third total count).
+   - `find . -type f -printf '%TY-%Tm-%Td\n' | sort | uniq -c` returned
+     **8374** files dated `1970-01-01` (the unpacked tree) and **7** dated
+     `2026-10-27` (written on that host after install): six KLayout bytecode
+     caches
+     (`libs.tech/klayout/python/cells/__pycache__/{__init__,via_generator,vias}.cpython-313.pyc`
+     and
+     `libs.tech/klayout/python/import_netlist/__pycache__/{__init__,import_netlist,sky130_pcell_templates}.cpython-313.pyc`)
+     and one empty stray file, `libs.tech/ngspice/0.9)`.
+   - `find . -type f ! -path '*/__pycache__/*' ! -newermt 2000-01-01 | wc -l`
+     returned **8374**, identifying `8374` as the unpacked-tree count on the
+     Curator's worker, matching the reviewer's count.
+   - Host-written files can therefore change the raw file total at the same pin;
+     the original worker's exact file composition behind its `8380` observation
+     was not measured on that host and remains **unverified**.
+   - On the Curator's worker, both `grep -rIl` keyword sweeps still returned
+     **zero matches (0 files)** (`grep -I` skips binary files, so the `.pyc`
+     caches cannot change either sweep, and the empty stray file matches
+     neither sweep) and the documentation-file count (`*.md`, `*.rst`, `*.txt`,
+     `README*`) still returned **17**, leaving `Context`'s conclusion
+     unaffected.
+2. **Proposal §7 reference (`Spec lines affected`).** The bullet stating that
+   `docs/chipalooza/challenge-4-proposal.md` "§7 gains item 12" is corrected to
+   "§7 item 12(a) is updated". PR #837 (merged 2026-11-13 at `56f0a0c8`, where
+   `git grep -n -E '^\s*12\. ' 56f0a0c8 -- docs/chipalooza/challenge-4-proposal.md`
+   matches line 5879,
+   `12. **Three brief requirements that no spec row covers (added 2026-11-13,`)
+   introduced item 12 before PR #842 (merged 2026-12-11 at `e798a131`), which
+   updated item 12(a).
