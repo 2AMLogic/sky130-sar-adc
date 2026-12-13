@@ -143,8 +143,21 @@ flow_init "$TOP_DIR" "${SAR_ADC_TOP_KLT:-}"
 # so no future reader can cite a DRC/LVS verdict over an assembly wired to the
 # wrong nets. The negative control runs first -- a gate nobody has watched fail
 # is a gate nobody knows works.
-python3 "$TOP_DIR/bin/check-composition-parity.py" --self-test
-python3 "$TOP_DIR/bin/check-composition-parity.py"
+PARITY_LOG="$(mktemp)"
+trap 'rm -f "$PARITY_LOG"' EXIT
+set +e
+{
+  python3 "$TOP_DIR/bin/check-composition-parity.py" --self-test &&
+    python3 "$TOP_DIR/bin/check-composition-parity.py"
+} > "$PARITY_LOG" 2>&1
+parity_status=$?
+set -e
+if [[ "$parity_status" -ne 0 ]]; then
+  cat "$PARITY_LOG" >&2
+  echo "run-flow.sh: composition parity FAILED -- refusing to mint a record" >&2
+  exit 1
+fi
+cat "$PARITY_LOG"
 
 # Sets RECORD_ID and OUT_DIR.
 flow_begin_record "$TOP_DIR"
@@ -162,10 +175,7 @@ PREV_RECORD="${DECAP_BASELINE_RECORD:-$(cat "$TOP_DIR/reports/LATEST" 2>/dev/nul
 
 # The gate's own output, kept beside the verdicts it licenses (same convention
 # as layout/top-glue/reports/<id>/schematic-parity.txt).
-{
-  python3 "$TOP_DIR/bin/check-composition-parity.py" --self-test
-  python3 "$TOP_DIR/bin/check-composition-parity.py"
-} > "$OUT_DIR/composition-parity.txt" 2>&1
+cp "$PARITY_LOG" "$OUT_DIR/composition-parity.txt"
 
 # --- 1. Pull in each sub-block's own reports/LATEST top GDS ----------------
 declare -A BLOCK_GDS=(
