@@ -1045,12 +1045,14 @@ blocked when that gap closed, on its own not-yet-landed dependency re-check
 against #165's closure — but every top-level pin,
 including these 18 plus `VDD`, has now been independently verified to have
 real, externally-reachable conductor, so the composition/routing plan has
-been ready to execute since. #103 now requires two-key ratification of
-[DR-031](../../spec/decision-records/DR-031-top-level-lvs-ground-join-hint.md)
-(open PR #1272), completion of the layout pin work under #729, and a fresh
-extraction and LVS run on the pinned build, plus full-ADC post-layout PVT
-results for the brief (§7 Item 1; see `layout/sar-adc-top/README.md` for the
-full per-pin geometry investigation). All rolled up under layout epic #25
+been ready to execute since. #103 then required ratification of
+[DR-031](../../spec/decision-records/DR-031-top-level-lvs-ground-join-hint.md),
+submitted in PR #1272, which merged on 2026-12-14 after the operator ratified
+head `02d3e251` without the market key (§7 item 24), and #103 now requires
+completion of the layout pin work under #729 and a fresh extraction and LVS
+run on the pinned build, plus full-ADC post-layout PVT results for the brief
+(§7 Item 1; see `layout/sar-adc-top/README.md` for the full per-pin geometry
+investigation). All rolled up under layout epic #25
 (closed 2026-09-15 as superseded, with #103 carrying the remaining top-level
 sign-off scope).
 
@@ -3223,11 +3225,14 @@ tracker already owns.
    supplied by the request. The repository’s pinned klt 0.6.0 ignored the
    hint and reported 66 errors. [Diagnostic and requests](../../spec/decision-records/DR-031-top-level-lvs-ground-join-hint.md#the-2026-12-10-diagnostic)
 
-   Issue #103 requires ratification of DR-031 (submitted for two-key
-   ratification in open PR #1272 after PR #1266 merged without triggering the
-   hold), completion of the layout pin
-   work under #729, and a fresh extraction and LVS run on the pinned build
-   that records the asserted join and a zero-error match. The brief also
+   Issue #103 required ratification of DR-031 (submitted for two-key
+   ratification in PR #1272 after PR #1266 merged without triggering the
+   hold). The operator ratified head `02d3e251` on 2026-12-13 without the
+   market key, and PR #1272 merged on 2026-12-14 (item 24). Issue #103 now
+   requires completion of the layout pin
+   work under #729 and a fresh extraction and LVS run on the pinned build
+   that records the asserted join and a zero-error match under the record's
+   conditions. The brief also
    requires post-layout PVT results for the assembled ADC. [Final signoff on #103](https://github.com/2AMLogic/sky130-sar-adc/issues/103)
 
    Top-level layout is tracked as
@@ -9872,7 +9877,8 @@ tracker already owns.
       [`spec/decision-records/DR-031-top-level-lvs-ground-join-hint.md`](../../spec/decision-records/DR-031-top-level-lvs-ground-join-hint.md)
       (`proposed`) merged via PR #1266 (`f887e2cb`, 2026-12-10, `Part of #103`;
       December 10 LVS diagnostic recorded in §4 and §7 item 1 in PR #1268),
-      and open PR [#1272](https://github.com/2AMLogic/sky130-sar-adc/pull/1272)
+      and, open at that read, PR
+      [#1272](https://github.com/2AMLogic/sky130-sar-adc/pull/1272)
       (`MERGEABLE`, `loom:pr`, `loom:blocked`, head `02d3e251`, Judge approved
       on two runtimes and EE key `approve`) resubmits `DR-031` for two-key
       ratification after PR #1266 auto-merged without triggering the hold; on
@@ -9880,8 +9886,9 @@ tracker already owns.
       `r41-f05`
       ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1272#issuecomment-7668086341)),
       ratifying `02d3e251` without the market key because `DR-031` sets no
-      specification value, leaving #1272 awaiting Champion hold release and
-      merge. PR #1273 (`chore(loom): resync installed Loom to v0.20.125`)
+      specification value, which at that read left #1272 short of Champion's
+      hold release and the merge (it merged on 2026-12-14; see the next
+      bullet). PR #1273 (`chore(loom): resync installed Loom to v0.20.125`)
       merged 2026-12-13T07:47:42Z (`bb0189fa`). #1213 (`DR-029`) closed
       2026-12-10T21:26:24Z via operator ruling `r36-q07`, and #1239 closed
       2026-12-07T06:11:07Z after PR #1242 (`a75855b8`). The three open pull
@@ -9893,8 +9900,63 @@ tracker already owns.
       (`e4df91eb`, `CONFLICTING`, `loom:changes-requested`/`loom:blocked`/
       `loom:operator`, `DR-028`). Champion's hold digest (#94, updated
       2026-12-13T03:54:44Z) listed four open held pull requests (#1049, #1121,
-      #1272, #1275) and #1273 as released awaiting merge; #1273 and #1275 have
-      since merged and #1272 received `r41-f05`.
+      #1272, #1275) and #1273 as released awaiting merge; #1273 and #1275
+      merged on 2026-12-13 and #1272 on 2026-12-14.
+    - **PR #1272 merged, so `DR-031` stands ratified at `02d3e251` and #103's
+      remaining gate is #729 (read live 2026-12-14).**
+      [#1272](https://github.com/2AMLogic/sky130-sar-adc/pull/1272) merged at
+      2026-12-14T16:47:13Z (merge commit `15ed627f`) at head `02d3e251`, which
+      ruling `r41-f05` ratified. The pull request's own comments give the
+      trail. Champion recorded the operator's hold release at 16:36:56Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1272#issuecomment-7706346131))
+      and, the ruling being then outside the 24-hour auto-merge window,
+      returned the pull request to Doctor and Judge
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1272#issuecomment-7706362131)).
+      Doctor verified `02d3e251` at 16:40:01Z (EE key `approve`, required
+      checks passed, DCO gate `proceed`)
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1272#issuecomment-7706440844)).
+      Judge approved at 16:44:32Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1272#issuecomment-7706575299)),
+      reporting that klt 0.10.0 reproduced the 66-error control and the
+      zero-error hinted match on both KLayout 0.30.12 and 0.30.13, and that
+      the documented bridge produced exactly one `erc.supply_short` between
+      `GND` and `VGND`. Champion auto-merged at 16:46:54Z
+      ([comment](https://github.com/2AMLogic/sky130-sar-adc/pull/1272#issuecomment-7706646893)),
+      recording that the market key had not posted and that the operator ruled
+      without it. **What the merge changed:** one file,
+      [`spec/decision-records/DR-031-top-level-lvs-ground-join-hint.md`](../../spec/decision-records/DR-031-top-level-lvs-ground-join-hint.md).
+      Its `- **Status**:` line still literally reads `proposed`, so item 10's
+      check-15 readout does not move: as with `DR-026` above, the operator's
+      ruling and not the file's status word is what ratifies the head. The
+      record's definition of a zero-error match, which is what "LVS clean"
+      means for #103's remaining criterion, grew from five conditions to
+      seven: condition 6 requires an ERC check on the same composed GDS in
+      which both ground pads resolve to distinct islands, failing on an
+      `erc.supply_short` between them, and condition 7 requires the same
+      `lvs.json` to report a `power_connectivity.status` that is neither
+      missing nor `mismatch`. No spec row, no `sim/` record and no `layout/`
+      record changed with it, so no §4 verdict moves. Guarded offline by
+      `sim/tests/test_proposal_dr031_ratification.py`.
+    - **What #103 waits on now, and the rest of the forge (read live
+      2026-12-14).** `merge-pr.sh` returned #103 to `loom:issue` at
+      17:36:47Z, and a Builder pass re-parked it `loom:blocked` on #729 at
+      17:38:37Z, recording that `DR-031` was ratified at `02d3e251` in PR
+      #1272, that final LVS awaits the newer-deck DRC triage and a pin that
+      applies the `GND`/`VGND` hint, and that the current `0.6.0` pin drops
+      it. That pin is unchanged in this tree: `layout/requirements.txt` still
+      pins `klayout-tools==0.6.0`. #103's top-level LVS criterion is
+      unchecked, #729 is open and `loom:blocked`, and #836 is open with
+      `loom:operator`. Acceptance criterion 3 of this issue therefore remains
+      unmet on three things, the ratification merge no longer among them:
+      #729's DRC triage and layout pin work, a fresh pinned-build extraction
+      and LVS record with the disclosed join and a zero-error match, and
+      full-ADC post-layout PVT. Champion's hold digest (#94, updated
+      2026-12-14T20:19:34Z) now lists three open held pull requests, #1284
+      (the installed-Loom resync, mergeable) and #1049 and #1121 (both
+      conflicting, out at Doctor), and no released hold awaiting merge. The
+      three open pull requests carrying absent paths are unchanged: #1036
+      (`51de0d87`), #1049 (`b49e0d5c`) and #1121 (`e4df91eb`), each
+      `CONFLICTING` and labeled `loom:operator`.
     - **Absence-marker reconciliation (guarded by
       `sim/tests/test_proposal_absent_markers.py`).** PR #842 removed four
       markers (two in item 16, one in item 18, one in item 20) from the 35
@@ -9911,9 +9973,22 @@ tracker already owns.
       `408929052ca2`, `sg13cmos5l_ocd_chipalooza` `tapeout_nov_2026` stays at
       `2ef5a86964b4`, and `gf180mcu_ocd_chipalooza` `main` stays at
       `cce087421f37` (not re-read). §2.2.2 stays **PARTIAL**, no §4 verdict
-      moves, no spec row is relaxed, and acceptance criterion 3 remains unmet,
-      held on #103 (`DR-031` ratification merge in PR #1272, #729 DRC triage /
-      layout pin work, fresh pinned-build LVS, and full-ADC post-layout PVT).
+      moves, no spec row is relaxed, and acceptance criterion 3 remains
+      unmet, held on #103 (`DR-031`'s ratification, merged as PR #1272 on
+      2026-12-14; #729 DRC triage / layout pin work, fresh pinned-build LVS,
+      and full-ADC post-layout PVT).
+    - **Criterion-4 live re-check (2026-12-14) and why no §4 verdict moves.**
+      Re-fetched on 2026-12-14 at 21:41Z: all thirteen Chipalooza pages in
+      §2.2.7 again match their recorded byte lengths, SHA-256 prefixes and
+      `Last-Modified` headers, `rules-4.html` still 13 704 bytes, `120db18a`,
+      Mon, 09 Nov 2026 18:49:58 GMT. `sky130_ocd_chipalooza` `main` stays at
+      `408929052ca2` and `sg13cmos5l_ocd_chipalooza` `tapeout_nov_2026` stays
+      at `2ef5a86964b4`. `gf180mcu_ocd_chipalooza` `main` reads
+      `521f53d8e8cb`, so it has moved since the read above recorded
+      `cce087421f37`; none of its files was re-read, as before. §2.2.2 stays
+      **PARTIAL**, no §4 verdict moves, no spec row is relaxed, and
+      acceptance criterion 3 remains unmet on #103's three remaining items
+      ("What #103 waits on now", above).
 
 
 None of the above is treated as blocking the *existence* of this document —
