@@ -308,7 +308,8 @@ finish_record() {
 # Optional hook points for block-specific steps, each set to the NAME of a
 # zero-argument function defined in the caller (empty/unset = skip):
 #   FLOW_PRE_ROUTE_HOOK   after the record directory is created, before P&R
-#                         (top-glue's captured pre-route schematic-parity run)
+#                         (top-glue copies its pre-route schematic-parity
+#                         gate's captured output into the record)
 #   FLOW_POST_ROUTE_HOOK  after the post-route netlist is dumped and flattened
 #                         into the record, before the LVS reference is
 #                         generated from it (top-glue's post-route parity run)
