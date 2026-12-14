@@ -238,6 +238,7 @@ sys.exit(proc.returncode)
         text=True,
         cwd=tmp,
         env=env,
+        umask=0o027,
     )
 
     invocations: list[list[str]] = []
@@ -273,9 +274,9 @@ class TopGlueParityGateTest(unittest.TestCase):
 
             preflight = _run_real_checker(NETLIST)
             self.assertIn(preflight, result.stdout)
-            transcript = (record_dir / "schematic-parity.txt").read_text(
-                encoding="utf-8"
-            )
+            parity_report = record_dir / "schematic-parity.txt"
+            self.assertEqual(stat.S_IMODE(parity_report.stat().st_mode), 0o640)
+            transcript = parity_report.read_text(encoding="utf-8")
             self.assertEqual(transcript, preflight + _run_real_checker(routed))
             self.assertEqual(transcript.count(OK_VERDICT), 2)
             self.assertNotIn("FAIL", transcript)
@@ -298,10 +299,9 @@ class TopGlueParityGateTest(unittest.TestCase):
 
             self.assertEqual(result.returncode, 1)
             self.assertEqual(invocations, [[]])
-            combined = result.stdout + result.stderr
-            self.assertIn(FAIL_VERDICT, combined)
-            self.assertIn("xand_seln0.B", combined)
-            self.assertIn("DOUT9N", combined)
+            self.assertIn(FAIL_VERDICT, result.stderr)
+            self.assertIn("xand_seln0.B", result.stderr)
+            self.assertIn("DOUT9N", result.stderr)
             self.assertIn("refusing to mint a record", result.stderr)
             self.assertFalse(reports_dir.exists())
             self.assertEqual(os.listdir(capture_dir), [])

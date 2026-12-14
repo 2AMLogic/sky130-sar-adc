@@ -78,21 +78,18 @@ fi
 # record's pre-route evidence are one execution rather than two.
 PARITY_LOG="$(mktemp)"
 trap 'rm -f "$PARITY_LOG"' EXIT
-set +e
-python3 "$BLOCK_DIR/bin/check-schematic-parity.py" > "$PARITY_LOG" 2>&1
-parity_status=$?
-set -e
-cat "$PARITY_LOG"
-if [[ "$parity_status" -ne 0 ]]; then
+if ! python3 "$BLOCK_DIR/bin/check-schematic-parity.py" > "$PARITY_LOG" 2>&1; then
+  cat "$PARITY_LOG" >&2
   echo "run-flow.sh: schematic parity FAILED -- refusing to mint a record" >&2
   exit 1
 fi
+cat "$PARITY_LOG"
 
 # --- 0b/0c. The gate's in-record evidence, as flow hooks --------------------
 # (the hooks see the shared flow's OUT_DIR once the record exists). Only the
 # routed netlist is checked again; the committed netlist is not.
 flow_parity_pre_route() {
-  cp "$PARITY_LOG" "$OUT_DIR/schematic-parity.txt"
+  cat "$PARITY_LOG" > "$OUT_DIR/schematic-parity.txt"
 }
 flow_parity_post_route() {
   python3 "$BLOCK_DIR/bin/check-schematic-parity.py" \
