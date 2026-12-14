@@ -13,12 +13,11 @@ left those statements stale without failing anything.
 This module guards, offline:
 
 1. The proposal carries no present-tense statement presenting PR #1272 as
-   open, as awaiting merge, or as a merge issue #103 still waits on.
+   open or awaiting merge. Section 3 and Section 7 item 1 treat ratification
+   as a resolved dependency of issue #103.
 2. Section 7 item 24 records the merge with its head, merge commit and time.
-3. That record states how many conditions
-   ``spec/decision-records/DR-031-top-level-lvs-ground-join-hint.md`` lists
-   for a zero-error match on this tree, and names each report key its added
-   conditions turn on.
+3. The merge record gives the ratified revision's count of seven conditions
+   for a zero-error match and names the report keys of the two additions.
 
 Fixtures and the live-tree check run offline.
 """
@@ -31,14 +30,15 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PROPOSAL_PATH = REPO_ROOT / "docs" / "chipalooza" / "challenge-4-proposal.md"
-DR031_PATH = (
-    REPO_ROOT / "spec" / "decision-records" / "DR-031-top-level-lvs-ground-join-hint.md"
-)
-
 PR1272_HEAD = "02d3e251"
 PR1272_MERGE_COMMIT = "15ed627f"
 PR1272_MERGED_AT = "2026-12-14T16:47:13Z"
 PR1272_LINK_RE = re.compile(r"\]\(https://github\.com/[^)\s]+/pull/1272\)")
+
+# DR-031's Decision at merge commit 15ed627f84dd2fa79b16d2feffd897e594d949f7.
+# Keep these facts available in shallow checkouts and source archives.
+RATIFIED_CONDITION_COUNT = "seven"
+RATIFIED_ADDED_CONDITION_KEYS = ("erc.supply_short", "power_connectivity.status")
 
 STRIP_COMMENTS_AND_FENCES_RE = re.compile(
     r"<!--.*?(?:-->|\Z)"
@@ -46,16 +46,17 @@ STRIP_COMMENTS_AND_FENCES_RE = re.compile(
     r"|^ *(?P<tildes>~{3,})[^\n]*\n.*?(?:^ *(?P=tildes)~*[ \t]*$|\Z)",
     re.MULTILINE | re.DOTALL,
 )
-SECTION_7_RE = re.compile(
-    r"^##[ \t]+7\.[ \t]+[^\n]*\n(.*?)(?=^##[ \t]|\Z)",
+SECTION_RE = re.compile(
+    r"^##[ \t]+(\d+)\.[ \t]+[^\n]*\n(.*?)(?=^##[ \t]|\Z)",
     re.MULTILINE | re.DOTALL,
 )
 ITEM_HEADING_RE = re.compile(r"^(\d+)\.[ \t]+\*\*", re.MULTILINE)
+MARKDOWN_LINK_RE = re.compile(r"\[([^\]\n]+)\]\([^\s)]+\)")
 
 STALE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "presents PR #1272 as an open pull request",
-        re.compile(r"open\s+PR\s+\[?#1272\b", re.IGNORECASE),
+        re.compile(r"(?<!then[-‐‑])\bopen\s+PR\s+\[?#1272\b", re.IGNORECASE),
     ),
     (
         "presents PR #1272 as still open, pending or awaiting merge",
@@ -70,23 +71,16 @@ STALE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         re.compile(r"`DR-031`\s+ratification\s+merge\s+in\s+PR\s+#1272", re.IGNORECASE),
     ),
 )
+CURRENT_RATIFICATION_BLOCKER_RE = re.compile(
+    r"#103\b(?:\s+itself)?\s+(?:(?:currently|now|still)\s+)*"
+    r"(?:requires|awaits|depends\s+on|(?:waits|is\s+waiting)\s+(?:on|for)"
+    r"|is\s+(?:blocked|held)\s+on)\s+"
+    r"(?:(?:the|two-key)\s+)*(?:ratification\s+of\s+DR-031\b"
+    r"|DR-031(?:['’]s)?\s+ratification\b)",
+    re.IGNORECASE,
+)
 CONDITION_COUNT_RE = re.compile(
-    r"grew\s+from\s+five\s+conditions\s+to\s+(?P<count>\w+)", re.IGNORECASE
-)
-DECISION_RE = re.compile(
-    r"^##[ \t]+Decision[ \t]*\n(.*?)(?=^##[ \t]|\Z)", re.MULTILINE | re.DOTALL
-)
-NUMBERED_CONDITION_RE = re.compile(r"^\d+\.[ \t]+\*\*", re.MULTILINE)
-COUNT_WORDS = {
-    "six": 6,
-    "seven": 7,
-    "eight": 8,
-    "nine": 9,
-    "ten": 10,
-}
-ADDED_CONDITION_KEYS: tuple[str, ...] = (
-    "erc.supply_short",
-    "power_connectivity.status",
+    r"grew\s+from\s+five\s+conditions\s+to\s+(\w+)", re.IGNORECASE
 )
 
 
@@ -96,12 +90,7 @@ def visible_text(text: str) -> str:
     )
 
 
-def section_7_items(proposal_text: str) -> dict[int, str]:
-    visible = visible_text(proposal_text)
-    match = SECTION_7_RE.search(visible)
-    if not match:
-        raise AssertionError("proposal has no visible Section 7 (`## 7. ...`)")
-    body = match.group(1)
+def section_7_items(body: str) -> dict[int, str]:
     headings = list(ITEM_HEADING_RE.finditer(body))
     items: dict[int, str] = {}
     for index, heading in enumerate(headings):
@@ -111,14 +100,7 @@ def section_7_items(proposal_text: str) -> dict[int, str]:
     return items
 
 
-def decision_condition_count(dr031_text: str) -> int:
-    match = DECISION_RE.search(visible_text(dr031_text))
-    if not match:
-        raise AssertionError("DR-031 has no visible `## Decision` section")
-    return len(NUMBERED_CONDITION_RE.findall(match.group(1)))
-
-
-def check_pr1272_currency(proposal_text: str, dr031_text: str) -> list[str]:
+def check_pr1272_currency(proposal_text: str) -> list[str]:
     visible = visible_text(proposal_text)
     misses: list[str] = []
     for claim, pattern in STALE_PATTERNS:
@@ -129,7 +111,23 @@ def check_pr1272_currency(proposal_text: str, dr031_text: str) -> list[str]:
                 f"merged at {PR1272_MERGED_AT} (merge commit {PR1272_MERGE_COMMIT})"
             )
 
-    bullets = re.split(r"\n[ \t]+- \*\*", section_7_items(proposal_text).get(24, ""))
+    sections = dict(SECTION_RE.findall(visible))
+    items = section_7_items(sections.get("7", ""))
+    for location, body in (
+        ("Section 3", sections.get("3")),
+        ("Section 7 item 1", items.get(1)),
+    ):
+        if not body:
+            misses.append(f"proposal is missing {location}")
+            continue
+        prose = MARKDOWN_LINK_RE.sub(r"\1", body).replace("`", "").replace("*", "")
+        if match := CURRENT_RATIFICATION_BLOCKER_RE.search(prose):
+            misses.append(
+                f"{location} still treats DR-031 ratification as a blocker for "
+                f"issue #103 ({' '.join(match.group(0).split())!r})"
+            )
+
+    bullets = re.split(r"\n[ \t]+- \*\*", items.get(24, ""))
     merge_bullets = [bullet for bullet in bullets if PR1272_LINK_RE.search(bullet)]
     if not merge_bullets:
         misses.append("Section 7 item 24 does not link PR #1272")
@@ -152,55 +150,24 @@ def check_pr1272_currency(proposal_text: str, dr031_text: str) -> list[str]:
         return misses
 
     bullet = recorded[0]
-    expected_count = decision_condition_count(dr031_text)
     count_match = CONDITION_COUNT_RE.search(bullet)
-    stated_count = (
-        COUNT_WORDS.get(count_match.group("count").lower()) if count_match else None
-    )
-    if stated_count != expected_count:
+    if not count_match or count_match.group(1).lower() != RATIFIED_CONDITION_COUNT:
         misses.append(
             "Section 7 item 24's PR #1272 merge record must state that DR-031's "
-            f"zero-error-match conditions grew from five to {expected_count} "
-            f"(`grew from five conditions to ...`), as "
-            f"`spec/decision-records/{DR031_PATH.name}` lists on this tree"
+            f"zero-error-match conditions grew from five conditions to "
+            f"{RATIFIED_CONDITION_COUNT} at {PR1272_MERGE_COMMIT}"
         )
+    if not count_match:
+        return misses
 
-    dr_visible = visible_text(dr031_text)
-    for key in ADDED_CONDITION_KEYS:
-        if key in dr_visible and key not in bullet:
+    conditions = bullet[count_match.end() :]
+    for key in RATIFIED_ADDED_CONDITION_KEYS:
+        if f"`{key}`" not in conditions:
             misses.append(
                 "Section 7 item 24's PR #1272 merge record omits "
-                f"`{key}`, a report key DR-031's added conditions name"
+                f"`{key}` from the added conditions at {PR1272_MERGE_COMMIT}"
             )
     return misses
-
-
-def dr031_fixture(condition_count: int = 7) -> str:
-    headings = [
-        "The reference is unmodified.",
-        "The layout side is the flow's own extraction.",
-        "The request is the flow's request plus exactly one hint.",
-        "The record shows the hint was applied.",
-        "The join travels with the verdict.",
-        "The ground pads reach distinct drawn conductors.",
-        'The same `lvs.json` must report `power_connectivity.status != "mismatch"`.',
-        "A later condition.",
-    ]
-    conditions = "\n".join(
-        f"{number}. **{heading}** An `erc.supply_short` fails this condition."
-        for number, heading in enumerate(headings[:condition_count], start=1)
-    )
-    return (
-        "# DR-031\n"
-        "\n"
-        "- **Status**: proposed — ratification is the operator's approval of this PR\n"
-        "\n"
-        "## Decision\n"
-        "\n"
-        f"{conditions}\n"
-        "\n"
-        "## Alternatives considered\n"
-    )
 
 
 def proposal_fixture(merge_record: str | None = None) -> str:
@@ -221,7 +188,8 @@ def proposal_fixture(merge_record: str | None = None) -> str:
         "\n"
         "## 7. Open items\n"
         "\n"
-        "1. **Top-level layout.** Issue #103 now requires #729.\n"
+        "1. **Top-level layout.** Issue #103 required ratification of DR-031.\n"
+        "   Issue #103 now requires #729.\n"
         "\n"
         "24. **Milestones.**\n"
         "\n"
@@ -234,25 +202,47 @@ def proposal_fixture(merge_record: str | None = None) -> str:
 
 class TestProposalDr031Ratification(unittest.TestCase):
     def test_consistent_document_passes(self) -> None:
-        self.assertEqual(check_pr1272_currency(proposal_fixture(), dr031_fixture()), [])
+        self.assertEqual(check_pr1272_currency(proposal_fixture()), [])
 
     def test_open_pull_request_in_section_3_fails(self) -> None:
         bad = proposal_fixture().replace(
             "submitted in PR #1272", "submitted in open PR #1272"
         )
-        misses = check_pr1272_currency(bad, dr031_fixture())
+        misses = check_pr1272_currency(bad)
         self.assertEqual(len(misses), 1, misses)
         self.assertIn("open pull request", misses[0])
 
     def test_open_pull_request_in_section_7_fails(self) -> None:
         bad = proposal_fixture().replace(
-            "Issue #103 now requires #729.",
-            "Issue #103 requires ratification of DR-031 (submitted in open\n"
+            "Issue #103 required ratification of DR-031.",
+            "Issue #103 required ratification of DR-031 (submitted in open\n"
             "      PR [#1272](https://github.com/2AMLogic/sky130-sar-adc/pull/1272)).",
         )
-        misses = check_pr1272_currency(bad, dr031_fixture())
+        misses = check_pr1272_currency(bad)
         self.assertEqual(len(misses), 1, misses)
         self.assertIn("open pull request", misses[0])
+
+    def test_ratification_as_a_current_dependency_fails(self) -> None:
+        for old, current, section in (
+            (
+                "#103 then required ratification of DR-031",
+                (
+                    "#103 now requires two-key ratification of\n"
+                    "[DR-031](../../spec/decision-records/DR-031-top-level-lvs-ground-join-hint.md)"
+                ),
+                "Section 3",
+            ),
+            (
+                "Issue #103 required ratification of DR-031",
+                "Issue #103 requires ratification of DR-031",
+                "Section 7 item 1",
+            ),
+        ):
+            with self.subTest(section=section):
+                bad = proposal_fixture().replace(old, current)
+                misses = check_pr1272_currency(bad)
+                self.assertEqual(len(misses), 1, misses)
+                self.assertIn(section, misses[0])
 
     def test_awaiting_merge_fails(self) -> None:
         for stale in (
@@ -262,7 +252,7 @@ class TestProposalDr031Ratification(unittest.TestCase):
         ):
             with self.subTest(stale=stale):
                 bad = proposal_fixture().replace("Thirteen pages match.", stale)
-                misses = check_pr1272_currency(bad, dr031_fixture())
+                misses = check_pr1272_currency(bad)
                 self.assertEqual(len(misses), 1, misses)
                 self.assertIn("awaiting merge", misses[0])
 
@@ -271,7 +261,7 @@ class TestProposalDr031Ratification(unittest.TestCase):
             "Thirteen pages match.",
             "held on #103 (`DR-031` ratification merge in PR #1272, and #729).",
         )
-        misses = check_pr1272_currency(bad, dr031_fixture())
+        misses = check_pr1272_currency(bad)
         self.assertEqual(len(misses), 1, misses)
         self.assertIn("still waits on", misses[0])
 
@@ -282,7 +272,15 @@ class TestProposalDr031Ratification(unittest.TestCase):
             "[#1272](https://github.com/2AMLogic/sky130-sar-adc/pull/1272), "
             "which at that read left #1272 short of the merge.",
         )
-        self.assertEqual(check_pr1272_currency(dated, dr031_fixture()), [])
+        self.assertEqual(check_pr1272_currency(dated), [])
+
+    def test_dated_then_open_pull_request_passes(self) -> None:
+        dated = proposal_fixture().replace(
+            "    - **Criterion-4 live re-check.** Thirteen pages match.",
+            "    - **Snapshot (2026-12-13).** The then-open PR #1272, which "
+            "merged on 2026-12-14, was awaiting Champion hold release.",
+        )
+        self.assertEqual(check_pr1272_currency(dated), [])
 
     def test_missing_merge_record_in_item_24_fails(self) -> None:
         for record in (
@@ -295,69 +293,66 @@ class TestProposalDr031Ratification(unittest.TestCase):
             ),
         ):
             with self.subTest(record=record[:60]):
-                misses = check_pr1272_currency(
-                    proposal_fixture(record), dr031_fixture()
-                )
+                misses = check_pr1272_currency(proposal_fixture(record))
                 self.assertEqual(len(misses), 1, misses)
                 self.assertIn("no bullet records the merge", misses[0])
 
     def test_item_24_without_a_pr1272_link_fails(self) -> None:
         bad = proposal_fixture().replace("/pull/1272)", "/pull/1266)")
-        misses = check_pr1272_currency(bad, dr031_fixture())
+        misses = check_pr1272_currency(bad)
         self.assertEqual(len(misses), 1, misses)
         self.assertIn("does not link PR #1272", misses[0])
 
-    def test_condition_count_drift_fails_both_ways(self) -> None:
-        wrong_doc = proposal_fixture().replace("to seven", "to six")
-        misses = check_pr1272_currency(wrong_doc, dr031_fixture())
-        self.assertEqual(len(misses), 1, misses)
-        self.assertIn("grew from five to 7", misses[0])
-
-        misses = check_pr1272_currency(proposal_fixture(), dr031_fixture(8))
-        self.assertEqual(len(misses), 1, misses)
-        self.assertIn("grew from five to 8", misses[0])
-
-        unstated = proposal_fixture().replace(
-            "grew from five conditions to seven", "grew"
-        )
-        misses = check_pr1272_currency(unstated, dr031_fixture())
-        self.assertEqual(len(misses), 1, misses)
-        self.assertIn("grew from five to 7", misses[0])
+    def test_merge_count_cannot_be_omitted_or_rewritten(self) -> None:
+        for wording in (
+            "grew",
+            "grew from five conditions to six",
+            "grew from five conditions to eight",
+        ):
+            with self.subTest(wording=wording):
+                bad = proposal_fixture().replace(
+                    "grew from five conditions to seven", wording
+                )
+                misses = check_pr1272_currency(bad)
+                self.assertEqual(len(misses), 1, misses)
+                self.assertIn("grew from five conditions to seven", misses[0])
+                self.assertIn(PR1272_MERGE_COMMIT, misses[0])
 
     def test_record_key_missing_from_the_merge_record_fails(self) -> None:
         bad = proposal_fixture().replace(
             "a `power_connectivity.status` that", "a status that"
         )
-        misses = check_pr1272_currency(bad, dr031_fixture())
+        misses = check_pr1272_currency(bad)
         self.assertEqual(len(misses), 1, misses)
         self.assertIn("`power_connectivity.status`", misses[0])
 
-    def test_record_key_absent_from_dr031_is_not_required(self) -> None:
-        doc = proposal_fixture().replace(
-            "an `erc.supply_short` between the grounds and",
-            "a bridge between the grounds and",
+    def test_report_key_in_review_trail_cannot_substitute_for_a_condition(self) -> None:
+        bad = (
+            proposal_fixture()
+            .replace(
+                "The record's zero-error match",
+                "Review cited `erc.supply_short`. The record's zero-error match",
+            )
+            .replace(
+                "an `erc.supply_short` between the grounds",
+                "a bridge between the grounds",
+            )
         )
-        record = dr031_fixture().replace("`erc.supply_short` fails", "a bridge fails")
-        self.assertEqual(check_pr1272_currency(doc, record), [])
+        misses = check_pr1272_currency(bad)
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn("`erc.supply_short`", misses[0])
 
     def test_commented_out_stale_claim_is_ignored(self) -> None:
         commented = proposal_fixture().replace(
             "Thirteen pages match.",
             "<!-- open PR #1272 --> Thirteen pages match.",
         )
-        self.assertEqual(check_pr1272_currency(commented, dr031_fixture()), [])
-
-    def test_record_without_a_decision_section_raises(self) -> None:
-        with self.assertRaises(AssertionError):
-            check_pr1272_currency(proposal_fixture(), "# DR-031\n")
+        self.assertEqual(check_pr1272_currency(commented), [])
 
 
 class TestLiveTree(unittest.TestCase):
     def test_the_real_proposal_records_pr1272_as_merged(self) -> None:
-        misses = check_pr1272_currency(
-            PROPOSAL_PATH.read_text(encoding="utf-8"),
-            DR031_PATH.read_text(encoding="utf-8"),
-        )
+        misses = check_pr1272_currency(PROPOSAL_PATH.read_text(encoding="utf-8"))
         self.assertEqual(misses, [], "\n".join(misses))
 
 

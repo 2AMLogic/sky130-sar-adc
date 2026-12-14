@@ -9925,11 +9925,10 @@ tracker already owns.
       recording that the market key had not posted and that the operator ruled
       without it. **What the merge changed:** one file,
       [`spec/decision-records/DR-031-top-level-lvs-ground-join-hint.md`](../../spec/decision-records/DR-031-top-level-lvs-ground-join-hint.md).
-      Its `- **Status**:` line still literally reads `proposed`, so item 10's
-      check-15 readout does not move: as with `DR-026` above, the operator's
-      ruling and not the file's status word is what ratifies the head. The
-      record's definition of a zero-error match, which is what "LVS clean"
-      means for #103's remaining criterion, grew from five conditions to
+      At that merge its `- **Status**:` line read `proposed`, so item 10's
+      check-15 readout stayed the same. As with `DR-026` above, the operator's
+      ruling ratified the head. The record's definition of a zero-error
+      match for #103's top-level LVS criterion grew from five conditions to
       seven: condition 6 requires an ERC check on the same composed GDS in
       which both ground pads resolve to distinct islands, failing on an
       `erc.supply_short` between them, and condition 7 requires the same
