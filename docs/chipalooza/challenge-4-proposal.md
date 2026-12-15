@@ -2857,11 +2857,11 @@ table is re-graded by it**: on 2026-09-18 all ten records then on disk reported
 the same statuses this document assumed — DR-001 and DR-003 `accepted`, the
 other eight `proposed`. Reconciled against the live directory (guarded by
 `sim/tests/test_proposal_census_prose.py`), `spec/decision-records/` holds
-**30** decision records: **3** `accepted` (`DR-001`, `DR-003`, `DR-022`) and
-**27** `proposed` — so the two DR-007-gated rows (ENOB, INL/DNL) stay
-*Informational only*, exactly as before. What changes is that DR-007's eventual
-ratification now fails CI at the moment the record moves, rather than at the
-later moment someone edits `spec/target-spec.md`.
+**30** decision records: **4** `accepted` (`DR-001`, `DR-003`, `DR-022`,
+`DR-031`) and **26** `proposed` — so the two DR-007-gated rows (ENOB, INL/DNL)
+stay *Informational only*, exactly as before. What changes is that DR-007's
+eventual ratification now fails CI at the moment the record moves, rather than
+at the later moment someone edits `spec/target-spec.md`.
 
 ### Absolute limits
 
@@ -5605,7 +5605,7 @@ tracker already owns.
    > **proposed**.
    > **DR-031**
    > (`spec/decision-records/DR-031-top-level-lvs-ground-join-hint.md`) is
-   > **proposed**.
+   > **accepted**.
 
    **Two facts that readout surfaces, which this item had not stated.** First,
    `spec/decision-records/` carries **two DR-004s** and **two DR-007s** — the
@@ -9925,8 +9925,10 @@ tracker already owns.
       recording that the market key had not posted and that the operator ruled
       without it. **What the merge changed:** one file,
       [`spec/decision-records/DR-031-top-level-lvs-ground-join-hint.md`](../../spec/decision-records/DR-031-top-level-lvs-ground-join-hint.md).
-      At that merge its `- **Status**:` line read `proposed`, so item 10's
-      check-15 readout stayed the same. As with `DR-026` above, the operator's
+      At that merge its `- **Status**:` line read `proposed`, so the check-15
+      decision-record readout (Section 7 item 4) stayed the same at that
+      read; on 2026-12-15 the Status line moved to `accepted` and that
+      readout moved with it. As with `DR-026` above, the operator's
       ruling ratified the head. The record's definition of a zero-error
       match for #103's top-level LVS criterion grew from five conditions to
       seven: condition 6 requires an ERC check on the same composed GDS in
