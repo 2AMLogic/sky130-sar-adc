@@ -40,12 +40,13 @@ RELEASE_PUBLISHED_AT = "2026-12-05T04:30:12Z"
 NEWEST_TAG = "v0.10.4"
 NEWEST_TAG_COMMIT = "0d935c6c53e4"
 
-SURFACE_FACTS: tuple[str, ...] = (
-    PYPI_WHEEL_UPLOADED_AT,
-    RELEASE_LATEST,
-    RELEASE_PUBLISHED_AT,
-    NEWEST_TAG,
-    NEWEST_TAG_COMMIT,
+TIMESTAMP = r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)\b"
+SURFACE_FIELDS = (
+    ("PyPI", rf"\bwheel was uploaded `?{TIMESTAMP}", PYPI_WHEEL_UPLOADED_AT),
+    ("GitHub release", r"`releases/latest` is `([^`]+)`", RELEASE_LATEST),
+    ("GitHub release", rf"\bpublished `?{TIMESTAMP}", RELEASE_PUBLISHED_AT),
+    ("GitHub tags", r"\bThe newest tag is `([^`]+)`", NEWEST_TAG),
+    ("GitHub tags", r"\bThe newest tag is `[^`]+` \(`([^`]+)`", NEWEST_TAG_COMMIT),
 )
 
 STRIP_COMMENTS_AND_FENCES_RE = re.compile(
@@ -69,6 +70,15 @@ PYPI_LATEST_CLAIM_RE = re.compile(
 KLT_RUN_VERSION_RE = re.compile(
     r"k(?:lt|layout-tools)`?\s*(?:==|`)?\s*`?(\d+\.\d+\.\d+)"
 )
+DIAGNOSTIC_VERSION_RE = re.compile(
+    r"\b(?:diagnostic(?: at the head of this item)? ran on|"
+    r"DR-031 measured the hint on) `?(\d+\.\d+\.\d+)\b"
+)
+RELEASE_SURFACE_BULLET_RE = re.compile(
+    r"^(?P<indent>[ \t]*)-[ \t]+\*\*(?P<surface>PyPI|GitHub release|GitHub tags)\.\*\*"
+    r"(?P<body>[^\n]*(?:\n(?P=indent)[ \t]+[^ \t\n][^\n]*)*)",
+    re.MULTILINE,
+)
 RELEASE_UPDATE_HEADING_RE = re.compile(r"\*\*Update \((\d{4}-\d{2}-\d{2})\):")
 PIN_IN_UPDATE_RE = re.compile(r"`klayout-tools==(\d+\.\d+\.\d+)`")
 LAYOUT_PIN_LINE_RE = re.compile(r"^klayout-tools==(\d+\.\d+\.\d+)\s*$", re.MULTILINE)
@@ -89,9 +99,11 @@ def pypi_latest_claims(visible: str) -> list[str]:
     return [match.group(1) for match in PYPI_LATEST_CLAIM_RE.finditer(flattened)]
 
 
-def klt_run_versions(visible: str) -> list[str]:
-    flattened = re.sub(r"\s+", " ", visible)
-    versions = {m.group(1) for m in KLT_RUN_VERSION_RE.finditer(flattened)}
+def klt_run_versions(visible: str, item_1: str) -> list[str]:
+    # The release bullets can name a version without recording a run on it.
+    other_text = RELEASE_SURFACE_BULLET_RE.sub("\n", visible)
+    versions = set(KLT_RUN_VERSION_RE.findall(" ".join(other_text.split())))
+    versions.update(DIAGNOSTIC_VERSION_RE.findall(" ".join(item_1.split())))
     return sorted(versions, key=version_key)
 
 
@@ -136,7 +148,8 @@ def check_klt_release_gate(proposal_text: str, layout_pin: str | None) -> list[s
             f"{newest_claim or 'none'}; the {READ_ON} read found {PYPI_LATEST}"
         )
 
-    runs = klt_run_versions(visible)
+    item_1 = section_7_item_1(visible)
+    runs = klt_run_versions(visible, item_1)
     newer_runs = [
         version for version in runs if version_key(version) > version_key(PYPI_LATEST)
     ]
@@ -148,7 +161,6 @@ def check_klt_release_gate(proposal_text: str, layout_pin: str | None) -> list[s
             "refresh the release read"
         )
 
-    item_1 = section_7_item_1(visible)
     if not item_1:
         misses.append("proposal is missing Section 7 item 1")
         return misses
@@ -158,16 +170,21 @@ def check_klt_release_gate(proposal_text: str, layout_pin: str | None) -> list[s
         return misses
 
     block = blocks[0]
-    if PYPI_LATEST not in pypi_latest_claims(block):
+    bullets = {
+        match["surface"]: " ".join(match["body"].split())
+        for match in RELEASE_SURFACE_BULLET_RE.finditer(block)
+    }
+    if pypi_latest_claims(bullets.get("PyPI", ""))[:1] != [PYPI_LATEST]:
         misses.append(
             f"Section 7 item 1's Update ({READ_ON}) does not name {PYPI_LATEST} as "
             "PyPI's latest `klayout-tools`"
         )
-    for fact in SURFACE_FACTS:
-        if fact not in block:
+    for surface, pattern, expected in SURFACE_FIELDS:
+        observed = re.search(pattern, bullets.get(surface, ""))
+        if observed is None or observed[1] != expected:
             misses.append(
-                f"Section 7 item 1's Update ({READ_ON}) omits the {READ_ON} read's "
-                f"`{fact}`"
+                f"Section 7 item 1's Update ({READ_ON}) should report `{expected}` "
+                f"in the {surface} bullet"
             )
 
     pin_match = PIN_IN_UPDATE_RE.search(block)
@@ -191,6 +208,8 @@ def proposal_fixture(update_block: str | None = None) -> str:
     if update_block is None:
         update_block = (
             f"    **Update ({READ_ON}): the release read above is stale.**\n"
+            "    The December 10 diagnostic at the head of this item ran on\n"
+            f"    {PYPI_LATEST}.\n"
             "\n"
             f"    - **PyPI.** PyPI's `klayout-tools` latest is `{PYPI_LATEST}`; its wheel\n"
             f"      was uploaded {PYPI_WHEEL_UPLOADED_AT}.\n"
@@ -201,6 +220,8 @@ def proposal_fixture(update_block: str | None = None) -> str:
             "\n"
             "    **What this does not change.** `layout/requirements.txt` still pins\n"
             "    `klayout-tools==0.6.0`.\n"
+            "    DR-031 measured the hint\n"
+            f"    on {PYPI_LATEST} only.\n"
         )
     return (
         "## 7. Open items\n"
@@ -249,6 +270,23 @@ class TestProposalKltReleaseGate(unittest.TestCase):
         self.assertIn("`klt` 0.10.4", misses[0])
         self.assertIn("refresh the release read", misses[0])
 
+    def test_diagnostic_on_a_release_newer_than_the_read_fails(self) -> None:
+        for phrase in ("ran on\n    ", "measured the hint\n    on "):
+            with self.subTest(phrase=phrase):
+                bad = proposal_fixture().replace(
+                    f"{phrase}{PYPI_LATEST}", f"{phrase}0.10.4"
+                )
+                misses = check_klt_release_gate(bad, "0.6.0")
+                self.assertEqual(len(misses), 1, misses)
+                self.assertIn("the document records a run on `klt` 0.10.4", misses[0])
+
+    def test_newer_tag_mention_does_not_count_as_a_run(self) -> None:
+        tag_only = proposal_fixture().replace(
+            f"(`{NEWEST_TAG_COMMIT}`).",
+            f"(`{NEWEST_TAG_COMMIT}`, klayout-tools {NEWEST_TAG[1:]}).",
+        )
+        self.assertEqual(check_klt_release_gate(tag_only, "0.6.0"), [])
+
     def test_older_dated_reads_do_not_fail(self) -> None:
         dated = proposal_fixture().replace(
             "    **Update (2026-12-04): residue.**",
@@ -261,12 +299,45 @@ class TestProposalKltReleaseGate(unittest.TestCase):
         self.assertEqual(check_klt_release_gate(dated, "0.6.0"), [])
 
     def test_missing_surface_fact_fails(self) -> None:
-        for fact in SURFACE_FACTS:
+        for _, _, fact in SURFACE_FIELDS:
             with self.subTest(fact=fact):
                 bad = proposal_fixture().replace(fact, "undated", 1)
                 misses = check_klt_release_gate(bad, "0.6.0")
                 self.assertEqual(len(misses), 1, misses)
                 self.assertIn(f"`{fact}`", misses[0])
+
+    def test_transposed_surface_facts_fail(self) -> None:
+        for first, second in (
+            (RELEASE_LATEST, NEWEST_TAG),
+            (PYPI_WHEEL_UPLOADED_AT, RELEASE_PUBLISHED_AT),
+        ):
+            with self.subTest(first=first, second=second):
+                bad = (
+                    proposal_fixture()
+                    .replace(first, "<swap>")
+                    .replace(second, first)
+                    .replace("<swap>", second)
+                )
+                misses = check_klt_release_gate(bad, "0.6.0")
+                self.assertEqual(len(misses), 2, misses)
+                self.assertTrue(any(f"`{first}`" in miss for miss in misses), misses)
+                self.assertTrue(any(f"`{second}`" in miss for miss in misses), misses)
+
+    def test_tag_version_elsewhere_in_the_bullet_does_not_count(self) -> None:
+        bad = (
+            proposal_fixture()
+            .replace(
+                f"The newest tag is `{NEWEST_TAG}`",
+                "The newest tag is `v0.10.3`",
+            )
+            .replace(
+                f"(`{NEWEST_TAG_COMMIT}`).",
+                f"(`{NEWEST_TAG_COMMIT}`), above `{NEWEST_TAG}`.",
+            )
+        )
+        misses = check_klt_release_gate(bad, "0.6.0")
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn(f"`{NEWEST_TAG}` in the GitHub tags bullet", misses[0])
 
     def test_update_without_the_pin_fails(self) -> None:
         bad = proposal_fixture().replace("`klayout-tools==0.6.0`", "the 0.6.0 pin")
