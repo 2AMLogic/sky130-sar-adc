@@ -5037,15 +5037,13 @@ tracker already owns.
       distribution. This document does not say what they contain.
 
     **What this does not change.** `layout/requirements.txt` still pins
-    `klayout-tools==0.6.0`, which drops the hint, as the diagnostic above
-    records. The two DRC families still wait on #734's gate and not on a
-    release: a newer release has been on PyPI since 2026-12-05. #103's LVS
-    criterion stays unchecked, and its signoff run is still to be made on
-    the pinned build after #729 and the pin bump. DR-031 measured the hint
-    on 0.10.0 only and leaves the other releases to "whichever release the
-    pin lands on", so that run confirms the `hints.short_nets_applied`
-    entry on its own build (its Decision 4) rather than carrying the 0.10.0
-    result over. This document does not move the pin, choose its target,
+    `klayout-tools==0.6.0`. DR-031 records the same hinted request on two
+    builds. `klt` 0.6.0 dropped the hint and reported 66 errors. Only
+    `klt` 0.10.0 applied the hint and matched with zero errors. The two DRC
+    families still wait on #734's gate. After #729 and the pin bump, #103's
+    signoff run must confirm the `hints.short_nets_applied` entry on its
+    own build (DR-031, Decision 4). Its LVS criterion stays unchecked.
+    This document does not move the pin, choose its target,
     or disposition a family. "DRC/LVS-clean GDS, full ADC" stays
     **PARTIAL**, "Post-layout PVT simulation, full ADC" stays **UNMET**, no
     §4 verdict moves, and no spec row is relaxed.

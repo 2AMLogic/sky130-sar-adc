@@ -14,8 +14,9 @@ This module guards, offline:
 1. The newest release the document calls PyPI's latest is the one the
    2026-12-15 read found, and Section 7 item 1 carries that read with its
    upload time and the two GitHub surfaces.
-2. No passage records a run on a ``klt`` or ``klayout-tools`` release newer
-   than that read. A later release recorded without a refreshed read fails.
+2. In item 1's December 10 diagnostic paragraph and December 15 release
+   update, reported runs use that release or an earlier one. Newer versions
+   may appear as tags.
 3. The update's statement of the layout pin agrees with
    ``layout/requirements.txt``.
 
@@ -67,13 +68,12 @@ PYPI_LATEST_CLAIM_RE = re.compile(
     r"(?:still\s+)?\*{0,2}`?(\d+\.\d+\.\d+)",
     re.IGNORECASE,
 )
-# Match the result or run wording next to a package version. Any paragraph
-# that lists available releases can also describe a diagnostic.
+# A release bullet may describe a run or simply name an available tag.
 KLT_VERSION = r"\b(?:klt|klayout-tools)`?(?:\s*==\s*|\s+)`?(\d+\.\d+\.\d+)\b`?"
 KLT_RESULT_RE = re.compile(
     KLT_VERSION
     + r"\s+(?:again\s+)?(?:reports?|reported|reproduced|ignored|found|matched|"
-    r"returned|(?:re-)?run)\b",
+    r"returned|applied|dropped|(?:re-)?run)\b",
     re.IGNORECASE,
 )
 RUN_ON_KLT_RE = re.compile(
@@ -82,15 +82,16 @@ RUN_ON_KLT_RE = re.compile(
     re.IGNORECASE,
 )
 DIAGNOSTIC_VERSION_RE = re.compile(
-    r"\b(?:diagnostic(?: at the head of this item)? ran on|"
-    r"DR-031 measured the hint on) `?(\d+\.\d+\.\d+)\b"
+    r"\bdiagnostic(?: at the head of this item)? ran on `?(\d+\.\d+\.\d+)\b"
 )
 RELEASE_SURFACE_BULLET_RE = re.compile(
     r"^(?P<indent>[ \t]*)-[ \t]+\*\*(?P<surface>PyPI|GitHub release|GitHub tags)\.\*\*"
     r"(?P<body>[^\n]*(?:\n(?P=indent)[ \t]+[^ \t\n][^\n]*)*)",
     re.MULTILINE,
 )
-RELEASE_UPDATE_HEADING_RE = re.compile(r"\*\*Update \((\d{4}-\d{2}-\d{2})\):")
+RELEASE_UPDATE_HEADING_RE = re.compile(
+    r"^[ \t]*\*\*Update \((\d{4}-\d{2}-\d{2})(?=[,)])", re.MULTILINE
+)
 PIN_IN_UPDATE_RE = re.compile(r"`klayout-tools==(\d+\.\d+\.\d+)`")
 LAYOUT_PIN_LINE_RE = re.compile(r"^klayout-tools==(\d+\.\d+\.\d+)\s*$", re.MULTILINE)
 
@@ -110,8 +111,8 @@ def pypi_latest_claims(visible: str) -> list[str]:
     return [match.group(1) for match in PYPI_LATEST_CLAIM_RE.finditer(flattened)]
 
 
-def klt_run_versions(visible: str) -> list[str]:
-    flattened = " ".join(visible.split())
+def klt_run_versions(passage: str) -> list[str]:
+    flattened = " ".join(passage.split())
     versions = {
         version
         for pattern in (KLT_RESULT_RE, RUN_ON_KLT_RE, DIAGNOSTIC_VERSION_RE)
@@ -162,18 +163,6 @@ def check_klt_release_gate(proposal_text: str, layout_pin: str | None) -> list[s
         )
 
     item_1 = section_7_item_1(visible)
-    runs = klt_run_versions(visible)
-    newer_runs = [
-        version for version in runs if version_key(version) > version_key(PYPI_LATEST)
-    ]
-    if newer_runs:
-        misses.append(
-            "the document records a run on "
-            + ", ".join(f"`klt` {version}" for version in newer_runs)
-            + f", newer than the {READ_ON} read of PyPI's latest ({PYPI_LATEST}); "
-            "refresh the release read"
-        )
-
     if not item_1:
         misses.append("proposal is missing Section 7 item 1")
         return misses
@@ -183,6 +172,35 @@ def check_klt_release_gate(proposal_text: str, layout_pin: str | None) -> list[s
         return misses
 
     block = blocks[0]
+    opening = RELEASE_UPDATE_HEADING_RE.split(item_1, maxsplit=1)[0]
+    diagnostic = next(
+        (
+            paragraph
+            for paragraph in re.split(r"\n[ \t]*\n", opening)
+            if " ".join(paragraph.split()).startswith("The December 10 diagnostic ")
+        ),
+        "",
+    )
+    if not diagnostic:
+        misses.append(
+            "Section 7 item 1 is missing the December 10 diagnostic paragraph"
+        )
+    for label, passage in (
+        ("December 10 diagnostic", diagnostic),
+        (f"Update ({READ_ON})", block),
+    ):
+        newer_runs = [
+            version
+            for version in klt_run_versions(passage)
+            if version_key(version) > version_key(PYPI_LATEST)
+        ]
+        if newer_runs:
+            versions = ", ".join(f"`klt` {version}" for version in newer_runs)
+            misses.append(
+                f"Section 7 item 1's {label} records a run on {versions}, newer than "
+                f"the {READ_ON} read of PyPI's latest ({PYPI_LATEST}); refresh the release read"
+            )
+
     bullets = {
         match["surface"]: " ".join(match["body"].split())
         for match in RELEASE_SURFACE_BULLET_RE.finditer(block)
@@ -233,14 +251,18 @@ def proposal_fixture(update_block: str | None = None) -> str:
             "\n"
             "    **What this does not change.** `layout/requirements.txt` still pins\n"
             "    `klayout-tools==0.6.0`.\n"
-            "    DR-031 measured the hint\n"
-            f"    on {PYPI_LATEST} only.\n"
+            "    DR-031 records the same hinted request on two builds. "
+            "`klt` 0.6.0 dropped the hint and reported 66 errors. Only\n"
+            "    `klt` 0.10.0 applied the hint and matched with zero errors.\n"
         )
     return (
         "## 7. Open items\n"
         "\n"
-        "1. **Top-level layout.** With KLayout 0.30.12, klt\n"
-        f"   {PYPI_LATEST} reported 66 errors on the original request.\n"
+        "1. **Top-level layout.**\n"
+        "\n"
+        "   The December 10 diagnostic reused the December 3 extraction. "
+        "With KLayout 0.30.12, klt\n"
+        "   0.10.0 reported 66 errors on the original request.\n"
         "\n"
         "    **Update (2026-12-04): residue.**\n"
         "\n"
@@ -274,27 +296,63 @@ class TestProposalKltReleaseGate(unittest.TestCase):
         self.assertIn("PyPI's latest is 0.9.2", misses[0])
         self.assertIn(f"does not name {PYPI_LATEST} as", misses[1])
 
-    def test_run_on_a_release_newer_than_the_read_fails(self) -> None:
+    def test_newer_run_added_to_the_diagnostic_fails(self) -> None:
         for result in (
             "klt 0.10.4 reports 66 errors.",
             "`klayout-tools 0.10.4` reproduced the 66-error control.",
             "The flow was re-run under the pinned `klt 0.10.4`.",
         ):
             with self.subTest(result=result):
-                misses = check_klt_release_gate(proposal_fixture() + result, "0.6.0")
+                bad = proposal_fixture().replace(
+                    "original request.", f"original request. {result}"
+                )
+                misses = check_klt_release_gate(bad, "0.6.0")
                 self.assertEqual(len(misses), 1, misses)
                 self.assertIn("`klt` 0.10.4", misses[0])
                 self.assertIn("refresh the release read", misses[0])
 
     def test_diagnostic_on_a_release_newer_than_the_read_fails(self) -> None:
-        for phrase in ("ran on\n    ", "measured the hint\n    on "):
-            with self.subTest(phrase=phrase):
-                bad = proposal_fixture().replace(
-                    f"{phrase}{PYPI_LATEST}", f"{phrase}0.10.4"
-                )
+        text = proposal_fixture()
+        for original, newer in (
+            ("0.10.0 reported", "0.10.4 reported"),
+            ("ran on\n    0.10.0", "ran on\n    0.10.4"),
+            ("0.6.0 dropped", "0.10.4 dropped"),
+            ("0.10.0 applied", "0.10.4 applied"),
+        ):
+            with self.subTest(original=original):
+                self.assertEqual(text.count(original), 1)
+                bad = text.replace(original, newer)
                 misses = check_klt_release_gate(bad, "0.6.0")
                 self.assertEqual(len(misses), 1, misses)
-                self.assertIn("the document records a run on `klt` 0.10.4", misses[0])
+                self.assertIn("records a run on `klt` 0.10.4", misses[0])
+
+    def test_missing_opening_diagnostic_is_reported(self) -> None:
+        text = proposal_fixture().replace(
+            "The December 10 diagnostic reused", "We reused"
+        )
+        self.assertEqual(
+            check_klt_release_gate(text, "0.6.0"),
+            ["Section 7 item 1 is missing the December 10 diagnostic paragraph"],
+        )
+
+    def test_runs_in_other_passages_are_out_of_scope(self) -> None:
+        text = proposal_fixture()
+        for anchor, new_passage in (
+            ("1. **Top-level layout.**", "An earlier run"),
+            ("**Update (2026-12-04): residue.**", "An older update"),
+            ("2. **Sample rate is not re-derived.**", "Another item"),
+            (
+                "matched with zero errors.",
+                "**Update (2026-12-16, later): another read.**",
+            ),
+        ):
+            with self.subTest(anchor=anchor):
+                self.assertEqual(text.count(anchor), 1)
+                changed = text.replace(
+                    anchor,
+                    f"{anchor}\n\n    {new_passage} — klt 0.10.4 reported 66 errors.",
+                )
+                self.assertEqual(check_klt_release_gate(changed, "0.6.0"), [])
 
     def test_newer_tag_mention_does_not_count_as_a_run(self) -> None:
         tag_only = proposal_fixture().replace(
