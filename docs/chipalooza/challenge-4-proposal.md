@@ -5016,6 +5016,40 @@ tracker already owns.
    simulation, full ADC" stays **UNMET**, and acceptance criterion 3 of
    issue #121 is still not met. No spec row is relaxed.
 
+    **Update (2026-12-15): the release read above is stale, and the gate
+    it describes has not moved.** The paragraph above records PyPI's latest
+    as 0.9.2, the 2026-11-14 release. PyPI published 0.10.0 on 2026-12-05,
+    before the December 10 diagnostic at the head of this item ran on
+    0.10.0, and no later pass refreshed the read. Read live on 2026-12-15
+    at 06:42Z, on the three surfaces separately, as the September reads
+    were:
+
+    - **PyPI.** PyPI's `klayout-tools` latest is `0.10.0`
+      (`pypi.org/pypi/klayout-tools/json`, `info.version`); its wheel was
+      uploaded 2026-12-05T04:29:50Z. It is the newest release a pin can
+      name.
+    - **GitHub release.** `releases/latest` is `v0.10.0`, published
+      2026-12-05T04:30:12Z. No later release is published.
+    - **GitHub tags.** The newest tag is `v0.10.4` (`0d935c6c53e4`, "chore:
+      bump version to 0.10.4", committed 2026-12-14T06:49:36Z), above
+      `v0.10.3`, `v0.10.2` and `v0.10.1`, committed 2026-12-10 to
+      2026-12-13. None of the four has a published release or a PyPI
+      distribution. This document does not say what they contain.
+
+    **What this does not change.** `layout/requirements.txt` still pins
+    `klayout-tools==0.6.0`, which drops the hint, as the diagnostic above
+    records. The two DRC families still wait on #734's gate and not on a
+    release: a newer release has been on PyPI since 2026-12-05. #103's LVS
+    criterion stays unchecked, and its signoff run is still to be made on
+    the pinned build after #729 and the pin bump. DR-031 measured the hint
+    on 0.10.0 only and leaves the other releases to "whichever release the
+    pin lands on", so that run confirms the `hints.short_nets_applied`
+    entry on its own build (its Decision 4) rather than carrying the 0.10.0
+    result over. This document does not move the pin, choose its target,
+    or disposition a family. "DRC/LVS-clean GDS, full ADC" stays
+    **PARTIAL**, "Post-layout PVT simulation, full ADC" stays **UNMET**, no
+    §4 verdict moves, and no spec row is relaxed.
+
 2. **Sample rate is not re-derived (narrowed this pass, not closed).**
    `spec/target-spec.md`'s 100 kS/s–1 MS/s row remains DRAFT. A first-pass,
    single-corner (`tt`/27 °C/1.8 V) settling-time budget for ONE mechanism —

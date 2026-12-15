@@ -1,0 +1,330 @@
+"""Guard the proposal's read of the published ``klayout-tools`` releases (issue #121).
+
+Section 7 item 1 of ``docs/chipalooza/challenge-4-proposal.md`` records, in
+dated updates, which ``klayout-tools`` release each pass could pin. Its
+2026-12-04 update read PyPI's latest as 0.9.2. PyPI published 0.10.0 on
+2026-12-05T04:29:50Z, the 2026-12-10 diagnostic that item 1 and ``DR-031``
+record ran on 0.10.0, and no later pass refreshed the release read. The
+document therefore named a run on a release newer than the one it called
+PyPI's latest. None of the 38 checks in the frozen citation gate
+(``docs/citation-gate.md``) reads a version, so the drift failed nothing.
+
+This module guards, offline:
+
+1. The newest release the document calls PyPI's latest is the one the
+   2026-12-15 read found, and Section 7 item 1 carries that read with its
+   upload time and the two GitHub surfaces.
+2. No passage records a run on a ``klt`` or ``klayout-tools`` release newer
+   than that read. A later release recorded without a refreshed read fails.
+3. The update's statement of the layout pin agrees with
+   ``layout/requirements.txt``.
+
+Fixtures and the live-tree check run offline.
+"""
+
+from __future__ import annotations
+
+import re
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+PROPOSAL_PATH = REPO_ROOT / "docs" / "chipalooza" / "challenge-4-proposal.md"
+LAYOUT_REQUIREMENTS_PATH = REPO_ROOT / "layout" / "requirements.txt"
+
+READ_ON = "2026-12-15"
+PYPI_LATEST = "0.10.0"
+PYPI_WHEEL_UPLOADED_AT = "2026-12-05T04:29:50Z"
+RELEASE_LATEST = "v0.10.0"
+RELEASE_PUBLISHED_AT = "2026-12-05T04:30:12Z"
+NEWEST_TAG = "v0.10.4"
+NEWEST_TAG_COMMIT = "0d935c6c53e4"
+
+SURFACE_FACTS: tuple[str, ...] = (
+    PYPI_WHEEL_UPLOADED_AT,
+    RELEASE_LATEST,
+    RELEASE_PUBLISHED_AT,
+    NEWEST_TAG,
+    NEWEST_TAG_COMMIT,
+)
+
+STRIP_COMMENTS_AND_FENCES_RE = re.compile(
+    r"<!--.*?(?:-->|\Z)"
+    r"|^ *(?P<ticks>`{3,})[^\n]*\n.*?(?:^ *(?P=ticks)`*[ \t]*$|\Z)"
+    r"|^ *(?P<tildes>~{3,})[^\n]*\n.*?(?:^ *(?P=tildes)~*[ \t]*$|\Z)",
+    re.MULTILINE | re.DOTALL,
+)
+SECTION_RE = re.compile(
+    r"^##[ \t]+(\d+)\.[ \t]+[^\n]*\n(.*?)(?=^##[ \t]|\Z)",
+    re.MULTILINE | re.DOTALL,
+)
+ITEM_HEADING_RE = re.compile(r"^(\d+)\.[ \t]+\*\*", re.MULTILINE)
+PYPI_LATEST_CLAIM_RE = re.compile(
+    r"PyPI(?:'s|\s+still\b)?"
+    r"(?:\s+`?klayout-tools`?(?:\s+package|\s+releases)?)?"
+    r"(?:\s+still)?\s+(?:tops?\s+out\s+at|latest\s+is|gives)\s+"
+    r"(?:still\s+)?\*{0,2}`?(\d+\.\d+\.\d+)",
+    re.IGNORECASE,
+)
+KLT_RUN_VERSION_RE = re.compile(
+    r"k(?:lt|layout-tools)`?\s*(?:==|`)?\s*`?(\d+\.\d+\.\d+)"
+)
+RELEASE_UPDATE_HEADING_RE = re.compile(r"\*\*Update \((\d{4}-\d{2}-\d{2})\):")
+PIN_IN_UPDATE_RE = re.compile(r"`klayout-tools==(\d+\.\d+\.\d+)`")
+LAYOUT_PIN_LINE_RE = re.compile(r"^klayout-tools==(\d+\.\d+\.\d+)\s*$", re.MULTILINE)
+
+
+def visible_text(text: str) -> str:
+    return STRIP_COMMENTS_AND_FENCES_RE.sub(
+        lambda m: re.sub(r"[^\n]", " ", m.group(0)), text
+    )
+
+
+def version_key(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in version.split("."))
+
+
+def pypi_latest_claims(visible: str) -> list[str]:
+    flattened = re.sub(r"\s+", " ", visible)
+    return [match.group(1) for match in PYPI_LATEST_CLAIM_RE.finditer(flattened)]
+
+
+def klt_run_versions(visible: str) -> list[str]:
+    flattened = re.sub(r"\s+", " ", visible)
+    versions = {m.group(1) for m in KLT_RUN_VERSION_RE.finditer(flattened)}
+    return sorted(versions, key=version_key)
+
+
+def section_7_item_1(visible: str) -> str:
+    body = dict(SECTION_RE.findall(visible)).get("7", "")
+    headings = list(ITEM_HEADING_RE.finditer(body))
+    for index, heading in enumerate(headings):
+        if heading.group(1) != "1":
+            continue
+        end = headings[index + 1].start() if index + 1 < len(headings) else len(body)
+        return body[heading.start() : end]
+    return ""
+
+
+def release_update_blocks(item_body: str) -> list[str]:
+    headings = list(RELEASE_UPDATE_HEADING_RE.finditer(item_body))
+    blocks: list[str] = []
+    for index, heading in enumerate(headings):
+        if heading.group(1) != READ_ON:
+            continue
+        end = (
+            headings[index + 1].start() if index + 1 < len(headings) else len(item_body)
+        )
+        blocks.append(item_body[heading.start() : end])
+    return blocks
+
+
+def read_layout_pin(requirements_text: str) -> str | None:
+    match = LAYOUT_PIN_LINE_RE.search(requirements_text)
+    return match.group(1) if match else None
+
+
+def check_klt_release_gate(proposal_text: str, layout_pin: str | None) -> list[str]:
+    visible = visible_text(proposal_text)
+    misses: list[str] = []
+
+    claims = pypi_latest_claims(visible)
+    newest_claim = max(claims, key=version_key) if claims else None
+    if newest_claim != PYPI_LATEST:
+        misses.append(
+            "the newest release the document calls PyPI's latest is "
+            f"{newest_claim or 'none'}; the {READ_ON} read found {PYPI_LATEST}"
+        )
+
+    runs = klt_run_versions(visible)
+    newer_runs = [
+        version for version in runs if version_key(version) > version_key(PYPI_LATEST)
+    ]
+    if newer_runs:
+        misses.append(
+            "the document records a run on "
+            + ", ".join(f"`klt` {version}" for version in newer_runs)
+            + f", newer than the {READ_ON} read of PyPI's latest ({PYPI_LATEST}); "
+            "refresh the release read"
+        )
+
+    item_1 = section_7_item_1(visible)
+    if not item_1:
+        misses.append("proposal is missing Section 7 item 1")
+        return misses
+    blocks = release_update_blocks(item_1)
+    if not blocks:
+        misses.append(f"Section 7 item 1 has no Update ({READ_ON}) release read")
+        return misses
+
+    block = blocks[0]
+    if PYPI_LATEST not in pypi_latest_claims(block):
+        misses.append(
+            f"Section 7 item 1's Update ({READ_ON}) does not name {PYPI_LATEST} as "
+            "PyPI's latest `klayout-tools`"
+        )
+    for fact in SURFACE_FACTS:
+        if fact not in block:
+            misses.append(
+                f"Section 7 item 1's Update ({READ_ON}) omits the {READ_ON} read's "
+                f"`{fact}`"
+            )
+
+    pin_match = PIN_IN_UPDATE_RE.search(block)
+    if not pin_match:
+        misses.append(
+            f"Section 7 item 1's Update ({READ_ON}) does not state the layout pin "
+            "as `klayout-tools==<version>`"
+        )
+    elif layout_pin is None:
+        misses.append("layout/requirements.txt carries no `klayout-tools==` pin")
+    elif pin_match.group(1) != layout_pin:
+        misses.append(
+            f"Section 7 item 1's Update ({READ_ON}) states `klayout-tools=="
+            f"{pin_match.group(1)}` but layout/requirements.txt pins "
+            f"`klayout-tools=={layout_pin}`"
+        )
+    return misses
+
+
+def proposal_fixture(update_block: str | None = None) -> str:
+    if update_block is None:
+        update_block = (
+            f"    **Update ({READ_ON}): the release read above is stale.**\n"
+            "\n"
+            f"    - **PyPI.** PyPI's `klayout-tools` latest is `{PYPI_LATEST}`; its wheel\n"
+            f"      was uploaded {PYPI_WHEEL_UPLOADED_AT}.\n"
+            f"    - **GitHub release.** `releases/latest` is `{RELEASE_LATEST}`, published\n"
+            f"      {RELEASE_PUBLISHED_AT}.\n"
+            f"    - **GitHub tags.** The newest tag is `{NEWEST_TAG}`\n"
+            f"      (`{NEWEST_TAG_COMMIT}`).\n"
+            "\n"
+            "    **What this does not change.** `layout/requirements.txt` still pins\n"
+            "    `klayout-tools==0.6.0`.\n"
+        )
+    return (
+        "## 7. Open items\n"
+        "\n"
+        "1. **Top-level layout.** With KLayout 0.30.12, klt\n"
+        f"   {PYPI_LATEST} reported 66 errors on the original request.\n"
+        "\n"
+        "    **Update (2026-12-04): residue.**\n"
+        "\n"
+        "    **What this does not change.** 0.8.0 has been on PyPI since\n"
+        "    2026-10-24T15:40:48Z, and PyPI's latest\n"
+        "    is 0.9.2 (2026-11-14T07:48:37Z).\n"
+        "\n"
+        f"{update_block}"
+        "\n"
+        "2. **Sample rate is not re-derived.**\n"
+    )
+
+
+class TestProposalKltReleaseGate(unittest.TestCase):
+    def test_consistent_document_passes(self) -> None:
+        self.assertEqual(check_klt_release_gate(proposal_fixture(), "0.6.0"), [])
+
+    def test_stale_release_read_without_the_update_fails(self) -> None:
+        misses = check_klt_release_gate(proposal_fixture(""), "0.6.0")
+        self.assertEqual(len(misses), 2, misses)
+        self.assertIn("PyPI's latest is 0.9.2", misses[0])
+        self.assertIn(f"no Update ({READ_ON}) release read", misses[1])
+
+    def test_stale_release_read_beside_the_update_fails(self) -> None:
+        bad = proposal_fixture().replace(
+            f"PyPI's `klayout-tools` latest is `{PYPI_LATEST}`",
+            "PyPI's `klayout-tools` latest is `0.9.2`",
+        )
+        misses = check_klt_release_gate(bad, "0.6.0")
+        self.assertEqual(len(misses), 2, misses)
+        self.assertIn("PyPI's latest is 0.9.2", misses[0])
+        self.assertIn(f"does not name {PYPI_LATEST} as", misses[1])
+
+    def test_run_on_a_release_newer_than_the_read_fails(self) -> None:
+        bad = proposal_fixture().replace(
+            "reported 66 errors", "reported 66 errors, and klt 0.10.4 reported none"
+        )
+        misses = check_klt_release_gate(bad, "0.6.0")
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn("`klt` 0.10.4", misses[0])
+        self.assertIn("refresh the release read", misses[0])
+
+    def test_older_dated_reads_do_not_fail(self) -> None:
+        dated = proposal_fixture().replace(
+            "    **Update (2026-12-04): residue.**",
+            "    **Update (2026-09-24): gate.** PyPI's `klayout-tools` package still\n"
+            "    tops out at 0.6.0, and PyPI still gives `0.6.0` as the latest\n"
+            "    `klayout-tools`.\n"
+            "\n"
+            "    **Update (2026-12-04): residue.**",
+        )
+        self.assertEqual(check_klt_release_gate(dated, "0.6.0"), [])
+
+    def test_missing_surface_fact_fails(self) -> None:
+        for fact in SURFACE_FACTS:
+            with self.subTest(fact=fact):
+                bad = proposal_fixture().replace(fact, "undated", 1)
+                misses = check_klt_release_gate(bad, "0.6.0")
+                self.assertEqual(len(misses), 1, misses)
+                self.assertIn(f"`{fact}`", misses[0])
+
+    def test_update_without_the_pin_fails(self) -> None:
+        bad = proposal_fixture().replace("`klayout-tools==0.6.0`", "the 0.6.0 pin")
+        misses = check_klt_release_gate(bad, "0.6.0")
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn("does not state the layout pin", misses[0])
+
+    def test_pin_disagreeing_with_requirements_fails(self) -> None:
+        misses = check_klt_release_gate(proposal_fixture(), "0.8.0")
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn(
+            "klayout-tools==0.6.0` but layout/requirements.txt pins", misses[0]
+        )
+        self.assertIn("`klayout-tools==0.8.0`", misses[0])
+
+    def test_missing_requirements_pin_fails(self) -> None:
+        misses = check_klt_release_gate(proposal_fixture(), None)
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn("carries no `klayout-tools==` pin", misses[0])
+
+    def test_update_in_another_item_does_not_count(self) -> None:
+        moved = proposal_fixture("").replace(
+            "2. **Sample rate is not re-derived.**\n",
+            "2. **Sample rate is not re-derived.**\n"
+            f"    **Update ({READ_ON}): the release read.** PyPI's `klayout-tools`\n"
+            f"    latest is `{PYPI_LATEST}`, and `layout/requirements.txt` pins\n"
+            "    `klayout-tools==0.6.0`.\n",
+        )
+        misses = check_klt_release_gate(moved, "0.6.0")
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn(f"no Update ({READ_ON}) release read", misses[0])
+
+    def test_commented_out_read_is_ignored(self) -> None:
+        commented = proposal_fixture().replace(
+            f"    - **PyPI.** PyPI's `klayout-tools` latest is `{PYPI_LATEST}`;",
+            f"    <!-- PyPI's `klayout-tools` latest is `{PYPI_LATEST}`; -->\n"
+            "    - **PyPI.**",
+        )
+        misses = check_klt_release_gate(commented, "0.6.0")
+        self.assertEqual(len(misses), 2, misses)
+        self.assertIn("PyPI's latest is 0.9.2", misses[0])
+        self.assertIn(f"does not name {PYPI_LATEST} as", misses[1])
+
+    def test_read_layout_pin(self) -> None:
+        self.assertEqual(
+            read_layout_pin("foo==1\nklayout-tools==0.6.0\nbar==2\n"), "0.6.0"
+        )
+        self.assertIsNone(read_layout_pin("klayout-tools==0.6.0  # pinned\nfoo==1\n"))
+
+
+class TestLiveTree(unittest.TestCase):
+    def test_the_real_proposal_records_the_2026_12_15_release_read(self) -> None:
+        misses = check_klt_release_gate(
+            PROPOSAL_PATH.read_text(encoding="utf-8"),
+            read_layout_pin(LAYOUT_REQUIREMENTS_PATH.read_text(encoding="utf-8")),
+        )
+        self.assertEqual(misses, [], "\n".join(misses))
+
+
+if __name__ == "__main__":
+    unittest.main()
