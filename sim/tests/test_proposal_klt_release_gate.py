@@ -67,8 +67,19 @@ PYPI_LATEST_CLAIM_RE = re.compile(
     r"(?:still\s+)?\*{0,2}`?(\d+\.\d+\.\d+)",
     re.IGNORECASE,
 )
-KLT_RUN_VERSION_RE = re.compile(
-    r"k(?:lt|layout-tools)`?\s*(?:==|`)?\s*`?(\d+\.\d+\.\d+)"
+# Match the result or run wording next to a package version. Any paragraph
+# that lists available releases can also describe a diagnostic.
+KLT_VERSION = r"\b(?:klt|klayout-tools)`?(?:\s*==\s*|\s+)`?(\d+\.\d+\.\d+)\b`?"
+KLT_RESULT_RE = re.compile(
+    KLT_VERSION
+    + r"\s+(?:again\s+)?(?:reports?|reported|reproduced|ignored|found|matched|"
+    r"returned|(?:re-)?run)\b",
+    re.IGNORECASE,
+)
+RUN_ON_KLT_RE = re.compile(
+    r"\b(?:ran|run|built|graded)(?: of the flow)? (?:on|under|via|at) "
+    r"(?:the )?(?:pinned |released |throwaway )?`?" + KLT_VERSION,
+    re.IGNORECASE,
 )
 DIAGNOSTIC_VERSION_RE = re.compile(
     r"\b(?:diagnostic(?: at the head of this item)? ran on|"
@@ -99,11 +110,13 @@ def pypi_latest_claims(visible: str) -> list[str]:
     return [match.group(1) for match in PYPI_LATEST_CLAIM_RE.finditer(flattened)]
 
 
-def klt_run_versions(visible: str, item_1: str) -> list[str]:
-    # The release bullets can name a version without recording a run on it.
-    other_text = RELEASE_SURFACE_BULLET_RE.sub("\n", visible)
-    versions = set(KLT_RUN_VERSION_RE.findall(" ".join(other_text.split())))
-    versions.update(DIAGNOSTIC_VERSION_RE.findall(" ".join(item_1.split())))
+def klt_run_versions(visible: str) -> list[str]:
+    flattened = " ".join(visible.split())
+    versions = {
+        version
+        for pattern in (KLT_RESULT_RE, RUN_ON_KLT_RE, DIAGNOSTIC_VERSION_RE)
+        for version in pattern.findall(flattened)
+    }
     return sorted(versions, key=version_key)
 
 
@@ -149,7 +162,7 @@ def check_klt_release_gate(proposal_text: str, layout_pin: str | None) -> list[s
         )
 
     item_1 = section_7_item_1(visible)
-    runs = klt_run_versions(visible, item_1)
+    runs = klt_run_versions(visible)
     newer_runs = [
         version for version in runs if version_key(version) > version_key(PYPI_LATEST)
     ]
@@ -262,13 +275,16 @@ class TestProposalKltReleaseGate(unittest.TestCase):
         self.assertIn(f"does not name {PYPI_LATEST} as", misses[1])
 
     def test_run_on_a_release_newer_than_the_read_fails(self) -> None:
-        bad = proposal_fixture().replace(
-            "reported 66 errors", "reported 66 errors, and klt 0.10.4 reported none"
-        )
-        misses = check_klt_release_gate(bad, "0.6.0")
-        self.assertEqual(len(misses), 1, misses)
-        self.assertIn("`klt` 0.10.4", misses[0])
-        self.assertIn("refresh the release read", misses[0])
+        for result in (
+            "klt 0.10.4 reports 66 errors.",
+            "`klayout-tools 0.10.4` reproduced the 66-error control.",
+            "The flow was re-run under the pinned `klt 0.10.4`.",
+        ):
+            with self.subTest(result=result):
+                misses = check_klt_release_gate(proposal_fixture() + result, "0.6.0")
+                self.assertEqual(len(misses), 1, misses)
+                self.assertIn("`klt` 0.10.4", misses[0])
+                self.assertIn("refresh the release read", misses[0])
 
     def test_diagnostic_on_a_release_newer_than_the_read_fails(self) -> None:
         for phrase in ("ran on\n    ", "measured the hint\n    on "):
@@ -286,6 +302,28 @@ class TestProposalKltReleaseGate(unittest.TestCase):
             f"(`{NEWEST_TAG_COMMIT}`, klayout-tools {NEWEST_TAG[1:]}).",
         )
         self.assertEqual(check_klt_release_gate(tag_only, "0.6.0"), [])
+
+    def test_run_result_and_tag_description_in_each_location(self) -> None:
+        proposal = proposal_fixture()
+        for anchor in (
+            f"was uploaded {PYPI_WHEEL_UPLOADED_AT}.",
+            f"{RELEASE_PUBLISHED_AT}.",
+            f"(`{NEWEST_TAG_COMMIT}`).",
+            "`klayout-tools==0.6.0`.",
+        ):
+            self.assertEqual(proposal.count(anchor), 1)
+            for sentence, is_run in (
+                ("klt 0.10.4 reported 66 errors.", True),
+                ("The newest tag is v0.10.4 (klayout-tools 0.10.4).", False),
+            ):
+                with self.subTest(anchor=anchor, sentence=sentence):
+                    text = proposal.replace(anchor, f"{anchor} {sentence}")
+                    misses = check_klt_release_gate(text, "0.6.0")
+                    if is_run:
+                        self.assertEqual(len(misses), 1, misses)
+                        self.assertIn("records a run on `klt` 0.10.4", misses[0])
+                    else:
+                        self.assertEqual(misses, [])
 
     def test_older_dated_reads_do_not_fail(self) -> None:
         dated = proposal_fixture().replace(
