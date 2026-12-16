@@ -20,6 +20,14 @@ This module guards, offline:
 3. The update's statement of the layout pin agrees with
    ``layout/requirements.txt``.
 
+The 2026-12-15 read named ``v0.10.4`` as the newest tag. Tag ``v0.10.5``
+was committed thirteen minutes after it. Item 1's 2026-12-16 update records
+that read, and the same module guards it:
+
+4. The 2026-12-16 update names ``v0.10.5`` and its commit, still reads
+   0.10.0 as PyPI's latest and ``v0.10.0`` as the latest release, records
+   no run on a later release, and states the layout pin.
+
 Fixtures and the live-tree check run offline.
 """
 
@@ -40,6 +48,10 @@ RELEASE_LATEST = "v0.10.0"
 RELEASE_PUBLISHED_AT = "2026-12-05T04:30:12Z"
 NEWEST_TAG = "v0.10.4"
 NEWEST_TAG_COMMIT = "0d935c6c53e4"
+LATER_READ_ON = "2026-12-16"
+LATER_NEWEST_TAG = "v0.10.5"
+LATER_NEWEST_TAG_COMMIT = "627d00007aab"
+LATER_NEWEST_TAG_COMMITTED_AT = "2026-12-15T06:55:11Z"
 
 TIMESTAMP = r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)\b"
 SURFACE_FIELDS = (
@@ -94,6 +106,12 @@ RELEASE_UPDATE_HEADING_RE = re.compile(
 )
 PIN_IN_UPDATE_RE = re.compile(r"`klayout-tools==(\d+\.\d+\.\d+)`")
 LAYOUT_PIN_LINE_RE = re.compile(r"^klayout-tools==(\d+\.\d+\.\d+)\s*$", re.MULTILINE)
+LATER_TAG_RE = re.compile(r"Tag `([^`]+)` \(`([^`]+)`")
+LATER_TAG_FIELDS = (
+    ("PyPI", r"latest is (?:still )?`?(\d+\.\d+\.\d+)`?", PYPI_LATEST),
+    ("GitHub release", r"`releases/latest` is (?:still )?`([^`]+)`", RELEASE_LATEST),
+    ("GitHub tags", r"The newest tag is now `([^`]+)`", LATER_NEWEST_TAG),
+)
 
 
 def visible_text(text: str) -> str:
@@ -132,11 +150,12 @@ def section_7_item_1(visible: str) -> str:
     return ""
 
 
-def release_update_blocks(item_body: str) -> list[str]:
+def release_update_blocks(item_body: str, read_on: str = READ_ON) -> list[str]:
+    """Item 1's ``**Update (<read_on>)`` paragraphs, each to the next update."""
     headings = list(RELEASE_UPDATE_HEADING_RE.finditer(item_body))
     blocks: list[str] = []
     for index, heading in enumerate(headings):
-        if heading.group(1) != READ_ON:
+        if heading.group(1) != read_on:
             continue
         end = (
             headings[index + 1].start() if index + 1 < len(headings) else len(item_body)
@@ -233,6 +252,100 @@ def check_klt_release_gate(proposal_text: str, layout_pin: str | None) -> list[s
             f"`klayout-tools=={layout_pin}`"
         )
     return misses
+
+
+def check_klt_tag_read(proposal_text: str, layout_pin: str | None) -> list[str]:
+    visible = visible_text(proposal_text)
+    item_1 = section_7_item_1(visible)
+    if not item_1:
+        return ["proposal is missing Section 7 item 1"]
+    blocks = release_update_blocks(item_1, LATER_READ_ON)
+    if not blocks:
+        return [f"Section 7 item 1 has no Update ({LATER_READ_ON}) tag read"]
+    block = blocks[0]
+    misses: list[str] = []
+
+    observed = LATER_TAG_RE.search(block)
+    if observed is None or observed.groups() != (
+        LATER_NEWEST_TAG,
+        LATER_NEWEST_TAG_COMMIT,
+    ):
+        misses.append(
+            f"Section 7 item 1's Update ({LATER_READ_ON}) should name tag "
+            f"`{LATER_NEWEST_TAG}` as `Tag `{LATER_NEWEST_TAG}` "
+            f"(`{LATER_NEWEST_TAG_COMMIT}`)`"
+        )
+    committed = re.search(rf"\bcommitted (?:at )?`?{TIMESTAMP}", block)
+    if committed is None or committed.group(1) != LATER_NEWEST_TAG_COMMITTED_AT:
+        misses.append(
+            f"Section 7 item 1's Update ({LATER_READ_ON}) should give the commit "
+            f"time of tag `{LATER_NEWEST_TAG}` as `{LATER_NEWEST_TAG_COMMITTED_AT}`"
+        )
+    if "has no published release and no PyPI distribution" not in " ".join(
+        block.split()
+    ):
+        misses.append(
+            f"Section 7 item 1's Update ({LATER_READ_ON}) should say that tag "
+            f"`{LATER_NEWEST_TAG}` has no published release and no PyPI "
+            "distribution"
+        )
+
+    bullets = {
+        match["surface"]: " ".join(match["body"].split())
+        for match in RELEASE_SURFACE_BULLET_RE.finditer(block)
+    }
+    for surface, pattern, expected in LATER_TAG_FIELDS:
+        observed = re.search(pattern, bullets.get(surface, ""))
+        if observed is None or observed[1] != expected:
+            misses.append(
+                f"Section 7 item 1's Update ({LATER_READ_ON}) should report "
+                f"`{expected}` in the {surface} bullet"
+            )
+
+    newer_runs = [
+        version
+        for version in klt_run_versions(block)
+        if version_key(version) > version_key(PYPI_LATEST)
+    ]
+    if newer_runs:
+        versions = ", ".join(f"`klt` {version}" for version in newer_runs)
+        misses.append(
+            f"Section 7 item 1's Update ({LATER_READ_ON}) records a run on "
+            f"{versions}, newer than PyPI's latest ({PYPI_LATEST}); refresh the "
+            "release read"
+        )
+
+    pin_match = PIN_IN_UPDATE_RE.search(block)
+    if not pin_match:
+        misses.append(
+            f"Section 7 item 1's Update ({LATER_READ_ON}) does not state the "
+            "layout pin as `klayout-tools==<version>`"
+        )
+    elif layout_pin is None:
+        misses.append("layout/requirements.txt carries no `klayout-tools==` pin")
+    elif pin_match.group(1) != layout_pin:
+        misses.append(
+            f"Section 7 item 1's Update ({LATER_READ_ON}) states "
+            f"`klayout-tools=={pin_match.group(1)}` but layout/requirements.txt "
+            f"pins `klayout-tools=={layout_pin}`"
+        )
+    return misses
+
+
+def later_update_fixture() -> str:
+    return (
+        f"    **Update ({LATER_READ_ON}): the tag read above is one bump behind.**\n"
+        f"    Tag `{LATER_NEWEST_TAG}` (`{LATER_NEWEST_TAG_COMMIT}`) was\n"
+        f"    committed {LATER_NEWEST_TAG_COMMITTED_AT}.\n"
+        "\n"
+        f"    - **PyPI.** PyPI's `klayout-tools` latest is still `{PYPI_LATEST}`.\n"
+        f"    - **GitHub release.** `releases/latest` is still `{RELEASE_LATEST}`.\n"
+        f"    - **GitHub tags.** The newest tag is now `{LATER_NEWEST_TAG}`. It\n"
+        "      has no published release and no PyPI distribution.\n"
+        "\n"
+        "    **What this does not change.** `layout/requirements.txt` still pins\n"
+        "    `klayout-tools==0.6.0`.\n"
+    )
 
 
 def proposal_fixture(update_block: str | None = None) -> str:
@@ -484,13 +597,117 @@ class TestProposalKltReleaseGate(unittest.TestCase):
         self.assertIsNone(read_layout_pin("klayout-tools==0.6.0  # pinned\nfoo==1\n"))
 
 
+class TestProposalKltTagRead(unittest.TestCase):
+    def setUp(self) -> None:
+        self.fixture = proposal_fixture().replace(
+            "2. **Sample rate is not re-derived.**\n",
+            later_update_fixture() + "2. **Sample rate is not re-derived.**\n",
+        )
+        self.check = check_klt_tag_read
+
+    def test_consistent_document_passes(self) -> None:
+        self.assertEqual(self.check(self.fixture, "0.6.0"), [])
+        self.assertEqual(check_klt_release_gate(self.fixture, "0.6.0"), [])
+
+    def test_missing_update_fails(self) -> None:
+        self.assertEqual(
+            self.check(proposal_fixture(), "0.6.0"),
+            [f"Section 7 item 1 has no Update ({LATER_READ_ON}) tag read"],
+        )
+
+    def test_stale_tag_fails(self) -> None:
+        bad = self.fixture.replace(
+            f"Tag `{LATER_NEWEST_TAG}`", f"Tag `{NEWEST_TAG}`"
+        ).replace(f"now `{LATER_NEWEST_TAG}`", f"now `{NEWEST_TAG}`")
+        misses = self.check(bad, "0.6.0")
+        self.assertEqual(len(misses), 2, misses)
+        self.assertIn(f"should name tag `{LATER_NEWEST_TAG}`", misses[0])
+        self.assertIn(f"`{LATER_NEWEST_TAG}` in the GitHub tags bullet", misses[1])
+
+    def test_wrong_commit_fails(self) -> None:
+        bad = self.fixture.replace(
+            f"(`{LATER_NEWEST_TAG_COMMIT}`)", f"(`{NEWEST_TAG_COMMIT}`)"
+        )
+        misses = self.check(bad, "0.6.0")
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn(f"(`{LATER_NEWEST_TAG_COMMIT}`)`", misses[0])
+
+    def test_missing_or_wrong_commit_time_fails(self) -> None:
+        for value in ("earlier", "2000-01-01T00:00:00Z"):
+            with self.subTest(value=value):
+                bad = self.fixture.replace(LATER_NEWEST_TAG_COMMITTED_AT, value)
+                misses = self.check(bad, "0.6.0")
+                self.assertEqual(len(misses), 1, misses)
+                self.assertIn(LATER_NEWEST_TAG_COMMITTED_AT, misses[0])
+
+    def test_missing_release_statement_fails(self) -> None:
+        bad = self.fixture.replace(
+            "has no published release and no PyPI distribution", "is unreleased"
+        )
+        misses = self.check(bad, "0.6.0")
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn("has no published release and no PyPI distribution", misses[0])
+
+    def test_transposed_surface_facts_fail(self) -> None:
+        for first, second in (
+            (PYPI_LATEST, RELEASE_LATEST),
+            (RELEASE_LATEST, LATER_NEWEST_TAG),
+        ):
+            with self.subTest(first=first):
+                bad = (
+                    self.fixture.replace(first, "<swap>")
+                    .replace(second, first)
+                    .replace("<swap>", second)
+                )
+                misses = [
+                    miss for miss in self.check(bad, "0.6.0") if "should report" in miss
+                ]
+                self.assertEqual(len(misses), 2, misses)
+                self.assertTrue(any(f"`{first}`" in miss for miss in misses))
+                self.assertTrue(any(f"`{second}`" in miss for miss in misses))
+
+    def test_run_on_a_later_release_fails(self) -> None:
+        bad = self.fixture.replace(
+            "has no published release and no PyPI distribution.",
+            "has no published release and no PyPI distribution. klt 0.10.5 reported 66 errors.",
+        )
+        misses = self.check(bad, "0.6.0")
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn("records a run on `klt` 0.10.5", misses[0])
+
+    def test_pin_disagreement_fails(self) -> None:
+        misses = self.check(self.fixture, "0.8.0")
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn(
+            "klayout-tools==0.6.0` but layout/requirements.txt pins", misses[0]
+        )
+        unpinned = proposal_fixture().replace(
+            "2. **Sample rate is not re-derived.**\n",
+            later_update_fixture().replace("`klayout-tools==0.6.0`", "the pin")
+            + "2. **Sample rate is not re-derived.**\n",
+        )
+        self.assertNotEqual(unpinned, self.fixture)
+        misses = self.check(unpinned, "0.6.0")
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn("does not state the layout pin", misses[0])
+
+    def test_update_in_another_item_does_not_count(self) -> None:
+        moved = proposal_fixture().replace(
+            "2. **Sample rate is not re-derived.**\n",
+            "2. **Sample rate is not re-derived.**\n" + later_update_fixture(),
+        )
+        self.assertEqual(
+            self.check(moved, "0.6.0"),
+            [f"Section 7 item 1 has no Update ({LATER_READ_ON}) tag read"],
+        )
+
+
 class TestLiveTree(unittest.TestCase):
     def test_the_real_proposal_records_the_2026_12_15_release_read(self) -> None:
-        misses = check_klt_release_gate(
-            PROPOSAL_PATH.read_text(encoding="utf-8"),
-            read_layout_pin(LAYOUT_REQUIREMENTS_PATH.read_text(encoding="utf-8")),
-        )
-        self.assertEqual(misses, [], "\n".join(misses))
+        proposal = PROPOSAL_PATH.read_text(encoding="utf-8")
+        pin = read_layout_pin(LAYOUT_REQUIREMENTS_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(check_klt_release_gate(proposal, pin), [])
+        self.assertEqual(check_klt_tag_read(proposal, pin), [])
 
 
 if __name__ == "__main__":
