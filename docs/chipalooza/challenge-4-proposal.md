@@ -5294,6 +5294,30 @@ tracker already owns.
     **PARTIAL**, "Post-layout PVT simulation, full ADC" stays **UNMET**, no
     §4 verdict moves, and no spec row is relaxed.
 
+    **Update (2026-12-16): the tag read above is one bump behind, and
+    nothing else in it moved.** The 2026-12-15 update names `v0.10.4` as the
+    newest tag. Tag `v0.10.5` (`627d00007aab`, "chore: bump version to
+    0.10.5") was committed at 2026-12-15T06:55:11Z, thirteen minutes after
+    that read. Read live on 2026-12-16, at 20:01Z and again at 20:45Z, with
+    the same result each time:
+
+    - **PyPI.** PyPI's `klayout-tools` latest is still `0.10.0`. It is
+      still the newest release a pin can name.
+    - **GitHub release.** `releases/latest` is still `v0.10.0`, published
+      2026-12-05T04:30:12Z. No later release is published.
+    - **GitHub tags.** The newest tag is now `v0.10.5`, above `v0.10.4`. It
+      has no published release and no PyPI distribution. This document
+      does not say what it contains.
+
+    **What this does not change.** `layout/requirements.txt` still pins
+    `klayout-tools==0.6.0`. The two DRC families still wait on #734's gate.
+    After #729 and the pin bump, #103's signoff run must confirm the
+    `hints.short_nets_applied` entry on its own build. Its LVS criterion
+    stays unchecked. This document does not move the pin, choose its
+    target, or disposition a family. "DRC/LVS-clean GDS, full ADC" stays
+    **PARTIAL**, "Post-layout PVT simulation, full ADC" stays **UNMET**, no
+    §4 verdict moves, and no spec row is relaxed.
+
 2. **Sample rate is not re-derived (narrowed this pass, not closed).**
    `spec/target-spec.md`'s 100 kS/s–1 MS/s row remains DRAFT. A first-pass,
    single-corner (`tt`/27 °C/1.8 V) settling-time budget for ONE mechanism —
@@ -10299,6 +10323,11 @@ tracker already owns.
       2026-12-14 bullet leaves them, no §4 verdict moves, no spec row is
       relaxed, and acceptance criterion 3 remains unmet on #103's three
       remaining items.
+    - **Forge re-read (2026-12-16, 20:49Z).** Everything the 2026-12-14
+      bullets above record reads the same, with one change: #1284 merged on
+      2026-12-16, and hold digest #94 (updated 2026-12-16T16:25:59Z) lists
+      two open held pull requests, #1049 and #1121, both conflicting and out
+      at Doctor.
 
 
 None of the above is treated as blocking the *existence* of this document —
