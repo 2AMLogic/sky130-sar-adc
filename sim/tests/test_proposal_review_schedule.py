@@ -1,9 +1,9 @@
 """Guard the proposal's record of the 2026-12-16 Chipalooza republish (issue #121).
 
 Section 2.2.7 of ``docs/chipalooza/challenge-4-proposal.md`` pinned thirteen
-Chipalooza pages as fetched on 2026-12-06, and every later re-check found
-them unchanged. On 2026-12-16 the organiser republished eight of them,
-``rules-4.html`` included, for the first time since that page published.
+Chipalooza pages as fetched on 2026-12-06. Subsequent checks through
+2026-12-14 matched that reading. The 2026-12-16 fetch recorded changes on
+eight pages, including the first observed change to ``rules-4.html``.
 What moved is the review list: the schematic design review is now the week of
 January 4, 2027, the layout design review the week of February 8, 2027 and
 the final design review the week of March 8, 2027. The resource list, the
@@ -23,10 +23,10 @@ This module guards, offline:
 2. Section 2.2.8's changed-page table agrees with Section 2.2.7's table on
    what was recorded before and with its own fetch table on what was fetched,
    and lists exactly the pages whose ``Last-Modified`` moved.
-3. Section 2.2.8's milestone table carries the twelve milestones with the
-   moved dates. It agrees with Section 2.2.5's table on the five rows that
-   did not move and on the milestone text of the seven that did.
-4. Section 2.2.8's review table and the front matter's 2026-12-16 update
+3. Sections 2.2.5 and 2.2.8 each give the twelve milestones and their dates
+   as recorded on 2026-12-03 and 2026-12-16 respectively.
+4. Section 2.2.8's review table pairs each historical week with the one on
+   the republished page. The table and the front matter's 2026-12-16 update
    name the three moved weeks, and Section 2.2.8 quotes the schedule page's
    own statement of the change in full.
 5. The earlier readings are superseded and not edited: Section 2.2.1's
@@ -71,6 +71,16 @@ FETCHED = {
     "rules-2.html": ("9 276", "045fedd5", "Sun, 23 Aug 2026 21:44:38"),
     "leaderboard-4.html": ("11 453", "f743cd55", REPUBLISHED),
 }
+FULL_DIGESTS = {
+    "rules-4.html": "92e049516e7f40ad8c8819d9a36fe114056622e18ad259f09750faac4039f0f2",
+    "challenge-4.html": "1b214033dfcbbb061b914e29fb81d11701f2ecdcb1e56fb375c577d2d0bedba2",
+    "get-involved.html": "67caf18bccf355a014acd5a832fb9ad36795bbed58110d0cf12f07928f2c5404",
+    "index.html": "0636e0ff95b43b6bb752f58755a7478cb484564cc2be11a2e89d8c616b1f6833",
+    "schedule-4.html": "62275fc7452d4aac874f5604063cd47ae7d0c854c5c453cf474e035000ba805b",
+    "challenge-3.html": "e02607cc09a3dfeadca82fd486b8306b654b4717fb555598e083863db2278560",
+    "challenge-5.html": "a9ca222ef9099668c576ca1b81860c3e9cd03548125b511865ef9610b3dfc3ac",
+    "leaderboard-4.html": "f743cd55de50333510240b768572dd219ef0bac34a6a0375fceec24da25361bd",
+}
 MILESTONES = [
     ("Nov 9, 2026", "Challenge launches"),
     ("Nov 9–23, 2026", "Write proposals"),
@@ -85,12 +95,30 @@ MILESTONES = [
     ("Mar 8–May 19, 2027", "Chip top-level integration"),
     ("May 19, 2027", "Chip Foundry tapeout"),
 ]
-MOVED_ROWS = frozenset(range(4, 11))
+# Seven milestones had different dates on the 2026-12-03 schedule.
+EARLIER_DATES = {
+    "Schematic design & pre-layout verification": "Nov 23–Dec 28, 2026",
+    "Schematic design review": "Week of Dec 28, 2026",
+    "Layout & post-layout verification": "Dec 28, 2026–Feb 1, 2027",
+    "Layout design review; slot assignments": "Week of Feb 1, 2027",
+    "Slot integration": "Feb 1–22, 2027",
+    "Final design review": "Week of Feb 22, 2027",
+    "Chip top-level integration": "Feb 22–May 19, 2027",
+}
+EARLIER_MILESTONES = [
+    (EARLIER_DATES.get(milestone, dates), milestone) for dates, milestone in MILESTONES
+]
 REVIEWS = {
-    "Proposal review": "week of November 23",
-    "Schematic design and pre-layout simulation review": "week of Jan. 4, 2027",
-    "Layout design and post-layout simulation review": "week of Feb. 8, 2027",
-    "Final design review": "week of March 8, 2027",
+    "Proposal review": ("week of November 23", "week of November 23"),
+    "Schematic design and pre-layout simulation review": (
+        "week of 2026-12-28",
+        "week of Jan. 4, 2027",
+    ),
+    "Layout design and post-layout simulation review": (
+        "week of 2027-02-01",
+        "week of Feb. 8, 2027",
+    ),
+    "Final design review": ("week of 2027-02-22", "week of March 8, 2027"),
 }
 MOVED_WEEKS = ("January 4, 2027", "February 8, 2027", "March 8, 2027")
 SCHEDULE_CHANGE_QUOTE = (
@@ -121,7 +149,6 @@ STRIP_COMMENTS_AND_FENCES_RE = re.compile(
 HEADING_RE = re.compile(r"^(#{2,3}) (\d+(?:\.\d+)*)\.?[ \t]", re.MULTILINE)
 ITEM_HEADING_RE = re.compile(r"^(\d+)\.[ \t]+\*\*", re.MULTILINE)
 LABEL_RE = re.compile(r"\bloom:[a-z][a-z0-9-]*")
-FULL_DIGEST_RE = re.compile(r"`([0-9a-f]{64})` \(([\d ]+) bytes\)")
 FETCH_HEADER = [
     "Page",
     "Reached from",
@@ -209,11 +236,6 @@ def page_table(section: str) -> dict[str, tuple[str, str, str, str]] | None:
     return {cell(row[0]): (row[2], row[3], cell(row[4]), row[5]) for row in rows}
 
 
-def milestone_table(section: str) -> list[tuple[str, str]] | None:
-    rows = table_with_header(section, MILESTONE_HEADER)
-    return [(row[0], row[1]) for row in rows] if rows is not None else None
-
-
 def section_7_items(text: str) -> dict[str, str]:
     """Section 7's items by number, each from its heading to the next one."""
     body = numbered_section(text, "7")
@@ -276,7 +298,6 @@ def check_review_schedule(proposal_text: str) -> list[str]:
     # 2. The changed-page table and the full digests.
     previous = page_table(numbered_section(visible, "2.2.7"))
     changed = table_with_header(subsection, CHANGED_HEADER)
-    republished: set[str] = set()
     if changed is None:
         misses.append(
             f"Section {SUBSECTION} has no changed-page table headed "
@@ -319,70 +340,49 @@ def check_review_schedule(proposal_text: str) -> list[str]:
                     f"Section {SUBSECTION}'s changed-page table fetches `{page}` as "
                     f'"{row[2]}"; its own fetch table says "{as_fetched}"'
                 )
-        digests = {
-            match.group(1): match.group(2)
-            for match in FULL_DIGEST_RE.finditer(flatten(subsection))
-        }
-        for page in sorted(republished):
-            size, prefix = fetched[page][1], fetched[page][2]
-            if not any(
-                digest.startswith(prefix) and digest_size == size
-                for digest, digest_size in digests.items()
-            ):
-                misses.append(
-                    f"Section {SUBSECTION} does not give the full digest and byte "
-                    f"count of `{page}`; the next pass needs both to compare "
-                    "byte-exactly"
-                )
-
-    # 3. The milestone table, against Section 2.2.5's.
-    milestones = milestone_table(subsection)
-    if milestones is None:
-        misses.append(f"Section {SUBSECTION} has no milestone table")
-    elif milestones != MILESTONES:
-        misses.append(
-            f"Section {SUBSECTION}'s milestone table is {milestones}; the "
-            f"{READ_ON} schedule page lists {MILESTONES}"
-        )
-    earlier = milestone_table(numbered_section(visible, "2.2.5"))
-    if milestones is not None and earlier is not None:
-        if len(earlier) != len(milestones):
+    digest_text = flatten(subsection)
+    for page, digest in FULL_DIGESTS.items():
+        size = FETCHED[page][0]
+        if f"`{page}` sha256 `{digest}` ({size} bytes)" not in digest_text:
             misses.append(
-                f"Section 2.2.5's milestone table has {len(earlier)} rows and "
-                f"Section {SUBSECTION}'s has {len(milestones)}"
+                f"Section {SUBSECTION} does not give the recorded full digest and "
+                f"byte count of `{page}`"
             )
-        else:
-            for index, (old, new) in enumerate(zip(earlier, milestones)):
-                if old[1] != new[1]:
-                    misses.append(
-                        f'milestone row {index + 1} reads "{old[1]}" in Section 2.2.5 '
-                        f'and "{new[1]}" in Section {SUBSECTION}; only its dates moved'
-                    )
-                moved = index in MOVED_ROWS
-                if (old[0] == new[0]) == moved:
-                    misses.append(
-                        f'milestone row {index + 1} ("{new[1]}") carries dates '
-                        f'"{old[0]}" in Section 2.2.5 and "{new[0]}" in Section '
-                        f"{SUBSECTION}; "
-                        + (
-                            "its dates moved, so Section 2.2.5's reading is edited"
-                            if moved
-                            else "its dates did not move"
-                        )
-                    )
+
+    # 3. Each milestone table preserves its dated reading.
+    for number, expected, date in (
+        ("2.2.5", EARLIER_MILESTONES, "2026-12-03"),
+        (SUBSECTION, MILESTONES, READ_ON),
+    ):
+        rows = table_with_header(numbered_section(visible, number), MILESTONE_HEADER)
+        if rows is None:
+            misses.append(f"Section {number} has no milestone table")
+            continue
+        if len(rows) != len(expected):
+            misses.append(
+                f"Section {number}'s milestone table has {len(rows)} rows, "
+                f"expected {len(expected)} for {date}"
+            )
+        for index, (row, (dates, milestone)) in enumerate(zip(rows, expected), start=1):
+            if row != [dates, milestone]:
+                misses.append(
+                    f"Section {number}'s milestone row {index} is {row}, "
+                    f'expected "{milestone}" with dates "{dates}" for {date}'
+                )
 
     # 4. The review table, the quoted change and the front matter.
     review_rows = table_with_header(subsection, REVIEW_HEADER)
     if review_rows is None:
         misses.append(f"Section {SUBSECTION} has no review table")
     else:
-        on_page = {row[0]: row[2] for row in review_rows}
-        for review, week in REVIEWS.items():
-            if on_page.get(review) != week:
+        weeks_by_review = {row[0]: row[1:] for row in review_rows}
+        for review, (prior_week, current_week) in REVIEWS.items():
+            weeks = weeks_by_review.get(review)
+            if weeks != [prior_week, current_week]:
                 misses.append(
-                    f"Section {SUBSECTION}'s review table gives "
-                    f'"{on_page.get(review)}" for "{review}"; the {READ_ON} page '
-                    f'says "{week}"'
+                    f'Section {SUBSECTION}\'s review table gives {weeks} for "{review}". '
+                    f'The prior reading is "{prior_week}" and the {READ_ON} page '
+                    f'says "{current_week}"'
                 )
     if flatten(SCHEDULE_CHANGE_QUOTE) not in flatten(subsection):
         misses.append(
@@ -458,17 +458,13 @@ def proposal_fixture(milestones: list[tuple[str, str]] | None = None) -> str:
     if milestones is None:
         milestones = MILESTONES
     old_pages = dict(FETCHED)
-    for page in ("rules-4.html", "schedule-4.html"):
+    for page in FULL_DIGESTS:
         size, prefix, _ = old_pages[page]
         old_pages[page] = (size, prefix, "Mon, 09 Nov 2026 18:49:58")
     fetch_row = "| `{0}` | §2.2.1 | 200 | {1} | `{2}` | {3} |"
-    old_milestones = [
-        (f"old {index}" if index in MOVED_ROWS else dates, text)
-        for index, (dates, text) in enumerate(MILESTONES)
-    ]
     digests = " ".join(
-        f"`{page}` sha256 `{FETCHED[page][1]}{'0' * 56}` ({FETCHED[page][0]} bytes)."
-        for page in ("rules-4.html", "schedule-4.html")
+        f"`{page}` sha256 `{digest}` ({FETCHED[page][0]} bytes)."
+        for page, digest in FULL_DIGESTS.items()
     )
     return (
         "Update 2026-12-06: §2.2.7 re-fetches all twelve pages.\n"
@@ -493,7 +489,7 @@ def proposal_fixture(milestones: list[tuple[str, str]] | None = None) -> str:
         "\n"
         "| Dates | Milestone, as published |\n"
         "|---|---|\n"
-        + "\n".join(f"| {dates} | {text} |" for dates, text in old_milestones)
+        + "\n".join(f"| {dates} | {text} |" for dates, text in EARLIER_MILESTONES)
         + "\n\n"
         f"{POINTER}: the review weeks in the table above have moved.** The table is "
         "the 2026-12-03 reading.\n"
@@ -516,7 +512,7 @@ def proposal_fixture(milestones: list[tuple[str, str]] | None = None) -> str:
             f"| `{page}` | {old_pages[page][0]} bytes, `{old_pages[page][1]}`, "
             f"{old_pages[page][2]} | {FETCHED[page][0]} bytes, `{FETCHED[page][1]}`, "
             f"{FETCHED[page][2]} |"
-            for page in ("rules-4.html", "schedule-4.html")
+            for page in FULL_DIGESTS
         )
         + "\n\n"
         f"{digests}\n"
@@ -530,8 +526,8 @@ def proposal_fixture(milestones: list[tuple[str, str]] | None = None) -> str:
         "| Review, as published | This document had recorded | On the 2026-12-16 page |\n"
         "|---|---|---|\n"
         + "\n".join(
-            f"| {review} | week of earlier | {week} |"
-            for review, week in REVIEWS.items()
+            f"| {review} | {prior} | {current} |"
+            for review, (prior, current) in REVIEWS.items()
         )
         + "\n\n"
         "### 2.3 Port list\n"
@@ -686,21 +682,21 @@ class TestProposalReviewSchedule(unittest.TestCase):
         )
         self.assertEqual(self.fixture.count(rules_row), 1)
         self.assertEqual(self.fixture.count(schedule_row), 1)
-        republished = "['rules-4.html', 'schedule-4.html']"
+        republished = set(FULL_DIGESTS)
         for label, text, listed in (
             (
                 "an unchanged page listed",
                 self.fixture.replace(
                     schedule_row, schedule_row + "\n| `faq.html` | a | b |"
                 ),
-                "['faq.html', 'rules-4.html', 'schedule-4.html']",
+                republished | {"faq.html"},
             ),
             (
                 "a republished page omitted",
                 self.fixture.replace(
                     rules_row, rules_row.replace("`rules-4.html`", "`other-4.html`")
                 ),
-                "['other-4.html', 'schedule-4.html']",
+                (republished - {"rules-4.html"}) | {"other-4.html"},
             ),
         ):
             with self.subTest(label=label):
@@ -711,13 +707,13 @@ class TestProposalReviewSchedule(unittest.TestCase):
                     if "changed-page table lists" in miss
                 ]
                 self.assertEqual(len(hits), 1, hits)
-                self.assertIn(f"changed-page table lists {listed};", hits[0])
-                self.assertIn(f"table are {republished}", hits[0])
+                self.assertIn(f"changed-page table lists {sorted(listed)};", hits[0])
+                self.assertIn(f"table are {sorted(republished)}", hits[0])
 
     def test_a_fetch_table_with_no_republish_fails(self) -> None:
         block = subsection_block(self.fixture)
         head, _, tail = block.partition("| Page | As recorded through")
-        for page in ("rules-4.html", "schedule-4.html"):
+        for page in FULL_DIGESTS:
             size, prefix, modified = FETCHED[page]
             head = head.replace(
                 f"| `{page}` | §2.2.1 | 200 | {size} | `{prefix}` | {modified} |",
@@ -732,10 +728,33 @@ class TestProposalReviewSchedule(unittest.TestCase):
         )
 
     def test_missing_full_digest_fails(self) -> None:
-        digest = f"`schedule-4.html` sha256 `62275fc7{'0' * 56}` (3 445 bytes)."
+        digest = f"`schedule-4.html` sha256 `{FULL_DIGESTS['schedule-4.html']}` (3 445 bytes)."
         self.assert_single_miss(
             self.fixture.replace(digest, ""),
             "full digest and byte count of `schedule-4.html`",
+        )
+
+    def test_changed_pages_require_their_full_digest_and_size(self) -> None:
+        for page, digest in FULL_DIGESTS.items():
+            size = FETCHED[page][0]
+            record = f"`{page}` sha256 `{digest}` ({size} bytes)"
+            for corrupted in (
+                record.replace(digest, digest[:8] + "0" * 56),
+                record.replace(page, "another-page.html"),
+                record.replace(f"({size} bytes)", "(1 byte)"),
+            ):
+                with self.subTest(page=page, corrupted=corrupted):
+                    self.assert_single_miss(
+                        self.fixture.replace(record, corrupted),
+                        f"full digest and byte count of `{page}`",
+                    )
+
+    def test_missing_historical_milestone_table_fails(self) -> None:
+        start = self.fixture.index("| Dates | Milestone, as published |")
+        end = self.fixture.index("\n\n", start)
+        self.assert_single_miss(
+            self.fixture[:start] + self.fixture[end:],
+            "Section 2.2.5 has no milestone table",
         )
 
     def test_milestone_table_drift_fails(self) -> None:
@@ -750,13 +769,18 @@ class TestProposalReviewSchedule(unittest.TestCase):
 
     def test_review_table_drift_fails(self) -> None:
         row = (
-            "| Layout design and post-layout simulation review | week of earlier | "
+            "| Layout design and post-layout simulation review | week of 2027-02-01 | "
             "week of Feb. 8, 2027 |"
         )
         self.assertEqual(self.fixture.count(row), 1)
         self.assert_single_miss(
             self.fixture.replace(row, row.replace("Feb. 8", "Feb. 1")),
             'the 2026-12-16 page says "week of Feb. 8, 2027"',
+        )
+
+        self.assert_single_miss(
+            self.fixture.replace(row, row.replace("2027-02-01", "2027-02-15")),
+            'The prior reading is "week of 2027-02-01"',
         )
 
     def test_schedule_change_quote_must_be_complete(self) -> None:
@@ -808,19 +832,21 @@ class TestProposalReviewSchedule(unittest.TestCase):
                 "Section 2.2.1 carries 2 copies",
             ),
             "old date edited": (
-                self.fixture.replace("week of 2026-12-28", "week of 2027-01-04"),
+                self.fixture.replace("week of 2026-12-28", "week of 2027-01-04", 1),
                 'Section 2.2.1 no longer carries "week of 2026-12-28"',
             ),
             "old milestone edited": (
-                self.fixture.replace("| old 9 |", "| Week of Mar 8, 2027 |"),
-                "its dates moved, so Section 2.2.5's reading is edited",
+                self.fixture.replace(
+                    "| Week of Feb 1, 2027 |", "| Week of Feb 15, 2027 |"
+                ),
+                'expected "Layout design review; slot assignments" with dates "Week of Feb 1, 2027"',
             ),
             "unchanged milestone edited": (
                 self.fixture.replace(
                     unchanged_row,
                     "| May 20, 2027 | Chip Foundry tapeout |\n\n" + POINTER,
                 ),
-                "its dates did not move",
+                'expected "Chip Foundry tapeout" with dates "May 19, 2027"',
             ),
         }
         for label, (text, expected) in cases.items():

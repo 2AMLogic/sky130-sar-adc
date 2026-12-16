@@ -40,12 +40,12 @@ proposal period closed, and the new Design Status page counts 44 accepted
 proposals against up to 18 places on the harness chip. Every passage the
 earlier passes quoted is still on its page, no §2 figure moves and no §4
 verdict moves. Update 2026-12-16: §2.2.8 re-fetches all thirteen pages.
-`rules-4.html` changed for the first time since it published, and what moved
-is its review list: the schematic design review is now the week of
-January 4, 2027, the layout design review the week of February 8, 2027 and
-the final design review the week of March 8, 2027, with the tapeout date
-unchanged. Every passage the earlier passes quoted from the rules page is
-still on it, so the resource list and the 1–3 dedicated-pin ceiling stand.
+This is the first recorded change to `rules-4.html` since its publication.
+The schematic design review is now the week of January 4, 2027, the layout
+design review the week of February 8, 2027 and the final design review the
+week of March 8, 2027. Tapeout remains May 19, 2027. Every passage the
+earlier passes quoted from the rules page is still on it, so the resource
+list and the 1–3 dedicated-pin ceiling stand.
 No §4 verdict moves.**
 
 **Source repository**: `2AMLogic/sky130-sar-adc` (`visibility: public`,
@@ -1023,15 +1023,16 @@ tapeout sentence §2.2.5 quoted, which attributes May 19, 2027 to the Chip
 Foundry shuttle schedule, and the post-tapeout sentence beside it are both
 still on the page, and no testing date is published.
 
-**`challenge-4.html` carries the same three dates.** Its banner reads "In
-Progress · Schematic Design", its status sentence places the schematic design
-review "in the week of January 4, 2027", and its "At a glance" table gives
-"Week of January 4, 2027", "Week of March 8, 2027" and "May 19, 2027" for the
-schematic design review, the final design review and tapeout. The harness
-paragraph §2.2.6 quotes in full and the "Timeline" card's "Milestone
-schedule from proposals through design reviews and Chip Foundry tapeout" are
-both still on the page, so the Sky130 harness repository, slot sizes and
-I/O configuration are still to be "posted here when available".
+**`challenge-4.html` lists the schematic review, final review and tapeout.**
+Its banner reads "In Progress · Schematic Design". Its status sentence places
+the schematic design review "in the week of January 4, 2027". Its
+"At a glance" table gives "Week of January 4, 2027", "Week of March 8, 2027"
+and "May 19, 2027" for the schematic design review, the final design review
+and tapeout. It gives no layout review date. The harness paragraph §2.2.6
+quotes in full and the "Timeline" card's "Milestone schedule from proposals
+through design reviews and Chip Foundry tapeout" are both still on the page,
+so the Sky130 harness repository, slot sizes and I/O configuration are still
+to be "posted here when available".
 
 **`leaderboard-4.html` moved one date and not the other.** Its list is as
 §2.2.7 recorded: "These are the 44 proposals accepted for Challenge #4,
@@ -1040,8 +1041,8 @@ each with "(repository link coming soon)" for its repository, six circuit
 types naming an ADC. Its second sentence now reads "All are in the schematic
 design phase, with the schematic design review in the week of January 4,
 2027." It still says "slot assignments will be made at the layout design
-review in the week of February 1, 2027", where the rules, schedule and
-landing pages now say February 8.
+review in the week of February 1, 2027". The rules and schedule give the
+week of February 8.
 
 **What the pages say now that bears on this block.**
 
@@ -1079,8 +1080,8 @@ landing pages now say February 8.
   "Challenge #4, currently accepting proposals", as §2.2.7 recorded, while
   `challenge-4.html` says the period is closed; the proposal-content list
   §2.2.3 grades is unchanged on that page. And `leaderboard-4.html` dates
-  the layout design review to the week of February 1, 2027 while the rules,
-  schedule and landing pages date it to the week of February 8.
+  the layout design review to the week of February 1, 2027. The rules and
+  schedule give the week of February 8.
 - **The harness repositories.** Read with `git ls-remote` on 2026-12-16 at
   20:12Z: `sky130_ocd_chipalooza` `main` at `408929052ca2`, the commit
   §2.2.6 read; `sg13cmos5l_ocd_chipalooza` `tapeout_nov_2026` at
@@ -1097,11 +1098,11 @@ landing pages now say February 8.
   §2.2.7 gives.
 
 **What this pass does not establish.** No §4 verdict moves and no spec row
-is relaxed. Nothing on the eight pages changes a §2.2.1 to §2.2.7 figure
-except the review dates. Those are left where the earlier passes wrote them,
-as dated readings, each with a pointer here; the tables in this subsection
-are the current ones. The Sky130 harness is still unpublished, and the pad
-decision of §7 item 11 remains the operator's (#836).
+is relaxed. The Challenge #4 design requirements and resource figures in
+§2.2.1 through §2.2.7 still hold. The earlier schedule tables preserve the
+original review dates and point here for the revised schedule. The Sky130
+harness is still unpublished, and the pad decision of §7 item 11 remains
+the operator's (#836).
 
 ### 2.3 What this repo's own port list is, verbatim
 
@@ -6664,12 +6665,12 @@ tracker already owns.
     other pages of the set were republished on 2026-12-05, after the proposal
     period closed. What they say is in §2.2.7, and no §2 figure moves.
 
-    **2026-12-16 re-check.** `rules-4.html` changed for the first time since
-    it published: 13 701 bytes, a new digest and a server `Last-Modified` of
-    2026-12-16 (§2.2.8). Every passage the earlier passes quoted from it is
-    still on the page. What moved is its review list, so this item's
-    findings, the 1–3 dedicated-pin budget and the two conflicts of item 11,
-    stand. Only the review dates are superseded, by §2.2.8's tables.
+    **2026-12-16 re-check.** This is the first re-check to record a change to
+    `rules-4.html`. It returned 13 701 bytes, a new digest and a server
+    `Last-Modified` of 2026-12-16 (§2.2.8). Every passage the earlier
+    passes quoted from it is still on the page. Its review list has new dates,
+    recorded in §2.2.8's tables. This item's findings, the 1–3 dedicated-pin
+    budget and the two conflicts in item 11 still stand.
 
 8. **Whole-ADC (end-to-end) code correctness is not yet demonstrated — a
    campaign exists, found real defects, several are already fixed, and the two
@@ -8206,11 +8207,11 @@ tracker already owns.
     the proposal’s own work to set numeric resistance limits for the input
     and reference pairs in §2.2.3.
 
-    **Schedule notes for #836 (2026-12-16, §2.2.8).** The rules page, the
-    schedule page and the landing page now place the layout design review,
-    and with it slot assignments, in the week of February 8, 2027, and the
-    final design review in the week of March 8, 2027. The 2026-12-03 note
-    above is superseded on those two dates only. The decision is unchanged:
+    **Schedule notes for #836 (2026-12-16, §2.2.8).** The rules and schedule
+    place the layout design review in the week of February 8, 2027 and the
+    final design review in the week of March 8, 2027. The schedule lists slot
+    assignments with the layout review. These dates supersede the review
+    weeks in the 2026-12-03 note above. The decision is unchanged:
     the rules page still says project slots "may have from one to three
     dedicated pins" and still makes slot assignments "directly after the
     layout design review at the latest", and the Sky130 harness repository

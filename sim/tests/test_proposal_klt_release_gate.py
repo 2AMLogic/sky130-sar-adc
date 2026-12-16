@@ -275,11 +275,11 @@ def check_klt_tag_read(proposal_text: str, layout_pin: str | None) -> list[str]:
             f"`{LATER_NEWEST_TAG}` as `Tag `{LATER_NEWEST_TAG}` "
             f"(`{LATER_NEWEST_TAG_COMMIT}`)`"
         )
-    if re.search(rf"\bcommitted (?:at )?`?{TIMESTAMP}", block) is None:
+    committed = re.search(rf"\bcommitted (?:at )?`?{TIMESTAMP}", block)
+    if committed is None or committed.group(1) != LATER_NEWEST_TAG_COMMITTED_AT:
         misses.append(
-            f"Section 7 item 1's Update ({LATER_READ_ON}) does not state when "
-            f"tag `{LATER_NEWEST_TAG}` was committed "
-            f"(`{LATER_NEWEST_TAG_COMMITTED_AT}`)"
+            f"Section 7 item 1's Update ({LATER_READ_ON}) should give the commit "
+            f"time of tag `{LATER_NEWEST_TAG}` as `{LATER_NEWEST_TAG_COMMITTED_AT}`"
         )
     if "has no published release and no PyPI distribution" not in " ".join(
         block.split()
@@ -632,13 +632,13 @@ class TestProposalKltTagRead(unittest.TestCase):
         self.assertEqual(len(misses), 1, misses)
         self.assertIn(f"(`{LATER_NEWEST_TAG_COMMIT}`)`", misses[0])
 
-    def test_missing_commit_time_fails(self) -> None:
-        bad = self.fixture.replace(
-            f"committed {LATER_NEWEST_TAG_COMMITTED_AT}", "committed earlier"
-        )
-        misses = self.check(bad, "0.6.0")
-        self.assertEqual(len(misses), 1, misses)
-        self.assertIn(f"(`{LATER_NEWEST_TAG_COMMITTED_AT}`)", misses[0])
+    def test_missing_or_wrong_commit_time_fails(self) -> None:
+        for value in ("earlier", "2000-01-01T00:00:00Z"):
+            with self.subTest(value=value):
+                bad = self.fixture.replace(LATER_NEWEST_TAG_COMMITTED_AT, value)
+                misses = self.check(bad, "0.6.0")
+                self.assertEqual(len(misses), 1, misses)
+                self.assertIn(LATER_NEWEST_TAG_COMMITTED_AT, misses[0])
 
     def test_missing_release_statement_fails(self) -> None:
         bad = self.fixture.replace(
