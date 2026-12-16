@@ -39,7 +39,14 @@ byte-unchanged; five other pages were republished on 2026-12-05, after the
 proposal period closed, and the new Design Status page counts 44 accepted
 proposals against up to 18 places on the harness chip. Every passage the
 earlier passes quoted is still on its page, no §2 figure moves and no §4
-verdict moves.**
+verdict moves. Update 2026-12-16: §2.2.8 re-fetches all thirteen pages.
+`rules-4.html` changed for the first time since it published, and what moved
+is its review list: the schematic design review is now the week of
+January 4, 2027, the layout design review the week of February 8, 2027 and
+the final design review the week of March 8, 2027, with the tapeout date
+unchanged. Every passage the earlier passes quoted from the rules page is
+still on it, so the resource list and the 1–3 dedicated-pin ceiling stand.
+No §4 verdict moves.**
 
 **Source repository**: `2AMLogic/sky130-sar-adc` (`visibility: public`,
 flipped 2026-08-25 per Epic #542 Phase 4A — confirmed via `gh repo view`
@@ -212,6 +219,15 @@ approved exception from the organisers or a design change, and that choice is
 an operator decision, not made here. `rules-4.html` itself says further
 layout and test specifics are still to be announced on the project forum, so
 this table is expected to be revisited.
+
+**Update (2026-12-16, §2.2.8): the Schedule row's three review weeks have
+moved.** The row is the 2026-11-10 reading and is left as written. On the
+rules page as republished on 2026-12-16, the schematic/pre-layout review is
+the week of January 4, 2027, the layout/post-layout review the week of
+February 8, 2027 and the final review the week of March 8, 2027. The
+proposals-due date did not move. Every other row of this table was read
+again on the republished page and stands. The current dates are in §2.2.8's
+tables.
 
 ### 2.2.2 Second reconciliation pass (2026-11-13): the requirements §2.2.1 did not grade
 
@@ -551,6 +567,14 @@ available", and gives no date. The schedule page places slot assignments in
 the week of February 1, 2027, and `rules-4.html` says they fall "directly
 after the layout design review at the latest".
 
+**Update (2026-12-16, §2.2.8): the review weeks in the milestone table above
+have moved.** The table is the 2026-12-03 reading and is left as written.
+The schedule page now carries a note headed "Schedule change (December 15,
+2026)": the schematic design review is the week of January 4, 2027, the
+layout design review and slot assignments the week of February 8, 2027, and
+the final design review the week of March 8, 2027. The tapeout date did not
+move. The current table is §2.2.8's.
+
 ### 2.2.6 Fifth reconciliation pass (2026-12-04): the harness organisation the Challenge #4 page points to
 
 Issue #121 acceptance criterion 4, fifth pass. `challenge-4.html` has said
@@ -856,6 +880,228 @@ known here only through what this document quoted from them; the changes
 above are therefore stated as what a page says now that this document did
 not record. The Sky130 harness is still unpublished, and the pad decision of
 §7 item 11 remains the operator's (#836).
+
+### 2.2.8 Seventh reconciliation pass (2026-12-16): the rules page moves the three design reviews
+
+Issue #121 acceptance criterion 4, seventh pass. §2.2.7's table of thirteen
+pages was confirmed unchanged by each later re-check, the latest the one
+item 24 records for 2026-12-14. All thirteen were fetched again on
+2026-12-16 from `https://opencircuitdesign.com/chipalooza/`, twice, between
+20:03Z and 20:04Z, with the same result each time. The server's
+`Last-Modified` for eight of the thirteen reads 2026-12-16, so they were
+republished after that re-check. `rules-4.html` is one of them. On every
+fetch from 2026-11-13 to 2026-12-14 its bytes, digest and `Last-Modified`
+were the launch-day ones, so this is the first change to it that any pass
+has recorded, and the first to a figure this document takes from §2.2.1 to
+§2.2.7. They are third-party and mutable; the figures below are what they
+said on 2026-12-16, not a pinned record.
+
+| Page | Reached from | HTTP | Bytes | SHA-256 prefix | Server `Last-Modified` (GMT) |
+|---|---|---|---:|---:|---|
+| `rules-4.html` | §2.2.1; `challenge-4.html`, `get-involved.html`, `leaderboard-4.html` | 200 | 13 701 | `92e04951` | Wed, 16 Dec 2026 02:26:14 |
+| `challenge-4.html` | §2.2.4 | 200 | 4 818 | `1b214033` | Wed, 16 Dec 2026 02:26:14 |
+| `get-involved.html` | §2.2.3 | 200 | 4 210 | `67caf18b` | Wed, 16 Dec 2026 02:26:14 |
+| `index.html` | §2.2.4; site navigation, "Home" | 200 | 8 243 | `0636e0ff` | Wed, 16 Dec 2026 02:26:14 |
+| `schedule-4.html` | `challenge-4.html`, "Timeline" card | 200 | 3 445 | `62275fc7` | Wed, 16 Dec 2026 02:26:14 |
+| `faq.html` | `index.html`, `challenge-2.html`, `challenge-3.html` | 200 | 15 787 | `296a19f4` | Sun, 23 Aug 2026 22:09:26 |
+| `challenge-2.html` | `challenge-4.html`, `get-involved.html`, `index.html`, `faq.html` | 200 | 4 698 | `5d3dcfcd` | Mon, 09 Nov 2026 18:11:30 |
+| `challenge-1.html` | `rules-4.html`, `challenge-4.html`, `index.html` | 200 | 10 276 | `446b6f10` | Mon, 09 Nov 2026 18:13:28 |
+| `challenge-3.html` | `get-involved.html`, `index.html` | 200 | 5 138 | `e02607cc` | Wed, 16 Dec 2026 02:26:14 |
+| `challenge-5.html` | `index.html`, `challenge-3.html` | 200 | 1 547 | `a9ca222e` | Wed, 16 Dec 2026 02:26:14 |
+| `challenge-6.html` | `index.html` | 200 | 1 439 | `f42c2eba` | Mon, 09 Nov 2026 18:14:22 |
+| `rules-2.html` | `challenge-2.html` | 200 | 9 276 | `045fedd5` | Sun, 23 Aug 2026 21:44:38 |
+| `leaderboard-4.html` | `challenge-4.html`, "44 Designs" card | 200 | 11 453 | `f743cd55` | Wed, 16 Dec 2026 02:26:14 |
+
+**Five pages are unchanged**, each in bytes, in digest and in
+`Last-Modified`: `faq.html`, `challenge-2.html`, `challenge-1.html`,
+`challenge-6.html` and `rules-2.html`. Their full digests are still the ones
+§2.2.5 and §2.2.6 pinned.
+
+**Eight pages changed**, each against the digest this document had recorded:
+
+| Page | As recorded through 2026-12-14 | As fetched on 2026-12-16 |
+|---|---|---|
+| `rules-4.html` | 13 704 bytes, `120db18a`, Mon, 09 Nov 2026 18:49:58 | 13 701 bytes, `92e04951`, Wed, 16 Dec 2026 02:26:14 |
+| `challenge-4.html` | 4 826 bytes, `fefa820a`, Sat, 05 Dec 2026 19:59:40 | 4 818 bytes, `1b214033`, Wed, 16 Dec 2026 02:26:14 |
+| `get-involved.html` | 4 147 bytes, `13bef146`, Sat, 05 Dec 2026 19:59:13 | 4 210 bytes, `67caf18b`, Wed, 16 Dec 2026 02:26:14 |
+| `index.html` | 8 194 bytes, `89bc92d3`, Sat, 05 Dec 2026 19:59:13 | 8 243 bytes, `0636e0ff`, Wed, 16 Dec 2026 02:26:14 |
+| `schedule-4.html` | 3 118 bytes, `2bb42584`, Sat, 05 Dec 2026 19:59:13 | 3 445 bytes, `62275fc7`, Wed, 16 Dec 2026 02:26:14 |
+| `challenge-3.html` | 3 551 bytes, `a8f59f5b`, Sat, 05 Dec 2026 19:59:13 | 5 138 bytes, `e02607cc`, Wed, 16 Dec 2026 02:26:14 |
+| `challenge-5.html` | 1 437 bytes, `d4cdf585`, Mon, 09 Nov 2026 18:14:22 | 1 547 bytes, `a9ca222e`, Wed, 16 Dec 2026 02:26:14 |
+| `leaderboard-4.html` | 11 455 bytes, `bdac9e2a`, Sat, 05 Dec 2026 20:14:53 | 11 453 bytes, `f743cd55`, Wed, 16 Dec 2026 02:26:14 |
+
+Full digests of the eight, so that the next pass can compare byte-exactly:
+`rules-4.html` sha256
+`92e049516e7f40ad8c8819d9a36fe114056622e18ad259f09750faac4039f0f2`
+(13 701 bytes), `challenge-4.html` sha256
+`1b214033dfcbbb061b914e29fb81d11701f2ecdcb1e56fb375c577d2d0bedba2`
+(4 818 bytes), `get-involved.html` sha256
+`67caf18bccf355a014acd5a832fb9ad36795bbed58110d0cf12f07928f2c5404`
+(4 210 bytes), `index.html` sha256
+`0636e0ff95b43b6bb752f58755a7478cb484564cc2be11a2e89d8c616b1f6833`
+(8 243 bytes), `schedule-4.html` sha256
+`62275fc7452d4aac874f5604063cd47ae7d0c854c5c453cf474e035000ba805b`
+(3 445 bytes), `challenge-3.html` sha256
+`e02607cc09a3dfeadca82fd486b8306b654b4717fb555598e083863db2278560`
+(5 138 bytes), `challenge-5.html` sha256
+`a9ca222ef9099668c576ca1b81860c3e9cd03548125b511865ef9610b3dfc3ac`
+(1 547 bytes) and `leaderboard-4.html` sha256
+`f743cd55de50333510240b768572dd219ef0bac34a6a0375fceec24da25361bd`
+(11 453 bytes).
+
+**`rules-4.html`: none of the passages this document quotes from the page
+has moved.** Each quoted passage, and each figure §2.2.1 and §2.2.2
+paraphrase from it, was searched in the new bytes with the markup removed:
+the six-line resource list with "Any exceptions to the resource list need
+to be approved"; the dedicated-pin paragraph, from "may have from one to
+three dedicated pins" to the configuration-file sentence that builds the
+padframe; the shared-line paragraph and its "less than 5 ohms"; the
+rails, overvoltage and PVT sentences; the ranking sentence; the
+proposal-content list with its absolute-limits item and the
+personal-and-institutional sentence; the public-repository,
+open-source-EDA and AI clauses; the licence; the template, sign-off script
+and data-dump sentences; the mid-design approval sentence; the
+slot-assignment and two-layout-forms passages; the custom-pad and
+slot-sharing sentences; and the ten passages §2.2.5 graded. The published
+ceiling is therefore still one to three dedicated pins, the resource list
+still offers one bias voltage and up to two current sources, and the 1.8 V
+digital and 3.3 V analog supplies are still the ones §2.2.1 recorded. §2.2.1's
+dedicated-pin delta and §7 item 11's two conflicts stand as written.
+
+What the page says now that this document did not record is its review
+list, which §2.2.1's Schedule row paraphrased:
+
+| Review, as published | This document had recorded | On the 2026-12-16 page |
+|---|---|---|
+| Proposal review | week of November 23 | week of November 23 |
+| Schematic design and pre-layout simulation review | week of 2026-12-28 | week of Jan. 4, 2027 |
+| Layout design and post-layout simulation review | week of 2027-02-01 | week of Feb. 8, 2027 |
+| Final design review | week of 2027-02-22 | week of March 8, 2027 |
+
+The page still gives the start date as Monday, November 9, 2026, proposals
+due November 23, 2026 and a 27-week challenge, and its third item ends
+"ending with final design reviews in early March", a clause this document
+had not recorded. The earlier passes pinned digests, not copies, and no
+copy of the earlier bytes was found to diff against: a Wayback Machine
+capture lookup on 2026-12-16 returned none for the page. It is three bytes
+shorter than the page §2.2.2 pinned. So this pass does not say that nothing
+else on it moved. It says that none of the passages this document graded
+moved, and that the one change it found is the one the schedule page itself
+announces.
+
+**`schedule-4.html` states the change as a change.** It now carries a note
+dated December 15, 2026:
+
+> "Schedule change (December 15, 2026):  The schematic design review has
+> moved from the week of December 28 to the week of January 4, 2027, to
+> avoid the New Year's holiday.  The layout design review is now the week of
+> February 8, and the final design review is now the week of March 8.  The
+> tapeout date has not changed."
+
+Its milestone table, as fetched on 2026-12-16:
+
+| Dates | Milestone, as published |
+|---|---|
+| Nov 9, 2026 | Challenge launches |
+| Nov 9–23, 2026 | Write proposals |
+| Nov 23, 2026 | Proposals due |
+| Week of Nov 23, 2026 | Proposal review |
+| Nov 23, 2026–Jan 4, 2027 | Schematic design & pre-layout verification |
+| Week of Jan 4, 2027 | Schematic design review |
+| Jan 4–Feb 8, 2027 | Layout & post-layout verification |
+| Week of Feb 8, 2027 | Layout design review; slot assignments |
+| Feb 8–Mar 8, 2027 | Slot integration |
+| Week of Mar 8, 2027 | Final design review |
+| Mar 8–May 19, 2027 | Chip top-level integration |
+| May 19, 2027 | Chip Foundry tapeout |
+
+Against §2.2.5's table of the same twelve milestones, the first four rows
+and the last are identical, and the seven between them differ only in their
+dates. The schematic design review moved one week later, the layout design
+review one week later and the final design review two weeks later. The
+tapeout sentence §2.2.5 quoted, which attributes May 19, 2027 to the Chip
+Foundry shuttle schedule, and the post-tapeout sentence beside it are both
+still on the page, and no testing date is published.
+
+**`challenge-4.html` carries the same three dates.** Its banner reads "In
+Progress · Schematic Design", its status sentence places the schematic design
+review "in the week of January 4, 2027", and its "At a glance" table gives
+"Week of January 4, 2027", "Week of March 8, 2027" and "May 19, 2027" for the
+schematic design review, the final design review and tapeout. The harness
+paragraph §2.2.6 quotes in full and the "Timeline" card's "Milestone
+schedule from proposals through design reviews and Chip Foundry tapeout" are
+both still on the page, so the Sky130 harness repository, slot sizes and
+I/O configuration are still to be "posted here when available".
+
+**`leaderboard-4.html` moved one date and not the other.** Its list is as
+§2.2.7 recorded: "These are the 44 proposals accepted for Challenge #4,
+listed alphabetically by designer.", 44 rows, each "Schematic design" and
+each with "(repository link coming soon)" for its repository, six circuit
+types naming an ADC. Its second sentence now reads "All are in the schematic
+design phase, with the schematic design review in the week of January 4,
+2027." It still says "slot assignments will be made at the layout design
+review in the week of February 1, 2027", where the rules, schedule and
+landing pages now say February 8.
+
+**What the pages say now that bears on this block.**
+
+- **Where this design stands on 2026-12-16.** Inside the "Schematic design &
+  pre-layout verification" window, which now closes January 4, 2027, and 19
+  days before the schematic design review's week. §4's "Post-layout PVT
+  simulation, full ADC" is UNMET and "DRC/LVS-clean GDS, full ADC, in-repo"
+  is PARTIAL, as on 2026-12-06. The page places "Layout & post-layout
+  verification" in the window that opens January 4, 2027. That is a date set
+  against verdicts §4 already carries, not a new verdict, and the later
+  dates change when the reviews happen and not what §4 records.
+- **What moves for the two operator decisions, and what does not.** For the
+  pad decision (§7 item 11, #836), the rules page still makes slot
+  assignments "directly after the layout design review at the latest", and
+  that review is now the week of February 8, 2027, one week later than
+  §2.2.5 recorded. The ceiling the overrun is measured against is unchanged
+  at one to three dedicated pins, and the decision is unchanged. For
+  submission (§2.2.2's last row), the rules page still gives proposals due
+  November 23, 2026 and `challenge-4.html` still says "The proposal period
+  is closed."; nothing moved.
+- **State of the other challenges**, none of it bearing on this block's
+  figures: Challenge #3 "taped out on December 15, 2026" with "16 projects
+  on the harness chip", where §2.2.7 recorded a layout freeze on December 13
+  and tapeout on December 14; Challenge #5 "tentatively launching January
+  11, 2027, with proposals due January 25, 2027", where §2.2.7 recorded
+  January 4 and January 18; Challenge #6 still "Expected launch: June 21,
+  2027 (estimate)" on its own page. `challenge-3.html` is now a tapeout page.
+  The two sentences §2.2.6 and §2.2.7 quoted from it, that Challenge #3
+  "follows the same structure as Challenge #2" and that "The proposal periods
+  for Challenge #3 and Challenge #4 (Sky130) are closed", are no longer on
+  it. It now names the GF180MCU harness repository on branch
+  `tapeout_dec_2026`.
+- **Two inconsistencies on the organiser's own site, recorded and not
+  resolved.** `get-involved.html` still closes its proposal section with
+  "Challenge #4, currently accepting proposals", as §2.2.7 recorded, while
+  `challenge-4.html` says the period is closed; the proposal-content list
+  §2.2.3 grades is unchanged on that page. And `leaderboard-4.html` dates
+  the layout design review to the week of February 1, 2027 while the rules,
+  schedule and landing pages date it to the week of February 8.
+- **The harness repositories.** Read with `git ls-remote` on 2026-12-16 at
+  20:12Z: `sky130_ocd_chipalooza` `main` at `408929052ca2`, the commit
+  §2.2.6 read; `sg13cmos5l_ocd_chipalooza` `tapeout_nov_2026` at
+  `2ef5a86964b4`, also the commit §2.2.6 read; and `gf180mcu_ocd_chipalooza`
+  `main` at `521f53d8e8cb`, the commit item 24's 2026-12-14 read recorded.
+  `gf180mcu_ocd_chipalooza` also has a `tapeout_dec_2026` branch at
+  `ff49afe5477c`, the branch `challenge-3.html` now names; none of its files
+  was re-read. The Sky130 slot wrapper, pad map and supply wiring are
+  therefore still unpublished, and §2.2.6's "What this pass does not
+  establish" stands.
+- **Pages not fetched.** Seven more are one link away, each a page of
+  Challenge #2 or #3: the six §2.2.7 named and `projects-3.html`, which the
+  rewritten `challenge-3.html` links. None was fetched, for the reason
+  §2.2.7 gives.
+
+**What this pass does not establish.** No §4 verdict moves and no spec row
+is relaxed. Nothing on the eight pages changes a §2.2.1 to §2.2.7 figure
+except the review dates. Those are left where the earlier passes wrote them,
+as dated readings, each with a pointer here; the tables in this subsection
+are the current ones. The Sky130 harness is still unpublished, and the pad
+decision of §7 item 11 remains the operator's (#836).
 
 ### 2.3 What this repo's own port list is, verbatim
 
@@ -6394,6 +6640,13 @@ tracker already owns.
     other pages of the set were republished on 2026-12-05, after the proposal
     period closed. What they say is in §2.2.7, and no §2 figure moves.
 
+    **2026-12-16 re-check.** `rules-4.html` changed for the first time since
+    it published: 13 701 bytes, a new digest and a server `Last-Modified` of
+    2026-12-16 (§2.2.8). Every passage the earlier passes quoted from it is
+    still on the page. What moved is its review list, so this item's
+    findings, the 1–3 dedicated-pin budget and the two conflicts of item 11,
+    stand. Only the review dates are superseded, by §2.2.8's tables.
+
 8. **Whole-ADC (end-to-end) code correctness is not yet demonstrated — a
    campaign exists, found real defects, several are already fixed, and the two
    remaining circuit defects (#267, #269, both issues now closed) await
@@ -7928,6 +8181,16 @@ tracker already owns.
     that requests for exclusive pads may require arbitration. Item 14 tracks
     the proposal’s own work to set numeric resistance limits for the input
     and reference pairs in §2.2.3.
+
+    **Schedule notes for #836 (2026-12-16, §2.2.8).** The rules page, the
+    schedule page and the landing page now place the layout design review,
+    and with it slot assignments, in the week of February 8, 2027, and the
+    final design review in the week of March 8, 2027. The 2026-12-03 note
+    above is superseded on those two dates only. The decision is unchanged:
+    the rules page still says project slots "may have from one to three
+    dedicated pins" and still makes slot assignments "directly after the
+    layout design review at the latest", and the Sky130 harness repository
+    still publishes no slot wrapper, pad map or I/O configuration.
 
     **Harness notes for #836 (2026-12-04, §2.2.6).** The landing page sends
     the reader to the Challenge #2 chip for the harness organisation, and
@@ -10022,6 +10285,20 @@ tracker already owns.
       **PARTIAL**, no §4 verdict moves, no spec row is relaxed, and
       acceptance criterion 3 remains unmet on #103's three remaining items
       ("What #103 waits on now", above).
+    - **Criterion-4 live re-check (2026-12-16) and why no §4 verdict moves.**
+      Re-fetched on 2026-12-16 (§2.2.8), and a third time at 20:38Z with the
+      same result: eight of the thirteen Chipalooza pages in §2.2.7 were
+      republished on 2026-12-16, `rules-4.html` among them, now 13 701
+      bytes, `92e04951`, Wed, 16 Dec 2026 02:26:14 GMT. The other five match
+      their recorded bytes, digests and `Last-Modified`. What moved on the
+      rules page is its review list; §2.2.8 records the fetch and the moved
+      dates. The three harness repository heads are those of the 2026-12-14
+      read, and `gf180mcu_ocd_chipalooza` has a `tapeout_dec_2026` branch
+      that none of its readers has read. Nothing in the grades of §2.2.1 to
+      §2.2.7 changed but the review dates, so §2.2.2's rows are as the
+      2026-12-14 bullet leaves them, no §4 verdict moves, no spec row is
+      relaxed, and acceptance criterion 3 remains unmet on #103's three
+      remaining items.
 
 
 None of the above is treated as blocking the *existence* of this document —
