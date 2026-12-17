@@ -9,8 +9,62 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 
 ## Entries
 
+### 2026-12-17
+
+- **PR #1295**: Bump Repo Skills 0.27.3 -> 0.29.20
+
+### 2026-12-16
+
+- **PR #1294**: docs: record the Chipalooza republish and moved design reviews
+- **PR #1293**: chore(loom): resync installed Loom to v0.20.144
+- **PR #1284**: chore(loom): resync installed Loom to v0.20.136
+
+### 2026-12-15
+
+- **PR #1292**: docs: refresh the proposal's klayout-tools release read
+- **PR #1291**: docs(spec): record DR-031's ratification in its Status line
+- **Issue #1289** (closed): Read the signoff grader warning version from signoff/requirements.txt
+- **PR #1290**: fix: read signoff grader pin from requirements.txt, not a literal
+
+### 2026-12-14
+
+- **PR #1288**: docs: reconcile the proposal with the DR-031 ratification merge
+- **Issue #1285** (closed): Reuse the top-glue schematic parity preflight in its evidence log
+- **PR #1287**: refactor: reuse the top-glue parity preflight as the record's pre-route evidence
+- **PR #1272**: docs(spec): submit DR-031 for two-key ratification
+
+### 2026-12-13
+
+- **PR #1283**: fix: reconcile proposal after DR-026 correction note and guard limits
+- **PR #1282**: docs: compare the graded and current top-level GDS streams
+- **Issue #844** (closed): DR-026: installed-PDK file count (8380) does not reproduce on a second worker (8374); §7 wording nit
+- **PR #1275**: docs(spec): append file-count and §7 wording correction to DR-026
+- **PR #1280**: fix: reconcile proposal census prose and guard currency
+- **Issue #1279** (closed): Run the top-level composition parity gate once per layout record
+- **PR #1281**: refactor: capture top-level parity gate output once per layout run
+- **PR #1273**: chore(loom): resync installed Loom to v0.20.125
+- **PR #1278**: fix: reconcile proposal T1 scorecard and summary-plot facts
+- **PR #1277**: fix: reconcile proposal top-level layout facts and guard currency
+
+### 2026-12-12
+
+- **PR #1276**: fix: reconcile proposal after DR-026 merge and guard marker counts
+- **PR #1274**: fix: correct Section 4 reproduction commands in Challenge 4 proposal
+- **Issue #1050** (closed): spec: DR-026's derived pin rows claim a device-terminal guarantee the bootstrapped sampler may not honour
+
+### 2026-12-11
+
+- **Issue #1197** (closed): Narrow the PDK breakdown-voltage claim in DR-026 and the Challenge 4 proposal
+- **Issue #834** (closed): spec: no absolute maximum ratings exist — Challenge #4's proposal-content list requires "absolute limits"
+- **PR #842**: docs(spec): state PDK-sourced absolute limits in DR-026 and report them in the proposal
+- **PR #1271**: fix: check sim Supersedes chains and update stale proposal citations
+- **PR #1270**: fix: count measured analog corners in the Challenge 4 proposal
+- **PR #1269**: docs: distinguish drawn and simulated CDAC unit capacitance in the proposal
+- **PR #1268**: docs: record the ground-join LVS diagnostic in the Challenge 4 proposal
+
 ### 2026-12-10
 
+- **Issue #1213** (closed): Verify the differential input reference in the embedded comparator AC noise bench
 - **PR #1266**: spec(layout): propose DR-031, top-level LVS graded with the GND/VGND join hint
 
 ### 2026-12-08
@@ -522,21 +576,4 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 - **Issue #688** (closed): Dedupe repeated census checks in check_proposal_citations.py
 - **PR #692**: layout: declare the BOOST_P/BOOST_N n-wells as ERC ties, re-mint ERC record (2 -> 0 findings)
 - **Issue #684** (closed): ERC: 2 n-wells flagged erc.missing_tie by both ties[] entries (no tap on VDD or VPWR)
-
-### 2026-10-17
-
-- **PR #690**: layout: grade n-well ties per rail with the std-cell marker on klt 0.7.0, re-mint sar-adc-top ERC record (28 -> 2 findings)
-- **Issue #685** (closed): ERC: per-rail well selector for the n-well ties[] (24 cross-domain erc.missing_tie flags)
-- **PR #686**: docs(layout): classify the two both-flagged n-wells as BOOST_P/BOOST_N-tied
-- **PR #682**: layout(sar-adc-top): declare n-well ties[] in the ERC supply spec and compute erc.missing_tie
-- **Issue #677** (closed): Item 11: declare ties[] in the top-level ERC supply spec now that klayout-tools#2169 is fixed
-
-### 2026-10-16
-
-- **PR #673**: Bump Repo Skills 0.24.1 -> 0.24.3
-
-### 2026-10-15
-
-- **PR #664**: docs(proposal): record #2722 closure and 2026-10-14 hierarchical-LVS probes
-- **PR #663**: Bump Repo Skills 0.19.5 -> 0.24.1
 
