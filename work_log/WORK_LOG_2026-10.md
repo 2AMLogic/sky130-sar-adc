@@ -2,6 +2,23 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-17
+
+- **PR #690**: layout: grade n-well ties per rail with the std-cell marker on klt 0.7.0, re-mint sar-adc-top ERC record (28 -> 2 findings)
+- **Issue #685** (closed): ERC: per-rail well selector for the n-well ties[] (24 cross-domain erc.missing_tie flags)
+- **PR #686**: docs(layout): classify the two both-flagged n-wells as BOOST_P/BOOST_N-tied
+- **PR #682**: layout(sar-adc-top): declare n-well ties[] in the ERC supply spec and compute erc.missing_tie
+- **Issue #677** (closed): Item 11: declare ties[] in the top-level ERC supply spec now that klayout-tools#2169 is fixed
+
+### 2026-10-16
+
+- **PR #673**: Bump Repo Skills 0.24.1 -> 0.24.3
+
+### 2026-10-15
+
+- **PR #664**: docs(proposal): record #2722 closure and 2026-10-14 hierarchical-LVS probes
+- **PR #663**: Bump Repo Skills 0.19.5 -> 0.24.1
+
 ### 2026-10-14
 
 - **PR #662**: layout(sar-adc-top): re-run hierarchical-LVS probe on newer klt -- GND/VGND merge still the only blocker (#103)
