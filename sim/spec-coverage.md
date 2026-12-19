@@ -169,7 +169,7 @@ followed by the per-bench command in the table below. Each of those commands is 
 - Testbench: `design/sar_adc_top.spice`, `sim/full-conversion-transient/testbench/full_conversion_tb_fragment.spice`
 - Deck note: No deck of its own: the runner reads the full-conversion campaign's committed fragment in place and uses it verbatim except for the two reference source cards, which it re-points to a drive node followed by a three-element network per pad -- the swept r_src (bus-side source impedance) to a bus node, the swept c_bus (bus/decoupling capacitance) from that node to ground, and a fixed 5 Ohm r_sw (the slot switch, the published ceiling) to the die; sim/reference-drive-budget/ with its series resistor split by a capacitance. The assembled circuit body and the klt sim request are committed per record under sim/shared-bus-reference-drive/corners/<record-id>/.
 - Runner: `sim/shared-bus-reference-drive/run_shared_bus_reference_drive.py`
-- Cold start: `python3 sim/shared-bus-reference-drive/run_shared_bus_reference_drive.py --record`
+- Cold start: `python3 sim/shared-bus-reference-drive/run_shared_bus_reference_drive.py --record --backend batch`
 - Documented in: `sim/shared-bus-reference-drive/README.md`
 - Evidence: `sim/shared-bus-reference-drive/records/20261219-213927-64744b17.md`
 

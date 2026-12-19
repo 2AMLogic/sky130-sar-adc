@@ -37,12 +37,12 @@ Then:
 ```
 source sim/env.sh
 python3 sim/shared-bus-reference-drive/run_shared_bus_reference_drive.py --check-env
-python3 sim/shared-bus-reference-drive/run_shared_bus_reference_drive.py --record
+python3 sim/shared-bus-reference-drive/run_shared_bus_reference_drive.py --record --backend batch
 ```
 
 The documented corner-campaign invocation is:
 
-    python3 sim/shared-bus-reference-drive/run_shared_bus_reference_drive.py --record
+    python3 sim/shared-bus-reference-drive/run_shared_bus_reference_drive.py --record --backend batch
 
 Other modes:
 
@@ -51,12 +51,13 @@ Other modes:
 | `--check-env` | resolve the PDK and exit |
 | `--dry-run --workdir DIR` | write the deck + `klt sim` request and stop; no simulation |
 | `--probe` | ONE unit (`tt`/27 °C/1.80 V) through `klt sim --backend local`, at `--probe-c-bus-f` / `--probe-r-src-ohm` (default `c_bus = 0`, `r_src = 195 Ω`, which is #841's `R_ref = 200 Ω` row and is compared against that record row) |
-| `--record` | submit the whole grid and mint an evidence record |
+| `--record` | submit the whole grid (batch backend by default) and mint an evidence record |
 
 `--c-bus-f`, `--r-src-ohm`, `--r-sw-ohm`, `--timeout-s`, `--hosts`,
 `--wait-for-capacity`, `--capacity-retries` and `--backend` override the
 sweep and the submission; `--supersedes` names the prior record of this
-experiment a new one replaces.
+experiment a new one replaces. The grid defaults to `batch` even when
+`KLT_SIM_BACKEND` is unset.
 
 For a reused `--workdir`, the runner fingerprints the deck and request on
 both dry runs and submissions. Matching inputs resume from `report.json`.
@@ -138,10 +139,13 @@ statement that more capacitance tolerates less impedance.
 
 Every corner carries its own control row, and every delta is the code
 difference from **that** row — for the reason `sim/reference-drive-budget/`
-records: the current full-conversion corner record is 100+ LSB off at
-`±0.78·V_REF` at every corner (the near-full-scale common-mode droop DR-021
-proposes to fix), and referencing the ideal code would charge that
-pre-existing defect to the reference drive.
+records. The full-conversion corner record `20261011-112119-188e94c` is
+71–124 LSB off at `-0.78·V_REF` and 112 LSB off at `+0.78·V_REF` across
+the ratified corners (the near-full-scale common-mode droop DR-021 proposes
+to fix). Referencing the ideal code would charge that pre-existing defect
+to the reference drive.
+The cross-check against the full-conversion record compares readable codes
+only when both captures have valid timing for all five inputs.
 
 ### Code movement at a rail
 

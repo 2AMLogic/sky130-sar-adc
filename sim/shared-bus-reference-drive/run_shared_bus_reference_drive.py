@@ -4,7 +4,7 @@
     source sim/env.sh
     python3 sim/shared-bus-reference-drive/run_shared_bus_reference_drive.py --check-env
     python3 sim/shared-bus-reference-drive/run_shared_bus_reference_drive.py --probe
-    python3 sim/shared-bus-reference-drive/run_shared_bus_reference_drive.py --record
+    python3 sim/shared-bus-reference-drive/run_shared_bus_reference_drive.py --record --backend batch
 
 WHAT THIS MEASURES. Whether the `VREFP`/`VREFN` reference can be delivered
 over a shared analog bus -- a switch of at most 5 Ohm (the published ceiling
@@ -49,9 +49,10 @@ convergence measurement. The record lists the excluded ladder pairs.
 
 THE CONTROL IS PER CORNER, NOT THE IDEAL CODE. Every corner carries its own
 ideal-drive row and every delta is the code difference from THAT row, for the
-reason `sim/reference-drive-budget/` records: the full-conversion record is
-100+ LSB off at `+-0.78*V_REF` at every corner (the DR-021 droop), and
-referencing the ideal code would charge that pre-existing defect to the
+reason `sim/reference-drive-budget/` records. The full-conversion record
+`20261011-112119-188e94c` is 71-124 LSB off at `-0.78*V_REF` and 112 LSB
+off at `+0.78*V_REF` across the ratified corners (the DR-021 droop).
+Referencing the ideal code would charge that pre-existing defect to the
 reference drive.
 
 BUDGET TIERS. The control and swept captures must have valid phase timing.
@@ -66,11 +67,11 @@ axis, the record ALSO states what the capacitance changes: which
 rescues, and which it passes that some `c_bus > 0` breaks. A pair the bare
 drive already passes is never counted as a rescue (issue #874's rule).
 
-AN INPUT ALREADY AT A CODE RAIL IS BLIND, AND IS EXCLUDED RATHER THAN
-COUNTED. `+0.78*V_REF` reads full scale in every control row of the committed
-grids; a clipped code reports `0` whatever the reference does. Such cells
-print `pin`, are excluded from every movement count, and the record says it
-bounds nothing on them (issue #841 review).
+CODE MOVEMENT AT A RAIL. `+0.78*V_REF` reads full scale in every control
+row of the committed grids. An unchanged rail code prints `pin` and cannot
+reveal movement farther out of range. An inward departure from either rail
+prints its signed delta and counts toward the tier and first-movement
+summary (issue #841 review).
 
 WHAT THE TESTBENCH DOES NOT MODEL. Two RC networks and a switch resistance,
 the same on both pads: no bond or trace inductance, no other load, no other
@@ -1312,8 +1313,48 @@ def _column_decided_by(corner: dict, c_bus_f: float, tier: float, lsb: int) -> b
         and nxt["max_abs_delta"] <= lsb
 
 
+def ideal_drive_reference(records_dir: Path = rdb.FULL_CONVERSION_RECORDS
+                          ) -> tuple[str, dict[str, list[int] | None]] | None:
+    """Read the full-conversion codes and validate each corner's phase count.
+
+    Its overall verdict also grades code accuracy, so a FAIL can still have
+    valid capture timing. Keep invalid corners as None, distinct from an
+    absent corner, so the comparison can report which captures were skipped.
+    """
+    ref = rdb.full_conversion_captured_codes(records_dir)
+    if ref is None:
+        return None
+    rec_id, codes = ref
+    record = records_dir / f"{rec_id}.md"
+    required = {"corner-id", "12-period phase structure"}
+    col: dict[str, int] | None = None
+    out: dict[str, list[int] | None] = dict.fromkeys(codes)
+    n_inputs = len(tb.measured_conversions())
+    for line in record.read_text().splitlines():
+        if not line.startswith("|"):
+            if col is not None:
+                break
+            continue
+        cells = [c.strip() for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
+        if col is None:
+            if required.issubset(cells):
+                col = {name: i for i, name in enumerate(cells)}
+            continue
+        if len(cells) != len(col) or set(cells[0]) <= set("-: "):
+            continue
+        cid = cells[col["corner-id"]].strip("`")
+        captured = codes.get(cid)
+        out[cid] = None
+        if (cells[col["12-period phase structure"]] == f"{n_inputs}/{n_inputs}"
+                and captured is not None and len(captured) == n_inputs
+                and all(0 <= code <= fc.FULL_SCALE_CODE for code in captured)):
+            out[cid] = captured
+    return rec_id, out
+
+
 def control_vs_ideal_drive_lines(analysis: dict, points: list,
-                                 c_values: list[float]) -> list[str]:
+                                 c_values: list[float], *,
+                                 records_dir: Path = rdb.FULL_CONVERSION_RECORDS) -> list[str]:
     """Compare THIS run's control codes against the committed full-conversion
     record's captured codes at EVERY shared corner.
 
@@ -1322,39 +1363,59 @@ def control_vs_ideal_drive_lines(analysis: dict, points: list,
     this record can carry: a budget here can turn on a single `+1`, so a
     1 LSB disagreement between two runs that should agree exactly is the same
     size as the signal (issue #841 review)."""
-    ref = rdb.full_conversion_captured_codes()
+    ref = ideal_drive_reference(records_dir)
     if ref is None:
         return ["**Cross-check of the control codes not run.** The committed "
                 "full-conversion record's captured-code table could not be read, so this "
                 "record compares its control rows with nothing.", ""]
     rec_id, theirs = ref
     shared, same, diff = 0, 0, []
+    invalid_reference = []
+    invalid_control = []
     for p in points:
         a = analysis[p]
         cid = a["corner_id"]
+        if cid not in theirs:
+            continue
+        reference_codes = theirs[cid]
+        if reference_codes is None:
+            invalid_reference.append(cid)
+            continue
         mine = a["control_codes"] if a["control_complete"] else None
-        if mine is None or cid not in theirs or len(theirs[cid]) != len(mine):
+        if mine is None or len(reference_codes) != len(mine):
+            invalid_control.append(cid)
             continue
         shared += 1
-        if mine == theirs[cid]:
+        if mine == reference_codes:
             same += 1
         else:
-            diff.append((cid, _code_disagreements(mine, theirs[cid]),
-                         max(abs(m - t) for m, t in zip(mine, theirs[cid], strict=True))))
+            diff.append((cid, _code_disagreements(mine, reference_codes),
+                         max(abs(m - t) for m, t in zip(mine, reference_codes, strict=True))))
+    skipped = []
+    if invalid_reference:
+        skipped.append("Skipped invalid ideal-drive reference captures (unreadable codes or "
+                       "incomplete phase timing) at "
+                       + ", ".join(f"`{cid}`" for cid in invalid_reference) + ".")
+    if invalid_control:
+        skipped.append("Skipped invalid shared-bus control captures at "
+                       + ", ".join(f"`{cid}`" for cid in invalid_control) + ".")
     if not shared:
-        return ["**Cross-check of the control codes not run.** No corner is shared with "
+        return ["**Cross-check of the control codes not run.** No valid comparison with "
                 f"`sim/full-conversion-transient/records/{rec_id}.md`'s captured-code "
-                "table, so no comparison is stated."]
+                "table.", *skipped]
+    scope = f"{shared} shared corners" + (" with valid captures" if skipped else "")
     lines = [
         f"**The control codes against the ideal-drive record, at every shared corner.** "
         f"`sim/full-conversion-transient/records/{rec_id}.md` drives the same DUT with "
         f"the same fragment from IDEAL reference sources, so its captured codes and this "
-        f"run's control rows should agree exactly. Over the {shared} shared corners, "
+        f"run's control rows should agree exactly. Over the {scope}, "
         f"**{same} agree on every input** and **{len(diff)} "
         f"do{'es' if len(diff) == 1 else ''} not**"
         + ("." if not diff else ": "
            + "; ".join(f"`{cid}` ({cells})" for cid, cells, _w in diff) + "."),
     ]
+    if skipped:
+        lines += ["", *skipped]
     if diff:
         worst = max(w for _cid, _cells, w in diff)
         # How many (corner, c_bus) columns' 0 LSB budget is decided by a
@@ -1910,10 +1971,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--probe-r-src-ohm", type=float, default=195.0,
                     help="--probe only: the unit's r_src in Ohm (default: 195, the "
                          "c_bus = 0 counterpart of reference-drive-budget's 200 Ohm row)")
-    ap.add_argument("--backend", default=None,
-                    help="klt sim backend (default: klt's own / KLT_SIM_BACKEND). The "
-                         "multi-corner grid goes to the batch fleet; it is never looped "
-                         "locally.")
+    ap.add_argument("--backend", default="batch",
+                    help="klt sim backend (default: batch for the multi-corner grid). "
+                         "The single-unit probe uses local explicitly.")
     ap.add_argument("--workdir", type=Path, default=None)
     ap.add_argument("--timeout-s", type=float, default=DEFAULT_TIMEOUT_S,
                     help="options.timeout_s, the per-UNIT limit (default: "

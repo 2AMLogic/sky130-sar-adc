@@ -366,8 +366,22 @@ class TestResume(unittest.TestCase):
 
     def dry_run(self, r_values):
         with mock.patch.object(m, "ratified_points", return_value=self.points):
-            return m.main(["--dry-run", "--workdir", str(self.workdir), "--backend", "batch",
+            return m.main(["--dry-run", "--workdir", str(self.workdir),
                            "--c-bus-f", "0", "--r-src-ohm", r_values])
+
+    def test_grid_defaults_to_batch_without_environment_configuration(self):
+        with mock.patch.dict(os.environ), redirect_stdout(StringIO()):
+            os.environ.pop("KLT_SIM_BACKEND", None)
+            self.assertEqual(self.dry_run("0,45"), 0)
+            request = self.workdir / "grid" / "request.json"
+            self.assertEqual(json.loads(request.read_text())["backend"], "batch")
+            with mock.patch.object(m, "ratified_points", return_value=self.points), \
+                    mock.patch.object(m, "write_record"):
+                self.assertEqual(m.main(["--record", "--workdir", str(self.workdir),
+                                         "--c-bus-f", "0", "--r-src-ohm", "0,45"]), 0)
+        argv = self.runner.call_args.args[0]
+        self.assertEqual(argv[argv.index("--backend") + 1], "batch")
+        self.assertEqual(argv[argv.index("--wait-for-capacity") + 1], "600")
 
     def test_submit_reuses_only_identical_inputs(self):
         first = self.submit_grid()
@@ -1054,6 +1068,41 @@ class TestControlVsIdealDriveSection(unittest.TestCase):
         self.assertIn("**9 agree on every input**", text)
         self.assertIn("**0 do not**", text)
         self.assertNotIn("What that bounds", text)
+
+    def test_invalid_reference_phase_is_excluded_even_with_matching_codes(self):
+        cid = "tt_27c_1.80v"
+        saved = m.rdb.FULL_CONVERSION_RECORDS / "20261011-112119-188e94c.md"
+        original = saved.read_text()
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            (d / "LATEST").write_text("r.md\n")
+            (d / "r.md").write_text(original)
+            _, codes = m.rdb.full_conversion_captured_codes(d)
+            a, points = self._analysis(codes)
+            # All nine saved reference verdicts are FAIL on code accuracy;
+            # their capture timing is valid and all nine must be compared.
+            valid = "\n".join(m.control_vs_ideal_drive_lines(a, points, [0.0], records_dir=d))
+            self.assertIn("**9 agree on every input**", valid)
+            for replacement in ("4/5", "4/4", "n/a"):
+                with self.subTest(phase_count=replacement):
+                    before = f"| `{cid}` | 3/5 | 5/5 |"
+                    self.assertIn(before, original)
+                    (d / "r.md").write_text(original.replace(
+                        before, f"| `{cid}` | 3/5 | {replacement} |", 1))
+                    _, reference = m.ideal_drive_reference(d)
+                    self.assertIsNone(reference[cid])
+                    self.assertEqual(reference["ss_27c_1.80v"], codes["ss_27c_1.80v"])
+                    text = "\n".join(m.control_vs_ideal_drive_lines(a, points, [0.0], records_dir=d))
+                    self.assertIn("Over the 8 shared corners with valid captures", text)
+                    self.assertIn("**8 agree on every input**", text)
+                    self.assertIn("**0 do not**", text)
+                    self.assertIn("Skipped invalid ideal-drive reference captures", text)
+                    self.assertIn(f"at `{cid}`.", text)
+                    tt = [("tt", 27.0, 1.8)]
+                    no_match = "\n".join(m.control_vs_ideal_drive_lines(a, tt, [0.0], records_dir=d))
+                    self.assertIn("No valid comparison", no_match)
+                    self.assertIn("Skipped invalid ideal-drive reference captures", no_match)
+                    self.assertNotIn("agree on every input", no_match)
 
     def test_the_section_marks_the_control_current_and_names_the_record(self):
         a, points = self._analysis({})
