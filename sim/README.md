@@ -56,7 +56,8 @@ Divergences from those sources, each deliberate:
 ## Batch campaign submits go through one helper (issue #865)
 
 A campaign whose corner grid is a `klt sim` request (`top-plate-cpar`,
-`reference-drive-budget`, `input-drive-budget`, `digital-partition`) builds its
+`reference-drive-budget`, `shared-bus-reference-drive`, `input-drive-budget`,
+`digital-partition`) builds its
 own deck and request and decodes its own measurements — but the step in
 between is **`sim/harness/klt_sim.py`**, not a per-campaign copy:
 
@@ -472,6 +473,21 @@ corner evidence rather than substituting for it, per each record's own
   `R_ref = 0` control row, never to the ideal code. Own runner
   (`run_reference_drive_budget.py`); see its README for what the testbench
   does not model.
+- **`sim/shared-bus-reference-drive/`** — whether `VREFP`/`VREFN` can be
+  delivered over a shared analog bus without moving the captured codes
+  (issue #836): the same whole-`design/sar_adc_top.spice` deck as
+  `reference-drive-budget` above, with each reference pad driven through a
+  fixed 5 Ω switch (the published ceiling), a swept bus capacitance
+  `c_bus` and a swept bus-side source impedance `r_src`, both carried as
+  `corners.params` axes beside the supply. The `c_bus = 0` column re-measures
+  that campaign's series sweep within the same request, and the grid stops
+  where `r_src * c_bus` exceeds one fifth of the deck's discarded start-up
+  conversion, so every swept bus is in periodic steady state by the first
+  measured conversion. Every error is referenced to that corner's own
+  ideal-drive control row; the record also grades what the capacitance
+  changes against the bare series drive, never counting a pair the bare
+  drive already passes as rescued (issue #874's rule). Own runner
+  (`run_shared_bus_reference_drive.py`); see its README.
 - **`sim/input-drive-budget/`** — how much series source resistance the
   `VINP`/`VINN` signal-input pads tolerate while the sampling front end still
   acquires a new full-scale differential input inside the acquisition window
