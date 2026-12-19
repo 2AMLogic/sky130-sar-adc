@@ -580,25 +580,23 @@ def column_budget(corner: dict, c_bus_f: float, tier: float) -> dict | None:
     control stays within `tier`.
 
     None when the corner's control is unusable or the column is empty. The
-    same selection rule as `sim/reference-drive-budget/`'s `find_budget()`
-    (the shared `harness.klt_sim.budget_row()` rule, issue #939): the LAST
-    passing row in ascending order, right-censored when that is the column's
-    top rung, and `monotone` False when a row below the budget fails. A dict
-    with `r_src_ohm` None means no swept row of the column passes."""
+    largest verified pass is right-censored at the column's top rung.
+    A measured failure below that pass makes the result non-monotone.
+    Unknown rungs are tracked separately, including when no pass is verified.
+    """
     col = column_rows(corner, c_bus_f)
     if not col or not corner["control_complete"]:
         return None
-    ok = [r for r in col if _passes(r, tier)]
-    if not ok:
-        return {"r_src_ohm": None, "censored": False, "monotone": True,
-                "top_ohm": col[-1]["r_src_ohm"]}
-    best = ok[-1]
-    first_fail = next((r for r in col if not _passes(r, tier)), None)
+    highest = max((r["r_src_ohm"] for r in col if _passes(r, tier)), default=None)
+    top = col[-1]["r_src_ohm"]
     return {
-        "r_src_ohm": best["r_src_ohm"],
-        "censored": best is col[-1],
-        "monotone": first_fail is None or first_fail["r_src_ohm"] > best["r_src_ohm"],
-        "top_ohm": col[-1]["r_src_ohm"],
+        "r_src_ohm": highest,
+        "censored": highest == top,
+        "monotone": highest is None or not any(
+            r["r_src_ohm"] < highest and r["max_abs_delta"] is not None and not _passes(r, tier)
+            for r in col),
+        "top_ohm": top,
+        "unknown_rungs": {r["r_src_ohm"] for r in col if r["max_abs_delta"] is None},
     }
 
 
@@ -607,28 +605,31 @@ def worst_corner_budget(analysis: dict, points: list, c_bus_f: float, tier: floa
     """Largest swept rung that passes at every corner with a usable control.
 
     None when there is no usable corner or the column was not swept.
-    `r_src_ohm` is None when the intersection is empty. A lower rung outside
-    the joint passing set makes the result non-monotone. `set_by` lists the
-    corners without a pass at the next swept rung (the first rung when the
-    intersection is empty). At the sweep limit there is no next rung.
+    `r_src_ohm` is None when the intersection is empty. A measured failure
+    below a joint pass makes the result non-monotone. `set_by` lists the
+    corners with a measured failure at the next swept rung (the first rung
+    when the intersection is empty). At the sweep limit there is no next rung.
     `failed_rungs` have a measured tier failure at one or more corners;
     `unknown_rungs` have neither a joint pass nor a measured failure.
     """
     passing_by_corner = {}
     swept_rungs = set()
-    failed_rungs = set()
+    failed_by_corner = {}
     for p in usable_points(analysis, points):
         corner = analysis[p]
         rows = column_rows(corner, c_bus_f)
         swept_rungs.update(row["r_src_ohm"] for row in rows)
-        failed_rungs.update(row["r_src_ohm"] for row in rows
-                            if row["max_abs_delta"] is not None and not _passes(row, tier))
+        failed_by_corner[corner["corner_id"]] = {
+            row["r_src_ohm"] for row in rows
+            if row["max_abs_delta"] is not None and not _passes(row, tier)
+        }
         passing_by_corner[corner["corner_id"]] = {
             row["r_src_ohm"] for row in rows if _passes(row, tier)
         }
     if not swept_rungs:
         return None
     joint_passes = set.intersection(*passing_by_corner.values())
+    failed_rungs = set.union(*failed_by_corner.values())
     highest = max(joint_passes, default=None)
     top = max(swept_rungs)
     next_rung = min((r for r in swept_rungs if highest is None or r > highest),
@@ -636,24 +637,23 @@ def worst_corner_budget(analysis: dict, points: list, c_bus_f: float, tier: floa
     return {
         "r_src_ohm": highest,
         "censored": highest == top,
-        "monotone": highest is None or all(r >= highest for r in swept_rungs - joint_passes),
+        "monotone": highest is None or all(r >= highest for r in failed_rungs),
         "top_ohm": top,
         "failed_rungs": failed_rungs,
         "unknown_rungs": swept_rungs - joint_passes - failed_rungs,
-        "set_by": [cid for cid, passes in passing_by_corner.items()
-                   if next_rung is not None and next_rung not in passes],
+        "set_by": [cid for cid, failures in failed_by_corner.items() if next_rung in failures],
     }
 
 
-def first_movers(rows: list[dict], pinned: list[int]) -> dict | None:
-    """The lowest `r_src` of `rows` at which ANY non-pinned input's captured
-    code differs from the control, and which inputs move there -- None when
-    no readable row moves one. `rows` are ascending in `r_src`."""
-    pin = set(pinned)
+def first_movers(rows: list[dict]) -> dict | None:
+    """The first rung with a verified code change, including inward rail movement.
+
+    `rows` are ascending in `r_src`.
+    """
     for row in rows:
         if row.get("deltas") is None or row.get("is_control"):
             continue
-        movers = [i for i, d in enumerate(row["deltas"]) if i not in pin and d != 0]
+        movers = [i for i, d in enumerate(row["deltas"]) if d != 0]
         if movers:
             return {"r_src_ohm": row["r_src_ohm"], "inputs": movers}
     return None
@@ -700,10 +700,9 @@ def analyze(units: dict[tuple, BusUnit], points: list[tuple[str, float, float]],
             "control_complete": bool(ctl["complete"]),
             "control_codes": ctl["codes"],
             "pinned_inputs": pinned,
-            # The budget-setting input of the BARE series drive (the c_bus = 0
-            # column), read off the sweep rather than asserted.
+            # The earliest observed code movement on the bare series drive.
             "first_mover_series": first_movers(
-                column_rows({"rows_by_point": rows_by_point}, CONTROL_C_BUS_F), pinned),
+                column_rows({"rows_by_point": rows_by_point}, CONTROL_C_BUS_F)),
             "control_ideal_match": (
                 ctl["codes"] == ideal_codes() if ctl["complete"] else None),
             "complete": all(r["complete"] for r in rows),
@@ -728,10 +727,13 @@ def capacitance_effect(analysis: dict, points: list, c_values: list[float],
     rule `sim/vcm-drive-budget/` records (issue #874). Pairs whose bare row
     is unreadable are counted in `unreadable` and graded neither way.
     `comparable` counts individual bare/capacitive comparisons in which both
-    rows are readable."""
+    rows are readable. `reversal` marks a pass/fail/pass or fail/pass/fail
+    sequence at increasing measured capacitances for a readable bare pair.
+    """
     failing, passing, rescued, broken, unreadable = [], [], [], [], []
     comparable = 0
-    positive_caps = [c for c in c_values if c > 0]
+    reversal = False
+    positive_caps = sorted(c for c in c_values if c > 0)
     for p in usable_points(analysis, points):
         a = analysis[p]
         for r in r_values:
@@ -739,22 +741,26 @@ def capacitance_effect(analysis: dict, points: list, c_values: list[float],
             if bare is None or bare["max_abs_delta"] is None:
                 unreadable.append((a["corner_id"], r))
                 continue
-            readable = {c: row for c in positive_caps
-                        if (row := row_at(a, c, r)) is not None
-                        and row["max_abs_delta"] is not None}
-            comparable += len(readable)
-            if not _passes(bare, tier):
-                failing.append((a["corner_id"], r))
-                with_c = [c for c, row in readable.items() if _passes(row, tier)]
-                if with_c:
-                    rescued.append((a["corner_id"], r, min(with_c)))
-            else:
+            cap_passes = {
+                c: _passes(row, tier) for c in positive_caps
+                if (row := row_at(a, c, r)) is not None and row["max_abs_delta"] is not None
+            }
+            comparable += len(cap_passes)
+            bare_passes = _passes(bare, tier)
+            grades = [bare_passes, *cap_passes.values()]
+            reversal = reversal or sum(before != after for before, after in zip(grades, grades[1:])) >= 2
+            changed_caps = [c for c, passes in cap_passes.items() if passes != bare_passes]
+            if bare_passes:
                 passing.append((a["corner_id"], r))
-                with_c = [c for c, row in readable.items() if not _passes(row, tier)]
-                if with_c:
-                    broken.append((a["corner_id"], r, with_c))
+                if changed_caps:
+                    broken.append((a["corner_id"], r, changed_caps))
+            else:
+                failing.append((a["corner_id"], r))
+                if changed_caps:
+                    rescued.append((a["corner_id"], r, changed_caps[0]))
     return {"failing": failing, "rescued": rescued, "passing": passing,
-            "broken": broken, "unreadable": unreadable, "comparable": comparable}
+            "broken": broken, "unreadable": unreadable, "comparable": comparable,
+            "reversal": reversal}
 
 
 # --------------------------------------------------------------------------
@@ -895,12 +901,14 @@ def _budget_cell(b: dict | None) -> str:
     if b is None:
         return "n/a"
     if b["r_src_ohm"] is None:
-        return "none passes"
+        return "unknown" if b["unknown_rungs"] else "none passes"
     cell = f"{_ohm(b['r_src_ohm'])} Ohm"
     if b["censored"]:
         cell += " (right-censored)"
     if not b["monotone"]:
         cell += " (non-monotone)"
+    if b["unknown_rungs"]:
+        cell += " (unknown rungs)"
     return cell
 
 
@@ -947,10 +955,11 @@ def budget_tables(analysis: dict, points: list, c_values: list[float],
             f"Largest `r_src` per swept `c_bus` whose captured codes move from that "
             f"corner's own control by at most {tier:g} LSB. Every swept row carries "
             f"`r_sw = {_ohm(r_sw_ohm)} Ohm`. `right-censored`: the budget equals the "
-            "column's top rung; `non-monotone`: a lower rung lacks a verified pass; "
-            "`none passes`: no swept "
-            "`r_src` of the column is inside the tier; `n/a`: the corner's control is "
-            "unusable or the column was not swept.",
+            "column's top rung. `Non-monotone` marks a measured failure below a pass. "
+            "`None passes` means every swept rung failed. `Unknown` means no pass was "
+            "verified and some captures were missing or invalid. A verified passing "
+            "rung can also have `unknown rungs` elsewhere in the column. `n/a` means "
+            "the corner's control was unusable or the column was outside the grid.",
             "",
             "| corner | control usable | "
             + " | ".join(f"`c_bus = {_farad(c)}`" for c in c_values) + " |",
@@ -987,6 +996,8 @@ def worst_corner_table(analysis: dict, points: list, c_values: list[float]) -> l
                 limits.append("n/a")
             elif budget["censored"]:
                 limits.append("sweep limit")
+            elif not budget["set_by"]:
+                limits.append("unknown")
             elif len(budget["set_by"]) == n_usable:
                 limits.append("every usable corner")
             else:
@@ -996,10 +1007,12 @@ def worst_corner_table(analysis: dict, points: list, c_values: list[float]) -> l
     lines += [
         "",
         f"The intersection covers {n_usable} of {len(points)} corners with a usable "
-        "control. `set by` lists the corners without a pass at the next swept rung "
-        "above the joint budget (at the first rung if none passes jointly). "
+        "control. `set by` lists the corners with a measured failure at the next "
+        "swept rung above the joint budget (at the first rung if no joint pass was "
+        "verified). A joint rung is unknown when it has neither a joint pass nor "
+        "a measured failure. `None passes` means every rung has a measured failure. "
         "`right-censored` marks a joint pass at the column's grid limit. "
-        "`non-monotone` marks a lower rung without a joint pass.",
+        "`non-monotone` marks a measured failure below a joint pass.",
         "",
     ]
     return lines
@@ -1028,13 +1041,10 @@ def row_table(analysis: dict, points: list) -> list[str]:
         "Grading requires valid phase timing and readable codes in both rows. The "
         "table shows decoded codes and phase verdicts even for ungraded captures.",
         "",
-        "**`pin` is not `+0`.** A delta cell reads `pin` where that corner's CONTROL "
-        f"code for that input is already at a rail of the code space (`0` or full scale "
-        f"`{fc.FULL_SCALE_CODE}`): the captured code cannot move further out, so the "
-        "cell cannot register a reference-drive effect in that direction and is excluded "
-        "from every movement count in this record rather than being carried as a "
-        "measured zero. A pinned input that moves INWARD still prints its signed delta, "
-        "and `max abs delta` still counts it -- the marker hides nothing that moved.",
+        "A delta cell reads `pin` if the capture and its control share the same "
+        f"rail code (`0` or full scale `{fc.FULL_SCALE_CODE}`). The rail obscures "
+        "outward movement. An inward departure appears as a signed delta and "
+        "contributes to `max abs delta` and the movement summary.",
         "",
         "| corner | row | `c_bus` | `r_src` (Ohm) | `r_sw` (Ohm) | `tau` (ns) | codes | "
         "delta vs control | max abs delta (LSB) | phase structure | avg i(VREFP) (uA) | "
@@ -1113,9 +1123,12 @@ def capacitance_effect_lines(analysis: dict, points: list, c_values: list[float]
                 + "; ".join(f"`{cid}` at `{_ohm(r)}` Ohm by "
                             + ", ".join(f"`{_farad(c)}`" for c in cs)
                             for cid, r, cs in e["broken"])
-                + " -- the effect is not monotone in `c_bus` on this grid.",
+                + ".",
                 "",
             ]
+        if e["reversal"]:
+            lines += [f"**{tier:g} LSB tier.** A readable pair changes grade twice as "
+                      "capacitance increases, so the effect is not monotone in `c_bus`.", ""]
     return lines
 
 
@@ -1413,11 +1426,18 @@ def _every_corner_summary(analysis: dict, points: list, c_values: list[float]) -
         if not budgets:
             continue
         prefix = f"- {tier:g} LSB tier, at {scope}: "
-        empty = [c for c, w in budgets.items() if w["r_src_ohm"] is None]
+        empty = [c for c, w in budgets.items()
+                 if w["r_src_ohm"] is None and not w["unknown_rungs"]]
+        no_verified_pass = [c for c, w in budgets.items()
+                            if w["r_src_ohm"] is None and w["unknown_rungs"]]
         passing = {c: w for c, w in budgets.items() if w["r_src_ohm"] is not None}
         if empty:
             out.append(prefix + "no swept `r_src` passes jointly at "
                        + ", ".join(f"`{_farad(c)}`" for c in empty) + ".")
+        if no_verified_pass:
+            out.append(prefix + "no joint pass was verified at "
+                       + ", ".join(f"`{_farad(c)}`" for c in no_verified_pass)
+                       + " and one or more rungs are unknown.")
         # A lack of a joint pass is not a measured failure. Identify common
         # rungs where either column's joint outcome is unknown.
         bare_budget = budgets.get(CONTROL_C_BUS_F)
@@ -1493,10 +1513,14 @@ def _every_corner_summary(analysis: dict, points: list, c_values: list[float]) -
                              "a limit beyond that rung. ")
         gap_columns = [c for c, w in passing.items() if not w["monotone"]]
         if gap_columns:
-            text += ("Lower rungs lack a joint pass at "
+            text += ("Measured failures occur below a joint pass at "
                      + ", ".join(f"`{_farad(c)}`" for c in gap_columns) + ". ")
-        limits = [w["set_by"] for w in passing.values() if w["set_by"]]
-        if limits:
+        incomplete = [c for c, w in passing.items() if w["unknown_rungs"]]
+        if incomplete:
+            text += ("Some swept rungs have unknown joint outcomes at "
+                     + ", ".join(f"`{_farad(c)}`" for c in incomplete) + ". ")
+        limits = [w["set_by"] for w in passing.values() if not w["censored"]]
+        if limits and all(limits):
             binding = [cid for cid in limits[0] if all(cid in cs for cs in limits)]
             if binding:
                 text += ("Corners limiting the next rung in each uncensored column "
@@ -1584,8 +1608,7 @@ def interpretation_lines(analysis: dict, points: list, c_values: list[float],
                    "series drive, and breaks no pair that drive passes")
     elif any_rescued:
         verdict = ("bus capacitance EXTENDS the source-impedance tolerance beyond the bare "
-                   "series drive at some pairs and BREAKS others it passes -- the effect "
-                   "is not monotone in `c_bus` on this grid")
+                   "series drive at some pairs and BREAKS others it passes")
     elif any_broken:
         verdict = ("bus capacitance DOES NOT EXTEND the source-impedance tolerance beyond "
                    "the bare series drive in the readable comparisons, and BREAKS some pair "
@@ -1593,9 +1616,12 @@ def interpretation_lines(analysis: dict, points: list, c_values: list[float],
     else:
         verdict = ("bus capacitance NEITHER EXTENDS NOR BREAKS the source-impedance "
                    "tolerance in the readable comparisons")
+    reversal = (" At least one measured pair changes grade twice as capacitance increases, "
+                "so the effect is not monotone in `c_bus`."
+                if any(e["reversal"] for e in effects.values()) else "")
     lines += [
         f"- For this input sequence and conversion rate, {verdict}. The comparison "
-        "uses readable bare and capacitive captures and the inputs that can register movement.",
+        "uses readable bare and capacitive captures." + reversal,
         "",
         "**This says nothing about a shared analog bus.** The testbench models two RC "
         "networks and a switch resistance. It does not model the other loading such a "
@@ -1612,7 +1638,6 @@ def interpretation_lines(analysis: dict, points: list, c_values: list[float],
 def pinned_input_limit_lines(analysis: dict, points: list) -> list[str]:
     """The limitation the `pin` cells carry, computed from the rows rather
     than asserted."""
-    n_inputs = len(tb.measured_conversions())
     usable = usable_points(analysis, points)
     counts: dict[int, int] = {}
     for p in usable:
@@ -1627,34 +1652,26 @@ def pinned_input_limit_lines(analysis: dict, points: list) -> list[str]:
             movers[i] = movers.get(i, 0) + 1
     if movers:
         ranked = sorted(movers, key=lambda i: (-movers[i], i))
-        frac = tb.input_fraction(tb.measured_conversions()[ranked[0]])
-        mirror = any(abs(tb.input_fraction(tb.measured_conversions()[i]) + frac) < 1e-9
-                     for i in counts)
         first_line = (
             "On the bare series drive (`c_bus = 0`), at the lowest swept `r_src` where "
-            "any countable code moves, the inputs that move are "
+            "any verified code changes, the inputs that move are "
             + ", ".join(f"{_input_label(i)} at {movers[i]}/{len(usable)} usable corners"
                         for i in ranked)
-            + (" -- the SAME input level as the pinned one with the opposite sign, so "
-               "the half of the near-full-scale behaviour this run can see is the half "
-               "that is not clipped" if mirror else "")
             + ".")
+    elif any(row["deltas"] is not None
+             for p in usable for row in column_rows(analysis[p], CONTROL_C_BUS_F)):
+        first_line = ("The valid bare-drive captures (`c_bus = 0`) show no code changes.")
     else:
-        first_line = ("On the bare series drive (`c_bus = 0`) no corner moved a countable "
-                      "input at any swept `r_src`.")
+        first_line = ("The bare-drive column (`c_bus = 0`) has no valid capture "
+                      "to identify first movement.")
     return [
-        f"- **An input already at a code rail registers nothing, and is excluded rather "
-        f"than counted as `+0`.** "
+        "- **An input already at a code rail can only register inward movement.** "
         + "; ".join(f"{_input_label(i)} sits at a rail of the code space in the control "
                     f"row at {counts[i]}/{len(usable)} usable corners" for i in sorted(counts))
-        + f". Of the {n_inputs} inputs, that leaves {n_inputs - len(counts)} that can "
-        "register movement at every usable corner. Every budget and every movement count "
-        "in this record is therefore a statement about the countable inputs only, and "
-        "this campaign bounds the reference drive's effect on the pinned input(s) NOT AT "
-        "ALL -- the near-full-scale clipping is the pre-existing DR-021 droop, and a "
-        "reference-drive effect that pushed such an input further out of range would be "
-        "invisible here, so the budgets may be optimistic by an amount this run cannot "
-        "measure. " + first_line,
+        + ". The near-full-scale clipping is the pre-existing DR-021 droop. "
+        "The budgets and movement counts include departures from either rail. "
+        "Movement farther out of range is invisible, so the budgets can be optimistic "
+        "by an amount this run cannot measure. " + first_line,
     ]
 
 
@@ -1809,8 +1826,9 @@ def write_record(analysis: dict, points: list, grid: list[GridPoint], r_sw_ohm: 
     )
     lines += [""]
     lines += evidence.footer_lines(RUNNER_REL, supersedes)
+    record_path = evidence.close_record(prov, lines, "Record")
     evidence.write_latest_pointer(EXPERIMENT_DIR, prov.record_id)
-    return evidence.close_record(prov, lines, "Record")
+    return record_path
 
 
 # --------------------------------------------------------------------------

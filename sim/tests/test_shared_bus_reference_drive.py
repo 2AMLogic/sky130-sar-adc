@@ -501,7 +501,8 @@ class TestControlAndColumnBudgets(unittest.TestCase):
         self.assertEqual(m.column_budget(a, 1e-9, 1.0)["r_src_ohm"], 45.0)
         # the c_bus = 0 column is untouched and is right-censored at its top rung
         self.assertEqual(m.column_budget(a, 0.0, 0.0),
-                         {"r_src_ohm": 795.0, "censored": True, "monotone": True, "top_ohm": 795.0})
+                         {"r_src_ohm": 795.0, "censored": True, "monotone": True,
+                          "top_ohm": 795.0, "unknown_rungs": set()})
 
     def test_nothing_passing_is_not_a_budget_of_zero(self):
         a, _ = _single({(1e-9, 0.0): MOVED3, (1e-9, 45.0): MOVED3, (1e-9, 195.0): MOVED3})
@@ -542,7 +543,13 @@ class TestControlAndColumnBudgets(unittest.TestCase):
         self.assertEqual(a["missing"], [(0.0, 45.0)])
         self.assertFalse(a["complete"])
         self.assertEqual(m.column_budget(a, 0.0, 0.0)["r_src_ohm"], 195.0)
-        self.assertFalse(m.column_budget(a, 0.0, 0.0)["monotone"])
+        budget = m.column_budget(a, 0.0, 0.0)
+        self.assertTrue(budget["monotone"])
+        self.assertEqual(budget["unknown_rungs"], {45.0})
+        self.assertEqual(m._budget_cell(budget), "195 Ohm (right-censored) (unknown rungs)")
+        joint = m.worst_corner_budget({points[0]: a}, points, 0.0, 0.0)
+        self.assertTrue(joint["monotone"])
+        self.assertEqual(m._budget_cell(joint), m._budget_cell(budget))
 
     def test_readable_codes_with_bad_phase_timing_do_not_qualify(self):
         point = ("tt", 27.0, 1.8)
@@ -586,8 +593,9 @@ class TestControlAndColumnBudgets(unittest.TestCase):
         self.assertTrue(a["control_complete"])
 
     def test_budget_cell_markers(self):
-        self.assertEqual(m._budget_cell({"r_src_ohm": 45.0, "censored": False, "monotone": True}), "45 Ohm")
-        self.assertEqual(m._budget_cell({"r_src_ohm": 45.0, "censored": True, "monotone": False}),
+        budget = {"r_src_ohm": 45.0, "censored": False, "monotone": True, "unknown_rungs": set()}
+        self.assertEqual(m._budget_cell(budget), "45 Ohm")
+        self.assertEqual(m._budget_cell({**budget, "censored": True, "monotone": False}),
                          "45 Ohm (right-censored) (non-monotone)")
 
 
@@ -630,7 +638,7 @@ class TestWorstCornerBudget(unittest.TestCase):
         self.assertEqual((w["r_src_ohm"], w["set_by"]), (195.0, ["tt_27c_1.80v"]))
         self.assertFalse(w["monotone"])
         self.assertIn("195 Ohm (non-monotone)", "\n".join(m.worst_corner_table(a, points, [0.0])))
-        self.assertIn("Lower rungs lack a joint pass at `0 F`",
+        self.assertIn("Measured failures occur below a joint pass at `0 F`",
                       "\n".join(m._every_corner_summary(a, points, [0.0])))
 
     def test_none_when_any_corner_has_no_passing_row(self):
@@ -712,13 +720,21 @@ class TestPinnedInputs(unittest.TestCase):
         self.assertEqual(cells[PINNED_INDEX], "pin")
         self.assertEqual(cells[:PINNED_INDEX], ["+0"] * PINNED_INDEX)
 
-    def test_a_pinned_input_that_moves_inward_still_prints_its_delta(self):
-        inward = [*BASE[:PINNED_INDEX], BASE[PINNED_INDEX] - 3]
-        a, _ = _single({(0.0, 45.0): inward})
-        row = m.row_at(a, 0.0, 45.0)
-        self.assertEqual(m._delta_cells(row, a["pinned_inputs"]).split(", ")[PINNED_INDEX], "-3")
-        self.assertEqual(row["max_abs_delta"], 3)
-        self.assertFalse(m._passes(row, 0.0))            # and it still counts
+    def test_inward_movement_from_either_rail_sets_the_budget_and_first_mover(self):
+        control = [0, *BASE[1:]]
+        for index, delta in ((0, 3), (PINNED_INDEX, -3)):
+            with self.subTest(index=index):
+                inward = control.copy()
+                inward[index] += delta
+                a, points = _single({None: control, (0.0, 0.0): control, (0.0, 45.0): inward},
+                                    c_values=[0.0], r_values=[0.0, 45.0])
+                row = m.row_at(a, 0.0, 45.0)
+                self.assertEqual(m._delta_cells(row, a["pinned_inputs"]).split(", ")[index], f"{delta:+d}")
+                self.assertEqual(row["max_abs_delta"], 3)
+                self.assertEqual(m.column_budget(a, 0.0, 1.0)["r_src_ohm"], 0.0)
+                self.assertEqual(a["first_mover_series"], {"r_src_ohm": 45.0, "inputs": [index]})
+                text = "\n".join(m.pinned_input_limit_lines({points[0]: a}, points))
+                self.assertIn(f"inputs that move are {m._input_label(index)} at 1/1", text)
 
     def test_series_first_mover_is_read_off_the_bare_column(self):
         a, _ = _single({(0.0, 45.0): MOVED1, (0.0, 195.0): MOVED3})
@@ -726,14 +742,13 @@ class TestPinnedInputs(unittest.TestCase):
         a, _ = _single({(1e-10, 45.0): MOVED1})
         self.assertIsNone(a["first_mover_series"])
 
-    def test_limit_section_names_the_pinned_input_and_refuses_to_bound_it(self):
+    def test_limit_section_names_the_pinned_input_and_describes_blind_direction(self):
         a, points = _single({(0.0, 45.0): MOVED1})
         text = "\n".join(m.pinned_input_limit_lines({points[0]: a}, points))
         self.assertIn("already at a code rail", text)
         self.assertIn("+0.78*V_REF", text)
-        self.assertIn("NOT AT ALL", text)
+        self.assertIn("Movement farther out of range is invisible", text)
         self.assertIn("`-0.78*V_REF` at 1/1 usable corners", text)
-        self.assertIn("opposite sign", text)
 
     def test_no_section_at_all_when_nothing_is_pinned(self):
         ideal = m.ideal_codes()
@@ -745,7 +760,7 @@ class TestPinnedInputs(unittest.TestCase):
     def test_a_sweep_that_never_moves_says_so(self):
         a, points = _single({})
         text = "\n".join(m.pinned_input_limit_lines({points[0]: a}, points))
-        self.assertIn("no corner moved a countable input", text)
+        self.assertIn("valid bare-drive captures (`c_bus = 0`) show no code changes", text)
 
 
 # --------------------------------------------------------------------------
@@ -820,12 +835,23 @@ class TestInterpretation(unittest.TestCase):
         text = "\n".join(m.interpretation_lines({points[0]: both}, points, c_vals, r_vals, 5.0))
         self.assertIn("BREAKS others it passes", text)
         self.assertIn("not monotone in `c_bus`", text)
+        self.assertIn("changes grade twice", "\n".join(
+            m.capacitance_effect_lines({points[0]: both}, points, c_vals, r_vals, None)))
 
-        broken, points = _single({(1e-10, 45.0): MOVED3},
-                                 c_values=tuple(c_vals), r_values=(0.0, 45.0))
-        text = "\n".join(m.interpretation_lines({points[0]: broken}, points, c_vals, [0.0, 45.0], 5.0))
+        c_vals, r_vals = [0.0, 1e-10], [0.0, 45.0]
+        broken, points = _single({(1e-10, 45.0): MOVED3}, c_values=c_vals, r_values=r_vals)
+        text = "\n".join(m.interpretation_lines({points[0]: broken}, points, c_vals, r_vals, 5.0))
         self.assertIn("DOES NOT EXTEND the source-impedance tolerance", text)
         self.assertIn("BREAKS some pair that drive passes", text)
+        self.assertNotIn("not monotone in `c_bus`", text)
+        self.assertNotIn("not monotone in `c_bus`", "\n".join(
+            m.capacitance_effect_lines({points[0]: broken}, points, c_vals, r_vals, None)))
+
+        mixed, points = _single({(0.0, 0.0): MOVED3, (1e-10, 45.0): MOVED3},
+                                c_values=c_vals, r_values=r_vals)
+        text = "\n".join(m.interpretation_lines({points[0]: mixed}, points, c_vals, r_vals, 5.0))
+        self.assertIn("BREAKS others it passes", text)
+        self.assertNotIn("not monotone in `c_bus`", text)
 
 
 # --------------------------------------------------------------------------
@@ -1146,6 +1172,22 @@ class TestWriteRecord(unittest.TestCase):
         self.assertIn("| 1 LSB | 0 | 0 | 45 | 0 | 0 | 117 |", text)
         self.assertNotIn("tier, broken.", text)
 
+    def test_failed_record_write_preserves_latest(self):
+        records = self.tmp / "experiment" / "records"
+        records.mkdir(parents=True)
+        previous = records / "previous.md"
+        previous.write_text("A usable record\n")
+        m.evidence.write_latest_pointer(records.parent, previous.stem)
+        points = [("tt", 27.0, 1.8)]
+        grid = [(0.0, 0.0)]
+        a = _analysis(points, {}, c_values=[0.0], r_values=[0.0])
+        with mock.patch.object(m.evidence, "close_record", side_effect=OSError("disk full")):
+            with self.assertRaisesRegex(OSError, "disk full"):
+                _write_record(a, points, grid, [0.0], [0.0], [], self.tmp)
+        self.assertEqual(m._latest_record(records), previous)
+        self.assertEqual(previous.read_text(), "A usable record\n")
+        self.assertFalse((records / f"{provenance_fixture.RECORD_ID}.md").exists())
+
     def test_the_selected_switch_and_published_ceiling_are_reported_separately(self):
         points = [("tt", 27.0, 1.8)]
         c_values, r_values = [0.0], [0.0]
@@ -1311,6 +1353,31 @@ class TestCurrentReadability(unittest.TestCase):
 # The every-corner map and its summary
 # --------------------------------------------------------------------------
 class TestEveryCornerSummary(unittest.TestCase):
+    def test_no_verified_pass_with_unknown_rungs_is_not_a_failed_column(self):
+        point = ("tt", 27.0, 1.8)
+        points, c_values, r_values = [point], [0.0, 1e-10], [0.0, 45.0]
+        for all_missing in (True, False):
+            with self.subTest(all_missing=all_missing):
+                drop = [(*point, 1e-10, r) for r in (r_values if all_missing else [45.0])]
+                a = _analysis(points, {"tt_27c_1.80v": {(1e-10, 0.0): MOVED3}},
+                              c_values=c_values, r_values=r_values, drop=drop)
+                for tier in m.TIER_LSB:
+                    per_corner = m.column_budget(a[point], 1e-10, tier)
+                    joint = m.worst_corner_budget(a, points, 1e-10, tier)
+                    self.assertIsNone(per_corner["r_src_ohm"])
+                    self.assertEqual(per_corner["unknown_rungs"], {r for *_point, _c, r in drop})
+                    self.assertEqual(joint["unknown_rungs"], per_corner["unknown_rungs"])
+                    self.assertEqual(joint["failed_rungs"], set() if all_missing else {0.0})
+                tables = "\n".join(m.budget_tables(a, points, c_values, 5.0))
+                self.assertEqual(
+                    tables.count("| `tt_27c_1.80v` | yes | 45 Ohm (right-censored) | unknown |"), 2)
+                limit = "unknown" if all_missing else "every usable corner"
+                joint_table = "\n".join(m.worst_corner_table(a, points, c_values))
+                self.assertIn(f"| `100 pF` | unknown | unknown | {limit} | {limit} |", joint_table)
+                text = "\n".join(m._every_corner_summary(a, points, c_values))
+                self.assertIn("no joint pass was verified at `100 pF`", text)
+                self.assertNotIn("no swept `r_src` passes jointly at `100 pF`", text)
+
     def test_names_the_binding_corners_and_says_no_capacitance_raises_the_budget(self):
         points = [("tt", 27.0, 1.8), ("sf", 27.0, 1.8)]
         a = _analysis(points, {"sf_27c_1.80v": {(0.0, 45.0): MOVED1, (1e-10, 45.0): MOVED1}},

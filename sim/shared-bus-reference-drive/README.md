@@ -143,15 +143,13 @@ records: the current full-conversion corner record is 100+ LSB off at
 proposes to fix), and referencing the ideal code would charge that
 pre-existing defect to the reference drive.
 
-### An input already at a code rail is blind, and is excluded rather than counted
+### Code movement at a rail
 
 `+0.78·V_REF` reads `1023` in every control row of the committed grids (the
-same DR-021 droop). A clipped code reports the same `0` delta whatever the
-reference drive does, so those cells print **`pin`**, are excluded from every
-movement count, and the record states that it bounds nothing on them — the
-same `pinned_inputs()` rule and the same `pin` cell renderer as #841. A
-pinned input that moves *inward* still prints its signed delta and still
-counts.
+same DR-021 droop). An unchanged rail code prints **`pin`**. An inward
+departure from either rail prints its signed delta and counts toward both
+the tier budget and the first movement summary. A rail code cannot reveal
+movement farther out of range.
 
 `r_sw = 0` and `r_src = 0` are simulated as ngspice's own zero-resistor
 floor (it rewrites a 0 Ω resistor to 1 × 10⁻¹² Ω with a warning), and
@@ -166,7 +164,11 @@ readable codes and valid BUSY and sampling phase timing. For each swept
 control by at most 0 (**0 LSB tier**) or 1 LSB (**1 LSB tier**). The joint
 budget takes the highest rung in the intersection of the usable corners'
 passing sets. **Right-censored** marks a pass at the column's top rung.
-**Non-monotone** marks a lower rung without a verified pass. The summary
+**Non-monotone** marks a measured failure below a verified pass.
+**None passes** means every swept rung has a measured failure. **Unknown**
+means there is no verified pass and part or all of the column could not be
+graded. A column can also show its highest verified pass alongside unknown
+rungs. The summary
 attributes a change in the joint budget to capacitance only when there is a
 joint pass on one side and a measured tier failure on the other at the
 higher impedance. Missing joint comparisons are reported separately. A
@@ -184,7 +186,9 @@ graded by its **bare series drive** — its `c_bus = 0` row — and then by the
 A pair the bare drive already passes is **never counted as rescued** — the
 rule `sim/vcm-drive-budget/` records (issue #874). The record counts
 comparisons with readable captures on both sides of the pair. With zero
-readable comparisons, the capacitance effect is undetermined. Both sides
+readable comparisons, the capacitance effect is undetermined. The record
+calls the effect non-monotone when the same corner and impedance change
+grade twice as capacitance increases. Both sides
 come from the same request, which records its batch jobs and their reported
 PDKs.
 
@@ -243,8 +247,8 @@ Read this before quoting any number from it.
 - **DC inputs** — five levels, one conversion each, plus a discarded
   start-up conversion. Not a dynamic input and not a Monte Carlo draw.
 - **One conversion rate** — `f_clk = 12 MHz`, `f_s = 1 MS/s`.
-- **Nothing on an input pinned at a code rail** — `+0.78·V_REF` at every
-  corner, so the budgets are a statement about the other four inputs.
+- **Outward movement from a code rail** is invisible. The control at
+  `+0.78·V_REF` is at the upper rail in all nine saved corners.
 - **Neither cross-check is controlled for toolchain.** The
   `reference-drive-budget` record and the full-conversion record were
   produced under their own `open_pdks` commits, and this campaign submits
