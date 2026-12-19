@@ -135,8 +135,8 @@ VREFN_BUS_NODE = "VREFN_BUS"
 
 #: The published ceiling on the slot switch ("less than 5 ohms",
 #: rules-4.html as quoted in the proposal's Section 7 Item 11 route (iii)).
-#: `r_sw` is fixed at this value for every swept row -- the worst switch the
-#: page allows -- and a sweep may not exceed it.
+#: The selected `r_sw` is held fixed across the swept rows and may not exceed
+#: this ceiling.
 MAX_R_SW_OHM = 5.0
 DEFAULT_R_SW_OHM = 5.0
 CONTROL_R_SW_OHM = 0.0
@@ -707,14 +707,6 @@ def analyze(units: dict[tuple, BusUnit], points: list[tuple[str, float, float]],
 # --------------------------------------------------------------------------
 # What the capacitance changes (issue #874: no rescue where nothing failed)
 # --------------------------------------------------------------------------
-def _passes_or_none(row: dict | None, tier: float) -> bool:
-    return row is not None and _passes(row, tier)
-
-
-def _fails_readable(row: dict | None, tier: float) -> bool:
-    return row is not None and row["max_abs_delta"] is not None and not _passes(row, tier)
-
-
 def capacitance_effect(analysis: dict, points: list, c_values: list[float],
                        r_values: list[float], tier: float) -> dict:
     """Grade every (corner, r_src) pair by its BARE series drive (`c_bus = 0`
@@ -727,8 +719,12 @@ def capacitance_effect(analysis: dict, points: list, c_values: list[float],
     pairs some swept `c_bus > 0` fails, with every capacitance that fails. A
     pair the bare drive already passes is never counted as rescued -- the
     rule `sim/vcm-drive-budget/` records (issue #874). Pairs whose bare row
-    is unreadable are counted in `unreadable` and graded neither way."""
+    is unreadable are counted in `unreadable` and graded neither way.
+    `comparable` counts individual bare/capacitive comparisons in which both
+    rows are readable."""
     failing, passing, rescued, broken, unreadable = [], [], [], [], []
+    comparable = 0
+    positive_caps = [c for c in c_values if c > 0]
     for p in usable_points(analysis, points):
         a = analysis[p]
         for r in r_values:
@@ -736,19 +732,22 @@ def capacitance_effect(analysis: dict, points: list, c_values: list[float],
             if bare is None or bare["max_abs_delta"] is None:
                 unreadable.append((a["corner_id"], r))
                 continue
+            readable = {c: row for c in positive_caps
+                        if (row := row_at(a, c, r)) is not None
+                        and row["max_abs_delta"] is not None}
+            comparable += len(readable)
             if not _passes(bare, tier):
                 failing.append((a["corner_id"], r))
-                with_c = [c for c in c_values if c > 0 and _passes_or_none(row_at(a, c, r), tier)]
+                with_c = [c for c, row in readable.items() if _passes(row, tier)]
                 if with_c:
                     rescued.append((a["corner_id"], r, min(with_c)))
             else:
                 passing.append((a["corner_id"], r))
-                with_c = [c for c in c_values
-                          if c > 0 and _fails_readable(row_at(a, c, r), tier)]
+                with_c = [c for c, row in readable.items() if not _passes(row, tier)]
                 if with_c:
                     broken.append((a["corner_id"], r, with_c))
     return {"failing": failing, "rescued": rescued, "passing": passing,
-            "broken": broken, "unreadable": unreadable}
+            "broken": broken, "unreadable": unreadable, "comparable": comparable}
 
 
 # --------------------------------------------------------------------------
@@ -1047,7 +1046,7 @@ def row_table(analysis: dict, points: list) -> list[str]:
 
 
 def capacitance_effect_lines(analysis: dict, points: list, c_values: list[float],
-                             r_values: list[float]) -> list[str]:
+                             r_values: list[float], worker_pdk: str | None) -> list[str]:
     """What the capacitance changes, computed from the rows rather than
     asserted (issue #874: no rescue where nothing was failing)."""
     lines = [
@@ -1057,12 +1056,15 @@ def capacitance_effect_lines(analysis: dict, points: list, c_values: list[float]
         "`c_bus = 0` row, `r_sw + r_src` in series -- and then by the swept `c_bus > 0` "
         "rows at the same `r_src`. A pair the bare drive already passes is never counted "
         "as rescued (`sim/vcm-drive-budget/`'s rule, issue #874); a pair whose bare row "
-        "is unreadable is graded neither way. Both sides of every pair were simulated in "
-        "THIS request, so this is a within-run comparison: same workers, one PDK commit.",
+        "is unreadable is graded neither way. Each counted comparison uses a readable "
+        "bare row and a readable positive-capacitance row. Both rows come from the same "
+        "`klt sim` request. The Run section lists the batch jobs and their reported PDKs."
+        + (f" The workers reported `{worker_pdk}`." if worker_pdk else ""),
         "",
         "| tier | bare drive fails | of those, some `c_bus > 0` passes | bare drive "
-        "passes | of those, some `c_bus > 0` fails | bare row unreadable |",
-        "|---|---|---|---|---|---|",
+        "passes | of those, some `c_bus > 0` fails | bare row unreadable | "
+        "readable bare/capacitive comparisons |",
+        "|---|---|---|---|---|---|---|",
     ]
     effects = {tier: capacitance_effect(analysis, points, c_values, r_values, tier)
                for tier in TIER_LSB}
@@ -1070,7 +1072,8 @@ def capacitance_effect_lines(analysis: dict, points: list, c_values: list[float]
         e = effects[tier]
         lines.append(
             f"| {tier:g} LSB | {len(e['failing'])} | {len(e['rescued'])} | "
-            f"{len(e['passing'])} | {len(e['broken'])} | {len(e['unreadable'])} |")
+            f"{len(e['passing'])} | {len(e['broken'])} | {len(e['unreadable'])} | "
+            f"{e['comparable']} |")
     lines.append("")
     for tier in TIER_LSB:
         e = effects[tier]
@@ -1170,6 +1173,7 @@ def series_drive_crosscheck_lines(analysis: dict, points: list, grid: list[GridP
         ]
     else:
         n_diff = total_shared - total_same
+        worst_current = f"{max(current_diffs) * 1e6:.3f} uA" if current_diffs else "n/a"
         lines += [
             f"Over the {total_shared} shared (corner, `r_src`) rows, **{total_same} agree "
             f"on every input** and **{n_diff} do{'es' if n_diff == 1 else ''} not**"
@@ -1177,7 +1181,7 @@ def series_drive_crosscheck_lines(analysis: dict, points: list, grid: list[GridP
                "input above.") + " Worst absolute difference in `avg i(VREFP)` over the "
             "shared rows with a readable current on both sides (every `r_src = 0` row "
             "of this run has none; see below): "
-            f"**{max(current_diffs, default=0.0) * 1e6:.3f} uA**. That current is the "
+            f"**{worst_current}**. That current is the "
             "SOURCE current, so it is compared in magnitude.",
             "",
         ]
@@ -1387,9 +1391,10 @@ def _every_corner_summary(analysis: dict, points: list, c_values: list[float]) -
         text = prefix + "the largest passing `r_src` is "
         if bare is not None:
             text += f"`{_ohm(bare['r_src_ohm'])}` Ohm with no bus capacitance"
-            text += (" and " if with_c else ". ") + ", ".join(
-                f"`{_ohm(w['r_src_ohm'])}` Ohm at `{_farad(c)}`"
-                for c, w in with_c.items()) + ". "
+            if with_c:
+                text += " and " + ", ".join(f"`{_ohm(w['r_src_ohm'])}` Ohm at `{_farad(c)}`"
+                                           for c, w in with_c.items())
+            text += ". "
         else:
             text += ", ".join(f"`{_ohm(w['r_src_ohm'])}` Ohm at `{_farad(c)}`"
                               for c, w in with_c.items()) + ". "
@@ -1448,10 +1453,9 @@ def interpretation_lines(analysis: dict, points: list, c_values: list[float],
     lines = [
         "## Is the shared-analog-bus reference drive inside the tolerance?",
         "",
-        f"- The switch is fixed at `{_ohm(r_sw_ohm)}` Ohm on each pad -- the published "
-        "ceiling of \"less than 5 ohms\" -- and is not a swept axis. A lower switch is "
-        "simulated only as the `0` Ohm control, which also has `r_src = 0` and "
-        "`c_bus = 0`.",
+        f"- The switch is fixed at `{_ohm(r_sw_ohm)}` Ohm on each pad for every swept row. "
+        f"The published ceiling is `{_ohm(MAX_R_SW_OHM)}` Ohm (\"less than 5 ohms\"). "
+        "The control uses `r_sw = r_src = 0` and `c_bus = 0`.",
         "- No value for the bus capacitance, the decoupling or the other projects' "
         "loading is published. `c_bus` and `r_src` are swept because of that, and no "
         "swept value is a claim about the bus.",
@@ -1471,10 +1475,8 @@ def interpretation_lines(analysis: dict, points: list, c_values: list[float],
             "states nothing about the shared-analog-bus reference drive.",
             "",
         ]
-    series_r = sorted({r for c, r in swept_grid(c_values, r_values) if c == CONTROL_C_BUS_F})
     effects = {tier: capacitance_effect(analysis, points, c_values, r_values, tier)
                for tier in TIER_LSB}
-    graded = sum(len(e["failing"]) + len(e["passing"]) for e in effects.values())
     lines.append("**What bus capacitance changes.** Each (corner, `r_src`) pair is graded "
                  "by its bare series drive (`c_bus = 0`) and then by the swept "
                  "`c_bus > 0` rows at the same `r_src` (the table is in the section "
@@ -1484,23 +1486,22 @@ def interpretation_lines(analysis: dict, points: list, c_values: list[float],
     for tier in TIER_LSB:
         e = effects[tier]
         n_bare = len(e["failing"]) + len(e["passing"])
-        if n_bare == 0:
+        if e["comparable"] == 0:
             verdicts.append(
-                f"- {tier:g} LSB tier: no (corner, `r_src`) pair has a readable bare "
-                "row, so nothing is stated.")
+                f"- {tier:g} LSB tier: the effect of bus capacitance is undetermined "
+                "because there are no readable bare/capacitive comparisons.")
             continue
         if not e["failing"]:
-            verdicts.append(
-                f"- {tier:g} LSB tier: the bare series drive passes at all {n_bare} "
-                f"readable (corner, `r_src`) pairs, so there is nothing for bus "
-                "capacitance to extend"
-                + (f"; {len(e['broken'])} of them FAIL at some swept `c_bus > 0`, so "
-                   "on this grid the capacitance only makes things worse."
-                   if e["broken"] else
-                   f" and none of them fails at any swept `c_bus > 0`. The tolerance is "
-                   f"right-censored at `{_ohm(series_r[-1])}` Ohm of `r_src`; a "
-                   "decoupling verdict is not counted where nothing was failing "
-                   "(issue #874)."))
+            text = (f"- {tier:g} LSB tier: the bare series drive passes at all {n_bare} "
+                    "readable (corner, `r_src`) pairs, so there is nothing for bus "
+                    "capacitance to extend (issue #874). "
+                    f"Of those pairs, {len(e['broken'])} fail at some readable "
+                    "`c_bus > 0` row.")
+            bare_budget = worst_corner_budget(analysis, points, CONTROL_C_BUS_F, tier)
+            if bare_budget is not None and bare_budget["censored"]:
+                text += (" The joint bare-drive budget is right-censored at "
+                         f"`{_ohm(bare_budget['r_src_ohm'])}` Ohm of `r_src`.")
+            verdicts.append(text)
             continue
         text = (f"- {tier:g} LSB tier: of the {len(e['failing'])} readable (corner, "
                 f"`r_src`) pairs the bare series drive FAILS, **{len(e['rescued'])}** "
@@ -1516,12 +1517,7 @@ def interpretation_lines(analysis: dict, points: list, c_values: list[float],
 
     any_rescued = any(e["rescued"] for e in effects.values())
     any_broken = any(e["broken"] for e in effects.values())
-    if graded == 0:
-        lines += [
-            "**Not readable.** No (corner, `r_src`) pair has a readable bare row, so "
-            "this record states nothing about what bus capacitance changes.",
-            "",
-        ]
+    if not any(e["comparable"] for e in effects.values()):
         return lines
     if any_rescued and not any_broken:
         verdict = ("bus capacitance EXTENDS the source-impedance tolerance beyond the bare "
@@ -1532,15 +1528,14 @@ def interpretation_lines(analysis: dict, points: list, c_values: list[float],
                    "is not monotone in `c_bus` on this grid")
     elif any_broken:
         verdict = ("bus capacitance DOES NOT EXTEND the source-impedance tolerance beyond "
-                   "the bare series drive anywhere on this grid, and BREAKS some pair "
+                   "the bare series drive in the readable comparisons, and BREAKS some pair "
                    "that drive passes")
     else:
         verdict = ("bus capacitance NEITHER EXTENDS NOR BREAKS the source-impedance "
-                   "tolerance on this grid: over the swept capacitances the tolerance is "
-                   "what the series drive `r_sw + r_src` gives")
+                   "tolerance in the readable comparisons")
     lines += [
         f"- For this input sequence and conversion rate, {verdict}. The comparison "
-        "covers the swept ladder and the inputs that can register movement.",
+        "uses readable bare and capacitive captures and the inputs that can register movement.",
         "",
         "**This says nothing about a shared analog bus.** The testbench models two RC "
         "networks and a switch resistance. It does not model the other loading such a "
@@ -1616,10 +1611,9 @@ def not_modelled_lines(analysis: dict, points: list, r_sw_ohm: float,
                                      f"at `c_bus` = {_farad(c)}" for c in sorted(by_c))
                          + ") are NOT swept.")
     lines += [
-        f"- **A fixed switch resistance.** `r_sw = {_ohm(r_sw_ohm)} Ohm` on each pad -- "
-        "the published ceiling -- is not swept. A lower switch is simulated only as the "
-        "`0` Ohm control, which also has `r_src = 0` and `c_bus = 0`; nothing here "
-        "describes a switch between the two with a non-ideal bus behind it.",
+        f"- **A fixed switch resistance.** The swept rows use `r_sw = {_ohm(r_sw_ohm)} "
+        f"Ohm` on each pad. The published ceiling is `{_ohm(MAX_R_SW_OHM)} Ohm`. "
+        "The ideal-drive control uses `r_sw = r_src = 0` and `c_bus = 0`.",
         "- **Two RC networks, the same on both pads.** No bond or trace inductance, no "
         "on-chip reference buffer, and no distinction between the two reference pads: "
         "whether `VREFN` would be a bus line or a ground return is not modelled.",
@@ -1679,9 +1673,9 @@ def write_record(analysis: dict, points: list, grid: list[GridPoint], r_sw_ohm: 
         f"{len(tb.measured_conversions())} DC differential inputs, read mid-`PH_EOC`, "
         "compared with the SAME corner's own control row (`r_sw = r_src = 0`, "
         "`c_bus = 0`: the ideal drive) -- never with the ideal code.",
-        f"- **Switch**: `r_sw` = {_ohm(r_sw_ohm)} Ohm on each pad, the published ceiling "
-        "of \"less than 5 ohms\" (rules-4.html as quoted in Section 7 Item 11 route "
-        "(iii)); fixed, not swept.",
+        f"- **Switch**: the swept rows use `r_sw` = {_ohm(r_sw_ohm)} Ohm on each pad. "
+        f"The published ceiling is {_ohm(MAX_R_SW_OHM)} Ohm (\"less than 5 ohms\" in "
+        "rules-4.html as quoted in Section 7 Item 11 route (iii)).",
         "- **Sweep**: " + _sweep_bullet(grid, r_sw_ohm, c_values, r_values, excluded,
                                         len(points)),
         "- **Unknown by publication**: no value for the bus capacitance, the decoupling "
@@ -1706,7 +1700,8 @@ def write_record(analysis: dict, points: list, grid: list[GridPoint], r_sw_ohm: 
         "",
         *budget_tables(analysis, points, c_values, r_sw_ohm),
         *row_table(analysis, points),
-        *capacitance_effect_lines(analysis, points, c_values, r_values),
+        *capacitance_effect_lines(analysis, points, c_values, r_values,
+                                  info.get("worker_pdk")),
     ]
     env = klt_sim.executing_environment(prov, info)
     lines += series_drive_crosscheck_lines(analysis, points, grid, r_sw_ohm, env)

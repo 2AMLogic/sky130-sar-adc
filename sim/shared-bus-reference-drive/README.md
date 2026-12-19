@@ -94,10 +94,10 @@ as `report.stale-*.json` before the new inputs are written.
 
 ### The switch is fixed; the bus is swept
 
-`r_sw` is fixed at 5 Ω — the published ceiling, i.e. the worst switch the
-page allows — and is **not** a swept axis (`check_r_sw()` refuses anything
-outside `(0, 5]`). The control row is `r_sw = r_src = 0`, `c_bus = 0`: the
-ideal drive, the same control `sim/reference-drive-budget/` uses.
+`r_sw` is fixed across the swept rows. Its default is the published ceiling
+of 5 Ω, and `--r-sw-ohm` accepts values in `(0, 5]`. The control row uses
+`r_sw = r_src = 0` and `c_bus = 0`, the same ideal drive as
+`sim/reference-drive-budget/`.
 
 The swept grid is the product of two ladders, `c_bus` = 0, 10 pF, 100 pF,
 1 nF, 10 nF and `r_src` = 0, 45, 195, 795, 3195 Ω, less the pairs excluded
@@ -175,8 +175,11 @@ graded by its **bare series drive** — its `c_bus = 0` row — and then by the
 - **broken**: the bare drive passes and some `c_bus > 0` fails.
 
 A pair the bare drive already passes is **never counted as rescued** — the
-rule `sim/vcm-drive-budget/` records (issue #874). Both sides of every pair
-were simulated in the same request, so this is a within-run comparison.
+rule `sim/vcm-drive-budget/` records (issue #874). The record counts
+comparisons with readable captures on both sides of the pair. With zero
+readable comparisons, the capacitance effect is undetermined. Both sides
+come from the same request, which records its batch jobs and their reported
+PDKs.
 
 ## Execution: one `klt sim` request
 
@@ -215,9 +218,9 @@ never replaced by a local grid.
 
 Read this before quoting any number from it.
 
-- **A fixed switch resistance.** 5 Ω on each pad, the published ceiling. A
-  lower switch is simulated only as the 0 Ω control, which also has
-  `r_src = 0` and `c_bus = 0`.
+- **A fixed switch resistance.** The swept rows use one selected value on
+  each pad, up to the published ceiling of 5 Ω. The ideal-drive control
+  uses `r_sw = r_src = 0` and `c_bus = 0`.
 - **Two RC networks, the same on both pads.** No bond or trace inductance,
   no on-chip reference buffer, and no distinction between the two reference
   pads — whether `VREFN` would be a bus line or a ground return is not

@@ -764,8 +764,8 @@ class TestInterpretation(unittest.TestCase):
         a, points = _single({})
         text = "\n".join(m.interpretation_lines({points[0]: a}, points,
                                                 [0.0, 1e-10, 1e-9], [0.0, 45.0, 195.0, 795.0], 5.0))
-        self.assertIn("`5` Ohm on each pad", text)
-        self.assertIn("is not a swept axis", text)
+        self.assertIn("fixed at `5` Ohm on each pad for every swept row", text)
+        self.assertIn("The published ceiling is `5` Ohm", text)
         self.assertIn("No value for the bus capacitance, the decoupling or the other projects' "
                       "loading is published", text)
         self.assertIn("no swept value is a claim about the bus", text)
@@ -774,12 +774,35 @@ class TestInterpretation(unittest.TestCase):
         self.assertIn("largest bus-side source impedance that passes at EVERY corner", text)
 
     def test_nothing_to_extend_when_the_bare_drive_passes_everywhere(self):
-        a, points = _single({})
+        a, points = _single({}, c_values=(0.0, 1e-10), r_values=(0.0, 45.0))
         text = "\n".join(m.interpretation_lines({points[0]: a}, points,
                                                 [0.0, 1e-10], [0.0, 45.0], 5.0))
         self.assertIn("there is nothing for bus capacitance to extend", text)
+        self.assertIn("joint bare-drive budget is right-censored at `45` Ohm", text)
         self.assertIn("NEITHER EXTENDS NOR BREAKS", text)
         self.assertIn("issue #874", text)
+
+    def test_failed_timing_cannot_establish_a_sweep_limit_or_a_capacitance_effect(self):
+        point = ("tt", 27.0, 1.8)
+        points, c_values, r_values = [point], [0.0, 1e-10], [0.0, 45.0]
+        grid = m.swept_grid(c_values, r_values)
+        for readable_cap_at_zero in (False, True):
+            with self.subTest(readable_cap_at_zero=readable_cap_at_zero):
+                units = _units(points, {}, c_values=c_values, r_values=r_values)
+                for c, r in grid:
+                    if r == 45.0 or (c > 0 and not readable_cap_at_zero):
+                        _hold_busy_low(units[(*point, 5.0, r, c)])
+                a = m.analyze(units, points, grid, 5.0)
+                effect = m.capacitance_effect(a, points, c_values, r_values, 0.0)
+                self.assertEqual(effect["comparable"], int(readable_cap_at_zero))
+                text = "\n".join(m.interpretation_lines(a, points, c_values, r_values, 5.0))
+                self.assertNotIn("right-censored at", text)
+                if readable_cap_at_zero:
+                    self.assertIn("NEITHER EXTENDS NOR BREAKS the source-impedance "
+                                  "tolerance in the readable comparisons", text)
+                else:
+                    self.assertEqual(text.count("effect of bus capacitance is undetermined"), 2)
+                    self.assertNotIn("NEITHER EXTENDS NOR BREAKS", text)
 
     def test_rescue_and_break_verdicts(self):
         c_vals, r_vals = [0.0, 1e-10, 1e-9], [0.0, 45.0, 795.0]
@@ -905,6 +928,15 @@ class TestSeriesDriveCrossCheck(unittest.TestCase):
         shifted = {key: value + 1e-7 for key, value in currents.items()}
         self.assertIn("**0.100 uA**", self._lines(mine, shifted))
 
+    def test_zero_source_resistance_has_no_readable_current_comparison(self):
+        points = [("tt", 27.0, 1.8)]
+        a = _analysis(points, {}, c_values=[0.0], r_values=[0.0])
+        text = "\n".join(m.series_drive_crosscheck_lines(
+            a, points, [(0.0, 0.0)], 5.0, self.ENV))
+        self.assertRegex(text, r"\| `0` \| `5` \| 1 \| .* \| n/a \|")
+        self.assertIn("of this run has none; see below): **n/a**.", text)
+        self.assertNotIn("**0.000 uA**", text)
+
     def test_unknown_worker_environment_is_said_not_invented(self):
         points = [("tt", 27.0, 1.8)]
         a = _analysis(points, {}, c_values=[0.0], r_values=[0.0, 45.0])
@@ -980,7 +1012,8 @@ class TestNotModelled(unittest.TestCase):
 # --------------------------------------------------------------------------
 # Record rendering (provenance stubbed into a temp directory)
 # --------------------------------------------------------------------------
-def _write_record(a, points, grid, c_values, r_values, excluded, tmp_dir, req=None, report=None):
+def _write_record(a, points, grid, c_values, r_values, excluded, tmp_dir, req=None, report=None,
+                  r_sw=5.0):
     tag_dir = tmp_dir / "work" / "grid"
     tag_dir.mkdir(parents=True, exist_ok=True)
     if report is None:
@@ -996,11 +1029,11 @@ def _write_record(a, points, grid, c_values, r_values, excluded, tmp_dir, req=No
     _units_, info = m.read_report(report)
     if req is None:
         _body, meas, tran = m.split_fragment(FRAGMENT)
-        req = m.build_request("tb.spice", points, grid, 5.0, meas, tran)
+        req = m.build_request("tb.spice", points, grid, r_sw, meas, tran)
     (tag_dir / "request.json").write_text(json.dumps(req))
     (tag_dir / "tb.spice").write_text(m.build_body(DUT, FRAGMENT))
     with provenance_fixture.fake_provenance(m, tmp_dir / "experiment"):
-        path = m.write_record(a, points, grid, 5.0, c_values, r_values, excluded, info, req,
+        path = m.write_record(a, points, grid, r_sw, c_values, r_values, excluded, info, req,
                               tmp_dir / "work", supersedes="(none)")
     return path
 
@@ -1053,10 +1086,24 @@ class TestWriteRecord(unittest.TestCase):
         path = _write_record(a, points, GRID, C_VALS, R_VALS,
                              m.excluded_pairs(C_VALS, R_VALS), self.tmp)
         text = path.read_text()
-        self.assertIn("| 0 LSB | 1 | 1 | 44 | 0 | 0 |", text)
+        self.assertIn("| 0 LSB | 1 | 1 | 44 | 0 | 0 | 117 |", text)
         self.assertIn("**0 LSB tier, rescued.** `tt_27c_1.80v` at `795` Ohm by `10 pF`", text)
-        self.assertIn("| 1 LSB | 0 | 0 | 45 | 0 | 0 |", text)
+        self.assertIn("| 1 LSB | 0 | 0 | 45 | 0 | 0 | 117 |", text)
         self.assertNotIn("tier, broken.", text)
+
+    def test_the_selected_switch_and_published_ceiling_are_reported_separately(self):
+        points = [("tt", 27.0, 1.8)]
+        c_values, r_values = [0.0], [0.0]
+        a = _analysis(points, {}, c_values=c_values, r_values=r_values, r_sw=2.0)
+        path = _write_record(a, points, [(0.0, 0.0)], c_values, r_values, [], self.tmp,
+                             r_sw=2.0)
+        text = path.read_text()
+        self.assertIn("the swept rows use `r_sw` = 2 Ohm on each pad. "
+                      "The published ceiling is 5 Ohm", text)
+        self.assertIn("The switch is fixed at `2` Ohm on each pad for every swept row. "
+                      "The published ceiling is `5` Ohm", text)
+        self.assertIn("The swept rows use `r_sw = 2 Ohm` on each pad. "
+                      "The published ceiling is `5 Ohm`", text)
 
     def test_the_record_names_the_pairs_it_did_not_sweep(self):
         points = [("tt", 27.0, 1.8)]
