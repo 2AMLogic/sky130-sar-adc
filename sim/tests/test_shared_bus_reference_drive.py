@@ -864,6 +864,61 @@ class TestSeriesDriveReference(unittest.TestCase):
             self.assertAlmostEqual(rows["tt_27c_1.80v"][200.0]["i_vrefp_a"], -6.493e-6)
             self.assertAlmostEqual(rows["tt_27c_1.80v"][200.0]["i_vrefn_a"], 6.481e-6)
 
+    def test_incomplete_reference_rows_do_not_become_code_matches(self):
+        point = ("tt", 27.0, 1.8)
+        cid = "tt_27c_1.80v"
+        points = [point]
+        grid = [(0.0, 0.0), (0.0, 45.0)]
+        record = m.REFERENCE_DRIVE_RECORDS / (m.REFERENCE_DRIVE_RECORDS / "LATEST").read_text().strip()
+        original = record.read_text()
+        reader = m.series_drive_reference
+        a = _analysis(points, {}, c_values=[0.0], r_values=[0.0, 45.0])
+        unit = _units(points, {}, c_values=[0.0], r_values=[0.0])[(*point, 5.0, 0.0, 0.0)]
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            (d / "LATEST").write_text("r.md\n")
+            for cell, replacement in (
+                    (2, "n/a, 383, 511, 641, 1023"),
+                    (2, "214, 383, 511, 641"),
+                    (2, "214, 383, 511, 641, 1024"),
+                    (5, "FAIL"),
+                    (5, "n/a"),
+                    (8, "`error`"),
+                    (8, "`pass` ['timeout']")):
+                with self.subTest(cell=cell, replacement=replacement):
+                    lines = original.splitlines()
+                    index = next(i for i, line in enumerate(lines)
+                                 if line.startswith(f"| `{cid}` | 5 |"))
+                    cells = lines[index].strip("|").split("|")
+                    cells[cell] = f" {replacement} "
+                    lines[index] = "|" + "|".join(cells) + "|"
+                    (d / "r.md").write_text("\n".join(lines) + "\n")
+                    rec_id, rows = reader(d)
+                    self.assertEqual(rec_id, "r")
+                    self.assertIn(5.0, rows[cid])
+                    self.assertIsNone(rows[cid][5.0])
+                    self.assertEqual(rows[cid][50.0]["codes"], BASE)
+                    with mock.patch.object(m, "series_drive_reference", return_value=(rec_id, rows)):
+                        text = "\n".join(m.series_drive_crosscheck_lines(
+                            a, points, grid, 5.0, TestSeriesDriveCrossCheck.ENV))
+                        self.assertIn("| `0` | `5` | 0 | 0 | none | n/a |", text)
+                        self.assertIn("Over the 1 shared (corner, `r_src`) rows, **1 agree", text)
+                        self.assertIn("Skipped 1 matching (corner, impedance)", text)
+                        invalid = "\n".join(m.series_drive_crosscheck_lines(
+                            a, points, [grid[0]], 5.0, TestSeriesDriveCrossCheck.ENV))
+                        self.assertIn("No valid comparison", invalid)
+                        absent = "\n".join(m.series_drive_crosscheck_lines(
+                            a, points, [grid[0]], 4.0, TestSeriesDriveCrossCheck.ENV))
+                        self.assertIn("No `c_bus = 0` row of this run has a counterpart", absent)
+                        with mock.patch.object(m, "submit", return_value=({
+                                (*point, 5.0, 0.0, 0.0): unit,
+                        }, {}, {})), redirect_stdout(StringIO()) as out:
+                            self.assertEqual(m.main(["--probe", "--probe-c-bus-f", "0",
+                                                     "--probe-r-src-ohm", "0",
+                                                     "--workdir", tmp]), 0)
+                        self.assertIn("no valid comparison at R_ref = 5 Ohm", out.getvalue())
+                        self.assertNotIn("MATCH", out.getvalue())
+
     def test_a_record_without_that_table_or_no_record_is_none(self):
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
@@ -1296,6 +1351,54 @@ class TestEveryCornerSummary(unittest.TestCase):
         text = m._every_corner_summary(a, points, [0.0, 1e-9])[0]
         self.assertIn("only `r_src` up to `195` Ohm is swept", text)
         self.assertNotIn("LOWERED", text)
+
+    def test_missing_higher_rung_cannot_raise_or_lower_joint_budget(self):
+        point = ("tt", 27.0, 1.8)
+        points, c_values, r_values = [point], [0.0, 1e-10], [0.0, 45.0]
+        grid = m.swept_grid(c_values, r_values)
+        for missing_c in c_values:
+            for invalidate_timing in (False, True):
+                with self.subTest(missing_c=missing_c, invalidate_timing=invalidate_timing):
+                    units = _units(points, {}, c_values=c_values, r_values=r_values)
+                    key = (*point, 5.0, 45.0, missing_c)
+                    if invalidate_timing:
+                        _hold_busy_low(units[key])
+                    else:
+                        del units[key]
+                    a = m.analyze(units, points, grid, 5.0)
+                    for tier in m.TIER_LSB:
+                        missing = m.worst_corner_budget(a, points, missing_c, tier)
+                        other_c = next(c for c in c_values if c != missing_c)
+                        other = m.worst_corner_budget(a, points, other_c, tier)
+                        self.assertEqual(missing["r_src_ohm"], 0.0)
+                        self.assertEqual(missing["unknown_rungs"], {45.0})
+                        self.assertEqual(missing["failed_rungs"], set())
+                        self.assertEqual(other["r_src_ohm"], 45.0)
+                    text = "\n".join(m.interpretation_lines(a, points, c_values, r_values, 5.0))
+                    self.assertIn("joint comparison unavailable at `100 pF`, `r_src` = `45` Ohm", text)
+                    self.assertNotIn("It is raised", text)
+                    self.assertNotIn("LOWERED", text)
+                    self.assertNotIn("No swept bus capacitance raises it", text)
+                    self.assertIn("NEITHER EXTENDS NOR BREAKS", text)
+
+    def test_a_measured_failure_establishes_joint_failure_even_with_another_missing_corner(self):
+        points = [("tt", 27.0, 1.8), ("ss", 27.0, 1.8)]
+        a = _analysis(points, {"tt_27c_1.80v": {(0.0, 45.0): MOVED3}},
+                      c_values=[0.0, 1e-10], r_values=[0.0, 45.0],
+                      drop=[(*points[1], 0.0, 45.0)])
+        bare = m.worst_corner_budget(a, points, 0.0, 1.0)
+        self.assertEqual(bare["failed_rungs"], {45.0})
+        self.assertEqual(bare["unknown_rungs"], set())
+        text = "\n".join(m._every_corner_summary(a, points, [0.0, 1e-10]))
+        self.assertIn("It is raised, to `45` Ohm at `100 pF`.", text)
+
+    def test_a_top_rung_on_an_unfiltered_ladder_is_not_rc_limited(self):
+        c_values, r_values = [0.0, 1e-10], [0.0, 45.0]
+        a, points = _single({}, c_values=c_values, r_values=r_values)
+        self.assertEqual(m.excluded_pairs(c_values, r_values), [])
+        text = "\n".join(m._every_corner_summary({points[0]: a}, points, c_values))
+        self.assertIn("both columns pass the selected ladder's top rung, `45` Ohm", text)
+        self.assertNotIn("time-constant bound", text)
 
     def test_the_worst_corner_table_has_a_set_by_column(self):
         points = [("tt", 27.0, 1.8), ("sf", 27.0, 1.8)]

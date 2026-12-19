@@ -611,13 +611,18 @@ def worst_corner_budget(analysis: dict, points: list, c_bus_f: float, tier: floa
     the joint passing set makes the result non-monotone. `set_by` lists the
     corners without a pass at the next swept rung (the first rung when the
     intersection is empty). At the sweep limit there is no next rung.
+    `failed_rungs` have a measured tier failure at one or more corners;
+    `unknown_rungs` have neither a joint pass nor a measured failure.
     """
     passing_by_corner = {}
     swept_rungs = set()
+    failed_rungs = set()
     for p in usable_points(analysis, points):
         corner = analysis[p]
         rows = column_rows(corner, c_bus_f)
         swept_rungs.update(row["r_src_ohm"] for row in rows)
+        failed_rungs.update(row["r_src_ohm"] for row in rows
+                            if row["max_abs_delta"] is not None and not _passes(row, tier))
         passing_by_corner[corner["corner_id"]] = {
             row["r_src_ohm"] for row in rows if _passes(row, tier)
         }
@@ -633,6 +638,8 @@ def worst_corner_budget(analysis: dict, points: list, c_bus_f: float, tier: floa
         "censored": highest == top,
         "monotone": highest is None or all(r >= highest for r in swept_rungs - joint_passes),
         "top_ohm": top,
+        "failed_rungs": failed_rungs,
+        "unknown_rungs": swept_rungs - joint_passes - failed_rungs,
         "set_by": [cid for cid, passes in passing_by_corner.items()
                    if next_rung is not None and next_rung not in passes],
     }
@@ -780,22 +787,25 @@ def _current_amps(cell: str) -> float | None:
 
 
 def series_drive_reference(records_dir: Path = REFERENCE_DRIVE_RECORDS
-                           ) -> tuple[str, dict[str, dict[float, dict]]] | None:
-    """`(record-id, {corner_id: {R_ref (Ohm): {"codes", "i_vrefp_a",
-    "i_vrefn_a"}}})` from `sim/reference-drive-budget/records/LATEST`'s own
-    per-corner table, or None when that table cannot be read.
+                           ) -> tuple[str, dict[str, dict[float, dict | None]]] | None:
+    """Read the series campaign's per-corner table or return None if absent.
+
+    Each corner and impedance maps to its codes and source currents, or None
+    when the row exists but cannot supply a valid capture. Retaining the key
+    distinguishes an invalid comparison from an impedance absent from the grid.
 
     That campaign drives the SAME DUT with the SAME fragment through ONE
     series resistance per pad, so this campaign's `c_bus = 0` row at `r_src`
-    is its `R_ref = r_sw + r_src` row and the two should agree exactly.
-    Columns are located by their header names, never by position, and a
-    current cell the record marks `(*)` (the ill-conditioned `R_ref = 0`
-    row) reads as None rather than as a number."""
+    is its `R_ref = r_sw + r_src` row. Only compare complete, phase-valid
+    captures. A current cell marked `(*)` reads as None.
+    """
     record = _latest_record(records_dir)
     if record is None:
         return None
+    required = {"corner", "R_ref (Ohm)", "codes", "phase structure", "status",
+                "avg i(VREFP) (uA)", "avg i(VREFN) (uA)"}
     col: dict[str, int] | None = None
-    out: dict[str, dict[float, dict]] = {}
+    out: dict[str, dict[float, dict | None]] = {}
     for line in record.read_text().splitlines():
         if not line.startswith("|"):
             if col is not None and out:
@@ -804,17 +814,29 @@ def series_drive_reference(records_dir: Path = REFERENCE_DRIVE_RECORDS
             continue
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         if col is None:
-            if cells[:3] == ["corner", "R_ref (Ohm)", "codes"] and all(
-                    name in cells for name in ("avg i(VREFP) (uA)", "avg i(VREFN) (uA)")):
+            if required.issubset(cells):
                 col = {name: i for i, name in enumerate(cells)}
             continue
-        if set(cells[0]) <= set("-: "):
+        if set(cells[0]) <= set("-: ") or len(cells) != len(col):
             continue
-        match = re.match(r"^(\d+(?:\.\d+)?)", cells[col["R_ref (Ohm)"]])
+        match = re.fullmatch(r"(\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)(?: \(control\))?",
+                             cells[col["R_ref (Ohm)"]])
         if match is None:
             continue
-        out.setdefault(cells[0].strip("`"), {})[float(match.group(1))] = {
-            "codes": [int(x) for x in cells[col["codes"]].split(",")],
+        table = out.setdefault(cells[col["corner"]].strip("`"), {})
+        r_ref = float(match.group(1))
+        table[r_ref] = None
+        if cells[col["phase structure"]] != "ok" or cells[col["status"]] not in ("`pass`", "`fail`"):
+            continue
+        try:
+            codes = [int(x) for x in cells[col["codes"]].split(",")]
+        except ValueError:
+            continue
+        if len(codes) != len(tb.measured_conversions()) or any(
+                not 0 <= code <= fc.FULL_SCALE_CODE for code in codes):
+            continue
+        table[r_ref] = {
+            "codes": codes,
             "i_vrefp_a": _current_amps(cells[col["avg i(VREFP) (uA)"]]),
             "i_vrefn_a": _current_amps(cells[col["avg i(VREFN) (uA)"]]),
         }
@@ -1128,7 +1150,7 @@ def series_drive_crosscheck_lines(analysis: dict, points: list, grid: list[GridP
         "|---|---|---|---|---|---|",
     ]
     series_r = sorted({r for c, r in grid if c == CONTROL_C_BUS_F})
-    total_shared = total_same = 0
+    total_matched = total_shared = total_same = 0
     current_diffs: list[float] = []
     disagreements: list[tuple[str, list[int], list[int]]] = []
     for r in series_r:
@@ -1139,10 +1161,11 @@ def series_drive_crosscheck_lines(analysis: dict, points: list, grid: list[GridP
             a = analysis[p]
             cid = a["corner_id"]
             mine = row_at(a, CONTROL_C_BUS_F, r)
-            if mine is None or not mine["complete"] or cid not in theirs:
+            if r_ref not in theirs.get(cid, {}):
                 continue
-            their_row = theirs[cid].get(r_ref)
-            if their_row is None:
+            total_matched += 1
+            their_row = theirs[cid][r_ref]
+            if mine is None or not mine["complete"] or their_row is None:
                 continue
             shared += 1
             if mine["codes"] == their_row["codes"]:
@@ -1164,11 +1187,16 @@ def series_drive_crosscheck_lines(analysis: dict, points: list, grid: list[GridP
             + ("none" if not diffs else "; ".join(diffs)) + " | "
             + (f"{max(here_diffs) * 1e6:.3f}" if here_diffs else "n/a") + " |")
     lines.append("")
-    if total_shared == 0:
+    if total_matched == 0:
         lines += [
-            "No `c_bus = 0` row of this run has a counterpart in that record (its "
-            "`R_ref = r_sw + r_src` is not a swept value there), so no comparison is "
-            "stated.",
+            "No `c_bus = 0` row of this run has a counterpart at the same corner "
+            "and `R_ref = r_sw + r_src` in that record, so no comparison is stated.",
+            "",
+        ]
+    elif total_shared == 0:
+        lines += [
+            f"No valid comparison: {total_matched} matching (corner, impedance) "
+            "rows exist but each pair lacks at least one valid capture.",
             "",
         ]
     else:
@@ -1206,6 +1234,12 @@ def series_drive_crosscheck_lines(analysis: dict, points: list, grid: list[GridP
                 "ladder are well clear of it.",
                 "",
             ]
+    if 0 < total_shared < total_matched:
+        lines += [
+            f"Skipped {total_matched - total_shared} matching (corner, impedance) "
+            "rows because at least one capture was invalid.",
+            "",
+        ]
     lines += _series_drive_uncontrolled_lines(env)
     return lines
 
@@ -1384,6 +1418,26 @@ def _every_corner_summary(analysis: dict, points: list, c_values: list[float]) -
         if empty:
             out.append(prefix + "no swept `r_src` passes jointly at "
                        + ", ".join(f"`{_farad(c)}`" for c in empty) + ".")
+        # A lack of a joint pass is not a measured failure. Identify common
+        # rungs where either column's joint outcome is unknown.
+        bare_budget = budgets.get(CONTROL_C_BUS_F)
+        missing_comparisons = {}
+        if bare_budget is not None:
+            for c, w in budgets.items():
+                if c == CONTROL_C_BUS_F:
+                    continue
+                common_top = min(bare_budget["top_ohm"], w["top_ohm"])
+                unknown = sorted(r for r in bare_budget["unknown_rungs"] | w["unknown_rungs"]
+                                 if r <= common_top)
+                if unknown:
+                    missing_comparisons[c] = unknown
+        if missing_comparisons:
+            out.append(prefix + "joint comparison unavailable at "
+                       + "; ".join(
+                           f"`{_farad(c)}`, `r_src` = "
+                           + ", ".join(f"`{_ohm(r)}`" for r in rs) + " Ohm"
+                           for c, rs in missing_comparisons.items())
+                       + " because at least one column lacks sufficient valid captures.")
         if not passing:
             continue
         with_c = {c: w for c, w in passing.items() if c != CONTROL_C_BUS_F}
@@ -1400,9 +1454,10 @@ def _every_corner_summary(analysis: dict, points: list, c_values: list[float]) -
                               for c, w in with_c.items()) + ". "
         if with_c and bare is not None:
             bare_v = bare["r_src_ohm"]
-            raised = [c for c, w in with_c.items() if w["r_src_ohm"] > bare_v]
+            raised = [c for c, w in with_c.items()
+                      if w["r_src_ohm"] > bare_v and w["r_src_ohm"] in bare["failed_rungs"]]
             lowered = [c for c, w in with_c.items()
-                       if w["r_src_ohm"] < bare_v <= w["top_ohm"]]
+                       if w["r_src_ohm"] < bare_v and bare_v in w["failed_rungs"]]
             short = [c for c, w in with_c.items() if w["top_ohm"] < bare_v]
             capped_equal = [c for c, w in with_c.items()
                             if w["r_src_ohm"] == bare_v and w["censored"]]
@@ -1410,7 +1465,7 @@ def _every_corner_summary(analysis: dict, points: list, c_values: list[float]) -
                 text += ("It is raised, to " + ", ".join(
                     f"`{_ohm(with_c[c]['r_src_ohm'])}` Ohm at `{_farad(c)}`"
                     for c in raised) + ". ")
-            else:
+            elif not missing_comparisons:
                 text += "No swept bus capacitance raises it. "
                 if bare_v == 0.0:
                     text += ("On this grid no swept bus capacitance lets a source "
@@ -1427,10 +1482,15 @@ def _every_corner_summary(analysis: dict, points: list, c_values: list[float]) -
                          "time-constant bound), so that column states nothing above "
                          "it. ")
             for c in capped_equal:
-                text += (f"At `{_farad(c)}` only `r_src` up to "
-                         f"`{_ohm(with_c[c]['r_src_ohm'])}` Ohm is swept (the "
-                         "time-constant bound), so that column could tolerate more "
-                         "than the bare drive without this run showing it. ")
+                if with_c[c]["top_ohm"] < bare["top_ohm"]:
+                    text += (f"At `{_farad(c)}` only `r_src` up to "
+                             f"`{_ohm(with_c[c]['r_src_ohm'])}` Ohm is swept (the "
+                             "time-constant bound), so that column could tolerate more "
+                             "than the bare drive without this run showing it. ")
+                else:
+                    text += (f"At `{_farad(c)}` both columns pass the selected ladder's "
+                             f"top rung, `{_ohm(bare_v)}` Ohm; neither column establishes "
+                             "a limit beyond that rung. ")
         gap_columns = [c for c, w in passing.items() if not w["monotone"]]
         if gap_columns:
             text += ("Lower rungs lack a joint pass at "
@@ -1494,7 +1554,7 @@ def interpretation_lines(analysis: dict, points: list, c_values: list[float],
         if not e["failing"]:
             text = (f"- {tier:g} LSB tier: the bare series drive passes at all {n_bare} "
                     "readable (corner, `r_src`) pairs, so there is nothing for bus "
-                    "capacitance to extend (issue #874). "
+                    "capacitance to extend among those pairs (issue #874). "
                     f"Of those pairs, {len(e['broken'])} fail at some readable "
                     "`c_bus > 0` row.")
             bare_budget = worst_corner_budget(analysis, points, CONTROL_C_BUS_F, tier)
@@ -1883,10 +1943,14 @@ def main(argv: list[str] | None = None) -> int:
         ref = series_drive_reference()
         if row["complete"] and c == CONTROL_C_BUS_F and ref is not None:
             rec_id, theirs = ref
-            their_row = theirs.get("tt_27c_1.80v", {}).get(r_sw_ohm + r)
-            if their_row is None:
+            table = theirs.get("tt_27c_1.80v", {})
+            their_row = table.get(r_sw_ohm + r)
+            if r_sw_ohm + r not in table:
                 print(f"reference-drive-budget record {rec_id}: no row at "
                       f"R_ref = {_ohm(r_sw_ohm + r)} Ohm to compare against")
+            elif their_row is None:
+                print(f"reference-drive-budget record {rec_id}: no valid comparison at "
+                      f"R_ref = {_ohm(r_sw_ohm + r)} Ohm (invalid reference capture)")
             else:
                 verdict = ("MATCH" if row["codes"] == their_row["codes"] else "DIFFER")
                 print(f"reference-drive-budget record {rec_id}, R_ref = "

@@ -105,7 +105,10 @@ below. The `r_src` rungs are #841's rungs minus 5 Ω, so the **`c_bus = 0`
 column is that campaign's series sweep re-measured in this run** at
 `R_ref = r_sw + r_src` — 5, 50, 200, 800 and 3200 Ω — and the record
 cross-checks it row for row against that record's codes and source current.
-That is what shows the network is wired as described, and it is the bare
+Only matching rows with readable codes and valid phase timing in both
+campaigns enter the comparison. The record and probe identify matching rows
+with invalid captures separately from points absent from the reference grid.
+That comparison checks the network wiring, and this is the bare
 series drive every `c_bus > 0` row is compared with.
 
 ### Transient stimulus and grid selection
@@ -163,7 +166,11 @@ readable codes and valid BUSY and sampling phase timing. For each swept
 control by at most 0 (**0 LSB tier**) or 1 LSB (**1 LSB tier**). The joint
 budget takes the highest rung in the intersection of the usable corners'
 passing sets. **Right-censored** marks a pass at the column's top rung.
-**Non-monotone** marks a lower rung without a verified pass.
+**Non-monotone** marks a lower rung without a verified pass. The summary
+attributes a change in the joint budget to capacitance only when there is a
+joint pass on one side and a measured tier failure on the other at the
+higher impedance. Missing joint comparisons are reported separately. A
+column can end at the selected ladder's top rung or at the RC grid bound.
 
 Because `c_bus` is a second axis, the record also states what the
 capacitance changes (`capacitance_effect()`). Every (corner, `r_src`) pair is
