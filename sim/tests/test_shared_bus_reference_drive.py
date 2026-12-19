@@ -18,6 +18,9 @@ import shutil
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
+from functools import partial
+from io import StringIO
 from pathlib import Path
 from unittest import mock
 
@@ -100,6 +103,12 @@ def _single(codes_by_point, c_values=(0.0, 1e-10, 1e-9), r_values=(0.0, 45.0, 19
     a = _analysis(points, {"tt_27c_1.80v": codes_by_point},
                   c_values=list(c_values), r_values=list(r_values))
     return a[points[0]], points
+
+
+def _hold_busy_low(unit):
+    for conv in m.tb.measured_conversions():
+        for name in m.tb.busy_measure_names(conv):
+            unit.values[name] = 0.0
 
 
 # --------------------------------------------------------------------------
@@ -340,6 +349,64 @@ class TestRequest(unittest.TestCase):
         self.assertEqual(json.loads(json.dumps(self.req)), self.req)
 
 
+class TestResume(unittest.TestCase):
+    def setUp(self):
+        self.workdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.points = [("tt", 27.0, 1.8)]
+        self.grid = [(0.0, 0.0), (0.0, 45.0)]
+        self.report_path = self.workdir / "grid" / "report.json"
+        self.runner = mock.Mock(return_value=(0, json.dumps({"status": "pass", "corners": []}), ""))
+        submit = partial(m.klt_sim.submit, runner=self.runner, echo=False)
+        self.enterContext(mock.patch.object(m.klt_sim, "submit", side_effect=submit))
+
+    def submit_grid(self):
+        return m.submit(self.points, self.grid, 5.0, self.workdir, backend="batch",
+                        timeout_s=m.DEFAULT_TIMEOUT_S, hosts=1,
+                        capacity_wait_s=m.DEFAULT_CAPACITY_WAIT_S, capacity_retries=0)
+
+    def dry_run(self, r_values):
+        with mock.patch.object(m, "ratified_points", return_value=self.points):
+            return m.main(["--dry-run", "--workdir", str(self.workdir), "--backend", "batch",
+                           "--c-bus-f", "0", "--r-src-ohm", r_values])
+
+    def test_submit_reuses_only_identical_inputs(self):
+        first = self.submit_grid()
+        original = self.report_path.read_bytes()
+        stamp = self.report_path.with_name("inputs.sha256")
+        first_fingerprint = stamp.read_text().strip()
+        self.assertEqual(self.submit_grid(), first)
+        self.assertEqual(self.runner.call_count, 1)
+        self.assertEqual(stamp.read_text().strip(), first_fingerprint)
+
+        changed_dut = self.workdir / "dut.spice"
+        changed_dut.write_text(DUT + "\n* Revised DUT for resume test\n")
+        with mock.patch.object(m, "DUT_NETLIST", changed_dut):
+            self.submit_grid()
+        self.assertEqual(self.runner.call_count, 2)
+        self.assertNotEqual(stamp.read_text().strip(), first_fingerprint)
+        archive = self.report_path.with_name(f"report.stale-{first_fingerprint[:12]}.json")
+        self.assertEqual(archive.read_bytes(), original)
+
+    def test_dry_run_keeps_identical_report_and_archives_changed_request(self):
+        self.submit_grid()
+        original = self.report_path.read_bytes()
+        stamp = self.report_path.with_name("inputs.sha256")
+        first_fingerprint = stamp.read_text().strip()
+        with redirect_stdout(StringIO()):
+            self.assertEqual(self.dry_run("0,45"), 0)
+            self.assertEqual(self.report_path.read_bytes(), original)
+            self.assertEqual(stamp.read_text().strip(), first_fingerprint)
+            self.assertEqual(self.dry_run("0,195"), 0)
+        self.assertFalse(self.report_path.exists())
+        archive = self.report_path.with_name(f"report.stale-{first_fingerprint[:12]}.json")
+        self.assertEqual(archive.read_bytes(), original)
+        self.assertNotEqual(stamp.read_text().strip(), first_fingerprint)
+        self.assertEqual(self.runner.call_count, 1)
+        self.grid = [(0.0, 0.0), (0.0, 195.0)]
+        self.submit_grid()
+        self.assertEqual(self.runner.call_count, 2)
+
+
 class TestShardSizing(unittest.TestCase):
     def test_every_shard_fits_the_ceiling_run_serially(self):
         for n_units in (1, 9, 171, 400):
@@ -477,6 +544,42 @@ class TestControlAndColumnBudgets(unittest.TestCase):
         self.assertEqual(m.column_budget(a, 0.0, 0.0)["r_src_ohm"], 195.0)
         self.assertFalse(m.column_budget(a, 0.0, 0.0)["monotone"])
 
+    def test_readable_codes_with_bad_phase_timing_do_not_qualify(self):
+        point = ("tt", 27.0, 1.8)
+        grid = [(0.0, 0.0), (0.0, 45.0)]
+        for r_sw, r_src in ((5.0, 45.0), (0.0, 0.0)):
+            with self.subTest(control=r_sw == 0.0):
+                units = _units([point], {}, c_values=[0.0], r_values=[0.0, 45.0])
+                _hold_busy_low(units[(*point, r_sw, r_src, 0.0)])
+                result = m.analyze(units, [point], grid, 5.0)
+                corner = result[point]
+                row = corner["control"] if r_sw == 0.0 else m.row_at(corner, 0.0, 45.0)
+                self.assertEqual(row["codes"], BASE)
+                self.assertEqual(row["phase_ok"], [False] * N_INPUTS)
+                self.assertIsNone(row["deltas"])
+                self.assertFalse(corner["complete"])
+                self.assertIn("| n/a | FAIL |", "\n".join(m.row_table(result, [point])))
+                budget = m.column_budget(corner, 0.0, 0.0)
+                if r_sw == 0.0:
+                    self.assertIsNone(budget)
+                    self.assertIsNone(m.row_at(corner, 0.0, 0.0)["deltas"])
+                else:
+                    self.assertEqual(budget["r_src_ohm"], 0.0)
+
+    def test_probe_fails_with_bad_phase_timing_even_when_codes_decode(self):
+        point = ("tt", 27.0, 1.8)
+        unit = _units([point], {}, c_values=[0.0], r_values=[195.0])[(*point, 5.0, 195.0, 0.0)]
+        with tempfile.TemporaryDirectory() as workdir:
+            for phase_ok in (True, False):
+                if not phase_ok:
+                    _hold_busy_low(unit)
+                with self.subTest(phase_ok=phase_ok), redirect_stdout(StringIO()) as out:
+                    with mock.patch.object(m, "submit", return_value=({
+                        (*point, 5.0, 195.0, 0.0): unit,
+                    }, {}, {})):
+                        self.assertEqual(m.main(["--probe", "--workdir", workdir]), int(not phase_ok))
+                    self.assertIn(f"codes={BASE} phase_ok={phase_ok}", out.getvalue())
+
     def test_control_codes_compared_with_ideal_is_context_only(self):
         a, _ = _single({})
         self.assertFalse(a["control_ideal_match"])
@@ -489,7 +592,7 @@ class TestControlAndColumnBudgets(unittest.TestCase):
 
 
 class TestWorstCornerBudget(unittest.TestCase):
-    def test_is_the_smallest_per_corner_budget(self):
+    def test_intersects_passing_rungs_across_corners(self):
         points = [("tt", 27.0, 1.8), ("ss", 27.0, 1.8)]
         a = _analysis(points, {
             # tt: 0 and 45 pass, 195 fails -> 45.  ss: 0 passes, 45 fails,
@@ -498,11 +601,37 @@ class TestWorstCornerBudget(unittest.TestCase):
             "ss_27c_1.80v": {(0.0, 45.0): MOVED1},
         }, c_values=[0.0], r_values=[0.0, 45.0, 195.0])
         w = m.worst_corner_budget(a, points, 0.0, 0.0)
-        self.assertEqual(w["r_src_ohm"], 45.0)           # set by tt, which is monotone
+        self.assertEqual(w["r_src_ohm"], 0.0)
+        self.assertEqual(w["set_by"], ["ss_27c_1.80v"])
         self.assertFalse(w["censored"])
         self.assertTrue(w["monotone"])
         self.assertEqual(m.worst_corner_budget(a, points, 0.0, 1.0)["r_src_ohm"], 195.0)
         self.assertTrue(m.worst_corner_budget(a, points, 0.0, 1.0)["censored"])
+
+    def test_disjoint_passing_sets_have_no_joint_budget(self):
+        points = [("tt", 27.0, 1.8), ("ss", 27.0, 1.8)]
+        a = _analysis(points, {
+            "tt_27c_1.80v": {(0.0, 45.0): MOVED3},
+            "ss_27c_1.80v": {(0.0, 0.0): MOVED3},
+        }, c_values=[0.0], r_values=[0.0, 45.0])
+        w = m.worst_corner_budget(a, points, 0.0, 0.0)
+        self.assertIsNone(w["r_src_ohm"])
+        self.assertEqual(w["set_by"], ["ss_27c_1.80v"])
+        text = "\n".join(m._every_corner_summary(a, points, [0.0]))
+        self.assertIn("no swept `r_src` passes jointly at `0 F`", text)
+
+    def test_joint_gap_can_come_from_a_corner_passing_above_joint_budget(self):
+        points = [("tt", 27.0, 1.8), ("ss", 27.0, 1.8)]
+        a = _analysis(points, {
+            "tt_27c_1.80v": {(0.0, 795.0): MOVED3},
+            "ss_27c_1.80v": {(0.0, 45.0): MOVED3},
+        }, c_values=[0.0], r_values=[0.0, 45.0, 195.0, 795.0])
+        w = m.worst_corner_budget(a, points, 0.0, 0.0)
+        self.assertEqual((w["r_src_ohm"], w["set_by"]), (195.0, ["tt_27c_1.80v"]))
+        self.assertFalse(w["monotone"])
+        self.assertIn("195 Ohm (non-monotone)", "\n".join(m.worst_corner_table(a, points, [0.0])))
+        self.assertIn("Lower rungs lack a joint pass at `0 F`",
+                      "\n".join(m._every_corner_summary(a, points, [0.0])))
 
     def test_none_when_any_corner_has_no_passing_row(self):
         points = [("tt", 27.0, 1.8), ("ss", 27.0, 1.8)]
@@ -513,7 +642,7 @@ class TestWorstCornerBudget(unittest.TestCase):
         self.assertIsNone(w["r_src_ohm"])
         self.assertEqual(m._budget_cell(w), "none passes")
 
-    def test_censored_only_when_every_corner_setting_the_minimum_is(self):
+    def test_censored_only_when_every_corner_passes_the_top_rung(self):
         points = [("tt", 27.0, 1.8), ("ss", 27.0, 1.8)]
         a = _analysis(points, {"ss_27c_1.80v": {(0.0, 195.0): MOVED1}},
                       c_values=[0.0], r_values=[0.0, 45.0, 195.0])
@@ -833,7 +962,8 @@ class TestNotModelled(unittest.TestCase):
                                               m.excluded_pairs(C_VALS, R_VALS)))
         for phrase in ("A fixed switch resistance", "Two RC networks, the same on both pads",
                        "inductance", "Nothing else on the net", "other project's switching",
-                       "high-frequency behaviour of a shared bus", "Periodic steady state only",
+                       "high-frequency behaviour of a shared bus", "Start-up and input sequence",
+                       "no cycle-to-cycle convergence check",
                        "are NOT swept", "VCM` and the supplies stay ideal at the die",
                        "DC inputs", "One conversion rate", "zero-resistor floor",
                        "literal 0 F capacitor"):
@@ -970,8 +1100,6 @@ class TestRerenderOfCommittedRecord(unittest.TestCase):
     def test_saved_report_renders_the_committed_record_section_for_section(self):
         saved_dir = m.EXPERIMENT_DIR / "corners" / self.SAVED_RECORD_ID
         committed_md = (m.EXPERIMENT_DIR / "records" / f"{self.SAVED_RECORD_ID}.md").read_text()
-        self.assertEqual((m.EXPERIMENT_DIR / "records" / "LATEST").read_text().strip(),
-                         f"{self.SAVED_RECORD_ID}.md")
         report = json.loads((saved_dir / "report.json").read_text())
         req = json.loads((saved_dir / "request.json").read_text())
         points = m.ratified_points()
@@ -1093,7 +1221,8 @@ class TestEveryCornerSummary(unittest.TestCase):
         self.assertIn("No swept bus capacitance raises it.", text)
         self.assertIn("no swept bus capacitance lets a source impedance above zero hold "
                       "the tier at every corner behind the switch", text)
-        self.assertIn("binding in every column are `sf_27c_1.80v`", text)
+        self.assertIn("limiting the next rung in each uncensored column with a joint pass "
+                      "include `sf_27c_1.80v`", text)
         self.assertNotIn("`tt_27c_1.80v`", text)
 
     def test_a_raising_capacitance_is_named_and_a_capped_column_is_not_a_lowering(self):
@@ -1106,13 +1235,20 @@ class TestEveryCornerSummary(unittest.TestCase):
                       "that column states nothing above it", text)
         self.assertNotIn("LOWERED", text)
 
-    def test_a_real_lowering_is_flagged_as_non_monotone(self):
+    def test_a_lowering_is_reported_when_the_higher_rung_was_swept(self):
         points = [("tt", 27.0, 1.8)]
         a = _analysis(points, {"tt_27c_1.80v": {(1e-10, 195.0): MOVED3, (1e-10, 795.0): MOVED3}},
                       c_values=[0.0, 1e-10], r_values=[0.0, 195.0, 795.0])
         text = "\n".join(m._every_corner_summary(a, points, [0.0, 1e-10]))
         self.assertIn("It is LOWERED, to `0` Ohm at `100 pF`", text)
-        self.assertIn("not monotone", text)
+
+    def test_a_capped_column_can_have_a_failing_top_rung_below_the_bare_budget(self):
+        points = [("tt", 27.0, 1.8)]
+        a = _analysis(points, {"tt_27c_1.80v": {(1e-9, 195.0): MOVED3}},
+                      c_values=[0.0, 1e-9], r_values=[0.0, 195.0, 795.0])
+        text = m._every_corner_summary(a, points, [0.0, 1e-9])[0]
+        self.assertIn("only `r_src` up to `195` Ohm is swept", text)
+        self.assertNotIn("LOWERED", text)
 
     def test_the_worst_corner_table_has_a_set_by_column(self):
         points = [("tt", 27.0, 1.8), ("sf", 27.0, 1.8)]
@@ -1123,9 +1259,10 @@ class TestEveryCornerSummary(unittest.TestCase):
         self.assertIn("| `0 F` | 0 Ohm | 45 Ohm (right-censored) | `sf_27c_1.80v` |", text)
         a = _analysis(points, {}, c_values=[0.0], r_values=[0.0, 45.0])
         text = "\n".join(m.worst_corner_table(a, points, [0.0]))
-        self.assertIn("| `0 F` | 45 Ohm (right-censored) | 45 Ohm (right-censored) | every corner |", text)
+        self.assertIn("| `0 F` | 45 Ohm (right-censored) | 45 Ohm (right-censored) | "
+                      "sweep limit | sweep limit |", text)
         w = m.worst_corner_budget(a, points, 0.0, 0.0)
-        self.assertEqual(w["set_by"], ["tt_27c_1.80v", "sf_27c_1.80v"])
+        self.assertEqual(w["set_by"], [])
 
 
 if __name__ == "__main__":

@@ -38,17 +38,14 @@ series sweep re-measured in this run at `R_ref = r_sw + r_src`, which is what
 shows the network is wired as described, and the bare series drive every
 `c_bus > 0` row is compared with.
 
-PERIODIC STEADY STATE, NOT START-UP. The window is the committed fragment's
-6.3 us (one discarded start-up conversion, then five measured ones) and is
-not lengthened here. A bus reaches its periodic steady state with time
-constant `tau = r_src * c_bus`, and a window this short observes only the
-INITIAL CHARGE of a bus whose tau is long against it: still full when the
-last code is read, passing for a reason that says nothing about a converter
-that runs continuously. The grid is therefore confined to
-`r_src * c_bus <= TAU_MAX_S` (one fifth of the discarded start-up
-conversion), so by the first measured conversion every swept bus is within
-e^-5 of its periodic steady state; the ladder pairs outside that bound are
-named in the record as not swept.
+TRANSIENT AND GRID SELECTION. The committed fragment runs for 6.3 us with
+one discarded start-up conversion followed by one capture at each of five
+input levels. The grid selects pairs with `r_src * c_bus <= TAU_MAX_S`
+(one fifth of the discarded start-up conversion). In an isolated RC model
+this allows an initial perturbation to decay to e^-5 or less of its initial
+amplitude during start-up. The captured codes describe this input sequence.
+The request saves neither bus-node voltage and includes no cycle-to-cycle
+convergence measurement. The record lists the excluded ladder pairs.
 
 THE CONTROL IS PER CORNER, NOT THE IDEAL CODE. Every corner carries its own
 ideal-drive row and every delta is the code difference from THAT row, for the
@@ -57,11 +54,13 @@ reason `sim/reference-drive-budget/` records: the full-conversion record is
 referencing the ideal code would charge that pre-existing defect to the
 reference drive.
 
-BUDGET TIERS. For each swept `c_bus`, the largest `r_src` whose captured
-codes move from the control by at most 0 (`0 LSB` tier) or 1 LSB (`1 LSB`
-tier) at every input -- the same rule `sim/reference-drive-budget/` uses
+BUDGET TIERS. The control and swept captures must have valid phase timing.
+For each swept `c_bus`, the largest `r_src` whose captured codes move from
+the control by at most 0 (`0 LSB` tier) or 1 LSB (`1 LSB` tier) at every
+input -- the same rule `sim/reference-drive-budget/` uses
 (last passing rung in ascending order, right-censored at the column's top
-rung, non-monotone flagged rather than hidden). Because `c_bus` is a second
+rung, non-monotone flagged rather than hidden). The joint budget takes the
+highest rung in the intersection of the passing sets. Because `c_bus` is a second
 axis, the record ALSO states what the capacitance changes: which
 (corner, r_src) pairs the bare series drive fails that some `c_bus > 0`
 rescues, and which it passes that some `c_bus > 0` breaks. A pair the bare
@@ -78,9 +77,8 @@ the same on both pads: no bond or trace inductance, no other load, no other
 project's switching, no high-frequency behaviour of a shared bus, no
 on-chip reference buffer. `VCM` and the supplies stay ideal at the die. The
 inputs are DC (five levels, one conversion each) and the clock is the DR-006
-worst case `f_clk = 12 MHz`. A number from this campaign is a statement about
-this network, on the swept ladder, in periodic steady state, at this
-conversion rate, and nothing else.
+worst case `f_clk = 12 MHz`. The results describe this network, sweep,
+input sequence and conversion rate.
 """
 
 from __future__ import annotations
@@ -158,17 +156,12 @@ DEFAULT_C_BUS_F: tuple[float, ...] = (0.0, 10e-12, 100e-12, 1e-9, 10e-9)
 #: one PDK commit.
 DEFAULT_R_SRC_OHM: tuple[float, ...] = (0.0, 45.0, 195.0, 795.0, 3195.0)
 
-#: Time from the first CLK edge to the first MEASURED conversion: the
-#: discarded start-up conversion, read off the committed fragment's own
-#: constants. The bus is at its operating-point voltage at t = 0 and relaxes
-#: to its periodic steady state with tau = r_src * c_bus once the array starts
-#: drawing charge, so this is the settling time the deck gives it.
+#: Duration of the discarded start-up conversion, from the fragment.
 STARTUP_WINDOW_S = tb.STARTUP_CONVERSIONS * tb.PHASES_PER_CONVERSION * tb.T_CLK_NS * 1e-9
-#: Time constants that must fit inside the start-up window for a swept pair
-#: to count as periodic steady state by the first measured conversion
-#: (residual e^-5 = 0.7% of the steady-state shift).
-SETTLING_TIME_CONSTANTS = 5
-TAU_MAX_S = STARTUP_WINDOW_S / SETTLING_TIME_CONSTANTS
+#: Grid selection requires five nominal source-RC time constants to fit
+#: inside the discarded start-up conversion.
+STARTUP_TIME_CONSTANTS = 5
+TAU_MAX_S = STARTUP_WINDOW_S / STARTUP_TIME_CONSTANTS
 
 #: Budget tiers, in LSB of captured-code movement from the corner's own
 #: control row (the #841 convention). The code-rail blindness rule is
@@ -308,12 +301,8 @@ def swept_grid(c_values: list[float], r_values: list[float], *,
                tau_max_s: float = TAU_MAX_S) -> list[GridPoint]:
     """The `(c_bus, r_src)` pairs simulated at the fixed switch resistance:
     the product of the two ladders, less every pair whose replenishment time
-    constant exceeds `tau_max_s`.
-
-    A pair outside the bound is not "a worse bus": it is a bus the 6.3 us
-    window would observe on its initial charge rather than in periodic
-    steady state (see the module docstring), which is a different question
-    from the one this campaign asks. Ordered by capacitance, then impedance."""
+    constant exceeds the grid-selection bound `tau_max_s`. Ordered by
+    capacitance, then impedance."""
     return [(c, r) for c in c_values for r in r_values
             if _within_tau_bound(r, c, tau_max_s)]
 
@@ -524,6 +513,7 @@ def decode_row(unit: BusUnit) -> dict:
     campaign's own decoder (same threshold, same MSB-first bit order)."""
     stream = fc.decode_code_stream(unit.values, unit.supply_v, tb.measured_conversions())
     codes = stream["codes"]
+    all_phase_ok = all(stream["phase_ok"])
     return {
         "r_sw_ohm": unit.r_sw_ohm,
         "r_src_ohm": unit.r_src_ohm,
@@ -533,8 +523,8 @@ def decode_row(unit: BusUnit) -> dict:
         "errors": list(unit.errors),
         "codes": codes,
         "phase_ok": stream["phase_ok"],
-        "all_phase_ok": all(stream["phase_ok"]),
-        "complete": unit.usable and all(c is not None for c in codes),
+        "all_phase_ok": all_phase_ok,
+        "complete": unit.usable and all_phase_ok and all(c is not None for c in codes),
         "i_vrefp_a": unit.values.get("i_vrefp"),
         "i_vrefn_a": unit.values.get("i_vrefn"),
     }
@@ -614,31 +604,37 @@ def column_budget(corner: dict, c_bus_f: float, tier: float) -> dict | None:
 
 def worst_corner_budget(analysis: dict, points: list, c_bus_f: float, tier: float
                         ) -> dict | None:
-    """The smallest per-corner `column_budget()` at `c_bus` over the corners
-    with a usable control: the largest `r_src` that passes `tier` at EVERY
-    such corner.
+    """Largest swept rung that passes at every corner with a usable control.
 
-    None when no corner is usable. `r_src_ohm` None when at least one corner
-    has no passing row in the column. Right-censored only when every corner
-    that sets the minimum is censored, since only then is the true worst-corner
-    budget known to be at least the value. `set_by` names the corners that
-    set the minimum."""
-    budgets = [(analysis[p]["corner_id"], b) for p in points
-               for b in (column_budget(analysis[p], c_bus_f, tier),) if b is not None]
-    if not budgets:
+    None when there is no usable corner or the column was not swept.
+    `r_src_ohm` is None when the intersection is empty. A lower rung outside
+    the joint passing set makes the result non-monotone. `set_by` lists the
+    corners without a pass at the next swept rung (the first rung when the
+    intersection is empty). At the sweep limit there is no next rung.
+    """
+    passing_by_corner = {}
+    swept_rungs = set()
+    for p in usable_points(analysis, points):
+        corner = analysis[p]
+        rows = column_rows(corner, c_bus_f)
+        swept_rungs.update(row["r_src_ohm"] for row in rows)
+        passing_by_corner[corner["corner_id"]] = {
+            row["r_src_ohm"] for row in rows if _passes(row, tier)
+        }
+    if not swept_rungs:
         return None
-    finite = [(cid, b) for cid, b in budgets if b["r_src_ohm"] is not None]
-    if len(finite) < len(budgets):
-        return {"r_src_ohm": None, "censored": False, "monotone": True, "top_ohm": None,
-                "set_by": [cid for cid, b in budgets if b["r_src_ohm"] is None]}
-    worst_value = min(b["r_src_ohm"] for _cid, b in finite)
-    setters = [(cid, b) for cid, b in finite if b["r_src_ohm"] == worst_value]
+    joint_passes = set.intersection(*passing_by_corner.values())
+    highest = max(joint_passes, default=None)
+    top = max(swept_rungs)
+    next_rung = min((r for r in swept_rungs if highest is None or r > highest),
+                    default=None)
     return {
-        "r_src_ohm": worst_value,
-        "censored": all(b["censored"] for _cid, b in setters),
-        "monotone": all(b["monotone"] for _cid, b in setters),
-        "top_ohm": min(b["top_ohm"] for _cid, b in finite),
-        "set_by": [cid for cid, _b in setters],
+        "r_src_ohm": highest,
+        "censored": highest == top,
+        "monotone": highest is None or all(r >= highest for r in swept_rungs - joint_passes),
+        "top_ohm": top,
+        "set_by": [cid for cid, passes in passing_by_corner.items()
+                   if next_rung is not None and next_rung not in passes],
     }
 
 
@@ -930,8 +926,8 @@ def budget_tables(analysis: dict, points: list, c_values: list[float],
             f"Largest `r_src` per swept `c_bus` whose captured codes move from that "
             f"corner's own control by at most {tier:g} LSB. Every swept row carries "
             f"`r_sw = {_ohm(r_sw_ohm)} Ohm`. `right-censored`: the budget equals the "
-            "column's top rung, so the true budget is at least that value; "
-            "`non-monotone`: a lower rung of the column fails; `none passes`: no swept "
+            "column's top rung; `non-monotone`: a lower rung lacks a verified pass; "
+            "`none passes`: no swept "
             "`r_src` of the column is inside the tier; `n/a`: the corner's control is "
             "unusable or the column was not swept.",
             "",
@@ -950,40 +946,39 @@ def budget_tables(analysis: dict, points: list, c_values: list[float],
 
 
 def worst_corner_table(analysis: dict, points: list, c_values: list[float]) -> list[str]:
-    """The largest `r_src`, per swept `c_bus`, that passes the tier at EVERY
-    corner with a usable control -- the conservative map -- and the corners
-    that set it."""
+    """The joint budget and limiting corners per capacitance and tier."""
     n_usable = len(usable_points(analysis, points))
     lines = [
-        "**The largest bus-side source impedance that passes at EVERY corner**, per "
-        "swept `c_bus` -- the smallest per-corner budget of the tables above:",
+        "**The largest bus-side source impedance that passes at EVERY corner with a "
+        "usable control** comes from the intersection of passing rungs at each "
+        "swept `c_bus`.",
         "",
         "| `c_bus` | "
         + " | ".join(f"{t:g} LSB tier" for t in TIER_LSB)
-        + " | set by (0 LSB tier) |",
-        "|---|" + "---|" * len(TIER_LSB) + "---|",
+        + " | " + " | ".join(f"set by ({t:g} LSB tier)" for t in TIER_LSB) + " |",
+        "|---|" + "---|" * (2 * len(TIER_LSB)),
     ]
     for c in c_values:
-        w0 = worst_corner_budget(analysis, points, c, TIER_LSB[0])
-        if w0 is None:
-            set_by = "n/a"
-        elif len(w0["set_by"]) == n_usable:
-            set_by = "every corner"
-        else:
-            set_by = ", ".join(f"`{cid}`" for cid in w0["set_by"])
-        lines.append(
-            f"| `{_farad(c)}` | "
-            + " | ".join(_budget_cell(worst_corner_budget(analysis, points, c, t))
-                         for t in TIER_LSB)
-            + f" | {set_by} |")
+        budgets = [worst_corner_budget(analysis, points, c, t) for t in TIER_LSB]
+        limits = []
+        for budget in budgets:
+            if budget is None:
+                limits.append("n/a")
+            elif budget["censored"]:
+                limits.append("sweep limit")
+            elif len(budget["set_by"]) == n_usable:
+                limits.append("every usable corner")
+            else:
+                limits.append(", ".join(f"`{cid}`" for cid in budget["set_by"]))
+        cells = [f"`{_farad(c)}`", *(_budget_cell(b) for b in budgets), *limits]
+        lines.append("| " + " | ".join(cells) + " |")
     lines += [
         "",
-        f"`at every corner` is over the {n_usable} of {len(points)} corners with a "
-        "usable control; `set by` names the corner(s) whose 0 LSB tier budget is the "
-        "column's smallest. A column's top rung differs between columns because of the "
-        "time-constant bound, so a `right-censored` cell here is censored at that "
-        "column's own top rung, named in the per-corner tables; it is not a statement "
-        "that a larger capacitance tolerates less impedance.",
+        f"The intersection covers {n_usable} of {len(points)} corners with a usable "
+        "control. `set by` lists the corners without a pass at the next swept rung "
+        "above the joint budget (at the first rung if none passes jointly). "
+        "`right-censored` marks a joint pass at the column's grid limit. "
+        "`non-monotone` marks a lower rung without a joint pass.",
         "",
     ]
     return lines
@@ -1009,6 +1004,9 @@ def row_table(analysis: dict, points: list) -> list[str]:
         + f"): {ideal_codes()}. `delta` is captured minus the SAME corner's control row "
         "(`r_sw = r_src = 0`, `c_bus = 0`). `tau` is `r_src * c_bus`.",
         "",
+        "Grading requires valid phase timing and readable codes in both rows. The "
+        "table shows decoded codes and phase verdicts even for ungraded captures.",
+        "",
         "**`pin` is not `+0`.** A delta cell reads `pin` where that corner's CONTROL "
         f"code for that input is already at a rail of the code space (`0` or full scale "
         f"`{fc.FULL_SCALE_CODE}`): the captured code cannot move further out, so the "
@@ -1027,7 +1025,7 @@ def row_table(analysis: dict, points: list) -> list[str]:
         for row in a["rows"]:
             codes = ", ".join("n/a" if c is None else str(c) for c in row["codes"])
             md = "n/a" if row["max_abs_delta"] is None else str(row["max_abs_delta"])
-            phase = "ok" if row["all_phase_ok"] else ("FAIL" if row["complete"] else "n/a")
+            phase = "ok" if row["all_phase_ok"] else ("FAIL" if row["phase_ok"] else "n/a")
             # On every r_src = 0 row the SOURCE-side series element is
             # ngspice's 1e-12 Ohm floor, so the source branch current through
             # it is ill-conditioned BY CONSTRUCTION. The value is still
@@ -1367,28 +1365,26 @@ def control_crosscheck_section(analysis: dict, points: list, c_values: list[floa
 
 
 def _every_corner_summary(analysis: dict, points: list, c_values: list[float]) -> list[str]:
-    """One bullet per tier saying, from the worst-corner budgets, whether any
-    swept `c_bus > 0` moves the every-corner budget off the bare drive's, and
-    naming the corners that are binding in EVERY column. A column censored
-    below the bare drive's value is reported as "only swept up to", never as
-    a lowering: its top rung is the time-constant bound's, not a failure."""
+    """Summarize joint budgets and recurring next-rung limits per tier."""
     out: list[str] = []
+    usable = usable_points(analysis, points)
+    scope = "every corner" if len(usable) == len(points) else "every usable corner"
     for tier in TIER_LSB:
-        readable = {c: w for c, w in ((c, worst_corner_budget(analysis, points, c, tier))
-                                      for c in c_values) if w is not None}
-        if not readable:
+        budgets = {c: w for c in c_values
+                   if (w := worst_corner_budget(analysis, points, c, tier)) is not None}
+        if not budgets:
             continue
-        if any(w["r_src_ohm"] is None for w in readable.values()):
-            out.append(
-                f"- {tier:g} LSB tier, at every corner: no swept `r_src` of some column "
-                "passes at " + ", ".join(
-                    f"`{cid}`" for cid in sorted({s for w in readable.values()
-                                                  for s in w["set_by"]}))
-                + ", so that column has no every-corner budget at all.")
+        prefix = f"- {tier:g} LSB tier, at {scope}: "
+        empty = [c for c, w in budgets.items() if w["r_src_ohm"] is None]
+        passing = {c: w for c, w in budgets.items() if w["r_src_ohm"] is not None}
+        if empty:
+            out.append(prefix + "no swept `r_src` passes jointly at "
+                       + ", ".join(f"`{_farad(c)}`" for c in empty) + ".")
+        if not passing:
             continue
-        with_c = {c: w for c, w in readable.items() if c != CONTROL_C_BUS_F}
-        bare = readable.get(CONTROL_C_BUS_F)
-        text = f"- {tier:g} LSB tier, at every corner: the largest passing `r_src` is "
+        with_c = {c: w for c, w in passing.items() if c != CONTROL_C_BUS_F}
+        bare = passing.get(CONTROL_C_BUS_F)
+        text = prefix + "the largest passing `r_src` is "
         if bare is not None:
             text += f"`{_ohm(bare['r_src_ohm'])}` Ohm with no bus capacitance"
             text += (" and " if with_c else ". ") + ", ".join(
@@ -1401,9 +1397,8 @@ def _every_corner_summary(analysis: dict, points: list, c_values: list[float]) -
             bare_v = bare["r_src_ohm"]
             raised = [c for c, w in with_c.items() if w["r_src_ohm"] > bare_v]
             lowered = [c for c, w in with_c.items()
-                       if w["r_src_ohm"] < bare_v and not w["censored"]]
-            short = [c for c, w in with_c.items()
-                     if w["r_src_ohm"] < bare_v and w["censored"]]
+                       if w["r_src_ohm"] < bare_v <= w["top_ohm"]]
+            short = [c for c, w in with_c.items() if w["top_ohm"] < bare_v]
             capped_equal = [c for c, w in with_c.items()
                             if w["r_src_ohm"] == bare_v and w["censored"]]
             if raised:
@@ -1414,17 +1409,16 @@ def _every_corner_summary(analysis: dict, points: list, c_values: list[float]) -
                 text += "No swept bus capacitance raises it. "
                 if bare_v == 0.0:
                     text += ("On this grid no swept bus capacitance lets a source "
-                             "impedance above zero hold the tier at every corner behind "
-                             "the switch. ")
+                             f"impedance above zero hold the tier at {scope} behind the "
+                             "switch. ")
             if lowered:
                 text += ("It is LOWERED, to " + ", ".join(
                     f"`{_ohm(with_c[c]['r_src_ohm'])}` Ohm at `{_farad(c)}`"
                     for c in lowered)
-                    + " where the bare drive passes more -- the effect is not monotone "
-                      "in `c_bus`. ")
+                    + " where the bare drive passes more. ")
             for c in short:
                 text += (f"At `{_farad(c)}` only `r_src` up to "
-                         f"`{_ohm(with_c[c]['r_src_ohm'])}` Ohm is swept (the "
+                         f"`{_ohm(with_c[c]['top_ohm'])}` Ohm is swept (the "
                          "time-constant bound), so that column states nothing above "
                          "it. ")
             for c in capped_equal:
@@ -1432,13 +1426,18 @@ def _every_corner_summary(analysis: dict, points: list, c_values: list[float]) -
                          f"`{_ohm(with_c[c]['r_src_ohm'])}` Ohm is swept (the "
                          "time-constant bound), so that column could tolerate more "
                          "than the bare drive without this run showing it. ")
-        binding = [analysis[p]["corner_id"] for p in usable_points(analysis, points)
-                   if all(analysis[p]["corner_id"] in w["set_by"]
-                          for w in readable.values())]
-        text += ("The corner(s) binding in every column are "
-                 + (", ".join(f"`{cid}`" for cid in binding) if binding else "none")
-                 + " (the per-corner tables name each column's own).")
-        out.append(text)
+        gap_columns = [c for c, w in passing.items() if not w["monotone"]]
+        if gap_columns:
+            text += ("Lower rungs lack a joint pass at "
+                     + ", ".join(f"`{_farad(c)}`" for c in gap_columns) + ". ")
+        limits = [w["set_by"] for w in passing.values() if w["set_by"]]
+        if limits:
+            binding = [cid for cid in limits[0] if all(cid in cs for cs in limits)]
+            if binding:
+                text += ("Corners limiting the next rung in each uncensored column "
+                         "with a joint pass include "
+                         + ", ".join(f"`{cid}`" for cid in binding) + ".")
+        out.append(text.rstrip())
     return out
 
 
@@ -1456,10 +1455,10 @@ def interpretation_lines(analysis: dict, points: list, c_values: list[float],
         "- No value for the bus capacitance, the decoupling or the other projects' "
         "loading is published. `c_bus` and `r_src` are swept because of that, and no "
         "swept value is a claim about the bus.",
-        f"- Every swept pair is in periodic steady state by the first measured "
-        f"conversion: `r_src * c_bus` <= `{_ns(TAU_MAX_S)}` ns, {SETTLING_TIME_CONSTANTS} "
-        "time constants inside the discarded start-up conversion of "
-        f"`{_ns(STARTUP_WINDOW_S)}` ns.",
+        f"- The grid selects pairs with `r_src * c_bus` <= `{_ns(TAU_MAX_S)}` ns. "
+        f"At that limit {STARTUP_TIME_CONSTANTS} nominal source-RC time constants fit "
+        f"in the `{_ns(STARTUP_WINDOW_S)}` ns discarded start-up conversion. The codes "
+        "describe one capture at each input level in the transient stimulus.",
         "",
         *worst_corner_table(analysis, points, c_values),
         *_every_corner_summary(analysis, points, c_values),
@@ -1540,9 +1539,8 @@ def interpretation_lines(analysis: dict, points: list, c_values: list[float],
                    "tolerance on this grid: over the swept capacitances the tolerance is "
                    "what the series drive `r_sw + r_src` gives")
     lines += [
-        f"- On that evidence, {verdict} -- on the swept ladder, in periodic steady "
-        "state, at this conversion rate, with nothing else on the net, and only on the "
-        "inputs that can register movement.",
+        f"- For this input sequence and conversion rate, {verdict}. The comparison "
+        "covers the swept ladder and the inputs that can register movement.",
         "",
         "**This says nothing about a shared analog bus.** The testbench models two RC "
         "networks and a switch resistance. It does not model the other loading such a "
@@ -1616,11 +1614,7 @@ def not_modelled_lines(analysis: dict, points: list, r_sw_ohm: float,
         excluded_line = (" The " + str(len(excluded)) + " ladder pair(s) outside the bound ("
                          + "; ".join(f"`r_src` = {', '.join(_ohm(r) for r in by_c[c])} Ohm "
                                      f"at `c_bus` = {_farad(c)}" for c in sorted(by_c))
-                         + ") are NOT swept: the window would observe them on their "
-                           "initial charge, still near the operating-point voltage when "
-                           "the last code is read, which is not the periodic steady state "
-                           "a continuously converting ADC sees. They are absent rather "
-                           "than reported as passes.")
+                         + ") are NOT swept.")
     lines += [
         f"- **A fixed switch resistance.** `r_sw = {_ohm(r_sw_ohm)} Ohm` on each pad -- "
         "the published ceiling -- is not swept. A lower switch is simulated only as the "
@@ -1631,18 +1625,18 @@ def not_modelled_lines(analysis: dict, points: list, r_sw_ohm: float,
         "whether `VREFN` would be a bus line or a ground return is not modelled.",
         "- **Nothing else on the net.** No other load, no other project's switching "
         "activity, no high-frequency behaviour of a shared bus.",
-        "- **Periodic steady state only, within the window's reach.** The bus is at its "
-        "operating-point voltage at t = 0 and relaxes with `tau = r_src * c_bus`; the "
-        "deck's discarded start-up conversion is the only settling time it gets, so the "
-        f"grid stops at `tau` = `{_ns(TAU_MAX_S)}` ns." + excluded_line,
+        "- **Start-up and input sequence.** The isolated source RC model gives a "
+        "decay factor of e⁻⁵ or less for an initial perturbation over the discarded "
+        f"conversion at `r_src * c_bus` <= `{_ns(TAU_MAX_S)}` ns. The request saves "
+        "neither bus-node voltage and includes no cycle-to-cycle convergence check."
+        + excluded_line,
         "- **`VCM` and the supplies stay ideal at the die**, so the reference is the only "
         "non-ideal drive in the deck.",
         f"- **DC inputs.** {len(tb.measured_conversions())} DC differential levels, one "
         "conversion each, plus a discarded start-up conversion -- not a dynamic input.",
         f"- **One conversion rate.** `f_clk = {tb.F_CLK_HZ / 1e6:g}` MHz (DR-006 worst "
         f"case), `f_s = f_clk/{tb.PHASES_PER_CONVERSION} = "
-        f"{tb.F_CLK_HZ / tb.PHASES_PER_CONVERSION / 1e6:g}` MS/s. A slower clock gives "
-        "the reference longer to settle and would move these budgets up.",
+        f"{tb.F_CLK_HZ / tb.PHASES_PER_CONVERSION / 1e6:g}` MS/s.",
         "- **`r_sw = 0` and `r_src = 0` are ngspice's zero-resistor floor** (1e-12 Ohm, "
         "rewritten with a warning), and `c_bus = 0` is a literal 0 F capacitor (an "
         "open; ngspice raises nothing for it) -- not removed elements.",
@@ -1654,14 +1648,14 @@ def write_record(analysis: dict, points: list, grid: list[GridPoint], r_sw_ohm: 
                  c_values: list[float], r_values: list[float], excluded: list[GridPoint],
                  info: dict, req: dict, workdir: Path, supersedes: str,
                  tag: str = "grid") -> Path:
-    body = build_body(DUT_NETLIST.read_text(), tb.FRAGMENT_PATH.read_text())
+    body = (workdir / tag / "tb.spice").read_text()
     prov, lines = evidence.open_record(
         EXPERIMENT_DIR, body, "corners",
         {"report.json": (workdir / tag / "report.json").read_text()},
     )
     record_dir = EXPERIMENT_DIR / "corners" / prov.record_id
     (record_dir / "request.json").write_text((workdir / tag / "request.json").read_text())
-    (record_dir / "tb.spice").write_text((workdir / tag / "tb.spice").read_text())
+    (record_dir / "tb.spice").write_text(body)
 
     complete = [p for p in points if analysis[p]["complete"]]
     usable = usable_points(analysis, points)
@@ -1701,7 +1695,8 @@ def write_record(analysis: dict, points: list, grid: list[GridPoint], r_sw_ohm: 
         ),
         f"- **Budget tiers**: per swept `c_bus`, the largest `r_src` whose captured codes "
         f"move by at most {', '.join(f'{t:g}' for t in TIER_LSB)} LSB from that corner's "
-        "control. A budget equal to the column's top rung is reported as right-censored "
+        "control, with valid phase timing in both captures. A budget equal to the "
+        "column's top rung is reported as right-censored "
         "(`sim/vcm-drive-budget/`'s convention).",
         f"- **Corners**: {len(complete)}/{len(points)} complete at every swept point; "
         f"{len(usable)}/{len(points)} with a usable control row",
@@ -1769,24 +1764,35 @@ def write_record(analysis: dict, points: list, grid: list[GridPoint], r_sw_ohm: 
 SubmitError = klt_sim.SubmitError
 
 
+def write_sim_inputs(directory: Path, points: list[tuple[str, float, float]],
+                     grid: list[GridPoint], r_sw_ohm: float, *, backend: str | None,
+                     timeout_s: float, capacity_wait_s: float | None, hosts: int | None,
+                     with_control: bool = True) -> dict:
+    """Write the same fingerprinted deck and request for dry runs and submits."""
+    fragment_text = tb.FRAGMENT_PATH.read_text()
+    _body, meas_cards, tran_args = split_fragment(fragment_text)
+    deck = build_body(DUT_NETLIST.read_text(), fragment_text)
+    req = build_request("tb.spice", points, grid, r_sw_ohm, meas_cards, tran_args,
+                        timeout_s=timeout_s, backend=backend,
+                        capacity_wait_s=capacity_wait_s, hosts=hosts,
+                        with_control=with_control)
+    klt_sim.write_inputs(directory, {
+        "tb.spice": deck,
+        "request.json": json.dumps(req, indent=1) + "\n",
+    })
+    return req
+
+
 def submit(points: list[tuple[str, float, float]], grid: list[GridPoint], r_sw_ohm: float,
            workdir: Path, *, backend: str | None, timeout_s: float,
            capacity_wait_s: float | None, capacity_retries: int, hosts: int | None,
            tag: str = "grid", with_control: bool = True
            ) -> tuple[dict[tuple, BusUnit], dict, dict]:
-    """Write the deck + request under `workdir/<tag>/`, submit it through
-    `klt sim`, and read the report back. An existing `report.json` is reused,
-    so a re-run after a collection failure does not re-simulate."""
+    """Submit the deck and request through `klt sim`, resuming a cached
+    report when both inputs match."""
     d = workdir / tag
-    d.mkdir(parents=True, exist_ok=True)
-    fragment_text = tb.FRAGMENT_PATH.read_text()
-    _body, meas_cards, tran_args = split_fragment(fragment_text)
-    (d / "tb.spice").write_text(build_body(DUT_NETLIST.read_text(), fragment_text))
-    req = build_request("tb.spice", points, grid, r_sw_ohm, meas_cards, tran_args,
-                        timeout_s=timeout_s, backend=backend,
-                        capacity_wait_s=capacity_wait_s, hosts=hosts,
-                        with_control=with_control)
-    (d / "request.json").write_text(json.dumps(req, indent=1) + "\n")
+    req = write_sim_inputs(d, points, grid, r_sw_ohm, backend=backend, timeout_s=timeout_s,
+                           capacity_wait_s=capacity_wait_s, hosts=hosts, with_control=with_control)
     report = klt_sim.submit(d / "request.json", d / "out", backend=backend,
                             capacity_wait_s=capacity_wait_s, label=tag,
                             capacity_retries=capacity_retries)
@@ -1861,8 +1867,6 @@ def main(argv: list[str] | None = None) -> int:
     r_sw_ohm = check_r_sw(args.r_sw_ohm)
     points = ratified_points()
     workdir = args.workdir or Path(tempfile.mkdtemp(prefix="sim-shared-bus-reference-drive-"))
-    fragment_text = tb.FRAGMENT_PATH.read_text()
-    _body, meas_cards, tran_args = split_fragment(fragment_text)
 
     if args.probe:
         c, r = args.probe_c_bus_f, args.probe_r_src_ohm
@@ -1882,7 +1886,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"status={row['status']} codes={row['codes']} phase_ok={row['all_phase_ok']}")
         print(f"ideal codes: {ideal_codes()}")
         ref = series_drive_reference()
-        if c == CONTROL_C_BUS_F and ref is not None:
+        if row["complete"] and c == CONTROL_C_BUS_F and ref is not None:
             rec_id, theirs = ref
             their_row = theirs.get("tt_27c_1.80v", {}).get(r_sw_ohm + r)
             if their_row is None:
@@ -1895,15 +1899,11 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if row["complete"] else 1
 
     if args.dry_run:
-        grid, excluded, _ = check_grid(args.c_bus_f, args.r_src_ohm, r_sw_ohm)
+        grid, _excluded, _ = check_grid(args.c_bus_f, args.r_src_ohm, r_sw_ohm)
         d = workdir / "grid"
-        d.mkdir(parents=True, exist_ok=True)
-        (d / "tb.spice").write_text(build_body(DUT_NETLIST.read_text(), fragment_text))
-        req = build_request("tb.spice", points, grid, r_sw_ohm, meas_cards, tran_args,
-                            timeout_s=args.timeout_s, backend=args.backend,
-                            capacity_wait_s=args.wait_for_capacity,
-                            hosts=args.hosts or shard_count(len(points) * (1 + len(grid))))
-        (d / "request.json").write_text(json.dumps(req, indent=1) + "\n")
+        write_sim_inputs(d, points, grid, r_sw_ohm, backend=args.backend,
+                         timeout_s=args.timeout_s, capacity_wait_s=args.wait_for_capacity,
+                         hosts=args.hosts or shard_count(len(points) * (1 + len(grid))))
         print(f"wrote deck + request for {len(points) * (1 + len(grid))} units under {d}")
         return 0
 

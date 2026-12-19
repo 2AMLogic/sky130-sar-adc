@@ -58,6 +58,11 @@ Other modes:
 sweep and the submission; `--supersedes` names the prior record of this
 experiment a new one replaces.
 
+For a reused `--workdir`, the runner fingerprints the deck and request on
+both dry runs and submissions. Matching inputs resume from `report.json`.
+Changed inputs or an absent fingerprint cause the old report to be archived
+as `report.stale-*.json` before the new inputs are written.
+
 ## What it measures
 
 - **DUT**: `design/sar_adc_top.spice`, as committed — the whole converter,
@@ -103,23 +108,18 @@ cross-checks it row for row against that record's codes and source current.
 That is what shows the network is wired as described, and it is the bare
 series drive every `c_bus > 0` row is compared with.
 
-### Periodic steady state, not start-up
+### Transient stimulus and grid selection
 
 The window is the committed fragment's 6.3 µs: one discarded start-up
-conversion (1000 ns from the first CLK edge) and five measured ones. It is
-not lengthened here.
+conversion (1000 ns from the first CLK edge) followed by one capture at
+each of five input levels.
 
-The bus sits at its operating-point voltage at t = 0 and relaxes to its
-periodic steady state with `tau = r_src * c_bus` once the array starts
-drawing charge. A window this short observes only the **initial charge** of
-a bus whose `tau` is long against it: a 100 nF bus behind 3 kΩ is still full
-when the last code is read and would pass for a reason that says nothing
-about a converter that runs continuously. That is a different question from
-the one this campaign asks, so the grid stops at `tau <= 200 ns` — five time
-constants inside the discarded start-up conversion, by which point the bus
-is within e⁻⁵ (0.7 %) of its steady-state value at the first measured
-conversion. The seven ladder pairs outside the bound are named in the record
-as **not swept**, never reported as passes:
+The grid selects pairs with `tau = r_src * c_bus <= 200 ns`, which fits at
+least five nominal source-RC time constants into the discarded conversion.
+In the isolated RC model, an initial perturbation decays to e⁻⁵ (about
+0.7%) or less of its initial amplitude in that window. The request saves
+neither bus-node voltage and includes no cycle-to-cycle convergence check.
+The seven ladder pairs excluded by the grid rule are listed in the record.
 
 | `c_bus` | `r_src` rungs not swept |
 |---|---|
@@ -157,12 +157,13 @@ nothing — so the control row's topology is identical to every swept row's.
 
 ### Budget tiers, and what the capacitance changes
 
-For each swept `c_bus`, the record reports the largest `r_src` whose captured
-codes move from the control by at most 0 (**0 LSB tier**) or 1 LSB
-(**1 LSB tier**) — the same rule `sim/reference-drive-budget/` uses (the
-shared `sim/harness/klt_sim.py` `budget_row()` rule, issue #939): the last
-passing rung in ascending order, **right-censored** when that is the column's
-top rung, and **non-monotone** flagged rather than hidden.
+The runner grades a capture only when it and its corner's control have
+readable codes and valid BUSY and sampling phase timing. For each swept
+`c_bus`, the record reports the largest `r_src` whose codes move from the
+control by at most 0 (**0 LSB tier**) or 1 LSB (**1 LSB tier**). The joint
+budget takes the highest rung in the intersection of the usable corners'
+passing sets. **Right-censored** marks a pass at the column's top rung.
+**Non-monotone** marks a lower rung without a verified pass.
 
 Because `c_bus` is a second axis, the record also states what the
 capacitance changes (`capacitance_effect()`). Every (corner, `r_src`) pair is
@@ -225,13 +226,13 @@ Read this before quoting any number from it.
   activity, no high-frequency behaviour of a shared bus. The page's "should
   not be relied on for high-frequency analog signaling" is not answered
   here; only the RC terms of the bus are.
-- **Periodic steady state only, within the window's reach.** Pairs whose
-  `r_src * c_bus` exceeds 200 ns are not swept (above).
+- **One transient input sequence.** Each input level has one measured
+  conversion. The request includes no measurement of periodic convergence
+  at a fixed input.
 - **`VCM` and all four supply terminals stay ideal at the die.**
 - **DC inputs** — five levels, one conversion each, plus a discarded
   start-up conversion. Not a dynamic input and not a Monte Carlo draw.
-- **One conversion rate** — `f_clk = 12 MHz`, `f_s = 1 MS/s`. A slower clock
-  gives the reference longer to settle and would move these budgets up.
+- **One conversion rate** — `f_clk = 12 MHz`, `f_s = 1 MS/s`.
 - **Nothing on an input pinned at a code rail** — `+0.78·V_REF` at every
   corner, so the budgets are a statement about the other four inputs.
 - **Neither cross-check is controlled for toolchain.** The

@@ -480,11 +480,11 @@ corner evidence rather than substituting for it, per each record's own
   fixed 5 Ω switch (the published ceiling), a swept bus capacitance
   `c_bus` and a swept bus-side source impedance `r_src`, both carried as
   `corners.params` axes beside the supply. The `c_bus = 0` column re-measures
-  that campaign's series sweep within the same request, and the grid stops
-  where `r_src * c_bus` exceeds one fifth of the deck's discarded start-up
-  conversion, so every swept bus is in periodic steady state by the first
-  measured conversion. Every error is referenced to that corner's own
-  ideal-drive control row; the record also grades what the capacitance
+  that campaign's series sweep within the same request. The grid selects
+  pairs with `r_src * c_bus` at most one fifth of the discarded start-up
+  conversion. The captured codes describe the five-input transient
+  stimulus. Each graded capture is referenced to its corner's own
+  ideal-drive control row. The record also grades what the capacitance
   changes against the bare series drive, never counting a pair the bare
   drive already passes as rescued (issue #874's rule). Own runner
   (`run_shared_bus_reference_drive.py`); see its README.
