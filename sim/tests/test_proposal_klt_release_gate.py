@@ -39,6 +39,22 @@ The same grade applies to it, with one more fact:
    A document carrying only the 2026-12-20 update fails the 2026-12-16
    grade: a later read supersedes an earlier one and does not replace it.
 
+PyPI uploaded 0.10.1 through 0.10.5, 0.10.8 and 0.10.9 at 21:42Z and 21:43Z
+on 2026-12-20, after both of that day's reads and before PR #1301 merged at
+22:31Z, and the seven GitHub releases followed in the same minute. Item 1's
+late 2026-12-20 update records that read and leaves the three earlier ones
+in place. The same grade applies to it, with the release statement inverted
+and one more fact:
+
+6. The late 2026-12-20 update names 0.10.9 as PyPI's latest with its wheel
+   upload time and ``v0.10.9`` as the latest release with its publish time,
+   names the seven published versions, says that 0.10.6 and 0.10.7 were not
+   published and that ``v0.10.9`` now has a release and a distribution,
+   records no run on a later release, and states the layout pin. With that
+   read in item 1 the newest release the document may call PyPI's latest is
+   0.10.9; without it a 0.10.9 claim fails the first grade, because no
+   dated read stands behind it.
+
 Fixtures and the live-tree check run offline.
 """
 
@@ -70,6 +86,21 @@ LATEST_NEWEST_TAG_COMMIT = "af4268097dde"
 LATEST_NEWEST_TAG_COMMITTED_AT = "2026-12-20T15:28:52Z"
 LATEST_PRIOR_TAG = "v0.10.8"
 LATEST_PRIOR_TAG_COMMIT = "205088af99a3"
+PUBLISH_READ_HEADING = "Update (2026-12-20, late)"
+PUBLISH_PYPI_LATEST = "0.10.9"
+PUBLISH_PYPI_WHEEL_UPLOADED_AT = "2026-12-20T21:42:53Z"
+PUBLISH_RELEASE_LATEST = "v0.10.9"
+PUBLISH_RELEASE_PUBLISHED_AT = "2026-12-20T21:43:31Z"
+PUBLISHED_VERSIONS = (
+    "0.10.1",
+    "0.10.2",
+    "0.10.3",
+    "0.10.4",
+    "0.10.5",
+    "0.10.8",
+    "0.10.9",
+)
+UNPUBLISHED_VERSIONS = ("0.10.6", "0.10.7")
 
 TIMESTAMP = r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)\b"
 SURFACE_FIELDS = (
@@ -78,6 +109,22 @@ SURFACE_FIELDS = (
     ("GitHub release", rf"\bpublished `?{TIMESTAMP}", RELEASE_PUBLISHED_AT),
     ("GitHub tags", r"\bThe newest tag is `([^`]+)`", NEWEST_TAG),
     ("GitHub tags", r"\bThe newest tag is `[^`]+` \(`([^`]+)`", NEWEST_TAG_COMMIT),
+)
+PUBLISH_SURFACE_FIELDS = (
+    ("PyPI", r"latest is `?(\d+\.\d+\.\d+)`?", PUBLISH_PYPI_LATEST),
+    ("PyPI", rf"\bwheel was uploaded `?{TIMESTAMP}", PUBLISH_PYPI_WHEEL_UPLOADED_AT),
+    ("GitHub release", r"`releases/latest` is `([^`]+)`", PUBLISH_RELEASE_LATEST),
+    (
+        "GitHub release",
+        rf"\bpublished `?{TIMESTAMP}",
+        PUBLISH_RELEASE_PUBLISHED_AT,
+    ),
+    ("GitHub tags", r"The newest tag is still `([^`]+)`", PUBLISH_RELEASE_LATEST),
+    (
+        "GitHub tags",
+        r"The newest tag is still `[^`]+` \(`([^`]+)`",
+        LATEST_NEWEST_TAG_COMMIT,
+    ),
 )
 
 STRIP_COMMENTS_AND_FENCES_RE = re.compile(
@@ -125,6 +172,12 @@ RELEASE_UPDATE_HEADING_RE = re.compile(
 PIN_IN_UPDATE_RE = re.compile(r"`klayout-tools==(\d+\.\d+\.\d+)`")
 LAYOUT_PIN_LINE_RE = re.compile(r"^klayout-tools==(\d+\.\d+\.\d+)\s*$", re.MULTILINE)
 LATER_TAG_RE = re.compile(r"Tag `([^`]+)` \(`([^`]+)`")
+PUBLISH_READ_HEADING_RE = re.compile(
+    r"^[ \t]*\*\*" + re.escape(PUBLISH_READ_HEADING) + r"(?=[:)])", re.MULTILINE
+)
+UNPUBLISHED_STATEMENT_RE = re.compile(
+    rf"no `?{UNPUBLISHED_VERSIONS[0]}`? or `?{UNPUBLISHED_VERSIONS[1]}`?"
+)
 
 
 def tag_fields(newest_tag: str) -> tuple[tuple[str, str, str], ...]:
@@ -186,6 +239,16 @@ def release_update_blocks(item_body: str, read_on: str = READ_ON) -> list[str]:
     return blocks
 
 
+def publish_read_block(item_body: str) -> str | None:
+    """Item 1's ``Update (2026-12-20, late)`` paragraph, to the next update."""
+    heading = PUBLISH_READ_HEADING_RE.search(item_body)
+    if heading is None:
+        return None
+    following = RELEASE_UPDATE_HEADING_RE.search(item_body, heading.end())
+    end = following.start() if following else len(item_body)
+    return item_body[heading.start() : end]
+
+
 def read_layout_pin(requirements_text: str) -> str | None:
     match = LAYOUT_PIN_LINE_RE.search(requirements_text)
     return match.group(1) if match else None
@@ -195,15 +258,19 @@ def check_klt_release_gate(proposal_text: str, layout_pin: str | None) -> list[s
     visible = visible_text(proposal_text)
     misses: list[str] = []
 
+    item_1 = section_7_item_1(visible)
+    read_on, found = READ_ON, PYPI_LATEST
+    if publish_read_block(item_1) is not None:
+        read_on, found = PUBLISH_READ_HEADING, PUBLISH_PYPI_LATEST
+
     claims = pypi_latest_claims(visible)
     newest_claim = max(claims, key=version_key) if claims else None
-    if newest_claim != PYPI_LATEST:
+    if newest_claim != found:
         misses.append(
             "the newest release the document calls PyPI's latest is "
-            f"{newest_claim or 'none'}; the {READ_ON} read found {PYPI_LATEST}"
+            f"{newest_claim or 'none'}; the {read_on} read found {found}"
         )
 
-    item_1 = section_7_item_1(visible)
     if not item_1:
         misses.append("proposal is missing Section 7 item 1")
         return misses
@@ -294,7 +361,11 @@ def check_dated_tag_read(
     item_1 = section_7_item_1(visible)
     if not item_1:
         return ["proposal is missing Section 7 item 1"]
-    blocks = release_update_blocks(item_1, read_on)
+    blocks = [
+        block
+        for block in release_update_blocks(item_1, read_on)
+        if not block.lstrip().startswith(f"**{PUBLISH_READ_HEADING}")
+    ]
     if not blocks:
         return [f"Section 7 item 1 has no Update ({read_on}) tag read"]
     block = blocks[0]
@@ -396,6 +467,79 @@ def check_klt_latest_tag_read(proposal_text: str, layout_pin: str | None) -> lis
     )
 
 
+def check_klt_publish_read(proposal_text: str, layout_pin: str | None) -> list[str]:
+    """The late 2026-12-20 read: item 1's fourth release update."""
+    visible = visible_text(proposal_text)
+    item_1 = section_7_item_1(visible)
+    if not item_1:
+        return ["proposal is missing Section 7 item 1"]
+    block = publish_read_block(item_1)
+    if block is None:
+        return [f"Section 7 item 1 has no {PUBLISH_READ_HEADING} release read"]
+    misses: list[str] = []
+
+    bullets = {
+        match["surface"]: " ".join(match["body"].split())
+        for match in RELEASE_SURFACE_BULLET_RE.finditer(block)
+    }
+    for surface, pattern, expected in PUBLISH_SURFACE_FIELDS:
+        observed = re.search(pattern, bullets.get(surface, ""))
+        if observed is None or observed[1] != expected:
+            misses.append(
+                f"Section 7 item 1's {PUBLISH_READ_HEADING} should report "
+                f"`{expected}` in the {surface} bullet"
+            )
+
+    flat = " ".join(block.split())
+    if "now has a published release and a PyPI distribution" not in flat:
+        misses.append(
+            f"Section 7 item 1's {PUBLISH_READ_HEADING} should say that tag "
+            f"`{PUBLISH_RELEASE_LATEST}` now has a published release and a "
+            "PyPI distribution"
+        )
+    for version in PUBLISHED_VERSIONS:
+        if re.search(rf"(?<![\d.]){re.escape(version)}(?![\d.])", flat) is None:
+            misses.append(
+                f"Section 7 item 1's {PUBLISH_READ_HEADING} does not name "
+                f"published release `{version}`"
+            )
+    if UNPUBLISHED_STATEMENT_RE.search(flat) is None:
+        misses.append(
+            f"Section 7 item 1's {PUBLISH_READ_HEADING} should say that "
+            f"`{UNPUBLISHED_VERSIONS[0]}` and `{UNPUBLISHED_VERSIONS[1]}` "
+            "were not published"
+        )
+
+    newer_runs = [
+        version
+        for version in klt_run_versions(block)
+        if version_key(version) > version_key(PUBLISH_PYPI_LATEST)
+    ]
+    if newer_runs:
+        versions = ", ".join(f"`klt` {version}" for version in newer_runs)
+        misses.append(
+            f"Section 7 item 1's {PUBLISH_READ_HEADING} records a run on "
+            f"{versions}, newer than PyPI's latest ({PUBLISH_PYPI_LATEST}); "
+            "refresh the release read"
+        )
+
+    pin_match = PIN_IN_UPDATE_RE.search(block)
+    if not pin_match:
+        misses.append(
+            f"Section 7 item 1's {PUBLISH_READ_HEADING} does not state the "
+            "layout pin as `klayout-tools==<version>`"
+        )
+    elif layout_pin is None:
+        misses.append("layout/requirements.txt carries no `klayout-tools==` pin")
+    elif pin_match.group(1) != layout_pin:
+        misses.append(
+            f"Section 7 item 1's {PUBLISH_READ_HEADING} states "
+            f"`klayout-tools=={pin_match.group(1)}` but layout/requirements.txt "
+            f"pins `klayout-tools=={layout_pin}`"
+        )
+    return misses
+
+
 def later_update_fixture() -> str:
     return (
         f"    **Update ({LATER_READ_ON}): the tag read above is one bump behind.**\n"
@@ -423,6 +567,25 @@ def latest_update_fixture() -> str:
         f"    - **GitHub release.** `releases/latest` is still `{RELEASE_LATEST}`.\n"
         f"    - **GitHub tags.** The newest tag is now `{LATEST_NEWEST_TAG}`. It\n"
         "      has no published release and no PyPI distribution.\n"
+        "\n"
+        "    **What this does not change.** `layout/requirements.txt` still pins\n"
+        "    `klayout-tools==0.6.0`.\n"
+    )
+
+
+def publish_update_fixture() -> str:
+    return (
+        f"    **{PUBLISH_READ_HEADING}: the release read above went stale.**\n"
+        f"    PyPI uploaded {', '.join(PUBLISHED_VERSIONS)}.\n"
+        "\n"
+        f"    - **PyPI.** PyPI's `klayout-tools` latest is `{PUBLISH_PYPI_LATEST}`; its wheel\n"
+        f"      was uploaded {PUBLISH_PYPI_WHEEL_UPLOADED_AT}. The file lists\n"
+        f"      no {UNPUBLISHED_VERSIONS[0]} or {UNPUBLISHED_VERSIONS[1]}.\n"
+        f"    - **GitHub release.** `releases/latest` is `{PUBLISH_RELEASE_LATEST}`, published\n"
+        f"      {PUBLISH_RELEASE_PUBLISHED_AT}.\n"
+        f"    - **GitHub tags.** The newest tag is still `{PUBLISH_RELEASE_LATEST}`\n"
+        f"      (`{LATEST_NEWEST_TAG_COMMIT}`). It now has a published release and a PyPI\n"
+        "      distribution.\n"
         "\n"
         "    **What this does not change.** `layout/requirements.txt` still pins\n"
         "    `klayout-tools==0.6.0`.\n"
@@ -934,6 +1097,187 @@ class TestProposalKltLatestTagRead(unittest.TestCase):
         )
 
 
+class TestProposalKltPublishRead(unittest.TestCase):
+    def setUp(self) -> None:
+        self.without = with_tag_reads(
+            later_update_fixture(), latest_update_fixture()
+        )
+        self.fixture = with_tag_reads(
+            later_update_fixture(), latest_update_fixture(), publish_update_fixture()
+        )
+        self.check = check_klt_publish_read
+
+    def test_consistent_document_passes(self) -> None:
+        self.assertEqual(self.check(self.fixture, "0.6.0"), [])
+        self.assertEqual(check_klt_release_gate(self.fixture, "0.6.0"), [])
+        self.assertEqual(check_klt_tag_read(self.fixture, "0.6.0"), [])
+        self.assertEqual(check_klt_latest_tag_read(self.fixture, "0.6.0"), [])
+
+    def test_missing_update_fails(self) -> None:
+        self.assertEqual(
+            self.check(self.without, "0.6.0"),
+            [f"Section 7 item 1 has no {PUBLISH_READ_HEADING} release read"],
+        )
+        self.assertEqual(check_klt_release_gate(self.without, "0.6.0"), [])
+
+    def test_a_newer_claim_without_the_read_fails(self) -> None:
+        head, _, tail = self.without.rpartition("latest is still `0.10.0`")
+        claimed = head + "latest is `0.10.9`" + tail
+        self.assertNotEqual(claimed, self.without)
+        misses = check_klt_release_gate(claimed, "0.6.0")
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn("PyPI's latest is 0.10.9", misses[0])
+        self.assertIn(f"the {READ_ON} read found {PYPI_LATEST}", misses[0])
+
+    def test_the_late_read_does_not_replace_the_earlier_ones(self) -> None:
+        only_late = with_tag_reads(publish_update_fixture())
+        self.assertEqual(self.check(only_late, "0.6.0"), [])
+        self.assertEqual(
+            check_klt_latest_tag_read(only_late, "0.6.0"),
+            [f"Section 7 item 1 has no Update ({LATEST_READ_ON}) tag read"],
+        )
+        self.assertEqual(
+            check_klt_tag_read(only_late, "0.6.0"),
+            [f"Section 7 item 1 has no Update ({LATER_READ_ON}) tag read"],
+        )
+
+    def test_stale_pypi_latest_fails(self) -> None:
+        head, _, tail = self.fixture.rpartition(f"latest is `{PUBLISH_PYPI_LATEST}`")
+        bad = head + f"latest is still `{PYPI_LATEST}`" + tail
+        self.assertNotEqual(bad, self.fixture)
+        misses = self.check(bad, "0.6.0")
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn(f"`{PUBLISH_PYPI_LATEST}` in the PyPI bullet", misses[0])
+        misses = check_klt_release_gate(bad, "0.6.0")
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn(f"PyPI's latest is {PYPI_LATEST}", misses[0])
+        self.assertIn(
+            f"the {PUBLISH_READ_HEADING} read found {PUBLISH_PYPI_LATEST}",
+            misses[0],
+        )
+
+    def test_wrong_upload_or_publish_time_fails(self) -> None:
+        for fact in (PUBLISH_PYPI_WHEEL_UPLOADED_AT, PUBLISH_RELEASE_PUBLISHED_AT):
+            with self.subTest(fact=fact):
+                bad = self.fixture.replace(fact, "undated")
+                misses = self.check(bad, "0.6.0")
+                self.assertEqual(len(misses), 1, misses)
+                self.assertIn(f"`{fact}`", misses[0])
+
+    def test_wrong_release_latest_fails(self) -> None:
+        bad = self.fixture.replace(
+            f"`releases/latest` is `{PUBLISH_RELEASE_LATEST}`, published",
+            f"`releases/latest` is `{RELEASE_LATEST}`, published",
+        )
+        self.assertNotEqual(bad, self.fixture)
+        misses = self.check(bad, "0.6.0")
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn(
+            f"`{PUBLISH_RELEASE_LATEST}` in the GitHub release bullet", misses[0]
+        )
+
+    def test_wrong_tag_or_commit_fails(self) -> None:
+        for original, wrong in (
+            (
+                f"The newest tag is still `{PUBLISH_RELEASE_LATEST}`",
+                f"The newest tag is still `{LATEST_PRIOR_TAG}`",
+            ),
+            (
+                f"(`{LATEST_NEWEST_TAG_COMMIT}`). It now has",
+                f"(`{LATEST_PRIOR_TAG_COMMIT}`). It now has",
+            ),
+        ):
+            with self.subTest(wrong=wrong):
+                bad = self.fixture.replace(original, wrong)
+                self.assertNotEqual(bad, self.fixture)
+                misses = self.check(bad, "0.6.0")
+                self.assertEqual(len(misses), 1, misses)
+
+    def test_missing_release_statement_fails(self) -> None:
+        bad = self.fixture.replace(
+            "It now has a published release and a PyPI", "It is available"
+        )
+        self.assertNotEqual(bad, self.fixture)
+        misses = self.check(bad, "0.6.0")
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn("now has a published release and a PyPI distribution", misses[0])
+
+    def test_missing_published_version_fails(self) -> None:
+        for version in PUBLISHED_VERSIONS[:-1]:
+            with self.subTest(version=version):
+                bad = self.fixture.replace(f"{version}, ", "", 1)
+                self.assertNotEqual(bad, self.fixture)
+                misses = self.check(bad, "0.6.0")
+                self.assertEqual(len(misses), 1, misses)
+                self.assertIn(f"published release `{version}`", misses[0])
+
+    def test_missing_absence_statement_fails(self) -> None:
+        statement = f"no {UNPUBLISHED_VERSIONS[0]} or {UNPUBLISHED_VERSIONS[1]}"
+        bad = self.fixture.replace(statement, "no gaps")
+        self.assertNotEqual(bad, self.fixture)
+        misses = self.check(bad, "0.6.0")
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn("were not published", misses[0])
+
+    def test_transposed_surface_facts_fail(self) -> None:
+        first, second = PUBLISH_PYPI_WHEEL_UPLOADED_AT, PUBLISH_RELEASE_PUBLISHED_AT
+        bad = (
+            self.fixture.replace(first, "<swap>")
+            .replace(second, first)
+            .replace("<swap>", second)
+        )
+        self.assertNotEqual(bad, self.fixture)
+        misses = [
+            miss for miss in self.check(bad, "0.6.0") if "should report" in miss
+        ]
+        self.assertEqual(len(misses), 2, misses)
+
+    def test_run_on_a_later_release_fails(self) -> None:
+        head, _, tail = self.fixture.rpartition("distribution.")
+        bad = head + "distribution. klt 0.10.10 reported 66 errors." + tail
+        self.assertNotEqual(bad, self.fixture)
+        misses = self.check(bad, "0.6.0")
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn("records a run on `klt` 0.10.10", misses[0])
+        self.assertEqual(check_klt_release_gate(bad, "0.6.0"), [])
+
+    def test_a_run_on_the_read_release_is_not_a_later_release(self) -> None:
+        head, _, tail = self.fixture.rpartition("distribution.")
+        bad = head + f"distribution. `klt` {PUBLISH_PYPI_LATEST} reported 66 errors."
+        bad += tail
+        self.assertNotEqual(bad, self.fixture)
+        self.assertEqual(self.check(bad, "0.6.0"), [])
+
+    def test_pin_disagreement_fails(self) -> None:
+        misses = self.check(self.fixture, "0.8.0")
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn(
+            "klayout-tools==0.6.0` but layout/requirements.txt pins", misses[0]
+        )
+        unpinned = with_tag_reads(
+            later_update_fixture(),
+            latest_update_fixture(),
+            publish_update_fixture().replace("`klayout-tools==0.6.0`", "the pin"),
+        )
+        self.assertNotEqual(unpinned, self.fixture)
+        misses = self.check(unpinned, "0.6.0")
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn("does not state the layout pin", misses[0])
+
+    def test_update_in_another_item_does_not_count(self) -> None:
+        moved = proposal_fixture().replace(
+            "2. **Sample rate is not re-derived.**\n",
+            "2. **Sample rate is not re-derived.**\n" + publish_update_fixture(),
+        )
+        self.assertEqual(
+            self.check(moved, "0.6.0"),
+            [f"Section 7 item 1 has no {PUBLISH_READ_HEADING} release read"],
+        )
+        misses = check_klt_release_gate(moved, "0.6.0")
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn("PyPI's latest is 0.10.9", misses[0])
+
+
 class TestLiveTree(unittest.TestCase):
     def test_the_real_proposal_records_the_2026_12_15_release_read(self) -> None:
         proposal = PROPOSAL_PATH.read_text(encoding="utf-8")
@@ -941,6 +1285,12 @@ class TestLiveTree(unittest.TestCase):
         self.assertEqual(check_klt_release_gate(proposal, pin), [])
         self.assertEqual(check_klt_tag_read(proposal, pin), [])
         self.assertEqual(check_klt_latest_tag_read(proposal, pin), [])
+
+    def test_the_real_proposal_records_the_2026_12_20_publish_read(self) -> None:
+        proposal = PROPOSAL_PATH.read_text(encoding="utf-8")
+        pin = read_layout_pin(LAYOUT_REQUIREMENTS_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(check_klt_publish_read(proposal, pin), [])
+        self.assertEqual(check_klt_release_gate(proposal, pin), [])
 
 
 if __name__ == "__main__":
