@@ -48,8 +48,9 @@ and one more fact:
 
 6. The late 2026-12-20 update names 0.10.9 as PyPI's latest with its wheel
    upload time and ``v0.10.9`` as the latest release with its publish time,
-   names the seven published versions, says that 0.10.6 and 0.10.7 were not
-   published and that ``v0.10.9`` now has a release and a distribution,
+   names the seven published versions on each release surface, says that
+   0.10.6 and 0.10.7 were not published and that ``v0.10.9`` now has a
+   release and a distribution,
    records no run on a later release, and states the layout pin. With that
    read in item 1 the newest release the document may call PyPI's latest is
    0.10.9; without it a 0.10.9 claim fails the first grade, because no
@@ -103,6 +104,9 @@ PUBLISHED_VERSIONS = (
 UNPUBLISHED_VERSIONS = ("0.10.6", "0.10.7")
 
 TIMESTAMP = r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)\b"
+# Capture suffixes too, stopping at a Markdown/prose delimiter. A period
+# followed by whitespace or end of text is sentence punctuation.
+VERSION_TOKEN = r"(\d[\w.+!-]*?)(?=`|[\s,;:*)]|\.(?=\s|$)|$)"
 SURFACE_FIELDS = (
     ("PyPI", rf"\bwheel was uploaded `?{TIMESTAMP}", PYPI_WHEEL_UPLOADED_AT),
     ("GitHub release", r"`releases/latest` is `([^`]+)`", RELEASE_LATEST),
@@ -111,7 +115,7 @@ SURFACE_FIELDS = (
     ("GitHub tags", r"\bThe newest tag is `[^`]+` \(`([^`]+)`", NEWEST_TAG_COMMIT),
 )
 PUBLISH_SURFACE_FIELDS = (
-    ("PyPI", r"latest is `?(\d+\.\d+\.\d+)`?", PUBLISH_PYPI_LATEST),
+    ("PyPI", rf"latest is `?{VERSION_TOKEN}`?", PUBLISH_PYPI_LATEST),
     ("PyPI", rf"\bwheel was uploaded `?{TIMESTAMP}", PUBLISH_PYPI_WHEEL_UPLOADED_AT),
     ("GitHub release", r"`releases/latest` is `([^`]+)`", PUBLISH_RELEASE_LATEST),
     (
@@ -142,7 +146,7 @@ PYPI_LATEST_CLAIM_RE = re.compile(
     r"PyPI(?:'s|\s+still\b)?"
     r"(?:\s+`?klayout-tools`?(?:\s+package|\s+releases)?)?"
     r"(?:\s+still)?\s+(?:tops?\s+out\s+at|latest\s+is|gives)\s+"
-    r"(?:still\s+)?\*{0,2}`?(\d+\.\d+\.\d+)",
+    rf"(?:still\s+)?\*{{0,2}}`?{VERSION_TOKEN}",
     re.IGNORECASE,
 )
 # A release bullet may describe a run or simply name an available tag.
@@ -176,14 +180,20 @@ PUBLISH_READ_HEADING_RE = re.compile(
     r"^[ \t]*\*\*" + re.escape(PUBLISH_READ_HEADING) + r"(?=[:)])", re.MULTILINE
 )
 UNPUBLISHED_STATEMENT_RE = re.compile(
-    rf"no `?{UNPUBLISHED_VERSIONS[0]}`? or `?{UNPUBLISHED_VERSIONS[1]}`?"
+    rf"\bno `?{VERSION_TOKEN}`? or `?{VERSION_TOKEN}`?"
+)
+PYPI_UPLOAD_LIST_RE = re.compile(
+    r"\bPyPI (?:has since )?uploaded (?P<versions>.+?)(?=, each as\b|\.(?: |$))"
+)
+GITHUB_RELEASE_LIST_RE = re.compile(
+    r"\. (?P<versions>.+?) have published releases as well\b"
 )
 
 
 def tag_fields(newest_tag: str) -> tuple[tuple[str, str, str], ...]:
     """The three surface facts a dated tag read must report, for ``newest_tag``."""
     return (
-        ("PyPI", r"latest is (?:still )?`?(\d+\.\d+\.\d+)`?", PYPI_LATEST),
+        ("PyPI", rf"latest is (?:still )?`?{VERSION_TOKEN}`?", PYPI_LATEST),
         ("GitHub release", r"`releases/latest` is (?:still )?`([^`]+)`", RELEASE_LATEST),
         ("GitHub tags", r"The newest tag is now `([^`]+)`", newest_tag),
     )
@@ -264,7 +274,16 @@ def check_klt_release_gate(proposal_text: str, layout_pin: str | None) -> list[s
         read_on, found = PUBLISH_READ_HEADING, PUBLISH_PYPI_LATEST
 
     claims = pypi_latest_claims(visible)
-    newest_claim = max(claims, key=version_key) if claims else None
+    release_claims = [
+        claim for claim in claims if re.fullmatch(r"\d+\.\d+\.\d+", claim)
+    ]
+    for claim in claims:
+        if claim not in release_claims:
+            misses.append(
+                f"the document calls `{claim}` PyPI's latest; "
+                "the dated reads name three-component release versions"
+            )
+    newest_claim = max(release_claims, key=version_key) if release_claims else None
     if newest_claim != found:
         misses.append(
             "the newest release the document calls PyPI's latest is "
@@ -497,13 +516,40 @@ def check_klt_publish_read(proposal_text: str, layout_pin: str | None) -> list[s
             f"`{PUBLISH_RELEASE_LATEST}` now has a published release and a "
             "PyPI distribution"
         )
-    for version in PUBLISHED_VERSIONS:
-        if re.search(rf"(?<![\d.]){re.escape(version)}(?![\d.])", flat) is None:
+    # PyPI's upload list and GitHub's sibling releases must independently
+    # agree with the dated read. GitHub's latest release is checked above.
+    for surface, match, expected_versions in (
+        ("PyPI upload list", PYPI_UPLOAD_LIST_RE.search(flat), set(PUBLISHED_VERSIONS)),
+        (
+            "GitHub release list",
+            GITHUB_RELEASE_LIST_RE.search(bullets.get("GitHub release", "")),
+            {
+                f"v{version}"
+                for version in PUBLISHED_VERSIONS
+                if version != PUBLISH_PYPI_LATEST
+            },
+        ),
+    ):
+        observed_versions = (
+            {
+                token.strip("`")
+                for token in re.split(r", (?:and )?| and ", match["versions"])
+            }
+            if match
+            else set()
+        )
+        for version in sorted(expected_versions - observed_versions):
             misses.append(
-                f"Section 7 item 1's {PUBLISH_READ_HEADING} does not name "
+                f"Section 7 item 1's {PUBLISH_READ_HEADING} {surface} does not name "
                 f"published release `{version}`"
             )
-    if UNPUBLISHED_STATEMENT_RE.search(flat) is None:
+        for version in sorted(observed_versions - expected_versions):
+            misses.append(
+                f"Section 7 item 1's {PUBLISH_READ_HEADING} {surface} names "
+                f"unexpected published release `{version}`"
+            )
+    absence = UNPUBLISHED_STATEMENT_RE.search(bullets.get("PyPI", ""))
+    if absence is None or absence.groups() != UNPUBLISHED_VERSIONS:
         misses.append(
             f"Section 7 item 1's {PUBLISH_READ_HEADING} should say that "
             f"`{UNPUBLISHED_VERSIONS[0]}` and `{UNPUBLISHED_VERSIONS[1]}` "
@@ -574,6 +620,7 @@ def latest_update_fixture() -> str:
 
 
 def publish_update_fixture() -> str:
+    sibling_releases = ", ".join(f"`v{version}`" for version in PUBLISHED_VERSIONS[:-1])
     return (
         f"    **{PUBLISH_READ_HEADING}: the release read above went stale.**\n"
         f"    PyPI uploaded {', '.join(PUBLISHED_VERSIONS)}.\n"
@@ -582,7 +629,8 @@ def publish_update_fixture() -> str:
         f"      was uploaded {PUBLISH_PYPI_WHEEL_UPLOADED_AT}. The file lists\n"
         f"      no {UNPUBLISHED_VERSIONS[0]} or {UNPUBLISHED_VERSIONS[1]}.\n"
         f"    - **GitHub release.** `releases/latest` is `{PUBLISH_RELEASE_LATEST}`, published\n"
-        f"      {PUBLISH_RELEASE_PUBLISHED_AT}.\n"
+        f"      {PUBLISH_RELEASE_PUBLISHED_AT}. {sibling_releases}\n"
+        "      have published releases as well.\n"
         f"    - **GitHub tags.** The newest tag is still `{PUBLISH_RELEASE_LATEST}`\n"
         f"      (`{LATEST_NEWEST_TAG_COMMIT}`). It now has a published release and a PyPI\n"
         "      distribution.\n"
@@ -863,6 +911,16 @@ class TestProposalKltTagRead(unittest.TestCase):
     def test_consistent_document_passes(self) -> None:
         self.assertEqual(self.check(self.fixture, "0.6.0"), [])
         self.assertEqual(check_klt_release_gate(self.fixture, "0.6.0"), [])
+
+    def test_earlier_tag_read_must_also_name_the_complete_release(self) -> None:
+        bad = self.fixture.replace(
+            f"latest is still `{PYPI_LATEST}`",
+            f"latest is still `{PYPI_LATEST}.post1`",
+        )
+        self.assertNotEqual(bad, self.fixture)
+        misses = self.check(bad, "0.6.0")
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn("in the PyPI bullet", misses[0])
 
     def test_missing_update_fails(self) -> None:
         self.assertEqual(
@@ -1203,13 +1261,79 @@ class TestProposalKltPublishRead(unittest.TestCase):
         self.assertIn("now has a published release and a PyPI distribution", misses[0])
 
     def test_missing_published_version_fails(self) -> None:
-        for version in PUBLISHED_VERSIONS[:-1]:
-            with self.subTest(version=version):
-                bad = self.fixture.replace(f"{version}, ", "", 1)
+        for versions, surface in (
+            (PUBLISHED_VERSIONS, "PyPI upload list"),
+            (
+                tuple(f"`v{version}`" for version in PUBLISHED_VERSIONS[:-1]),
+                "GitHub release list",
+            ),
+        ):
+            for token in versions:
+                with self.subTest(token=token, surface=surface):
+                    original = f", {token}" if token == versions[-1] else f"{token}, "
+                    bad = self.fixture.replace(original, "", 1)
+                    self.assertNotEqual(bad, self.fixture)
+                    misses = self.check(bad, "0.6.0")
+                    self.assertEqual(len(misses), 1, misses)
+                    self.assertIn(surface, misses[0])
+                    version = token.strip("`")
+                    self.assertIn(f"published release `{version}`", misses[0])
+
+    def test_each_source_must_name_the_exact_published_versions(self) -> None:
+        for token, replacement, surface in (
+            ("0.10.5, ", "0.10.6, ", "PyPI upload list"),
+            ("0.10.5, ", "0.10.5, 0.10.7, ", "PyPI upload list"),
+            ("0.10.5, ", "0.10.5rc1, ", "PyPI upload list"),
+            ("`v0.10.5`, ", "`v0.10.6`, ", "GitHub release list"),
+            ("`v0.10.5`, ", "`v0.10.5`, `v0.10.7`, ", "GitHub release list"),
+            ("`v0.10.5`, ", "`v0.10.5.post1`, ", "GitHub release list"),
+        ):
+            with self.subTest(replacement=replacement):
+                bad = self.fixture.replace(token, replacement, 1)
+                self.assertNotEqual(bad, self.fixture)
+                misses = self.check(bad, "0.6.0")
+                self.assertTrue(misses)
+                self.assertTrue(all(surface in miss for miss in misses), misses)
+
+    def test_complete_pypi_latest_version_is_checked(self) -> None:
+        for suffix in ("rc1", ".post1", ".dev1", "+local", "0"):
+            for quote in ("", "`"):
+                with self.subTest(suffix=suffix, quote=quote):
+                    bad = self.fixture.replace(
+                        f"latest is `{PUBLISH_PYPI_LATEST}`",
+                        f"latest is {quote}{PUBLISH_PYPI_LATEST}{suffix}{quote}",
+                    )
+                    self.assertNotEqual(bad, self.fixture)
+                    misses = self.check(bad, "0.6.0")
+                    self.assertEqual(len(misses), 1, misses)
+                    self.assertIn("in the PyPI bullet", misses[0])
+                    misses = check_klt_release_gate(bad, "0.6.0")
+                    self.assertTrue(
+                        any(PUBLISH_PYPI_LATEST + suffix in miss for miss in misses),
+                        misses,
+                    )
+
+    def test_another_claim_cannot_hide_behind_the_correct_latest_read(self) -> None:
+        bad = self.fixture + "\nPyPI's latest is 0.10.9rc1.\n"
+        self.assertEqual(self.check(bad, "0.6.0"), [])
+        misses = check_klt_release_gate(bad, "0.6.0")
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn("0.10.9rc1", misses[0])
+
+    def test_complete_absent_versions_are_checked(self) -> None:
+        for original, wrong in (
+            ("0.10.6", "0x10x6"),
+            ("0.10.7", "0.10.70"),
+            ("0.10.7", "0x10x7"),
+            ("0.10.7", "0.10.7rc1"),
+            ("0.10.7", "0.10.7.post1"),
+        ):
+            with self.subTest(wrong=wrong):
+                bad = self.fixture.replace(original, wrong, 1)
                 self.assertNotEqual(bad, self.fixture)
                 misses = self.check(bad, "0.6.0")
                 self.assertEqual(len(misses), 1, misses)
-                self.assertIn(f"published release `{version}`", misses[0])
+                self.assertIn("were not published", misses[0])
 
     def test_missing_absence_statement_fails(self) -> None:
         statement = f"no {UNPUBLISHED_VERSIONS[0]} or {UNPUBLISHED_VERSIONS[1]}"
