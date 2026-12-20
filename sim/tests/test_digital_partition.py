@@ -1453,6 +1453,21 @@ class TestCliSelection(unittest.TestCase):
         self.assertFalse(self.report.exists())
         self.assertFalse(self.envelope.exists())
 
+    def test_a_supersession_with_whitespace_before_the_colon_is_refused_too(self):
+        """Issue #1298: the digital leg reads `Supersedes` through the same
+        lookup as the analog report and the plot gate, so a space before the
+        colon cannot keep a superseded campaign selectable."""
+        self.mint("A", meets=True)
+        self.mint("B", meets=True, supersedes="A", pointer=False)
+        (self.exp / "records" / "B.md").write_text(
+            "- **Record ID**: B\n- **Supersedes** : A\n")
+        rc, _, err, selected = self.cli(["--write-envelope"])
+        self.assertEqual(selected, ["A"])
+        self.assertEqual(rc, 1, err)
+        self.assertIn("[digital] A.md has been superseded by B.md", err)
+        self.assertFalse(self.report.exists())
+        self.assertFalse(self.envelope.exists())
+
     def test_changed_pin_is_refused_before_anything_is_written(self):
         self.mint("A", meets=True, pin="sha256:deadbeef")
         rc, _, err, selected = self.cli(["--write-envelope"])

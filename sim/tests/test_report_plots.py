@@ -279,13 +279,69 @@ class TestRecordParsers(unittest.TestCase):
             records.mkdir()
             old = records / "20260101-000000-aaaaaaa.md"
             old.write_text("- **Record ID**: 20260101-000000-aaaaaaa\n")
-            self.assertIsNone(plots._superseding_sibling(old))
+            self.assertIsNone(plots.find_superseding_sibling(old))
             new = records / "20260202-000000-bbbbbbb.md"
             new.write_text(
                 "- **Record ID**: 20260202-000000-bbbbbbb\n"
                 "- **Supersedes**: 20260101-000000-aaaaaaa\n"
             )
-            self.assertEqual(plots._superseding_sibling(old), new)
+            self.assertEqual(plots.find_superseding_sibling(old), new)
+
+    def test_superseding_sibling_reads_whitespace_before_the_colon(self):
+        """Issue #1298: the one lookup keeps the field syntax this gate
+        already read, so sharing it with the report loosens nothing here."""
+        with tempfile.TemporaryDirectory() as tmp:
+            records = Path(tmp) / "records"
+            records.mkdir()
+            old = records / "20260101-000000-aaaaaaa.md"
+            old.write_text("- **Record ID**: 20260101-000000-aaaaaaa\n")
+            new = records / "20260202-000000-bbbbbbb.md"
+            new.write_text(
+                "- **Record ID**: 20260202-000000-bbbbbbb\n"
+                "- **Supersedes** : 20260101-000000-aaaaaaa\n"
+            )
+            self.assertEqual(plots.find_superseding_sibling(old), new)
+
+    def test_superseding_sibling_falls_back_to_the_filename_stem(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            records = Path(tmp) / "records"
+            records.mkdir()
+            old = records / "20260101-000000-aaaaaaa.md"
+            old.write_text("# A record that states no Record ID field\n")
+            new = records / "20260202-000000-bbbbbbb.md"
+            new.write_text(
+                "- **Record ID**: 20260202-000000-bbbbbbb\n"
+                "- **Supersedes**: 20260101-000000-aaaaaaa\n"
+            )
+            self.assertEqual(plots.find_superseding_sibling(old), new)
+
+    def test_provenance_reports_a_padded_supersession_of_the_source_record(self):
+        """End to end through `provenance_problems()`, which `--check` runs
+        over this repository's own records. The fixture path is absolute, so
+        `REPO_ROOT / <path>` collapses onto it (the trick `test_report.py`
+        uses on `check_freshness()`); the spec key is unknown to LOADERS, so a
+        loader problem is expected alongside and is filtered out here."""
+        with tempfile.TemporaryDirectory() as tmp:
+            records = Path(tmp) / "records"
+            records.mkdir()
+            old = records / "20260101-000000-aaaaaaa.md"
+            old.write_text("- **Record ID**: 20260101-000000-aaaaaaa\n")
+            new = records / "20260102-000000-bbbbbbb.md"
+            new.write_text(
+                "- **Record ID**: 20260102-000000-bbbbbbb\n"
+                "- **Supersedes** : 20260101-000000-aaaaaaa\n"
+            )
+            spec = replace(FIXTURE_SPEC, source_record=str(old))
+            superseded = [
+                p for p in plots.provenance_problems((spec,)) if "has been superseded by" in p
+            ]
+            self.assertEqual(len(superseded), 1, superseded)
+            self.assertEqual(
+                superseded[0],
+                f"{spec.key}: source record {old} has been superseded by {new} -- re-point "
+                "the figure at the superseding record and re-render, so it cannot keep "
+                "showing a replaced result.",
+            )
 
 
 class TestCommittedPlots(unittest.TestCase):

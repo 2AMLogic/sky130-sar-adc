@@ -47,6 +47,7 @@ sys.path.insert(0, str(REPO_ROOT / "sim" / "full-conversion-transient"))
 # stdlib-only while the chunked hash loop lives in exactly one place.
 sys.path.insert(0, str(REPO_ROOT / "sim"))
 from harness.evidence import sha256_bytes_file  # noqa: E402
+from report.supersession import find_superseding_sibling  # noqa: E402
 
 
 class ProvenanceError(RuntimeError):
@@ -1383,7 +1384,7 @@ def provenance_problems(specs: tuple[PlotSpec, ...] = PLOTS) -> list[str]:
         if not source.is_file():
             problems.append(f"{spec.key}: source record {spec.source_record} does not exist.")
             continue
-        superseder = _superseding_sibling(source)
+        superseder = find_superseding_sibling(source)
         if superseder is not None:
             problems.append(
                 f"{spec.key}: source record {spec.source_record} has been superseded by "
@@ -1395,20 +1396,6 @@ def provenance_problems(specs: tuple[PlotSpec, ...] = PLOTS) -> list[str]:
         except (ProvenanceError, KeyError, ValueError, OSError) as exc:
             problems.append(f"{spec.key}: {exc}")
     return problems
-
-
-def _superseding_sibling(record_path: Path) -> Path | None:
-    """Another record in the same `records/` directory whose own `Supersedes`
-    field names this one -- `sim/README.md`'s append-only convention read the
-    way a citation needs it, exactly as `sim/report/generate.py` reads it."""
-    this_id = _record_field(record_path, "Record ID") or record_path.stem
-    for sibling in sorted(record_path.parent.glob("*.md")):
-        if sibling == record_path:
-            continue
-        value = _record_field(sibling, "Supersedes")
-        if value and this_id in value:
-            return sibling
-    return None
 
 
 def _rel(path: Path, repo_root: Path = REPO_ROOT) -> str:
