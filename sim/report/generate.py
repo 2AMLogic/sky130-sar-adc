@@ -35,6 +35,11 @@ If one is found, the citation is stale -- the report is citing a record a
 newer one has explicitly superseded, and `--check` (and `main()`'s default
 "write" path) exits non-zero rather than rendering a stale claim silently.
 
+The lookup is `sim/report/supersession.py`'s `find_superseding_sibling()`,
+which the summary-plot gate uses too (issue #1298), so the report and the
+figures recognize the same replacement and read the `Supersedes` field with
+the same syntax.
+
 Digital partition (issue #619): the same generator also renders
 `docs/characterization-report-digital.md` from the campaign the
 `sim/digital-partition/records/LATEST` record names (`--write`/`--check` cover
@@ -75,6 +80,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # sim/ on path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "digital-partition"))
 from report import manifest  # noqa: E402  (path setup must precede this import)
 from report import plots  # noqa: E402  (summary-plot staleness gate, issue #835)
+from report.supersession import find_superseding_sibling  # noqa: E402
 import digital_report  # noqa: E402  (sim/digital-partition/, issue #619)
 
 
@@ -115,25 +121,6 @@ class Citation:
         self.measured_values = extract_field(self.text, "Measured value(s)")
         self.claim = extract_field(self.text, "Claim")
         self.supersedes = extract_field(self.text, "Supersedes")
-
-
-def find_superseding_sibling(record_path: Path) -> Path | None:
-    """If some OTHER `*.md` file in `record_path`'s own directory names it
-    via that other record's own `Supersedes` field, return that sibling's
-    path. Otherwise None. This is sim/'s append-only convention
-    (sim/README.md "Supersedes") read in the direction a citation needs:
-    "has anything superseded the specific record I'm citing?" Pure
-    filesystem + regex, independent of sim/report/manifest.py, so it is
-    directly unit-testable against a synthetic directory (see
-    sim/tests/test_report.py)."""
-    record_id = extract_field(record_path.read_text(), "Record ID") or record_path.stem
-    for sibling in sorted(record_path.parent.glob("*.md")):
-        if sibling == record_path:
-            continue
-        sibling_supersedes = extract_field(sibling.read_text(), "Supersedes")
-        if sibling_supersedes and record_id in sibling_supersedes:
-            return sibling
-    return None
 
 
 def check_freshness(rows: tuple[manifest.Row, ...] = manifest.ROWS) -> list[str]:
