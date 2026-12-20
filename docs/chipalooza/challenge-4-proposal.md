@@ -5336,6 +5336,31 @@ tracker already owns.
     **PARTIAL**, "Post-layout PVT simulation, full ADC" stays **UNMET**, no
     §4 verdict moves, and no spec row is relaxed.
 
+    **Update (2026-12-20): the tag read above is two tags behind, and
+    nothing else in it moved.** The 2026-12-16 update names `v0.10.5` as the
+    newest tag. Tag `v0.10.9` (`af4268097dde`) was committed at
+    2026-12-20T15:28:52Z, above `v0.10.8` (`205088af99a3`, committed
+    2026-12-20T12:05:30Z) and then `v0.10.5`; the repository's tag list at
+    that read carried no `v0.10.6` or `v0.10.7`. Read live on 2026-12-20,
+    at 21:03Z and again at 21:11Z, with the same result each time:
+
+    - **PyPI.** PyPI's `klayout-tools` latest is still `0.10.0`. It is
+      still the newest release a pin can name.
+    - **GitHub release.** `releases/latest` is still `v0.10.0`, published
+      2026-12-05T04:30:12Z. No later release is published.
+    - **GitHub tags.** The newest tag is now `v0.10.9`, above `v0.10.8`. It
+      has no published release and no PyPI distribution. This document
+      does not say what it contains.
+
+    **What this does not change.** `layout/requirements.txt` still pins
+    `klayout-tools==0.6.0`. The two DRC families still wait on #734's gate.
+    After #729 and the pin bump, #103's signoff run must confirm the
+    `hints.short_nets_applied` entry on its own build. Its LVS criterion
+    stays unchecked. This document does not move the pin, choose its
+    target, or disposition a family. "DRC/LVS-clean GDS, full ADC" stays
+    **PARTIAL**, "Post-layout PVT simulation, full ADC" stays **UNMET**, no
+    §4 verdict moves, and no spec row is relaxed.
+
 2. **Sample rate is not re-derived (narrowed this pass, not closed).**
    `spec/target-spec.md`'s 100 kS/s–1 MS/s row remains DRAFT. A first-pass,
    single-corner (`tt`/27 °C/1.8 V) settling-time budget for ONE mechanism —
@@ -8297,6 +8322,44 @@ tracker already owns.
     `config.txt` publishes — as of the 2026-12-16 note above, it has not.
     **Still no §4 verdict moves.**
 
+    **#836 closed; the route choice and (b) have no open tracker
+    (2026-12-20).** #836 closed as completed at 2026-12-19T23:20:18Z, one
+    second after PR #1297 merged (2026-12-19T23:20:17Z, merge commit
+    `efd4b8e0`, head `19b3872f`) with `Closes #836` in its body. Its
+    curated scope, written after the ruling, was the campaign alone, and the
+    campaign is what that pull request landed. The paragraph above
+    therefore ends the way that scope required: the record does not show
+    shared-bus reference decoupling passing, so it chooses no route and
+    leaves the choice with the operator. But every place this item names
+    #836 as where the choice waits — its heading, the routes paragraph and
+    the November 13 note, the notes of 2026-12-03, 2026-12-04 and
+    2026-12-16, and that paragraph's own last words — now names a closed
+    issue.
+
+    Read live on 2026-12-20 at 21:12Z, no open issue holds the decision. A
+    GitHub text search of this repository's open issues for `836` in bodies
+    and in comments, and for "dedicated pad", "shared analog bus",
+    "overvoltage" and "padframe" in bodies, returned two issues: #121, this
+    one, whose filing text lists "0-4 dedicated pads" and whose comments
+    name #836, and #103, whose body names #836 once, under related work, as
+    covering the pad budget and padframe protection. A title search for pad,
+    route, shared bus, overvoltage, clamp, wrapper, exception, VREF and
+    dedicated returned #790 and #784, neither of which is it, and the only
+    issue filed since 2026-12-17 is #1298, closed by PR #1300. Those
+    searches are lexical: a tracker worded without any of those terms would
+    not have been found. (b) is in the same position. The ruling deferred it
+    to the Sky130 harness `config.txt`, and `sky130_ocd_chipalooza` `main`
+    is still `408929052ca2`, so the trigger has not published and no open
+    issue waits on it.
+
+    This document records the gap and does not fill it. Route (iii) still
+    lacks passing evidence for shared-bus reference decoupling. The campaign
+    covered the RC model and left other projects' loading and switching
+    unmeasured. The operator decides whether to investigate route (iii)
+    further, ask the organisers for an exception under route (i), or pursue
+    route (ii), (iv) or (v). The dedicated-pad overrun in §2.2.1 remains
+    unresolved. **Still no §4 verdict moves.**
+
 12. **Three brief requirements that no spec row covers (added 2026-11-13,
     issue #121 criterion 4, second pass; detail in §2.2.2).** Each is tracked:
     (a) #834 — **closed 2026-12-11 via PR #842 (`e798a131`), landing DR-026's
@@ -10396,6 +10459,54 @@ tracker already owns.
       2026-12-16, and hold digest #94 (updated 2026-12-16T16:25:59Z) lists
       two open held pull requests, #1049 and #1121, both conflicting and out
       at Doctor.
+    - **Forge re-read (2026-12-20).** Read live between 20:57Z and 21:12Z.
+      Two merges since the bullet above touch what this item records.
+      [#1297](https://github.com/2AMLogic/sky130-sar-adc/pull/1297) merged
+      at 2026-12-19T23:20:17Z (merge commit `efd4b8e0`) at head
+      `19b3872f`, and #836 closed as completed at 23:20:18Z; item 11's
+      2026-12-20 note records what that close leaves without an open
+      tracker. PR #1300 merged at 2026-12-20T01:04:51Z (merge commit
+      `913370a7`) at head `b79a884f`, and #1298 closed with it; it moves
+      one superseding-record lookup that the characterization report and
+      the plots now share, changes no record, and changes
+      `docs/plots/manifest.json` only in its generator hash. PRs #1296 and
+      #1299 touch `WORK_LOG.md`, `WORK_PLAN.md` and `work_log/` only. No
+      decision record and no spec row changed, and `DR-007`'s Status line
+      is still `proposed`.
+    - **Forge state (2026-12-20, 20:58Z to 21:09Z).** Everything else reads
+      as the 2026-12-16 bullet leaves it. #103 is open and `loom:blocked`,
+      its park record on #729 still dated 2026-12-14T17:38:37Z; a parallel
+      Builder step held it `loom:building` at 20:58Z, and at about 21:08Z
+      it carried `loom:blocked` again with that record unchanged and a
+      lease release timestamped 21:04:18Z as its latest comment. #729, #734
+      and #785 are open and `loom:blocked`; #784 is open with `loom:issue`,
+      and its PR #788 is open at `b179ecb5` with `loom:changes-requested`,
+      `loom:ci-failure` and `loom:blocked`; #743 is open and
+      `loom:blocked`. `layout/requirements.txt` still pins
+      `klayout-tools==0.6.0`. Hold digest #94 (updated
+      2026-12-20T20:54:01Z) reads "Merge-risk holds: 2 open PR(s) — 0
+      conflicting (0 rotting >=3d, 0 clean), 2 out at Doctor, oldest 0d",
+      and both of its tables list none. #1036, #1049 and #1121 are open at
+      unchanged heads (`51de0d87`, `b49e0d5c`, `e4df91eb`), each
+      `CONFLICTING`; #1049 and #1121 carry `loom:changes-requested` beside
+      `loom:blocked` and `loom:operator`.
+    - **Criterion-4 live re-check (2026-12-20) and why no §4 verdict
+      moves.** All thirteen Chipalooza pages were fetched at 21:02Z from
+      `https://opencircuitdesign.com/chipalooza/` and match §2.2.8's fetch
+      table in status, byte count, SHA-256 prefix and `Last-Modified`
+      (`rules-4.html` 13 701 bytes, `92e04951`, Wed, 16 Dec 2026 02:26:14
+      GMT); the eight full digests match too. `sitemap.xml` returns 404,
+      and `index.html` and `challenge-4.html` link no `.html` page outside
+      the thirteen. `git ls-remote` at 21:02Z: `sky130_ocd_chipalooza`
+      `main` `408929052ca2`, that repository's only branch and still the
+      head §2.2.6 read as containing only `LICENSE`;
+      `sg13cmos5l_ocd_chipalooza` `tapeout_nov_2026` `2ef5a86964b4`;
+      `gf180mcu_ocd_chipalooza` `main` `521f53d8e8cb` and
+      `tapeout_dec_2026` `ff49afe5477c`. Each is a head that §2.2.6 or
+      §2.2.8 records, so the Sky130 harness still publishes no slot
+      wrapper, pad map or `config.txt`. §2.2.8 stands, no §4 verdict moves,
+      no spec row is relaxed, and acceptance criterion 3 remains unmet on
+      #103's three remaining items.
 
 
 None of the above is treated as blocking the *existence* of this document —
