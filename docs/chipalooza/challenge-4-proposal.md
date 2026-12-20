@@ -8352,13 +8352,13 @@ tracker already owns.
     is still `408929052ca2`, so the trigger has not published and no open
     issue waits on it.
 
-    This document records the gap and does not fill it. Choosing among
-    routes (i), (ii), (iv) and (v), or asking the organisers for route (i),
-    is a ruling this repository has not made since `d19-w7-f7`, and opening
-    a tracker for it, or re-routing it, is not a Builder's call. Until one
-    of those happens, the pad-budget conflict §2.2.1 records is stated and
-    unowned, and its Dedicated pins row should be read that way. **Still no
-    §4 verdict moves.**
+    This document records the gap and does not fill it. Route (iii) still
+    lacks passing evidence for shared-bus reference decoupling. The campaign
+    covered the RC model and left other projects' loading and switching
+    unmeasured. The operator decides whether to investigate route (iii)
+    further, ask the organisers for an exception under route (i), or pursue
+    route (ii), (iv) or (v). The dedicated-pad overrun in §2.2.1 remains
+    unresolved. **Still no §4 verdict moves.**
 
 12. **Three brief requirements that no spec row covers (added 2026-11-13,
     issue #121 criterion 4, second pass; detail in §2.2.2).** Each is tracked:

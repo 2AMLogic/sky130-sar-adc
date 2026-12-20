@@ -25,8 +25,8 @@ This module guards, offline:
 2. The note states the deferral's trigger head and that no open issue holds
    the decision, names its own search limits, and says the document records
    the gap without filling it.
-3. Section 7 item 24 records PR #1297's merge with its head, merge commit
-   and time.
+3. Section 7 item 24 links this repository's PR #1297 and attributes its
+   head, merge commit and merge time to that PR, followed by #836's close time.
 
 Fixtures and the live-tree check run offline.
 """
@@ -44,7 +44,7 @@ ISSUE836_CLOSED_AT = "2026-12-19T23:20:18Z"
 PR1297_MERGED_AT = "2026-12-19T23:20:17Z"
 PR1297_MERGE_COMMIT = "efd4b8e0"
 PR1297_HEAD = "19b3872f"
-PR1297_LINK_RE = re.compile(r"\]\(https://github\.com/[^)\s]+/pull/1297\)")
+PR1297_LINK = "[#1297](https://github.com/2AMLogic/sky130-sar-adc/pull/1297)"
 
 RULING_HEADING = "**Operator ruling and its first campaign (2026-12-19, #836).**"
 CLOSE_HEADING_RE = re.compile(
@@ -52,10 +52,12 @@ CLOSE_HEADING_RE = re.compile(
     re.MULTILINE,
 )
 CLOSE_FACTS = (
-    ("close time", ISSUE836_CLOSED_AT),
-    ("pull request", "PR #1297"),
-    ("merge commit", f"`{PR1297_MERGE_COMMIT}`"),
-    ("head", f"`{PR1297_HEAD}`"),
+    ("issue closure", f"#836 closed as completed at {ISSUE836_CLOSED_AT},"),
+    (
+        "pull request merge",
+        f"PR #1297 merged ({PR1297_MERGED_AT}, merge commit "
+        f"`{PR1297_MERGE_COMMIT}`, head `{PR1297_HEAD}`)",
+    ),
 )
 NOTE_FACTS = (
     ("the deferral's trigger head", "`408929052ca2`"),
@@ -121,13 +123,11 @@ def check_issue836_close(proposal_text: str) -> list[str]:
                 "ruling-and-campaign paragraph it qualifies"
             )
         note = " ".join(item_11[close.start() :].split())
-        for fact, token in CLOSE_FACTS:
-            if token not in note:
+        for fact, citation in CLOSE_FACTS:
+            if citation not in note:
                 misses.append(
-                    f"Section 7 item 11's #836 close note omits the {fact} "
-                    f"({token}); #836 closed at {ISSUE836_CLOSED_AT} when PR #1297 "
-                    f"merged at {PR1297_MERGED_AT} (merge commit "
-                    f"{PR1297_MERGE_COMMIT}) at head {PR1297_HEAD}"
+                    f"Section 7 item 11's #836 close note omits the {fact}: "
+                    f"expected {citation}"
                 )
         for fact, phrase in NOTE_FACTS:
             if phrase not in note:
@@ -137,23 +137,23 @@ def check_issue836_close(proposal_text: str) -> list[str]:
                 )
 
     bullets = re.split(r"\n[ \t]+- \*\*", items.get(24, ""))
-    merge_bullets = [bullet for bullet in bullets if PR1297_LINK_RE.search(bullet)]
+    merge_bullets = [
+        " ".join(bullet.split()) for bullet in bullets if PR1297_LINK in bullet
+    ]
     if not merge_bullets:
         misses.append("Section 7 item 24 does not link PR #1297")
         return misses
-    recorded = [
-        bullet
-        for bullet in merge_bullets
-        if all(
-            token in " ".join(bullet.split())
-            for token in (PR1297_HEAD, PR1297_MERGE_COMMIT, PR1297_MERGED_AT)
-        )
-    ]
-    if not recorded:
+    close_time = ISSUE836_CLOSED_AT.partition("T")[2]
+    citation = (
+        f"{PR1297_LINK} merged at {PR1297_MERGED_AT} (merge commit "
+        f"`{PR1297_MERGE_COMMIT}`) at head `{PR1297_HEAD}`, "
+        f"and #836 closed as completed at {close_time}"
+    )
+    if not any(citation in bullet for bullet in merge_bullets):
         misses.append(
             "Section 7 item 24 links PR #1297 but no bullet records the merge "
             f"with head {PR1297_HEAD}, merge commit {PR1297_MERGE_COMMIT} and "
-            f"time {PR1297_MERGED_AT}"
+            f"time {PR1297_MERGED_AT}, followed by #836's close at {close_time}"
         )
     return misses
 
@@ -174,7 +174,7 @@ CLOSE_NOTE = f"""\
 MERGE_RECORD = (
     "[#1297](https://github.com/2AMLogic/sky130-sar-adc/pull/1297) merged "
     f"at {PR1297_MERGED_AT} (merge commit `{PR1297_MERGE_COMMIT}`) at "
-    f"head `{PR1297_HEAD}`."
+    f"head `{PR1297_HEAD}`, and #836 closed as completed at 23:20:18Z."
 )
 
 
@@ -225,7 +225,7 @@ class TestProposalIssue836Close(unittest.TestCase):
                 bad = proposal_fixture(close_note=CLOSE_NOTE.replace(token, "that time"))
                 misses = check_issue836_close(bad)
                 self.assertEqual(len(misses), 1, misses)
-                self.assertIn(f"({token})", misses[0])
+                self.assertIn(token, misses[0])
 
     def test_line_wrapped_merge_facts_pass(self) -> None:
         wrapped = proposal_fixture(
@@ -234,6 +234,26 @@ class TestProposalIssue836Close(unittest.TestCase):
             )
         )
         self.assertEqual(check_issue836_close(wrapped), [])
+
+    def test_swapped_head_and_merge_commit_fail_in_each_item(self) -> None:
+        swapped = proposal_fixture().replace(PR1297_HEAD, "TEMP_HEAD")
+        swapped = swapped.replace(PR1297_MERGE_COMMIT, PR1297_HEAD)
+        misses = check_issue836_close(swapped.replace("TEMP_HEAD", PR1297_MERGE_COMMIT))
+        for item in (11, 24):
+            with self.subTest(item=item):
+                self.assertTrue(any(f"item {item}" in miss for miss in misses), misses)
+
+    def test_wrong_merge_date_in_item_11_fails(self) -> None:
+        wrong_date = CLOSE_NOTE.replace(PR1297_MERGED_AT, "2026-12-18T23:20:17Z")
+        misses = check_issue836_close(proposal_fixture(close_note=wrong_date))
+        self.assertTrue(any("item 11" in miss for miss in misses), misses)
+
+    def test_close_and_merge_times_cannot_be_exchanged(self) -> None:
+        swapped = CLOSE_NOTE.replace(ISSUE836_CLOSED_AT, "TEMP_CLOSED")
+        swapped = swapped.replace(PR1297_MERGED_AT, ISSUE836_CLOSED_AT)
+        swapped = swapped.replace("TEMP_CLOSED", PR1297_MERGED_AT)
+        misses = check_issue836_close(proposal_fixture(close_note=swapped))
+        self.assertTrue(any("item 11" in miss for miss in misses), misses)
 
     def test_close_note_must_state_the_untracked_decision(self) -> None:
         for phrase in (
@@ -297,18 +317,28 @@ class TestProposalIssue836Close(unittest.TestCase):
         self.assertEqual(len(misses), 1, misses)
         self.assertIn("does not link PR #1297", misses[0])
 
+    def test_item_24_link_to_another_repository_fails(self) -> None:
+        wrong_repo = MERGE_RECORD.replace(
+            "2AMLogic/sky130-sar-adc", "2AMLogic/gf180-sar-adc"
+        )
+        misses = check_issue836_close(proposal_fixture(merge_record=wrong_repo))
+        self.assertTrue(any("does not link PR #1297" in miss for miss in misses), misses)
+
+    def test_another_pr_in_the_same_bullet_cannot_supply_the_merge_facts(self) -> None:
+        record = MERGE_RECORD.replace("merged at", "merged. PR #1300 merged at")
+        misses = check_issue836_close(proposal_fixture(merge_record=record))
+        self.assertTrue(any("item 24" in miss for miss in misses), misses)
+
+    def test_wrong_issue_close_time_in_item_24_fails(self) -> None:
+        wrong_time = MERGE_RECORD.replace("23:20:18Z", "23:20:17Z")
+        misses = check_issue836_close(proposal_fixture(merge_record=wrong_time))
+        self.assertTrue(any("item 24" in miss for miss in misses), misses)
+
     def test_item_24_merge_record_cannot_be_omitted_or_partial(self) -> None:
         for record in (
             "[#1297](https://github.com/2AMLogic/sky130-sar-adc/pull/1297) merged.",
-            (
-                "[#1297](https://github.com/2AMLogic/sky130-sar-adc/pull/1297) merged "
-                f"at {PR1297_MERGED_AT} (merge commit `deadbeef`) at head "
-                f"`{PR1297_HEAD}`."
-            ),
-            (
-                "[#1297](https://github.com/2AMLogic/sky130-sar-adc/pull/1297) merged "
-                f"(merge commit `{PR1297_MERGE_COMMIT}`) at head `{PR1297_HEAD}`."
-            ),
+            MERGE_RECORD.replace(PR1297_MERGE_COMMIT, "deadbeef"),
+            MERGE_RECORD.replace(f" at {PR1297_MERGED_AT}", ""),
         ):
             with self.subTest(record=record[:50]):
                 misses = check_issue836_close(proposal_fixture(merge_record=record))
