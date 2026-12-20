@@ -5361,6 +5361,44 @@ tracker already owns.
     **PARTIAL**, "Post-layout PVT simulation, full ADC" stays **UNMET**, no
     §4 verdict moves, and no spec row is relaxed.
 
+    **Update (2026-12-20, late): the release read above went stale on all
+    three surfaces, within the hour.** The update above, read at 21:03Z and
+    21:11Z, records `v0.10.9` as having no published release and no PyPI
+    distribution, and 0.10.0 as the newest release a pin can name. PyPI has
+    since uploaded 0.10.1, 0.10.2, 0.10.3, 0.10.4, 0.10.5, 0.10.8 and
+    0.10.9, each as a wheel and an sdist, between 2026-12-20T21:42:43Z and
+    2026-12-20T21:43:04Z, and the seven GitHub releases were published
+    between 21:43:14Z and 21:43:39Z. That is after the 21:11Z read and
+    before PR #1301 merged at 22:31Z. Read live on 2026-12-20 at 22:38Z and
+    again at 22:44Z, with the same result each time:
+
+    - **PyPI.** PyPI's `klayout-tools` latest is `0.10.9`
+      (`pypi.org/pypi/klayout-tools/json`, `info.version`); its wheel was
+      uploaded 2026-12-20T21:42:53Z. The same file lists no 0.10.6 or
+      0.10.7, as the tag list did not. 0.10.9 is now the newest release a
+      pin can name.
+    - **GitHub release.** `releases/latest` is `v0.10.9`, published
+      2026-12-20T21:43:31Z. `v0.10.1`, `v0.10.2`, `v0.10.3`, `v0.10.4`,
+      `v0.10.5` and `v0.10.8` have published releases as well.
+    - **GitHub tags.** The newest tag is still `v0.10.9`
+      (`af4268097dde`). It now has a published release and a PyPI
+      distribution. This document does not say what it contains.
+
+    **What this does not change.** `layout/requirements.txt` still pins
+    `klayout-tools==0.6.0`. No record in this tree names a published copy
+    of any of the seven as its `klt` version. The one version string in a
+    record that sits above 0.10.0 is `0.10.8.dev187+g3d22e359a0fa`, a
+    development build. The shared-bus reference-drive report names it as
+    the client for each of its 35 units, and all 35 runners read `0.10.0`.
+    So the December 10 diagnostic stays a run on 0.10.0, and nothing here
+    says how a later build behaves. The two DRC families still wait on
+    #734's gate. After #729 and the pin bump, #103's signoff run must
+    confirm the `hints.short_nets_applied` entry on its own build. Its LVS
+    criterion stays unchecked. This document does not move the pin, choose
+    its target, or disposition a family. "DRC/LVS-clean GDS, full ADC"
+    stays **PARTIAL**, "Post-layout PVT simulation, full ADC" stays
+    **UNMET**, no §4 verdict moves, and no spec row is relaxed.
+
 2. **Sample rate is not re-derived (narrowed this pass, not closed).**
    `spec/target-spec.md`'s 100 kS/s–1 MS/s row remains DRAFT. A first-pass,
    single-corner (`tt`/27 °C/1.8 V) settling-time budget for ONE mechanism —
@@ -10507,6 +10545,31 @@ tracker already owns.
       wrapper, pad map or `config.txt`. §2.2.8 stands, no §4 verdict moves,
       no spec row is relaxed, and acceptance criterion 3 remains unmet on
       #103's three remaining items.
+    - **Forge re-read (2026-12-20, 22:39Z to 22:47Z).** One merge since the
+      bullets above: PR #1301 merged at 2026-12-20T22:31:05Z (merge commit
+      `9567be0e`) at head `0c146ec9`. It changes this document and two
+      guard modules under `sim/tests/`, and nothing else: item 11's note on
+      the close of #836, item 1's tag read, the two forge bullets and the
+      criterion-4 bullet above, and the guards that pin them. No record,
+      decision record or spec row changed, and `DR-007`'s Status line is
+      still `proposed`. CI run 50688928023 (`CI`, push) on `9567be0e` reads
+      `success`. Everything else reads as the 20:58Z to 21:09Z bullet
+      leaves it. #103 is open and `loom:blocked`, its park record on #729
+      still dated 2026-12-14T17:38:37Z and its latest comment the 21:04:18Z
+      lease release; #729, #734 and #785 are open and `loom:blocked`; #784
+      is open with `loom:issue`, its PR #788 at `b179ecb5`; #743 is open
+      and `loom:blocked`. Hold digest #94 (updated 2026-12-20T22:33:37Z)
+      reads the same aggregate that bullet quotes, and both of its tables
+      list none. #1036, #1049 and #1121 are open at unchanged heads.
+    - **Criterion-4 live re-check (2026-12-20, 22:37Z) and why no §4
+      verdict moves.** All thirteen Chipalooza pages match §2.2.8's fetch
+      table in status, byte count, SHA-256 prefix and `Last-Modified`, as
+      the 21:02Z bullet records, and the eight full digests match too.
+      `sitemap.xml` returns 404. `git ls-remote` at 22:40Z gives the four
+      heads that bullet names, so the Sky130 harness still publishes no
+      slot wrapper, pad map or `config.txt`. §2.2.8 stands, no §4 verdict
+      moves, no spec row is relaxed, and acceptance criterion 3 remains
+      unmet on #103's three remaining items.
 
 
 None of the above is treated as blocking the *existence* of this document —
