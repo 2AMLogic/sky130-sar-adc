@@ -29,9 +29,9 @@ import unittest
 from pathlib import Path
 
 if __package__:
-    from .proposal_text import visible_text
+    from .proposal_text import numbered_items, visible_text
 else:
-    from proposal_text import visible_text
+    from proposal_text import numbered_items, visible_text
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PROPOSAL_PATH = REPO_ROOT / "docs" / "chipalooza" / "challenge-4-proposal.md"
@@ -49,7 +49,6 @@ SECTION_RE = re.compile(
     r"^##[ \t]+(\d+)\.[ \t]+[^\n]*\n(.*?)(?=^##[ \t]|\Z)",
     re.MULTILINE | re.DOTALL,
 )
-ITEM_HEADING_RE = re.compile(r"^(\d+)\.[ \t]+\*\*", re.MULTILINE)
 MARKDOWN_LINK_RE = re.compile(r"\[([^\]\n]+)\]\([^\s)]+\)")
 
 STALE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -84,13 +83,7 @@ CONDITION_COUNT_RE = re.compile(
 
 
 def section_7_items(body: str) -> dict[int, str]:
-    headings = list(ITEM_HEADING_RE.finditer(body))
-    items: dict[int, str] = {}
-    for index, heading in enumerate(headings):
-        start = heading.start()
-        end = headings[index + 1].start() if index + 1 < len(headings) else len(body)
-        items[int(heading.group(1))] = body[start:end]
-    return items
+    return {int(number): text for number, text in numbered_items(body)}
 
 
 def check_pr1272_currency(proposal_text: str) -> list[str]:

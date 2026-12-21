@@ -66,9 +66,9 @@ import unittest
 from pathlib import Path
 
 if __package__:
-    from .proposal_text import visible_text
+    from .proposal_text import numbered_items, visible_text
 else:
-    from proposal_text import visible_text
+    from proposal_text import numbered_items, visible_text
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PROPOSAL_PATH = REPO_ROOT / "docs" / "chipalooza" / "challenge-4-proposal.md"
@@ -139,7 +139,6 @@ SECTION_RE = re.compile(
     r"^##[ \t]+(\d+)\.[ \t]+[^\n]*\n(.*?)(?=^##[ \t]|\Z)",
     re.MULTILINE | re.DOTALL,
 )
-ITEM_HEADING_RE = re.compile(r"^(\d+)\.[ \t]+\*\*", re.MULTILINE)
 PYPI_LATEST_CLAIM_RE = re.compile(
     r"PyPI(?:'s|\s+still\b)?"
     r"(?:\s+`?klayout-tools`?(?:\s+package|\s+releases)?)?"
@@ -218,13 +217,7 @@ def klt_run_versions(passage: str) -> list[str]:
 
 def section_7_item_1(visible: str) -> str:
     body = dict(SECTION_RE.findall(visible)).get("7", "")
-    headings = list(ITEM_HEADING_RE.finditer(body))
-    for index, heading in enumerate(headings):
-        if heading.group(1) != "1":
-            continue
-        end = headings[index + 1].start() if index + 1 < len(headings) else len(body)
-        return body[heading.start() : end]
-    return ""
+    return next((text for number, text in numbered_items(body) if number == "1"), "")
 
 
 def release_update_blocks(item_body: str, read_on: str = READ_ON) -> list[str]:
