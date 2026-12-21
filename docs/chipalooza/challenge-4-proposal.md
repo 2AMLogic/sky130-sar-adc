@@ -10679,6 +10679,68 @@ tracker already owns.
       publishes no slot wrapper, pad map or `config.txt`. §2.2.8 stands, no
       §4 verdict moves, no spec row is relaxed, and acceptance criterion 3
       remains unmet on #103's three remaining items.
+    - **Forge re-read (2026-12-21, 12:28Z to 12:32Z).** Read live between
+      12:28Z and 12:32Z. One merge since the 11:38Z to 11:42Z forge bullet:
+      PR #1308 merged at 2026-12-21T12:25:37Z (merge commit `6478d2a2`) at
+      head `00e0b023`. It changes this document and one new guard module
+      under `sim/tests/`, and nothing else: the two bullets above and the
+      guard that pins them, `sim/tests/test_proposal_hold_digest_refresh.py`.
+      No record, decision record or spec row changed, and `DR-007`'s Status
+      line is still `proposed`. CI run 50800210552 (`CI`, push) on `6478d2a2`
+      reads `success`; its job list was not read, because the jobs endpoint
+      returned HTTP 401 twice while `gh run list` at 12:31:08Z and the
+      `klayout-tools` release and tag reads at 12:31Z succeeded. Hold digest
+      #94 was rewritten at 2026-12-21T12:13:29Z, before that merge and after
+      the read the 11:38Z to 11:42Z forge bullet records. Its edit history
+      shows the body last updated 2026-12-21T10:33:59Z as the 11:38Z to
+      11:42Z forge bullet describes it, and the later body reads "Last
+      updated: 2026-12-21T12:13:29Z". Comparing the two revisions line by
+      line, three lines differ and one more empty line ends the later body.
+      The aggregate moves from "oldest 28d" to "oldest 29d" and otherwise
+      reads the same: the later body reads "Merge-risk holds: 2 open PR(s) —
+      2 conflicting (0 rotting >=3d, 2 clean), 2 out at Doctor, oldest 29d",
+      where the 2026-12-21T10:33:59Z body read "Merge-risk holds: 2 open
+      PR(s) — 2 conflicting (0 rotting >=3d, 2 clean), 2 out at Doctor,
+      oldest 28d". The sentence "The conflict clocks begin with this pass's
+      live observations of the two PRs out at Doctor. Both carry operator
+      holds." is replaced by "Both PRs remain conflicting and carry operator
+      ratification holds. The conflict clocks retain the first observed
+      timestamps." The third differing line is the "Last updated" stamp. Its
+      table of held pull requests still lists #1049 and #1121, each
+      "CONFLICTING since 2026-12-21T10:33:59Z, 0d, out at Doctor", on base
+      "DIRTY (conflicts with base)", and both `champion:conflict-since`
+      markers still read `TS=2026-12-21T10:33:59Z`. Only its "Aged bare
+      sequencing holds" table lists none. The aggregate's "oldest 29d" and
+      each row's "0d" are different figures. The edit history's
+      2026-12-21T08:54:14Z revision reads the aggregate and the two rows the
+      10:27Z and 11:38Z forge bullets attribute to it. Everything else reads
+      as the 11:38Z to 11:42Z forge bullet leaves it. #103 is open and
+      `loom:blocked`, its park record on #729 still dated
+      2026-12-14T17:38:37Z and the 06:17:32Z lease release still its latest
+      comment; #729, #734, #785 and #743 are open and `loom:blocked`; #784 is
+      open with `loom:issue`; PR #788 is `CONFLICTING` at `b179ecb5`; PR #798
+      is `MERGEABLE` at `1b67eade` with `loom:pr`, on base
+      `feature/issue-784`. #1036, #1049 and #1121 are open at unchanged heads
+      (`51de0d87`, `b49e0d5c`, `e4df91eb`), each `CONFLICTING`; those three
+      and PR #788 each returned `UNKNOWN` on a first read and `CONFLICTING`
+      on a second. `layout/requirements.txt` still pins
+      `klayout-tools==0.6.0`. No issue or pull request was opened after
+      11:42Z other than PR #1308.
+    - **Criterion-4 live re-check (2026-12-21, 12:31Z to 12:32Z) and why no
+      §4 verdict moves.** All thirteen Chipalooza pages were fetched from
+      `https://opencircuitdesign.com/chipalooza/` between 12:31:19Z and
+      12:31:26Z and match §2.2.8's fetch table in status, byte count, SHA-256
+      prefix and `Last-Modified` (`rules-4.html` 13 701 bytes, `92e04951`,
+      Wed, 16 Dec 2026 02:26:14 GMT); the eight full digests match too.
+      `sitemap.xml` returns 404, and `index.html` and `challenge-4.html` link
+      no `.html` page outside the thirteen. `git ls-remote` at 12:32:13Z
+      gives `sky130_ocd_chipalooza` `main` `408929052ca2`, that repository's
+      only branch, with no tags; `sg13cmos5l_ocd_chipalooza`
+      `tapeout_nov_2026` `2ef5a86964b4`; and `gf180mcu_ocd_chipalooza` `main`
+      `521f53d8e8cb` and `tapeout_dec_2026` `ff49afe5477c`. So the Sky130
+      harness still publishes no slot wrapper, pad map or `config.txt`.
+      §2.2.8 stands, no §4 verdict moves, no spec row is relaxed, and
+      acceptance criterion 3 remains unmet on #103's three remaining items.
 
 
 None of the above is treated as blocking the *existence* of this document —
