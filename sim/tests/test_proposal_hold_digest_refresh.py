@@ -72,7 +72,10 @@ PRIOR_CRITERION_HEADING = (
 EARLIER_CRITERION_HEADING = (
     "- **Criterion-4 live re-check (2026-12-20) and why no §4 verdict moves.**"
 )
-STALE_AGGREGATE_CLAIM = "carries the same aggregate"
+STALE_AGGREGATE_CLAIM_RE = re.compile(
+    r"(?<!\bno longer )(?<!\bnever )\bcarries the same aggregate\b",
+    re.IGNORECASE,
+)
 
 FORGE_FACTS = (
     (
@@ -120,7 +123,10 @@ FORGE_FACTS = (
     ),
     ("the digest's held rows", f"#1049 and #1121, each {NEW_ROW}"),
     ("the rows' base", '"DIRTY (conflicts with base)"'),
-    ("the earlier rows", f"listed each {OLD_ROW}"),
+    (
+        "the earlier rows",
+        f"where the {PRIOR_DIGEST_UPDATED_AT} body listed each {OLD_ROW}",
+    ),
     (
         "the conflict-clock sentence",
         (
@@ -244,7 +250,7 @@ def check_hold_digest_refresh(proposal_text: str) -> list[str]:
                     f"Section 7 item 24's {READ_ON} 11:38Z forge re-read omits "
                     f"{fact}: expected {phrase!r}"
                 )
-        if STALE_AGGREGATE_CLAIM in forge[0]:
+        if STALE_AGGREGATE_CLAIM_RE.search(forge[0]):
             misses.append(
                 f"Section 7 item 24's {READ_ON} 11:38Z forge re-read still says the "
                 "digest carries the morning aggregate"
@@ -483,7 +489,7 @@ class TestHoldDigestRefresh(unittest.TestCase):
     def test_stale_aggregate_claim_fails(self) -> None:
         stale = FORGE_BULLET.replace(
             f"2 open PR(s) — {NEW_AGGREGATE}",
-            f'2 open PR(s) — {NEW_AGGREGATE}", and it still {STALE_AGGREGATE_CLAIM} "',
+            f'2 open PR(s) — {NEW_AGGREGATE}", and it still carries the same aggregate "',
         )
         self.assertNotEqual(stale, FORGE_BULLET)
         self.assertIn(NEW_AGGREGATE, stale)
@@ -497,6 +503,21 @@ class TestHoldDigestRefresh(unittest.TestCase):
                 )
             ],
         )
+
+    def test_negated_stale_aggregate_claim_passes(self) -> None:
+        flat = self.flattened(FORGE_BULLET)
+        for qualifier in ("no longer", "never"):
+            with self.subTest(qualifier=qualifier):
+                amended = flat.replace(
+                    "That body's aggregate reads",
+                    f"The later digest {qualifier} carries the same aggregate. "
+                    "That body's aggregate reads",
+                )
+                self.assertNotEqual(amended, flat)
+                self.assertEqual(
+                    check_hold_digest_refresh(proposal_fixture(forge_bullet=amended)),
+                    [],
+                )
 
     def test_old_aggregate_in_place_of_the_new_one_fails(self) -> None:
         flat = self.flattened(FORGE_BULLET).replace(
@@ -515,6 +536,17 @@ class TestHoldDigestRefresh(unittest.TestCase):
         misses = check_hold_digest_refresh(proposal_fixture(forge_bullet=flat))
         self.assertEqual(len(misses), 1, misses)
         self.assertIn("omits the digest's held rows", misses[0])
+
+    def test_earlier_rows_must_belong_to_the_earlier_revision(self) -> None:
+        flat = self.flattened(FORGE_BULLET)
+        swapped = flat.replace(
+            f"where the {PRIOR_DIGEST_UPDATED_AT} body listed each {OLD_ROW}",
+            f"where the {DIGEST_BODY_UPDATED_AT} body listed each {OLD_ROW}",
+        )
+        self.assertNotEqual(swapped, flat)
+        misses = check_hold_digest_refresh(proposal_fixture(forge_bullet=swapped))
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn("omits the earlier rows", misses[0])
 
     def test_entry_must_say_what_the_aggregate_moved_from(self) -> None:
         flat = self.flattened(FORGE_BULLET).replace(
