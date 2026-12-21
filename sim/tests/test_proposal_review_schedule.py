@@ -47,9 +47,9 @@ import unittest
 from pathlib import Path
 
 if __package__:
-    from .proposal_text import visible_text
+    from .proposal_text import numbered_items, visible_text
 else:
-    from proposal_text import visible_text
+    from proposal_text import numbered_items, visible_text
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PROPOSAL_PATH = REPO_ROOT / "docs" / "chipalooza" / "challenge-4-proposal.md"
@@ -145,7 +145,6 @@ ITEM_NOTES = {
     ),
 }
 HEADING_RE = re.compile(r"^(#{2,3}) (\d+(?:\.\d+)*)\.?[ \t]", re.MULTILINE)
-ITEM_HEADING_RE = re.compile(r"^(\d+)\.[ \t]+\*\*", re.MULTILINE)
 LABEL_RE = re.compile(r"\bloom:[a-z][a-z0-9-]*")
 FETCH_HEADER = [
     "Page",
@@ -230,12 +229,9 @@ def page_table(section: str) -> dict[str, tuple[str, str, str, str]] | None:
 
 def section_7_items(text: str) -> dict[str, str]:
     """Section 7's items by number, each from its heading to the next one."""
-    body = numbered_section(text, "7")
-    headings = list(ITEM_HEADING_RE.finditer(body))
     items: dict[str, str] = {}
-    for index, heading in enumerate(headings):
-        end = headings[index + 1].start() if index + 1 < len(headings) else len(body)
-        items.setdefault(heading.group(1), body[heading.start() : end])
+    for number, item_text in numbered_items(numbered_section(text, "7")):
+        items.setdefault(number, item_text)
     return items
 
 

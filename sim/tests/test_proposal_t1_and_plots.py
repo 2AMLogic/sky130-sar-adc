@@ -37,15 +37,14 @@ import unittest
 from pathlib import Path
 
 if __package__:
-    from .proposal_text import visible_text
+    from .proposal_text import numbered_items, visible_text
 else:
-    from proposal_text import visible_text
+    from proposal_text import numbered_items, visible_text
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PROPOSAL_PATH = REPO_ROOT / "docs" / "chipalooza" / "challenge-4-proposal.md"
 
 SECTION_RE_TEMPLATE = r"^##[ \t]+{num}\.[ \t]+[^\n]*\n(.*?)(?=^##[ \t]|\Z)"
-ITEM_HEADING_RE = re.compile(r"^(\d+)\.[ \t]+\*\*", re.MULTILINE)
 
 COUNT_WORDS: dict[str, int] = {
     "zero": 0,
@@ -174,13 +173,9 @@ def section_body(proposal_text: str, section_num: int) -> str:
 
 
 def section_7_item(proposal_text: str, item_num: int) -> str:
-    body = section_body(proposal_text, 7)
-    matches = list(ITEM_HEADING_RE.finditer(body))
-    for index, match in enumerate(matches):
-        if int(match.group(1)) == item_num:
-            start = match.start()
-            end = matches[index + 1].start() if index + 1 < len(matches) else len(body)
-            return body[start:end]
+    for number, text in numbered_items(section_body(proposal_text, 7)):
+        if int(number) == item_num:
+            return text
     raise AssertionError(f"proposal Section 7 has no visible item {item_num}")
 
 

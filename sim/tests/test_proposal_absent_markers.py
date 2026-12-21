@@ -30,9 +30,9 @@ if str(CHIPALOOZA_DIR) not in sys.path:
 import check_proposal_citations as checker
 
 if __package__:
-    from .proposal_text import STRIP_COMMENTS_AND_FENCES_RE
+    from .proposal_text import STRIP_COMMENTS_AND_FENCES_RE, numbered_items
 else:
-    from proposal_text import STRIP_COMMENTS_AND_FENCES_RE
+    from proposal_text import STRIP_COMMENTS_AND_FENCES_RE, numbered_items
 
 PROPOSAL_PATH = CHIPALOOZA_DIR / "challenge-4-proposal.md"
 
@@ -40,7 +40,6 @@ SECTION_7_RE = re.compile(
     r"^##[ \t]+7\.[ \t]+[^\n]*\n(.*?)(?=^##[ \t]|\Z)",
     re.MULTILINE | re.DOTALL,
 )
-ITEM_HEADING_RE = re.compile(r"^(\d+)\.[ \t]+\*\*", re.MULTILINE)
 ITEM_MARKER_COUNT_RE = re.compile(
     r'The\s+(?P<count>[A-Za-z0-9-]+)\s+"\(not\s+in\s+this\s+tree\)"\s+'
     r"markers?(?:\s+in\s+this\s+item)?\s+(?:are|is)\s+deliberate\b",
@@ -107,15 +106,10 @@ def section_7_body(proposal_text: str) -> str:
 
 
 def section_7_items(proposal_text: str) -> dict[int, str]:
-    body = section_7_body(proposal_text)
-    matches = list(ITEM_HEADING_RE.finditer(body))
-    items: dict[int, str] = {}
-    for index, match in enumerate(matches):
-        item_num = int(match.group(1))
-        start = match.start()
-        end = matches[index + 1].start() if index + 1 < len(matches) else len(body)
-        items[item_num] = body[start:end]
-    return items
+    return {
+        int(number): text
+        for number, text in numbered_items(section_7_body(proposal_text))
+    }
 
 
 def check_item_marker_counts(proposal_text: str) -> list[str]:

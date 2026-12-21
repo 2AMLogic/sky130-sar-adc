@@ -24,9 +24,9 @@ from collections import Counter
 from pathlib import Path
 
 if __package__:
-    from .proposal_text import STRIP_COMMENTS_AND_FENCES_RE
+    from .proposal_text import STRIP_COMMENTS_AND_FENCES_RE, numbered_items
 else:
-    from proposal_text import STRIP_COMMENTS_AND_FENCES_RE
+    from proposal_text import STRIP_COMMENTS_AND_FENCES_RE, numbered_items
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DR26_PATH = (
@@ -58,7 +58,6 @@ SECTION_7_RE = re.compile(
     r"^##[ \t]+7\.[ \t]+[^\n]*\n(.*?)(?=^##[ \t]|\Z)",
     re.MULTILINE | re.DOTALL,
 )
-ITEM_HEADING_RE = re.compile(r"^(\d+)\.[ \t]+\*\*", re.MULTILINE)
 CORRECTION_NOTE_RE = re.compile(
     r"^##[ \t]+Correction note \(2026-12-11,\s*issue #844\)[ \t]*\n(.*?)(?=^##[ \t]|\Z)",
     re.MULTILINE | re.DOTALL,
@@ -471,15 +470,7 @@ def section_7_items(proposal_text: str) -> dict[int, str]:
     match = SECTION_7_RE.search(visible)
     if not match:
         raise AssertionError("proposal has no visible Section 7 (`## 7. ...`)")
-    body = match.group(1)
-    headings = list(ITEM_HEADING_RE.finditer(body))
-    items: dict[int, str] = {}
-    for index, heading in enumerate(headings):
-        num = int(heading.group(1))
-        start = heading.start()
-        end = headings[index + 1].start() if index + 1 < len(headings) else len(body)
-        items[num] = body[start:end]
-    return items
+    return {int(number): text for number, text in numbered_items(match.group(1))}
 
 
 def correction_note_summary(items: dict[int, str]) -> str:
