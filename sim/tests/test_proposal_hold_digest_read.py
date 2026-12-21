@@ -5,9 +5,10 @@ Each revision showed two empty tables. On December 21 the aggregate stayed
 the same and the held-PR table listed #1049 and #1121 as "UNKNOWN, out at
 Doctor". The aged-sequencing table still listed none.
 
-The 10:27Z to 10:36Z forge entry records that change and the two merges
-into ``main``, PRs #1304 and #1306. The 10:26Z to 10:36Z criterion-4 entry
-records the thirteen Chipalooza pages and the four harness branch heads.
+The 10:27Z to 10:36Z forge entry records that change and the two tests-only
+merges into ``main`` after PR #1303 landed the December 20 observations. The
+10:26Z to 10:36Z criterion-4 entry records that all thirteen Chipalooza
+pages match §2.2.8's fetch table and gives the four harness branch heads.
 Each entry follows its December 20 predecessor. The guard checks each
 repository, branch and commit in the December 21 and December 20 21:02Z
 observations and permits subsequent readings on the same day.
@@ -68,6 +69,11 @@ EARLIER_CRITERION_HEADING = (
 
 FORGE_FACTS = (
     (
+        "the merge that landed the preceding observations",
+        "PR #1303 merged at 2026-12-20T23:24:45Z (merge commit `dd0541f5`) and "
+        "landed the December 20 observations above. The next two merges touched only tests.",
+    ),
+    (
         "PR #1304's merge",
         f"PR #1304 merged at {PR1304_MERGED_AT} (merge commit "
         f"`{PR1304_MERGE_COMMIT}`) at head `{PR1304_HEAD}`, and #1302 closed "
@@ -96,6 +102,7 @@ FORGE_FACTS = (
     ("DR-007's status", "`DR-007`'s Status line is still `proposed`"),
     ("the layout pin", "`layout/requirements.txt` still pins `klayout-tools==0.6.0`"),
     ("#103's park", "park record on #729 still dated 2026-12-14T17:38:37Z"),
+    ("the hold digest's identity", "edit history for hold digest #94 confirms"),
     ("the digest's last-updated time", f"last updated {DIGEST_UPDATED_AT}"),
     (
         "the digest's aggregate",
@@ -122,7 +129,13 @@ FORGE_FACTS = (
 )
 
 CRITERION_FACTS = (
+    ("the number of pages fetched", "All thirteen Chipalooza pages were fetched"),
     ("the fetch source", "from `https://opencircuitdesign.com/chipalooza/`"),
+    (
+        "the comparison with §2.2.8's fetch table",
+        "and match §2.2.8's fetch table in status, byte count, SHA-256 prefix "
+        "and `Last-Modified`",
+    ),
     (
         "the rules page as fetched",
         "`rules-4.html` 13 701 bytes, `92e04951`, Wed, 16 Dec 2026 02:26:14 GMT",
@@ -260,8 +273,10 @@ PRIOR_BULLETS = (
     "      verdict moves.** All thirteen pages match.\n"
 )
 FORGE_BULLET = f"""\
-    - **Forge re-read ({READ_ON}, 10:27Z to 10:36Z).** Two merges since the
-      bullets above. PR #1304 merged at {PR1304_MERGED_AT} (merge commit
+    - **Forge re-read ({READ_ON}, 10:27Z to 10:36Z).** PR #1303 merged at
+      2026-12-20T23:24:45Z (merge commit `dd0541f5`) and landed the December
+      20 observations above. The next two merges touched only tests.
+      PR #1304 merged at {PR1304_MERGED_AT} (merge commit
       `{PR1304_MERGE_COMMIT}`) at head `{PR1304_HEAD}`, and #1302 closed with
       it at {ISSUE1302_CLOSED_AT}; PR #1306 merged at {PR1306_MERGED_AT}
       (merge commit `{PR1306_MERGE_COMMIT}`) at head `{PR1306_HEAD}`, and
@@ -274,7 +289,8 @@ FORGE_BULLET = f"""\
       (on `5145d7cf`) each read `success`. `DR-007`'s Status line is still
       `proposed`, and `layout/requirements.txt` still pins
       `klayout-tools==0.6.0`; #103's park record on #729 still dated
-      2026-12-14T17:38:37Z. Hold digest #94, last updated {DIGEST_UPDATED_AT},
+      2026-12-14T17:38:37Z. GitHub's edit history for hold digest #94 confirms
+      the December 20 readings. The digest, last updated {DIGEST_UPDATED_AT},
       carries the same aggregate the 20:58Z to 21:09Z bullet quotes, and its
       table of held pull requests has two rows, #1049 ("Ratification by merge
       for DR-026") and #1121 ("Ratification by merge for DR-007 and DR-028"),
@@ -285,9 +301,10 @@ FORGE_BULLET = f"""\
 """
 CRITERION_BULLET = f"""\
     - **Criterion-4 live re-check ({READ_ON}, 10:26Z to 10:36Z) and why no
-      §4 verdict moves.** All thirteen Chipalooza pages were fetched from
-      `https://opencircuitdesign.com/chipalooza/` and match §2.2.8's fetch
-      table (`rules-4.html` 13 701 bytes, `92e04951`, Wed, 16 Dec 2026
+      §4 verdict moves.** All thirteen Chipalooza pages were fetched at
+      10:26:58Z from `https://opencircuitdesign.com/chipalooza/` and match
+      §2.2.8's fetch table in status, byte count, SHA-256 prefix and
+      `Last-Modified` (`rules-4.html` 13 701 bytes, `92e04951`, Wed, 16 Dec 2026
       02:26:14 GMT), and the eight full digests match. `sitemap.xml` returns
       404, and `index.html` and `challenge-4.html` link no `.html` page
       outside the thirteen. `git ls-remote` gives `sky130_ocd_chipalooza`
@@ -383,6 +400,41 @@ class TestHoldDigestRead(unittest.TestCase):
                 self.assertEqual(len(misses), 1, misses)
                 self.assertIn(f"omits {fact}", misses[0])
                 self.assertIn(repr(phrase), misses[0])
+
+    def test_a_different_hold_digest_fails(self) -> None:
+        forge = FORGE_BULLET.replace("hold digest #94", "hold digest #95")
+        self.assertNotEqual(forge, FORGE_BULLET)
+        misses = check_hold_digest_read(proposal_fixture(forge_bullet=forge))
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn("omits the hold digest's identity", misses[0])
+
+    def test_changed_page_count_or_fetch_outcome_fails(self) -> None:
+        flat = self.flattened(CRITERION_BULLET)
+        for original, replacement, fact in (
+            (
+                "All thirteen Chipalooza pages were fetched",
+                "Only two Chipalooza pages were fetched",
+                "the number of pages fetched",
+            ),
+            (
+                "and match §2.2.8's fetch",
+                "and differ from §2.2.8's fetch",
+                "the comparison with §2.2.8's fetch table",
+            ),
+            (
+                "and match §2.2.8's fetch",
+                "and do not match §2.2.8's fetch",
+                "the comparison with §2.2.8's fetch table",
+            ),
+        ):
+            with self.subTest(replacement=replacement):
+                self.assertIn(original, flat)
+                criterion = flat.replace(original, replacement)
+                misses = check_hold_digest_read(
+                    proposal_fixture(criterion_bullet=criterion)
+                )
+                self.assertEqual(len(misses), 1, misses)
+                self.assertIn(f"omits {fact}", misses[0])
 
     def test_line_wrapping_does_not_matter(self) -> None:
         rewrapped = CRITERION_BULLET.replace(

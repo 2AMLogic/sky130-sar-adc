@@ -10570,10 +10570,11 @@ tracker already owns.
       slot wrapper, pad map or `config.txt`. §2.2.8 stands, no §4 verdict
       moves, no spec row is relaxed, and acceptance criterion 3 remains
       unmet on #103's three remaining items.
-    - **Forge re-read (2026-12-21, 10:27Z to 10:36Z).** Two merges since the
-      bullets above, and neither touches this document. PR #1304 merged at
-      2026-12-21T02:39:38Z (merge commit `ba35eed6`) at head `360fed0c`, and
-      #1302 closed with it at 02:39:39Z; PR #1306 merged at
+    - **Forge re-read (2026-12-21, 10:27Z to 10:36Z).** PR #1303 merged at
+      2026-12-20T23:24:45Z (merge commit `dd0541f5`) and landed the December
+      20 observations above. The next two merges touched only tests.
+      PR #1304 merged at 2026-12-21T02:39:38Z (merge commit `ba35eed6`) at
+      head `360fed0c`, and #1302 closed with it at 02:39:39Z; PR #1306 merged at
       2026-12-21T07:27:31Z (merge commit `5145d7cf`) at head `80eb3afe`, and
       #1305 closed with it at 07:27:32Z. From `dd0541f5` to `5145d7cf` the
       tree changes twelve files, all under `sim/tests/`: ten proposal guard
