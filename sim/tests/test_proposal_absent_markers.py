@@ -29,14 +29,13 @@ if str(CHIPALOOZA_DIR) not in sys.path:
 
 import check_proposal_citations as checker
 
+if __package__:
+    from .proposal_text import STRIP_COMMENTS_AND_FENCES_RE
+else:
+    from proposal_text import STRIP_COMMENTS_AND_FENCES_RE
+
 PROPOSAL_PATH = CHIPALOOZA_DIR / "challenge-4-proposal.md"
 
-STRIP_COMMENTS_AND_FENCES_RE = re.compile(
-    r"<!--.*?(?:-->|\Z)"
-    r"|^ *(?P<ticks>`{3,})[^\n]*\n.*?(?:^ *(?P=ticks)`*[ \t]*$|\Z)"
-    r"|^ *(?P<tildes>~{3,})[^\n]*\n.*?(?:^ *(?P=tildes)~*[ \t]*$|\Z)",
-    re.MULTILINE | re.DOTALL,
-)
 SECTION_7_RE = re.compile(
     r"^##[ \t]+7\.[ \t]+[^\n]*\n(.*?)(?=^##[ \t]|\Z)",
     re.MULTILINE | re.DOTALL,

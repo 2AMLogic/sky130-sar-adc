@@ -23,6 +23,11 @@ import unittest
 from collections import Counter
 from pathlib import Path
 
+if __package__:
+    from .proposal_text import STRIP_COMMENTS_AND_FENCES_RE
+else:
+    from proposal_text import STRIP_COMMENTS_AND_FENCES_RE
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DR26_PATH = (
     REPO_ROOT
@@ -37,12 +42,6 @@ TOP_NETLIST_PATH = REPO_ROOT / "design" / "sar_adc_top.spice"
 SPECIAL_NFETS_PER_DFRTP1 = 4
 FILE_OR_DEVICE_COUNT = r"(?<![\w.,])(-?(?:\d{1,3}(?:,\d{3})+|\d+))"
 
-STRIP_COMMENTS_AND_FENCES_RE = re.compile(
-    r"<!--.*?(?:-->|\Z)"
-    r"|^ *(?P<ticks>`{3,})[^\n]*\n.*?(?:^ *(?P=ticks)`*[ \t]*$|\Z)"
-    r"|^ *(?P<tildes>~{3,})[^\n]*\n.*?(?:^ *(?P=tildes)~*[ \t]*$|\Z)",
-    re.MULTILINE | re.DOTALL,
-)
 DR26_DECISION_RE = re.compile(
     r"^##[ \t]+Decision[ \t]*\n(.*?)(?=^##[ \t]|\Z)",
     re.MULTILINE | re.DOTALL,

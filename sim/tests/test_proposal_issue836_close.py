@@ -37,6 +37,11 @@ import re
 import unittest
 from pathlib import Path
 
+if __package__:
+    from .proposal_text import visible_text
+else:
+    from proposal_text import visible_text
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PROPOSAL_PATH = REPO_ROOT / "docs" / "chipalooza" / "challenge-4-proposal.md"
 
@@ -66,23 +71,11 @@ NOTE_FACTS = (
     ("the scope of the note", "records the gap and does not fill it"),
 )
 
-STRIP_COMMENTS_AND_FENCES_RE = re.compile(
-    r"<!--.*?(?:-->|\Z)"
-    r"|^ *(?P<ticks>`{3,})[^\n]*\n.*?(?:^ *(?P=ticks)`*[ \t]*$|\Z)"
-    r"|^ *(?P<tildes>~{3,})[^\n]*\n.*?(?:^ *(?P=tildes)~*[ \t]*$|\Z)",
-    re.MULTILINE | re.DOTALL,
-)
 SECTION_RE = re.compile(
     r"^##[ \t]+(\d+)\.[ \t]+[^\n]*\n(.*?)(?=^##[ \t]|\Z)",
     re.MULTILINE | re.DOTALL,
 )
 ITEM_HEADING_RE = re.compile(r"^(\d+)\.[ \t]+\*\*", re.MULTILINE)
-
-
-def visible_text(text: str) -> str:
-    return STRIP_COMMENTS_AND_FENCES_RE.sub(
-        lambda m: re.sub(r"[^\n]", " ", m.group(0)), text
-    )
 
 
 def section_7_items(body: str) -> dict[int, str]:
