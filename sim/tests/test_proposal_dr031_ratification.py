@@ -28,6 +28,8 @@ import re
 import unittest
 from pathlib import Path
 
+from proposal_text import visible_text
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PROPOSAL_PATH = REPO_ROOT / "docs" / "chipalooza" / "challenge-4-proposal.md"
 PR1272_HEAD = "02d3e251"
@@ -40,12 +42,6 @@ PR1272_LINK_RE = re.compile(r"\]\(https://github\.com/[^)\s]+/pull/1272\)")
 RATIFIED_CONDITION_COUNT = "seven"
 RATIFIED_ADDED_CONDITION_KEYS = ("erc.supply_short", "power_connectivity.status")
 
-STRIP_COMMENTS_AND_FENCES_RE = re.compile(
-    r"<!--.*?(?:-->|\Z)"
-    r"|^ *(?P<ticks>`{3,})[^\n]*\n.*?(?:^ *(?P=ticks)`*[ \t]*$|\Z)"
-    r"|^ *(?P<tildes>~{3,})[^\n]*\n.*?(?:^ *(?P=tildes)~*[ \t]*$|\Z)",
-    re.MULTILINE | re.DOTALL,
-)
 SECTION_RE = re.compile(
     r"^##[ \t]+(\d+)\.[ \t]+[^\n]*\n(.*?)(?=^##[ \t]|\Z)",
     re.MULTILINE | re.DOTALL,
@@ -82,12 +78,6 @@ CURRENT_RATIFICATION_BLOCKER_RE = re.compile(
 CONDITION_COUNT_RE = re.compile(
     r"grew\s+from\s+five\s+conditions\s+to\s+(\w+)", re.IGNORECASE
 )
-
-
-def visible_text(text: str) -> str:
-    return STRIP_COMMENTS_AND_FENCES_RE.sub(
-        lambda m: re.sub(r"[^\n]", " ", m.group(0)), text
-    )
 
 
 def section_7_items(body: str) -> dict[int, str]:

@@ -46,6 +46,8 @@ import re
 import unittest
 from pathlib import Path
 
+from proposal_text import visible_text
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PROPOSAL_PATH = REPO_ROOT / "docs" / "chipalooza" / "challenge-4-proposal.md"
 
@@ -139,13 +141,6 @@ ITEM_NOTES = {
         ("13 701", "`92e04951`", f"§{SUBSECTION}"),
     ),
 }
-
-STRIP_COMMENTS_AND_FENCES_RE = re.compile(
-    r"<!--.*?(?:-->|\Z)"
-    r"|^ *(?P<ticks>`{3,})[^\n]*\n.*?(?:^ *(?P=ticks)`*[ \t]*$|\Z)"
-    r"|^ *(?P<tildes>~{3,})[^\n]*\n.*?(?:^ *(?P=tildes)~*[ \t]*$|\Z)",
-    re.MULTILINE | re.DOTALL,
-)
 HEADING_RE = re.compile(r"^(#{2,3}) (\d+(?:\.\d+)*)\.?[ \t]", re.MULTILINE)
 ITEM_HEADING_RE = re.compile(r"^(\d+)\.[ \t]+\*\*", re.MULTILINE)
 LABEL_RE = re.compile(r"\bloom:[a-z][a-z0-9-]*")
@@ -168,12 +163,6 @@ REVIEW_HEADER = [
     "This document had recorded",
     f"On the {READ_ON} page",
 ]
-
-
-def visible_text(text: str) -> str:
-    return STRIP_COMMENTS_AND_FENCES_RE.sub(
-        lambda m: re.sub(r"[^\n]", " ", m.group(0)), text
-    )
 
 
 def flatten(text: str) -> str:

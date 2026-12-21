@@ -43,15 +43,10 @@ if str(CHIPALOOZA_DIR) not in sys.path:
     sys.path.insert(0, str(CHIPALOOZA_DIR))
 
 import check_proposal_citations as checker
+from proposal_text import visible_text
 
 PROPOSAL_PATH = CHIPALOOZA_DIR / "challenge-4-proposal.md"
 
-STRIP_COMMENTS_AND_FENCES_RE = re.compile(
-    r"<!--.*?(?:-->|\Z)"
-    r"|^ *(?P<ticks>`{3,})[^\n]*\n.*?(?:^ *(?P=ticks)`*[ \t]*$|\Z)"
-    r"|^ *(?P<tildes>~{3,})[^\n]*\n.*?(?:^ *(?P=tildes)~*[ \t]*$|\Z)",
-    re.MULTILINE | re.DOTALL,
-)
 SECTION_RE_TEMPLATE = r"^##[ \t]+{num}\.[ \t]+[^\n]*\n(.*?)(?=^##[ \t]|\Z)"
 
 SUBSET_JUSTIFICATION_RE = re.compile(r"subset[- ]corner\s+justification", re.IGNORECASE)
@@ -238,12 +233,6 @@ def _checker_repo_root(repo_root: Path):
         yield
     finally:
         checker.REPO_ROOT = prev
-
-
-def visible_text(proposal_text: str) -> str:
-    return STRIP_COMMENTS_AND_FENCES_RE.sub(
-        lambda m: re.sub(r"[^\n]", " ", m.group(0)), proposal_text
-    )
 
 
 def section_match(proposal_text: str, section_num: int) -> re.Match[str]:

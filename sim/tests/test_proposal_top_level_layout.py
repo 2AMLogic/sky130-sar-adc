@@ -34,18 +34,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from proposal_text import visible_text
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PROPOSAL_PATH = REPO_ROOT / "docs" / "chipalooza" / "challenge-4-proposal.md"
 STD_CELL_MACROS = runpy.run_path(
     str(REPO_ROOT / "layout" / "sar-adc-top" / "bin" / "build_layout.py")
 )["STD_CELL_MACROS"]
 
-STRIP_COMMENTS_AND_FENCES_RE = re.compile(
-    r"<!--.*?(?:-->|\Z)"
-    r"|^ *(?P<ticks>`{3,})[^\n]*\n.*?(?:^ *(?P=ticks)`*[ \t]*$|\Z)"
-    r"|^ *(?P<tildes>~{3,})[^\n]*\n.*?(?:^ *(?P=tildes)~*[ \t]*$|\Z)",
-    re.MULTILINE | re.DOTALL,
-)
 SECTION_RE_TEMPLATE = r"^##[ \t]+{num}\.[ \t]+[^\n]*\n(.*?)(?=^##[ \t]|\Z)"
 
 VPWR_VGND_ROW_RE = re.compile(
@@ -120,12 +116,6 @@ STALE_KLT_RELEASE_WAIT_RE = re.compile(
     r"waits\s+on\s+a\s+`klayout-tools`\s+release\s*\(§7\s+Item\s+1,\s*2026-10-03\s+update\)",
     re.IGNORECASE,
 )
-
-
-def visible_text(proposal_text: str) -> str:
-    return STRIP_COMMENTS_AND_FENCES_RE.sub(
-        lambda m: re.sub(r"[^\n]", " ", m.group(0)), proposal_text
-    )
 
 
 def section_body(proposal_text: str, section_num: int) -> str:

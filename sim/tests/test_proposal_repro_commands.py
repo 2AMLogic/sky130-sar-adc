@@ -37,6 +37,7 @@ if str(SIM_DIR) not in sys.path:
     sys.path.insert(0, str(SIM_DIR))
 
 from harness import testbench
+from proposal_text import STRIP_COMMENTS_AND_FENCES_RE
 
 PROPOSAL_PATH = REPO_ROOT / "docs" / "chipalooza" / "challenge-4-proposal.md"
 COVERAGE_JSON_PATH = REPO_ROOT / "sim" / "spec-coverage.json"
@@ -46,12 +47,6 @@ SECTION_4_RE = re.compile(
 )
 REPRO_SUBSECTION_RE = re.compile(
     r"^###[ \t]+Reproducing this table\b[^\n]*\n(.*?)(?=^#{1,3}[ \t]|\Z)",
-    re.MULTILINE | re.DOTALL,
-)
-STRIP_COMMENTS_AND_FENCES_RE = re.compile(
-    r"<!--.*?(?:-->|\Z)"
-    r"|^ *(?P<ticks>`{3,})[^\n]*\n.*?(?:^ *(?P=ticks)`*[ \t]*$|\Z)"
-    r"|^ *(?P<tildes>~{3,})[^\n]*\n.*?(?:^ *(?P=tildes)~*[ \t]*$|\Z)",
     re.MULTILINE | re.DOTALL,
 )
 SIM_RECORD_RE = re.compile(r"sim/([a-z0-9-]+)/records/")

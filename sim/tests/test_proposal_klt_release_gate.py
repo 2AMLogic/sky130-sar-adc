@@ -65,6 +65,8 @@ import re
 import unittest
 from pathlib import Path
 
+from proposal_text import visible_text
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PROPOSAL_PATH = REPO_ROOT / "docs" / "chipalooza" / "challenge-4-proposal.md"
 LAYOUT_REQUIREMENTS_PATH = REPO_ROOT / "layout" / "requirements.txt"
@@ -130,13 +132,6 @@ PUBLISH_SURFACE_FIELDS = (
         LATEST_NEWEST_TAG_COMMIT,
     ),
 )
-
-STRIP_COMMENTS_AND_FENCES_RE = re.compile(
-    r"<!--.*?(?:-->|\Z)"
-    r"|^ *(?P<ticks>`{3,})[^\n]*\n.*?(?:^ *(?P=ticks)`*[ \t]*$|\Z)"
-    r"|^ *(?P<tildes>~{3,})[^\n]*\n.*?(?:^ *(?P=tildes)~*[ \t]*$|\Z)",
-    re.MULTILINE | re.DOTALL,
-)
 SECTION_RE = re.compile(
     r"^##[ \t]+(\d+)\.[ \t]+[^\n]*\n(.*?)(?=^##[ \t]|\Z)",
     re.MULTILINE | re.DOTALL,
@@ -196,12 +191,6 @@ def tag_fields(newest_tag: str) -> tuple[tuple[str, str, str], ...]:
         ("PyPI", rf"latest is (?:still )?`?{VERSION_TOKEN}`?", PYPI_LATEST),
         ("GitHub release", r"`releases/latest` is (?:still )?`([^`]+)`", RELEASE_LATEST),
         ("GitHub tags", r"The newest tag is now `([^`]+)`", newest_tag),
-    )
-
-
-def visible_text(text: str) -> str:
-    return STRIP_COMMENTS_AND_FENCES_RE.sub(
-        lambda m: re.sub(r"[^\n]", " ", m.group(0)), text
     )
 
 
