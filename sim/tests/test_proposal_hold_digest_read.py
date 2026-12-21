@@ -1,31 +1,16 @@
 """Guard Section 7 item 24's 2026-12-21 forge re-read (issue #121).
 
-Item 24's two 2026-12-20 forge bullets each record that Champion's hold
-digest, #94, read "both of its tables list none". Read on 2026-12-21, the
-digest carried the same aggregate and a table of held pull requests with two
-rows, #1049 and #1121, each "UNKNOWN, out at Doctor"; only its
-aged-sequencing table listed none. The digest is overwritten in place every
-pass, and the edit history it exposes stops at 2026-12-14T20:19:34Z, so the
-bodies those two bullets read cannot be checked. No guard reads an issue's
-body, so the difference would stay unrecorded until a reader set the
-document beside the digest.
+The edit history for hold digest #94 confirms both December 20 readings.
+Each revision showed two empty tables. On December 21 the aggregate stayed
+the same and the held-PR table listed #1049 and #1121 as "UNKNOWN, out at
+Doctor". The aged-sequencing table still listed none.
 
-The same pass read two merges into ``main``, PR #1304 and PR #1306, that
-change twelve files under ``sim/tests/`` and nothing else, and re-fetched
-the thirteen Chipalooza pages and the harness heads.
-
-This module guards, offline:
-
-1. Item 24 carries a forge re-read dated 2026-12-21, after the 2026-12-20
-   22:39Z bullet. It records each merge's time, merge commit, head and the
-   issue that closed with it; what the merges changed and left unchanged;
-   the guard-suite counts; the digest's last-updated time, its two held rows
-   and which of its tables lists none; the two bullets whose description
-   differs; why the bodies they read cannot be checked; and that the pass
-   decides neither reading.
-2. Item 24 carries a criterion-4 re-check dated 2026-12-21, after the
-   2026-12-20 22:37Z bullet, whose four harness heads are each one the
-   2026-12-20 21:02Z bullet names.
+The 10:27Z to 10:36Z forge entry records that change and the two merges
+into ``main``, PRs #1304 and #1306. The 10:26Z to 10:36Z criterion-4 entry
+records the thirteen Chipalooza pages and the four harness branch heads.
+Each entry follows its December 20 predecessor. The guard checks each
+repository, branch and commit in the December 21 and December 20 21:02Z
+observations and permits subsequent readings on the same day.
 
 Fixtures and the live-tree check run offline.
 """
@@ -54,24 +39,32 @@ PR1306_MERGE_COMMIT = "5145d7cf"
 PR1306_HEAD = "80eb3afe"
 ISSUE1305_CLOSED_AT = "07:27:32Z"
 DIGEST_UPDATED_AT = "2026-12-21T08:54:14Z"
-HARNESS_HEADS = ("408929052ca2", "2ef5a86964b4", "521f53d8e8cb", "ff49afe5477c")
-
-READ_WINDOW = r"\d{2}:\d{2}Z(?: to \d{2}:\d{2}Z)?"
-FORGE_HEADING_RE = re.compile(
-    r"^- \*\*Forge re-read \(" + READ_ON + ", " + READ_WINDOW + r"\)\.\*\*"
+HARNESS_FACTS = (
+    ("the Sky130 harness head", "`sky130_ocd_chipalooza` `main` `408929052ca2`"),
+    (
+        "the SG13 harness head",
+        "`sg13cmos5l_ocd_chipalooza` `tapeout_nov_2026` `2ef5a86964b4`",
+    ),
+    (
+        "the two GF180 harness heads",
+        "`gf180mcu_ocd_chipalooza` `main` `521f53d8e8cb` and "
+        "`tapeout_dec_2026` `ff49afe5477c`",
+    ),
 )
-CRITERION_HEADING_RE = re.compile(
-    r"^- \*\*Criterion-4 live re-check \("
-    + READ_ON
-    + ", "
-    + READ_WINDOW
-    + r"\) and why no §4 verdict moves\.\*\*"
+
+FORGE_READ = f"{READ_ON}, 10:27Z to 10:36Z"
+CRITERION_READ = f"{READ_ON}, 10:26Z to 10:36Z"
+FORGE_HEADING = f"- **Forge re-read ({FORGE_READ}).**"
+CRITERION_HEADING = (
+    f"- **Criterion-4 live re-check ({CRITERION_READ}) and why no §4 verdict moves.**"
 )
 PRIOR_FORGE_HEADING = "- **Forge re-read (2026-12-20, 22:39Z to 22:47Z).**"
 PRIOR_CRITERION_HEADING = (
     "- **Criterion-4 live re-check (2026-12-20, 22:37Z) and why no §4 verdict moves.**"
 )
-EARLIER_CRITERION_MARK = "fetched at 21:02Z"
+EARLIER_CRITERION_HEADING = (
+    "- **Criterion-4 live re-check (2026-12-20) and why no §4 verdict moves.**"
+)
 
 FORGE_FACTS = (
     (
@@ -118,12 +111,14 @@ FORGE_FACTS = (
         'Only its "Aged bare sequencing holds" table lists none',
     ),
     (
-        "the bullets whose description differs",
-        "The 20:58Z to 21:09Z bullet and the 22:39Z to 22:47Z bullet each say "
-        "both tables list none",
+        "the two December 20 digest revisions",
+        "The revisions at 2026-12-20T20:54:02Z and 2026-12-20T22:33:37Z "
+        "each show an empty row in both tables",
     ),
-    ("why the earlier bodies cannot be checked", "the newest at 2026-12-14T20:19:34Z"),
-    ("that the pass decides neither reading", "does not say which reading was wrong"),
+    (
+        "the December 20 body timestamps",
+        "Their body timestamps are 20:54:01Z and 22:33:36Z, respectively",
+    ),
 )
 
 CRITERION_FACTS = (
@@ -143,7 +138,7 @@ CRITERION_FACTS = (
         "criterion 3",
         "acceptance criterion 3 remains unmet on #103's three remaining items",
     ),
-) + tuple((f"harness head `{head}`", f"`{head}`") for head in HARNESS_HEADS)
+) + HARNESS_FACTS
 
 SECTION_RE = re.compile(
     r"^##[ \t]+(\d+)\.[ \t]+[^\n]*\n(.*?)(?=^##[ \t]|\Z)",
@@ -170,18 +165,18 @@ def check_hold_digest_read(proposal_text: str) -> list[str]:
     bullets = item_bullets(item_24)
     misses: list[str] = []
 
-    forge = [bullet for bullet in bullets if FORGE_HEADING_RE.match(bullet)]
+    forge = [bullet for bullet in bullets if bullet.startswith(FORGE_HEADING)]
     prior_forge = [
         index
         for index, bullet in enumerate(bullets)
         if bullet.startswith(PRIOR_FORGE_HEADING)
     ]
     if not forge:
-        misses.append(f"Section 7 item 24 has no forge re-read dated {READ_ON}")
+        misses.append(f"Section 7 item 24 has no forge re-read dated {FORGE_READ}")
     else:
         if len(forge) > 1:
             misses.append(
-                f"Section 7 item 24 has {len(forge)} forge re-reads dated {READ_ON}"
+                f"Section 7 item 24 has {len(forge)} forge re-reads dated {FORGE_READ}"
             )
         for fact, phrase in FORGE_FACTS:
             if phrase not in forge[0]:
@@ -189,13 +184,17 @@ def check_hold_digest_read(proposal_text: str) -> list[str]:
                     f"Section 7 item 24's {READ_ON} forge re-read omits {fact}: "
                     f"expected {phrase!r}"
                 )
-        if prior_forge and bullets.index(forge[0]) < prior_forge[0]:
+        if not prior_forge:
+            misses.append(
+                "Section 7 item 24 has no 2026-12-20 22:39Z forge predecessor"
+            )
+        elif bullets.index(forge[0]) < prior_forge[0]:
             misses.append(
                 f"Section 7 item 24's {READ_ON} forge re-read precedes the "
                 "2026-12-20 22:39Z bullet"
             )
 
-    criterion = [bullet for bullet in bullets if CRITERION_HEADING_RE.match(bullet)]
+    criterion = [bullet for bullet in bullets if bullet.startswith(CRITERION_HEADING)]
     prior_criterion = [
         index
         for index, bullet in enumerate(bullets)
@@ -203,13 +202,13 @@ def check_hold_digest_read(proposal_text: str) -> list[str]:
     ]
     if not criterion:
         misses.append(
-            f"Section 7 item 24 has no criterion-4 live re-check dated {READ_ON}"
+            f"Section 7 item 24 has no criterion-4 live re-check dated {CRITERION_READ}"
         )
     else:
         if len(criterion) > 1:
             misses.append(
                 f"Section 7 item 24 has {len(criterion)} criterion-4 live "
-                f"re-checks dated {READ_ON}"
+                f"re-checks dated {CRITERION_READ}"
             )
         for fact, phrase in CRITERION_FACTS:
             if phrase not in criterion[0]:
@@ -217,24 +216,32 @@ def check_hold_digest_read(proposal_text: str) -> list[str]:
                     f"Section 7 item 24's {READ_ON} criterion-4 re-check omits "
                     f"{fact}: expected {phrase!r}"
                 )
-        if prior_criterion and bullets.index(criterion[0]) < prior_criterion[0]:
+        if not prior_criterion:
+            misses.append(
+                "Section 7 item 24 has no 2026-12-20 22:37Z criterion-4 predecessor"
+            )
+        elif bullets.index(criterion[0]) < prior_criterion[0]:
             misses.append(
                 f"Section 7 item 24's {READ_ON} criterion-4 re-check precedes the "
                 "2026-12-20 22:37Z bullet"
             )
-        earlier = [bullet for bullet in bullets if EARLIER_CRITERION_MARK in bullet]
+        earlier = [
+            bullet
+            for bullet in bullets
+            if bullet.startswith(EARLIER_CRITERION_HEADING)
+            and "fetched at 21:02Z" in bullet
+        ]
         if not earlier:
             misses.append(
                 "Section 7 item 24 has no 2026-12-20 21:02Z criterion-4 bullet "
                 "to check the harness heads against"
             )
         else:
-            for head in HARNESS_HEADS:
-                if f"`{head}`" not in earlier[0]:
+            for fact, phrase in HARNESS_FACTS:
+                if phrase not in earlier[0]:
                     misses.append(
-                        f"Section 7 item 24's {READ_ON} criterion-4 re-check names "
-                        f"harness head `{head}`, which the 2026-12-20 21:02Z bullet "
-                        "does not"
+                        f"Section 7 item 24's 2026-12-20 21:02Z criterion-4 "
+                        f"re-check omits {fact}: expected {phrase!r}"
                     )
 
     return misses
@@ -243,7 +250,10 @@ def check_hold_digest_read(proposal_text: str) -> list[str]:
 PRIOR_BULLETS = (
     "    - **Criterion-4 live re-check (2026-12-20) and why no §4 verdict\n"
     "      moves.** All thirteen pages were fetched at 21:02Z:\n"
-    "      `408929052ca2`, `2ef5a86964b4`, `521f53d8e8cb` and `ff49afe5477c`.\n"
+    "      `sky130_ocd_chipalooza` `main` `408929052ca2` and\n"
+    "      `sg13cmos5l_ocd_chipalooza` `tapeout_nov_2026` `2ef5a86964b4`.\n"
+    "      `gf180mcu_ocd_chipalooza` `main` `521f53d8e8cb` and\n"
+    "      `tapeout_dec_2026` `ff49afe5477c`.\n"
     "    - **Forge re-read (2026-12-20, 22:39Z to 22:47Z).** Hold digest #94\n"
     "      reads the same aggregate, and both of its tables list none.\n"
     "    - **Criterion-4 live re-check (2026-12-20, 22:37Z) and why no §4\n"
@@ -269,11 +279,9 @@ FORGE_BULLET = f"""\
       table of held pull requests has two rows, #1049 ("Ratification by merge
       for DR-026") and #1121 ("Ratification by merge for DR-007 and DR-028"),
       each "UNKNOWN, out at Doctor". Only its "Aged bare sequencing holds"
-      table lists none. The 20:58Z to 21:09Z bullet and the 22:39Z to 22:47Z
-      bullet each say both tables list none. The edit history it exposes holds
-      100 edits, the newest at 2026-12-14T20:19:34Z, so those bodies cannot be
-      read back. This pass records the difference and does not say which
-      reading was wrong.
+      table lists none. The revisions at 2026-12-20T20:54:02Z and
+      2026-12-20T22:33:37Z each show an empty row in both tables. Their body
+      timestamps are 20:54:01Z and 22:33:36Z, respectively.
 """
 CRITERION_BULLET = f"""\
     - **Criterion-4 live re-check ({READ_ON}, 10:26Z to 10:36Z) and why no
@@ -282,8 +290,10 @@ CRITERION_BULLET = f"""\
       table (`rules-4.html` 13 701 bytes, `92e04951`, Wed, 16 Dec 2026
       02:26:14 GMT), and the eight full digests match. `sitemap.xml` returns
       404, and `index.html` and `challenge-4.html` link no `.html` page
-      outside the thirteen. `git ls-remote` gives `408929052ca2`,
-      `2ef5a86964b4`, `521f53d8e8cb` and `ff49afe5477c`, so the Sky130
+      outside the thirteen. `git ls-remote` gives `sky130_ocd_chipalooza`
+      `main` `408929052ca2`, `sg13cmos5l_ocd_chipalooza` `tapeout_nov_2026`
+      `2ef5a86964b4`, and `gf180mcu_ocd_chipalooza` `main` `521f53d8e8cb`
+      and `tapeout_dec_2026` `ff49afe5477c`, so the Sky130
       harness still publishes no slot wrapper, pad map or `config.txt`. No
       §4 verdict moves, and acceptance criterion 3 remains unmet on #103's
       three remaining items.
@@ -336,14 +346,16 @@ class TestHoldDigestRead(unittest.TestCase):
         misses = check_hold_digest_read(proposal_fixture(forge_bullet=""))
         self.assertEqual(
             misses,
-            [f"Section 7 item 24 has no forge re-read dated {READ_ON}"],
+            [f"Section 7 item 24 has no forge re-read dated {FORGE_READ}"],
         )
 
     def test_missing_criterion_re_check_fails(self) -> None:
         misses = check_hold_digest_read(proposal_fixture(criterion_bullet=""))
         self.assertEqual(
             misses,
-            [f"Section 7 item 24 has no criterion-4 live re-check dated {READ_ON}"],
+            [
+                f"Section 7 item 24 has no criterion-4 live re-check dated {CRITERION_READ}"
+            ],
         )
 
     @staticmethod
@@ -456,13 +468,16 @@ class TestHoldDigestRead(unittest.TestCase):
         self.assertEqual(
             check_hold_digest_read(bad),
             [
-                "Section 7 item 24's 2026-12-21 criterion-4 re-check names harness "
-                "head `2ef5a86964b4`, which the 2026-12-20 21:02Z bullet does not"
+                "Section 7 item 24's 2026-12-20 21:02Z criterion-4 re-check omits "
+                "the SG13 harness head: expected '`sg13cmos5l_ocd_chipalooza` "
+                "`tapeout_nov_2026` `2ef5a86964b4`'"
             ],
         )
 
     def test_without_the_21_02z_bullet_the_heads_cannot_be_checked(self) -> None:
-        bad = proposal_fixture(prior_bullets="")
+        bad = proposal_fixture(
+            prior_bullets=PRIOR_BULLETS.replace("(2026-12-20)", "(2026-12-19)")
+        )
         self.assertEqual(
             check_hold_digest_read(bad),
             [
@@ -476,8 +491,8 @@ class TestHoldDigestRead(unittest.TestCase):
         self.assertEqual(
             misses,
             [
-                f"Section 7 item 24 has no forge re-read dated {READ_ON}",
-                f"Section 7 item 24 has no criterion-4 live re-check dated {READ_ON}",
+                f"Section 7 item 24 has no forge re-read dated {FORGE_READ}",
+                f"Section 7 item 24 has no criterion-4 live re-check dated {CRITERION_READ}",
             ],
         )
 
@@ -489,8 +504,8 @@ class TestHoldDigestRead(unittest.TestCase):
         self.assertEqual(
             misses,
             [
-                f"Section 7 item 24 has no forge re-read dated {READ_ON}",
-                f"Section 7 item 24 has no criterion-4 live re-check dated {READ_ON}",
+                f"Section 7 item 24 has no forge re-read dated {FORGE_READ}",
+                f"Section 7 item 24 has no criterion-4 live re-check dated {CRITERION_READ}",
             ],
         )
 
@@ -502,26 +517,77 @@ class TestHoldDigestRead(unittest.TestCase):
         self.assertEqual(
             misses,
             [
-                f"Section 7 item 24 has no forge re-read dated {READ_ON}",
-                f"Section 7 item 24 has no criterion-4 live re-check dated {READ_ON}",
+                f"Section 7 item 24 has no forge re-read dated {FORGE_READ}",
+                f"Section 7 item 24 has no criterion-4 live re-check dated {CRITERION_READ}",
             ],
         )
 
-    def test_two_forge_re_reads_on_the_same_day_fail(self) -> None:
+    def test_later_same_day_readings_can_be_appended(self) -> None:
+        later = (
+            "    - **Forge re-read (2026-12-21, 15:00Z).** Afternoon observation.\n"
+            "    - **Criterion-4 live re-check (2026-12-21, 15:00Z) and why no "
+            "§4 verdict moves.** Afternoon observation.\n"
+        )
+        self.assertEqual(
+            check_hold_digest_read(
+                proposal_fixture(criterion_bullet=CRITERION_BULLET + later)
+            ),
+            [],
+        )
+
+    def test_later_readings_cannot_replace_the_morning_observations(self) -> None:
+        later = NEW_BULLETS.replace("10:27Z to 10:36Z", "15:00Z").replace(
+            "10:26Z to 10:36Z", "15:00Z"
+        )
+        misses = check_hold_digest_read(proposal_fixture().replace(NEW_BULLETS, later))
+        self.assertEqual(len(misses), 2, misses)
+
+    def test_redating_either_predecessor_fails(self) -> None:
+        for heading in ("Forge re-read", "Criterion-4 live re-check"):
+            with self.subTest(heading=heading):
+                prior = PRIOR_BULLETS.replace(
+                    f"{heading} (2026-12-20, 22:", f"{heading} (2026-12-19, 22:"
+                )
+                misses = check_hold_digest_read(proposal_fixture(prior_bullets=prior))
+                self.assertEqual(len(misses), 1, misses)
+                self.assertIn("2026-12-20", misses[0])
+
+    def test_swapping_harness_commits_in_either_observation_fails(self) -> None:
+        for first, second in (
+            ("408929052ca2", "2ef5a86964b4"),
+            ("521f53d8e8cb", "ff49afe5477c"),
+        ):
+            for field, observation in (
+                ("prior_bullets", PRIOR_BULLETS),
+                ("criterion_bullet", CRITERION_BULLET),
+            ):
+                with self.subTest(first=first, second=second, field=field):
+                    swapped = observation.replace(first, "TEMP").replace(second, first)
+                    swapped = swapped.replace("TEMP", second)
+                    misses = check_hold_digest_read(
+                        proposal_fixture(**{field: swapped})
+                    )
+                    self.assertTrue(
+                        misses, "each commit must identify its repository and branch"
+                    )
+
+    def test_two_forge_re_reads_in_the_same_window_fail(self) -> None:
         misses = check_hold_digest_read(
             proposal_fixture(forge_bullet=FORGE_BULLET + FORGE_BULLET)
         )
         self.assertEqual(
-            misses, [f"Section 7 item 24 has 2 forge re-reads dated {READ_ON}"]
+            misses, [f"Section 7 item 24 has 2 forge re-reads dated {FORGE_READ}"]
         )
 
-    def test_two_criterion_re_checks_on_the_same_day_fail(self) -> None:
+    def test_two_criterion_re_checks_in_the_same_window_fail(self) -> None:
         misses = check_hold_digest_read(
             proposal_fixture(criterion_bullet=CRITERION_BULLET + CRITERION_BULLET)
         )
         self.assertEqual(
             misses,
-            [f"Section 7 item 24 has 2 criterion-4 live re-checks dated {READ_ON}"],
+            [
+                f"Section 7 item 24 has 2 criterion-4 live re-checks dated {CRITERION_READ}"
+            ],
         )
 
 

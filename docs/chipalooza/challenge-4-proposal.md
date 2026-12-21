@@ -10599,19 +10599,16 @@ tracker already owns.
       `feature/issue-784`. #1036, #1049 and #1121 are open at unchanged
       heads (`51de0d87`, `b49e0d5c`, `e4df91eb`), each `CONFLICTING`;
       #1036 returned `UNKNOWN` on a first read and `CONFLICTING` on a
-      second. Hold digest #94 does not read as the two bullets above
-      describe it. Its body, last updated 2026-12-21T08:54:14Z, carries the
+      second. GitHub's edit history for hold digest #94 confirms the
+      December 20 forge readings. The revisions at 2026-12-20T20:54:02Z and
+      2026-12-20T22:33:37Z each show an empty row in both tables. Their
+      body timestamps are 20:54:01Z and 22:33:36Z, respectively. The next
+      morning's digest, last updated 2026-12-21T08:54:14Z, carries the
       same aggregate the 20:58Z to 21:09Z bullet quotes and "Released, not
-      yet merged: none", and its table of held pull requests has two rows,
-      #1049 ("Ratification by merge for DR-026") and #1121 ("Ratification by
-      merge for DR-007 and DR-028"), each "UNKNOWN, out at Doctor". Only its
-      "Aged bare sequencing holds" table lists none. The 20:58Z to 21:09Z
-      bullet and the 22:39Z to 22:47Z bullet each say both tables list none.
-      The digest is overwritten in place each pass, and the edit history it
-      exposes holds 100 edits, the newest at 2026-12-14T20:19:34Z, so the
-      bodies of 2026-12-20T20:54:01Z and 2026-12-20T22:33:37Z cannot be read
-      back. This pass records the difference and does not say which reading
-      was wrong.
+      yet merged: none". Its held-PR table now lists #1049 ("Ratification by
+      merge for DR-026") and #1121 ("Ratification by merge for DR-007 and
+      DR-028"), each "UNKNOWN, out at Doctor". Only its "Aged bare sequencing
+      holds" table lists none.
     - **Criterion-4 live re-check (2026-12-21, 10:26Z to 10:36Z) and why no
       §4 verdict moves.** All thirteen Chipalooza pages were fetched at
       10:26:58Z from `https://opencircuitdesign.com/chipalooza/` and match
