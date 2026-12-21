@@ -10695,7 +10695,7 @@ tracker already owns.
       shows the body last updated 2026-12-21T10:33:59Z as the 11:38Z to
       11:42Z forge bullet describes it, and the later body reads "Last
       updated: 2026-12-21T12:13:29Z". Comparing the two revisions line by
-      line, three lines differ and one more empty line ends the later body.
+      line, three lines differ and the later body adds a final newline.
       The aggregate moves from "oldest 28d" to "oldest 29d" and otherwise
       reads the same: the later body reads "Merge-risk holds: 2 open PR(s) —
       2 conflicting (0 rotting >=3d, 2 clean), 2 out at Doctor, oldest 29d",

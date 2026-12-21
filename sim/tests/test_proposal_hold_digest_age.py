@@ -85,16 +85,17 @@ PRIOR_CRITERION_HEADING = (
 EARLIER_CRITERION_HEADING = (
     "- **Criterion-4 live re-check (2026-12-20) and why no §4 verdict moves.**"
 )
+AFFIRMATIVE_VERB = r"(?<!\bno longer )(?<!\bnever )\b"
+QUOTING_VERB = AFFIRMATIVE_VERB + r"(?:reads|carries|shows|adds|contains) "
 STALE_AGGREGATE_RE = re.compile(
-    r"\b(?:reads|carries|shows) \"" + re.escape(AGGREGATE_STEM + OLD_AGGREGATE) + '"',
+    QUOTING_VERB + rf'"(?:{re.escape(AGGREGATE_STEM + OLD_AGGREGATE)}|oldest 28d)"',
     re.IGNORECASE,
 )
 STALE_SENTENCE_RE = re.compile(
-    r"\b(?:reads|carries|adds|contains) \"" + re.escape(REPLACED_SENTENCE[1:]),
-    re.IGNORECASE,
+    QUOTING_VERB + re.escape(REPLACED_SENTENCE), re.IGNORECASE
 )
 SAME_AGGREGATE_RE = re.compile(
-    r"(?<!\bno longer )(?<!\bnever )\bcarries the same aggregate\b", re.IGNORECASE
+    AFFIRMATIVE_VERB + r"carries the same aggregate\b", re.IGNORECASE
 )
 
 FORGE_FACTS = (
@@ -153,6 +154,7 @@ FORGE_FACTS = (
         "how the two revisions were compared",
         "Comparing the two revisions line by line, three lines differ",
     ),
+    ("the final newline", "the later body adds a final newline"),
     (
         "what the aggregate moved from",
         'The aggregate moves from "oldest 28d" to "oldest 29d"',
@@ -444,8 +446,8 @@ FORGE_BULLET = wrapped(
     " 11:42Z forge bullet records. Its edit history shows the body last updated"
     f" {PRIOR_DIGEST_UPDATED_AT} as the 11:38Z to 11:42Z forge bullet describes"
     f' it, and the later body reads "Last updated: {DIGEST_BODY_UPDATED_AT}".'
-    " Comparing the two revisions line by line, three lines differ and one more"
-    ' empty line ends the later body. The aggregate moves from "oldest 28d" to'
+    " Comparing the two revisions line by line, three lines differ and the later"
+    ' body adds a final newline. The aggregate moves from "oldest 28d" to'
     ' "oldest 29d" and otherwise reads the same: the later body reads'
     f' "{AGGREGATE_STEM}{NEW_AGGREGATE}", where the {PRIOR_DIGEST_UPDATED_AT} body'
     f' read "{AGGREGATE_STEM}{OLD_AGGREGATE}". The sentence {REPLACED_SENTENCE}'
@@ -603,12 +605,18 @@ class TestHoldDigestAge(unittest.TestCase):
 
     def test_a_stale_aggregate_sentence_beside_the_new_one_fails(self) -> None:
         flat = self.flattened(FORGE_BULLET)
-        for verb in ("still reads", "carries", "shows"):
-            with self.subTest(verb=verb):
+        full = AGGREGATE_STEM + OLD_AGGREGATE
+        for verb, value in (
+            ("reads", "oldest 28d"),
+            ("contains", "oldest 28d"),
+            ("still reads", full),
+            ("carries", full),
+            ("shows", full),
+        ):
+            with self.subTest(verb=verb, value=value):
                 stale = flat.replace(
                     "The third differing line",
-                    f'The digest {verb} "{AGGREGATE_STEM}{OLD_AGGREGATE}". '
-                    "The third differing line",
+                    f'The later body {verb} "{value}". The third differing line',
                 )
                 self.assertNotEqual(stale, flat)
                 misses = check_hold_digest_age(proposal_fixture(forge_bullet=stale))
@@ -619,6 +627,25 @@ class TestHoldDigestAge(unittest.TestCase):
         flat = self.flattened(FORGE_BULLET)
         self.assertIn(f'body read "{AGGREGATE_STEM}{OLD_AGGREGATE}"', flat)
         self.assertIsNone(STALE_AGGREGATE_RE.search(flat))
+
+    def test_explicitly_negated_stale_quotes_pass(self) -> None:
+        flat = self.flattened(FORGE_BULLET)
+        for claim in (
+            f'no longer reads "{AGGREGATE_STEM}{OLD_AGGREGATE}"',
+            'no longer reads "oldest 28d"',
+            'never shows "oldest 28d"',
+            f"no longer contains {REPLACED_SENTENCE}",
+            f"never carries {REPLACED_SENTENCE}",
+        ):
+            with self.subTest(claim=claim):
+                amended = flat.replace(
+                    "The third differing line",
+                    f"The later body {claim}. The third differing line",
+                )
+                self.assertNotEqual(amended, flat)
+                self.assertEqual(
+                    check_hold_digest_age(proposal_fixture(forge_bullet=amended)), []
+                )
 
     def test_the_old_aggregate_in_place_of_both_readings_fails(self) -> None:
         flat = self.flattened(FORGE_BULLET).replace(
@@ -707,6 +734,8 @@ class TestHoldDigestAge(unittest.TestCase):
             f"The body still reads {REPLACED_SENTENCE}",
             f"The body adds {REPLACED_SENTENCE}",
             f"The body carries {REPLACED_SENTENCE}",
+            f"The later body still contains {REPLACED_SENTENCE}",
+            f"The later body shows {REPLACED_SENTENCE}",
         ):
             with self.subTest(stale=stale[:24]):
                 amended = flat.replace(
