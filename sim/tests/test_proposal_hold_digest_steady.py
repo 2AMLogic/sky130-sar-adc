@@ -91,17 +91,19 @@ STALE_AGGREGATE_RE = re.compile(
     re.IGNORECASE,
 )
 LATER_REWRITE_RE = re.compile(
-    rf"was rewritten at (?!{re.escape(DIGEST_UPDATED_AT)}\b)\S+"
+    rf"was rewritten at (?!(?:{re.escape(DIGEST_UPDATED_AT)}|"
+    rf"{re.escape(PRIOR_REVISION_EDITED_AT)})\b)\S+"
     r"|a later revision edited at \S+"
     rf'|"Last updated: (?!{re.escape(DIGEST_UPDATED_AT)}")',
     re.IGNORECASE,
 )
 QUALIFIED_SECOND_PASS_RE = re.compile(
-    r"reads the same (?:except|but|other than|aside from|save for)\b",
+    r"reads the same(?:\.\S|,? (?:except|but|other than|aside from|save for)\b)",
     re.IGNORECASE,
 )
 
 FORGE_FACTS = (
+    ("when the forge was read", "Read live between 13:25:59Z and 13:29:47Z."),
     (
         "PR #1309's merge",
         (
@@ -132,7 +134,15 @@ FORGE_FACTS = (
     ("the unread job list", "its job list was not read"),
     ("why the job list is unread", "the jobs endpoint returned HTTP 401 twice"),
     ("the digest not rewritten", NOT_REWRITTEN),
+    (
+        "the latest digest revision",
+        f"Its edit history ends at the body last updated {DIGEST_UPDATED_AT},",
+    ),
     ("no later revision", "and no later revision"),
+    (
+        "the preceding digest revision",
+        f"the revision before it is the {PRIOR_REVISION_EDITED_AT} edit",
+    ),
     ("the digest's last-updated time", f'"Last updated: {DIGEST_UPDATED_AT}"'),
     ("the digest's aggregate", f'its aggregate reads "{NEW_AGGREGATE}"'),
     (
@@ -149,6 +159,7 @@ FORGE_FACTS = (
         'Only its "Aged bare sequencing holds" table lists none',
     ),
     ("the earlier bullet stands", "that bullet is confirmed rather than corrected"),
+    ("#103's status", "#103 is open and `loom:blocked`"),
     ("#103's park", "park record on #729 still dated 2026-12-14T17:38:37Z"),
     ("#103's latest comment", "06:17:32Z lease release still its latest comment"),
     ("the blocked issues", "#729, #734, #785 and #743 are open and `loom:blocked`"),
@@ -182,6 +193,7 @@ FORGE_FACTS = (
 CRITERION_FACTS = (
     ("the number of pages fetched", "All thirteen Chipalooza pages were fetched"),
     ("the fetch source", "from `https://opencircuitdesign.com/chipalooza/`"),
+    ("when the pages were first fetched", "between 13:27:25Z and 13:27:26Z"),
     (
         "the comparison with §2.2.8's fetch table",
         (
@@ -198,7 +210,7 @@ CRITERION_FACTS = (
         "the second pass",
         (
             "A second pass between 13:29:40Z and 13:29:41Z, for status, byte count, "
-            "SHA-256 prefix and `Last-Modified`, reads the same"
+            "SHA-256 prefix and `Last-Modified`, reads the same."
         ),
     ),
     ("the sitemap", "`sitemap.xml` returns 404"),
@@ -208,6 +220,8 @@ CRITERION_FACTS = (
         "what the harness still does not publish",
         "still publishes no slot wrapper, pad map or `config.txt`",
     ),
+    ("the §4 verdicts", "§2.2.8 stands, no §4 verdict moves,"),
+    ("the spec rows", "no spec row is relaxed,"),
     (
         "criterion 3",
         "acceptance criterion 3 remains unmet on #103's three remaining items",
@@ -538,18 +552,35 @@ class TestHoldDigestSteady(unittest.TestCase):
                     misses[1],
                 )
 
-    def test_the_noon_rewrite_stated_as_history_passes(self) -> None:
+    def test_revision_dates_must_match_their_roles(self) -> None:
         flat = self.flattened(FORGE_BULLET)
-        amended = flat.replace(
-            "So that bullet is confirmed",
-            f"It was rewritten at {DIGEST_UPDATED_AT} before that read. "
-            "So that bullet is confirmed",
-        )
-        self.assertNotEqual(amended, flat)
-        self.assertIsNone(LATER_REWRITE_RE.search(amended))
-        self.assertEqual(
-            check_hold_digest_steady(proposal_fixture(forge_bullet=amended)), []
-        )
+        for original, replacement in (
+            (
+                "ends at the body last updated 2026-12-21T12:13:29Z",
+                "ends at the body last updated 2026-12-21T13:20:00Z",
+            ),
+            (
+                "the revision before it is the 2026-12-21T10:34:00Z edit",
+                "the revision before it is the 2026-12-21T11:34:00Z edit",
+            ),
+        ):
+            with self.subTest(original=original):
+                self.assertIn(original, flat)
+                forge = flat.replace(original, replacement)
+                self.assertTrue(
+                    check_hold_digest_steady(proposal_fixture(forge_bullet=forge))
+                )
+
+    def test_known_rewrites_stated_as_history_pass(self) -> None:
+        for stamp in (DIGEST_UPDATED_AT, PRIOR_REVISION_EDITED_AT):
+            with self.subTest(stamp=stamp):
+                forge = (
+                    FORGE_BULLET
+                    + f"      The digest was rewritten at {stamp}, before both reads.\n"
+                )
+                self.assertEqual(
+                    check_hold_digest_steady(proposal_fixture(forge_bullet=forge)), []
+                )
 
     def test_a_negated_rewrite_claim_passes(self) -> None:
         flat = self.flattened(FORGE_BULLET)
@@ -786,29 +817,54 @@ class TestHoldDigestSteady(unittest.TestCase):
 
     def test_a_qualified_second_pass_fails(self) -> None:
         flat = self.flattened(CRITERION_BULLET)
-        for qualifier in (
-            "except `faq.html`",
-            "but one",
-            "other than two",
-            "aside from",
+        for ending in (
+            " except `faq.html`.",
+            " but one.",
+            " other than two.",
+            " aside from one page.",
+            ", except for rules-4.html.",
+            ", but the byte count changed.",
+            " (with one difference).",
+            "... with one difference.",
         ):
-            with self.subTest(qualifier=qualifier):
-                qualified = flat.replace(
-                    "reads the same.", f"reads the same {qualifier}."
-                )
+            with self.subTest(ending=ending):
+                qualified = flat.replace("reads the same.", f"reads the same{ending}")
                 self.assertNotEqual(qualified, flat)
-                self.assertIn("reads the same", qualified)
                 misses = check_hold_digest_steady(
                     proposal_fixture(criterion_bullet=qualified)
                 )
-                self.assertEqual(
-                    misses,
-                    [
-                        (
-                            "Section 7 item 24's 2026-12-21 13:27Z criterion-4 re-check "
-                            "qualifies its second pass"
-                        )
-                    ],
+                self.assertTrue(any("second pass" in miss for miss in misses), misses)
+
+    def test_an_added_exception_contradicts_the_second_pass(self) -> None:
+        criterion = (
+            CRITERION_BULLET + "      It reads the same, except for rules-4.html.\n"
+        )
+        misses = check_hold_digest_steady(proposal_fixture(criterion_bullet=criterion))
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn("qualifies its second pass", misses[0])
+
+    def test_reversing_signoff_status_fails(self) -> None:
+        forge = self.flattened(FORGE_BULLET)
+        for wrong_status in ("closed and `loom:blocked`", "open and unblocked"):
+            with self.subTest(wrong_status=wrong_status):
+                changed = forge.replace(
+                    "#103 is open and `loom:blocked`", f"#103 is {wrong_status}"
+                )
+                self.assertNotEqual(changed, forge)
+                self.assertTrue(
+                    check_hold_digest_steady(proposal_fixture(forge_bullet=changed))
+                )
+
+        criterion = self.flattened(CRITERION_BULLET)
+        for original, replacement in (
+            ("stands, no §4 verdict moves", "stands, a §4 verdict moves"),
+            ("no spec row is relaxed", "a spec row is relaxed"),
+        ):
+            with self.subTest(replacement=replacement):
+                changed = criterion.replace(original, replacement)
+                self.assertNotEqual(changed, criterion)
+                self.assertTrue(
+                    check_hold_digest_steady(proposal_fixture(criterion_bullet=changed))
                 )
 
     def test_line_wrapping_does_not_matter(self) -> None:
