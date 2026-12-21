@@ -36,7 +36,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from proposal_text import visible_text
+if __package__:
+    from .proposal_text import visible_text
+else:
+    from proposal_text import visible_text
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PROPOSAL_PATH = REPO_ROOT / "docs" / "chipalooza" / "challenge-4-proposal.md"

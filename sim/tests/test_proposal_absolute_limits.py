@@ -23,7 +23,10 @@ import unittest
 from collections import Counter
 from pathlib import Path
 
-from proposal_text import STRIP_COMMENTS_AND_FENCES_RE
+if __package__:
+    from .proposal_text import STRIP_COMMENTS_AND_FENCES_RE
+else:
+    from proposal_text import STRIP_COMMENTS_AND_FENCES_RE
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DR26_PATH = (

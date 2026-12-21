@@ -28,7 +28,11 @@ if str(CHIPALOOZA_DIR) not in sys.path:
     sys.path.insert(0, str(CHIPALOOZA_DIR))
 
 import check_proposal_citations as checker
-from proposal_text import STRIP_COMMENTS_AND_FENCES_RE
+
+if __package__:
+    from .proposal_text import STRIP_COMMENTS_AND_FENCES_RE
+else:
+    from proposal_text import STRIP_COMMENTS_AND_FENCES_RE
 
 PROPOSAL_PATH = CHIPALOOZA_DIR / "challenge-4-proposal.md"
 

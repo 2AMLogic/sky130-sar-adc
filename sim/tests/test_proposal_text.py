@@ -19,7 +19,10 @@ import re
 import unittest
 from pathlib import Path
 
-import proposal_text
+if __package__:
+    from . import proposal_text
+else:
+    import proposal_text
 
 TESTS_DIR = Path(__file__).resolve().parent
 
@@ -138,7 +141,7 @@ class TestNoTestFileKeepsItsOwnCopy(unittest.TestCase):
         importers = {
             p.name
             for p in self._test_files()
-            if re.search(r"(?m)^from proposal_text import ", p.read_text())
+            if re.search(r"(?m)^[ \t]*from \.proposal_text import ", p.read_text())
         }
         self.assertLessEqual(
             CONSOLIDATED, importers, f"scan found only {sorted(importers)}"

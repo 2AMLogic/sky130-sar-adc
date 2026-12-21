@@ -37,7 +37,11 @@ if str(SIM_DIR) not in sys.path:
     sys.path.insert(0, str(SIM_DIR))
 
 from harness import testbench
-from proposal_text import STRIP_COMMENTS_AND_FENCES_RE
+
+if __package__:
+    from .proposal_text import STRIP_COMMENTS_AND_FENCES_RE
+else:
+    from proposal_text import STRIP_COMMENTS_AND_FENCES_RE
 
 PROPOSAL_PATH = REPO_ROOT / "docs" / "chipalooza" / "challenge-4-proposal.md"
 COVERAGE_JSON_PATH = REPO_ROOT / "sim" / "spec-coverage.json"
