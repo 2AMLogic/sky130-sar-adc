@@ -10570,6 +10570,65 @@ tracker already owns.
       slot wrapper, pad map or `config.txt`. §2.2.8 stands, no §4 verdict
       moves, no spec row is relaxed, and acceptance criterion 3 remains
       unmet on #103's three remaining items.
+    - **Forge re-read (2026-12-21, 10:27Z to 10:36Z).** Two merges since the
+      bullets above, and neither touches this document. PR #1304 merged at
+      2026-12-21T02:39:38Z (merge commit `ba35eed6`) at head `360fed0c`, and
+      #1302 closed with it at 02:39:39Z; PR #1306 merged at
+      2026-12-21T07:27:31Z (merge commit `5145d7cf`) at head `80eb3afe`, and
+      #1305 closed with it at 07:27:32Z. From `dd0541f5` to `5145d7cf` the
+      tree changes twelve files, all under `sim/tests/`: ten proposal guard
+      modules, `test_proposal_text.py` and `proposal_text.py`, the helper
+      they now share. No record, decision record, spec row, `layout/` path
+      or `signoff/` path changed. This document cites those guards by path
+      and says nothing about their internals, so no text above moves. Each
+      guard module present at `dd0541f5` still defines the number of tests
+      it defined then, 763 between them, and `test_proposal_text.py` adds 25
+      for the helper: run from `sim/tests` at `5145d7cf`,
+      `python3 -m unittest discover -p 'test_proposal_*.py'` reads 788 tests
+      OK. CI runs 50715798343 (on `ba35eed6`) and 50751378005 (on
+      `5145d7cf`) each read `success`: "T1 tier-report staleness gate (klt
+      signoff --manifest)" and "Repo checks (headless, no PDK)" `success`,
+      and four jobs `skipped`. `DR-007`'s Status line is still `proposed`,
+      and `layout/requirements.txt` still pins `klayout-tools==0.6.0`. #103
+      is open and `loom:blocked`, its park record on #729 still dated
+      2026-12-14T17:38:37Z; a Builder pass at 06:16:26Z re-applied that
+      park, and the 06:17:32Z lease release is its latest comment. #729,
+      #734, #785 and #743 are open and `loom:blocked`; #784 is open with
+      `loom:issue`; PR #788 is open, `CONFLICTING`, at `b179ecb5`; PR #798
+      is open, `MERGEABLE`, at `1b67eade` with `loom:pr`, on base
+      `feature/issue-784`. #1036, #1049 and #1121 are open at unchanged
+      heads (`51de0d87`, `b49e0d5c`, `e4df91eb`), each `CONFLICTING`;
+      #1036 returned `UNKNOWN` on a first read and `CONFLICTING` on a
+      second. Hold digest #94 does not read as the two bullets above
+      describe it. Its body, last updated 2026-12-21T08:54:14Z, carries the
+      same aggregate the 20:58Z to 21:09Z bullet quotes and "Released, not
+      yet merged: none", and its table of held pull requests has two rows,
+      #1049 ("Ratification by merge for DR-026") and #1121 ("Ratification by
+      merge for DR-007 and DR-028"), each "UNKNOWN, out at Doctor". Only its
+      "Aged bare sequencing holds" table lists none. The 20:58Z to 21:09Z
+      bullet and the 22:39Z to 22:47Z bullet each say both tables list none.
+      The digest is overwritten in place each pass, and the edit history it
+      exposes holds 100 edits, the newest at 2026-12-14T20:19:34Z, so the
+      bodies of 2026-12-20T20:54:01Z and 2026-12-20T22:33:37Z cannot be read
+      back. This pass records the difference and does not say which reading
+      was wrong.
+    - **Criterion-4 live re-check (2026-12-21, 10:26Z to 10:36Z) and why no
+      §4 verdict moves.** All thirteen Chipalooza pages were fetched at
+      10:26:58Z from `https://opencircuitdesign.com/chipalooza/` and match
+      §2.2.8's fetch table in status, byte count, SHA-256 prefix and
+      `Last-Modified` (`rules-4.html` 13 701 bytes, `92e04951`, Wed, 16 Dec
+      2026 02:26:14 GMT); the eight full digests match too. A second pass
+      at 10:35Z, for status, byte count and `Last-Modified`, reads the
+      same. `sitemap.xml` returns 404, and `index.html` and
+      `challenge-4.html` link no `.html` page outside the thirteen. `git
+      ls-remote` at 10:36:08Z gives the four heads the 21:02Z bullet names:
+      `sky130_ocd_chipalooza` `main` `408929052ca2`, that repository's only
+      branch, with no tags; `sg13cmos5l_ocd_chipalooza` `tapeout_nov_2026`
+      `2ef5a86964b4`; and `gf180mcu_ocd_chipalooza` `main` `521f53d8e8cb`
+      and `tapeout_dec_2026` `ff49afe5477c`. So the Sky130 harness still
+      publishes no slot wrapper, pad map or `config.txt`. §2.2.8 stands, no
+      §4 verdict moves, no spec row is relaxed, and acceptance criterion 3
+      remains unmet on #103's three remaining items.
 
 
 None of the above is treated as blocking the *existence* of this document —
