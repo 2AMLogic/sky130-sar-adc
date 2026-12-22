@@ -10632,7 +10632,7 @@ tracker already owns.
       2026-12-21T11:31:20Z (merge commit `ce1ade3f`) at head `dcf10a20`. It
       changes this document and one new guard module under `sim/tests/`, and
       nothing else: the two bullets above and the guard that pins them,
-      `sim/tests/test_proposal_hold_digest_read.py`. No record, decision
+      added by PR #1307. No record, decision
       record or spec row changed, and `DR-007`'s Status line is still
       `proposed`. CI run 50791129662 (`CI`, push) on `ce1ade3f` reads
       `success`; its job list was not read. Hold digest #94 was rewritten
@@ -10684,7 +10684,7 @@ tracker already owns.
       PR #1308 merged at 2026-12-21T12:25:37Z (merge commit `6478d2a2`) at
       head `00e0b023`. It changes this document and one new guard module
       under `sim/tests/`, and nothing else: the two bullets above and the
-      guard that pins them, `sim/tests/test_proposal_hold_digest_refresh.py`.
+      guard that pins them, added by PR #1308.
       No record, decision record or spec row changed, and `DR-007`'s Status
       line is still `proposed`. CI run 50800210552 (`CI`, push) on `6478d2a2`
       reads `success`; its job list was not read, because the jobs endpoint
@@ -10747,7 +10747,7 @@ tracker already owns.
       `225d75d7`) at head `f7eeebbc`. It changes this document and one new
       guard module under `sim/tests/`, and nothing else: the two bullets
       above and the guard that pins them,
-      `sim/tests/test_proposal_hold_digest_age.py`. No record, decision
+      added by PR #1309. No record, decision
       record or spec row changed, and `DR-007`'s Status line is still
       `proposed`. CI run 50810179546 (`CI`, push) on `225d75d7` reads
       `success`; its job list was not read, because the jobs endpoint
