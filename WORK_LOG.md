@@ -9,6 +9,38 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 
 ## Entries
 
+### 2026-12-22
+
+- **PR #1317**: chore(loom): resync installed Loom to v0.20.165
+- **PR #1315**: chore(loom): resync installed Loom to v0.20.164
+
+### 2026-12-21
+
+- **PR #1311**: docs: refresh the roadmap to 2026-12-21
+- **PR #1310**: docs: record the 2026-12-21 13:25Z forge re-read in the proposal
+- **PR #1309**: docs: record the 2026-12-21 12:28Z forge re-read in the proposal
+- **PR #1308**: docs: record the 2026-12-21 11:38Z forge re-read in the proposal
+- **PR #1307**: docs: record the 2026-12-21 forge re-read in the proposal
+- **Issue #1305** (closed): Share numbered-item heading and boundary parsing across seven proposal guards
+- **PR #1306**: test: share numbered-item heading parsing across proposal guards
+- **Issue #568** (closed): Auditor Capability Request: Python 3 unavailable on auditor host
+- **Issue #428** (closed): Operator hand-off: create the 'main: required status checks' ruleset that arms the base-freshness guard (from #422 / PR #425)
+- **Issue #1302** (closed): Share STRIP_COMMENTS_AND_FENCES_RE and visible_text across proposal-guard tests
+- **PR #1304**: test: dedupe proposal-guard comment/fence regex and visible_text
+
+### 2026-12-20
+
+- **PR #1303**: docs: record the published klayout-tools releases in the proposal
+- **PR #1301**: docs: record the pad-route tracker's close in the proposal
+- **Issue #1298** (closed): Share superseding-record lookup across characterization reports and plots
+- **PR #1300**: fix(sim): share one superseding-record lookup across report and plots
+
+### 2026-12-19
+
+- **Issue #836** (closed): OPERATOR DECISION: Challenge #4 dedicated-pad overrun (5 needed vs 3 published) and padframe overvoltage protection
+- **PR #1297**: feat(sim): add shared-bus VREFP/VREFN reference-drive campaign
+- **Issue #1099** (closed): create-pr.sh exits 126 when the machine-defaults config tier exceeds the argv per-argument limit
+
 ### 2026-12-17
 
 - **PR #1295**: Bump Repo Skills 0.27.3 -> 0.29.20
