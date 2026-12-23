@@ -9,8 +9,14 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 
 ## Entries
 
+### 2026-12-23
+
+- **PR #1316**: Bump Repo Skills 0.29.20 -> 0.29.29
+
 ### 2026-12-22
 
+- **PR #1319**: test: remove the four hold-digest proposal guard modules
+- **Issue #1313** (closed): Remove the four one-shot hold-digest guard test modules (3,602 lines pinning dated proposal re-reads)
 - **PR #1317**: chore(loom): resync installed Loom to v0.20.165
 - **PR #1315**: chore(loom): resync installed Loom to v0.20.164
 
@@ -581,9 +587,4 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 - **PR #735**: docs: record via2.5 as a met2 rule and the drawn-geometry disposition
 - **Issue #732** (closed): klt 0.8.0 triage: resolve met2.enclosing_adjacent.via2.1 rule target (DRM vs deck)
 - **PR #730**: docs: triage klt 0.8.0 DRC families on top-level streams; hold pin at 0.6.0
-
-### 2026-10-23
-
-- **PR #718**: feat: store new corner-run evidence via klt artifact, commit only manifests
-- **Issue #717** (closed): Adopt the common artifact store for sim evidence (manifests in git, bytes via klt artifact)
 
