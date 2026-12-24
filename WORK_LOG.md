@@ -9,6 +9,10 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 
 ## Entries
 
+### 2026-12-24
+
+- **PR #1321**: chore(loom): resync installed Loom to v0.20.176
+
 ### 2026-12-23
 
 - **PR #1316**: Bump Repo Skills 0.29.20 -> 0.29.29
