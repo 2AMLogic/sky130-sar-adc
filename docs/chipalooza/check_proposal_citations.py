@@ -3429,7 +3429,12 @@ def erc_readout(block: str) -> dict | None:
             continue
         islands[net] = len(finding.get("islands") or [])
 
-    graded = ERC_GRADED_RE.search(str(report.get("file") or ""))
+    # klt 0.8.0 records `file` as `{"path": ..., "scope": ...}`; earlier
+    # releases wrote the path as a bare string.
+    named = report.get("file")
+    if isinstance(named, dict):
+        named = named.get("path")
+    graded = ERC_GRADED_RE.search(str(named or ""))
     latest = _pointer_stamp("layout", block)
     return {
         "erc_status": report.get("erc_status"),

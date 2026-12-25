@@ -20,12 +20,14 @@
 # with no layout in it would misrepresent what that tree means.
 #
 # Runs on layout/.venv-erc, pinned by layout/erc-requirements.txt
-# (klayout-tools==0.7.0), NOT on the DRC/LVS layout/.venv (0.6.0). Issue #648
-# had collapsed the two pins while they named the same build; issue #685 needs
-# 0.7.0's well-side tie selector (`ties[].well_requires`/`well_excludes`) and
-# 0.7.0's DRC deck is not yet triaged (docs/klt-0.7.0-evaluation/), so the ERC
-# run is split off again. Earlier erc-reports/ records were run on 0.6.0 and
-# are append-only; they were not edited.
+# (klayout-tools==0.8.0), NOT on the DRC/LVS layout/.venv (0.6.0). Issue #648
+# had collapsed the two pins while they named the same build; issue #685 split
+# the ERC run off again for the well-side tie selector
+# (`ties[].well_requires`/`well_excludes`), and issue #727 moved it to 0.8.0,
+# which also carries the substrate form `ties[].well_complement_of` (issue
+# #1323). The DRC/LVS pin moves separately (see erc-requirements.txt). Earlier
+# erc-reports/ records were run on 0.6.0 or 0.7.0 and are append-only; they
+# were not edited.
 #
 # klt 0.7.0 rejects any spec key outside its schema, including the `_comment`
 # annotations this spec carries at every level (klayout-tools#2822, fixed on

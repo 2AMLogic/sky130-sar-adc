@@ -2787,6 +2787,17 @@ class TestErcReadout(unittest.TestCase):
         self._erc()
         self.assertEqual(self.tree.check(self._readout()), [])
 
+    def test_the_object_shaped_file_field_of_klt_0_8_is_read(self):
+        """klt 0.8.0 writes `file` as `{"path", "scope"}`, not a string."""
+        self._erc()
+        report_path = (
+            checker.REPO_ROOT / "layout" / self.BLOCK / "erc-reports" / self.ERC / "erc.json"
+        )
+        report = json.loads(report_path.read_text())
+        report["file"] = {"path": report["file"], "scope": "repo"}
+        report_path.write_text(json.dumps(report))
+        self.assertEqual(self.tree.check(self._readout()), [])
+
     def test_an_island_count_that_moved_is_reported(self):
         """The 2026-09-24 defect shape: the layout moved, the table did not."""
         self._erc(supplies={"VDD": 1, "GND": 1, "VPWR": 2, "VGND": 2}, erc_status="violations")
