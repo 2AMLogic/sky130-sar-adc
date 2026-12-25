@@ -654,17 +654,18 @@ in a fixed order and stops at the first:
    fixed in the pinned 0.6.0 and no false `erc.supply_short` appears), and
    `erc-reports/20261017-193237-9522693e/` reports 28 `erc.missing_tie`
    findings — 26 distinct wells, 2 of them with no tap on either rail; see that
-   record's `record.md`. The p-substrate half is not declared
-   (klayout-tools#3750). Item 11 stays `unmet` after #103 clears until those
-   are resolved or filed.
+   record's `record.md`. That cited record predates the p-substrate ties; the
+   newer, uncited `erc-reports/20261225-094321-217c6f19/` declares them
+   (issue #1323) and reports no `erc.missing_tie` on the current composed
+   stream. Repointing the manifest is #743.
 
 So fixing the LVS alone would move the reason, not the verdict.
 
 **Two things a reader should not over-read from the passing table.** `klt erc`
 is a geometric wire/via model with no device recognition, so `GND: 1 island`
 means the drawn `GND` conductor is one island, not that every NMOS body reaches
-it — the substrate half is exactly what `erc.missing_tie` would cover, and
-that half is still undeclared (klayout-tools#3750). And "one island" is not "reaches a pad" — the second half of that
+it. The substrate `ties[]` entries (issue #1323) do not close that: they need
+only one qualifying tap in the substrate region to reach `GND` / `VGND`. And "one island" is not "reaches a pad" — the second half of that
 warning is now discharged: analog `GND` had no top-level pin on this block at
 all until issue #362 drew one (`spec/decision-records/DR-012-analog-ground-pad.md`),
 and the ERC row read `1` both before and after, which is precisely why the gap

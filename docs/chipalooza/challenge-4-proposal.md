@@ -1739,7 +1739,12 @@ placing all five sub-block layouts
   graded spec on purpose to `36ade38f…` when retiring `ties_disclosure` and
   adding `ties[]`, #685 moved `erc-supply-spec.graded.json` to `sha256:7053bf86…`
   with `81/4` well selectors, and #684 / DR-024 moved it to `sha256:47f37718…`,
-  shared by #708). The current run,
+  shared by #708). #1323 then moved
+  it to `sha256:0ce5a604…` by adding the two substrate ties. The current run,
+  [`erc-reports/20261225-094321-217c6f19/record.md`](../../layout/sar-adc-top/erc-reports/20261225-094321-217c6f19/record.md)
+  (#1323, `klt 0.8.0`), grades `reports/LATEST`
+  (`20261203-015327-2ebfc40f`, `sha256:7f768bb1…`) and reports `erc_status:
+  clean` with 0 findings. The earlier run,
   [`erc-reports/20261021-104830-ddc1d72/record.md`](../../layout/sar-adc-top/erc-reports/20261021-104830-ddc1d72/record.md)
   (#708), graded `reports/20261021-104809-ddc1d72/sar_adc_top.gds`
   (`sha256:a2b58035…`). Its predecessor,
@@ -1748,8 +1753,7 @@ placing all five sub-block layouts
   The layout-generation records give the `open_pdks` pins as `c6d73a3`
   for the #684 input and `f6eeac7` for the #708 input. Both ERC runs used
   the same built-in deck (`sha256:f8f2c3f4…`) and graded spec. Both reported
-  `erc_status: clean` with 0 findings. #708 advanced `erc-reports/LATEST`.
-  Its input has since been superseded by `reports/LATEST`, as detailed below.
+  `erc_status: clean` with 0 findings.
 
   In #684, DR-024 declared the two boosted-side n-well ties to `BOOST_P` and
   `BOOST_N`. On the same GDS,
@@ -1799,17 +1803,17 @@ placing all five sub-block layouts
   (`20261017-193237-9522693e`) then declared two unselected n-well `ties[]` and
   reported `erc_status: violations` with 28 `erc.missing_tie` (26 distinct
   wells, 2 with no tap on either rail), #685 (on `klt 0.7.0` with drawn marker
-  `81/4` well selectors) reported 2 findings, and #684 (DR-024) and the latest
-  ERC run (#708, `20261021-104830-ddc1d72`) declare all four n-well `ties[]`
+  `81/4` well selectors) reported 2 findings, and #684 (DR-024) and #708
+  (`20261021-104830-ddc1d72`) declare all four n-well `ties[]`
   entries (`nwell_tap_vpwr` by drawn marker `81/4`, plus `nwell_tap_vdd`,
   `nwell_tap_boost_p` and `nwell_tap_boost_n` under `checked_by_well_assertion`)
   and report `erc_status: clean`, 0 findings (0 `skipped`, 0 `inapplicable`).
-  Three caveats keep the item open: (i) the p-substrate half is still undeclared
-  (klayout-tools#3750); (ii) `erc-reports/LATEST` grades
-  `reports/20261021-104809-ddc1d72/sar_adc_top.gds` (`sha256:a2b58035…`) rather
-  than `reports/LATEST` (`20261203-015327-2ebfc40f`, `sha256:7f768bb1…`), so
-  check 16 reports it `stale`; and (iii) `signoff/block-manifest.json` item 11
-  still pins #677's `20261017-193237-9522693e/erc.json` beside
+  The #1323 run adds `substrate_tap_gnd` and `substrate_tap_vgnd` and reports
+  no `erc.missing_tie`. Two caveats keep the item open: (i) a substrate pass
+  means only that at least one qualifying tap in the substrate region reaches
+  the net, not that every tap or NMOS body does; and (ii)
+  `signoff/block-manifest.json` item 11 still pins #677's
+  `20261017-193237-9522693e/erc.json` beside
   `reports/20261001-211249-1ca34e6/lvs.json` (`mismatch`), so
   `signoff/t1-report.json` still renders both item-11 rows `unmet` /
   `check_failed`. See §7 item 9.
@@ -7027,6 +7031,9 @@ tracker already owns.
    the sequencer switches coincidentally with the comparator decision by
    construction, so a shared metal rail would land the standard-cell bank's
    switching current on the comparator's own supply). The current run,
+   [`layout/sar-adc-top/erc-reports/20261225-094321-217c6f19/record.md`](../../layout/sar-adc-top/erc-reports/20261225-094321-217c6f19/record.md)
+   (#1323), grades `reports/20261203-015327-2ebfc40f/sar_adc_top.gds`
+   (`sha256:7f768bb1…`) with the two substrate ties added. An earlier run,
    [`layout/sar-adc-top/erc-reports/20261021-104830-ddc1d72/record.md`](../../layout/sar-adc-top/erc-reports/20261021-104830-ddc1d72/record.md)
    (#708), graded `reports/20261021-104809-ddc1d72/sar_adc_top.gds`
    (`sha256:a2b58035…`). The preceding run,
@@ -7135,8 +7142,14 @@ tracker already owns.
    > on the record `layout/sar-adc-top/erc-reports/LATEST` resolves to, `klt
    > erc` reports `erc_status` **clean** with **0** findings; the declared
    > supplies resolve to `GND` **1**, `VDD` **1**, `VGND` **1**, `VPWR` **1**
-   > electrical islands; and it grades `20261021-104809-ddc1d72`, while
-   > `reports/LATEST` there names `20261203-015327-2ebfc40f`: **stale**.
+   > electrical islands; and it grades `20261203-015327-2ebfc40f`, while
+   > `reports/LATEST` there names `20261203-015327-2ebfc40f`: **current**.
+
+   **Update (2026-12-25, issue #1323): the word is now `current`.**
+   [`20261225-094321-217c6f19`](../../layout/sar-adc-top/erc-reports/20261225-094321-217c6f19/record.md)
+   ran `run-erc.sh` on the `reports/LATEST` stream with `klt 0.8.0`, which
+   settles the question the dated updates below leave open. It also adds the
+   p-substrate ties.
 
    **Update (2026-10-27, issue #733): still `stale`, now against `reports/LATEST` = `20261027-183429-b96026c2`.** `run-erc.sh` was not re-run, so `erc-reports/LATEST` still grades `20261021-104809-ddc1d72`; the readout above is restated from `--stats`, and no ERC claim is made about the 2026-10-27 `sar_adc_top.gds`, which was not compared to the graded one.
 
@@ -7300,11 +7313,10 @@ tracker already owns.
    `20261017-193237-9522693e/erc.json` (28 `erc.missing_tie`, replacing the
    pre-#677 `supply_spec_disclosed_tool_limitation` state that had no `ties[]`
    declared) paired with `reports/20261001-211249-1ca34e6/lvs.json` (`mismatch`).
-   Meanwhile `erc-reports/LATEST` (`20261021-104830-ddc1d72`, #708, superseding
-   #684 / DR-024) checks all four n-well `ties[]` entries with `erc_status:
-   clean`, 0 findings — with three entries under `checked_by_well_assertion`
-   and the p-substrate half still ungraded — but is neither pinned in the
-   manifest nor run against `reports/LATEST` (`20261203-015327-2ebfc40f`). What
+   Meanwhile `erc-reports/LATEST` (`20261225-094321-217c6f19`, #1323) grades
+   `reports/LATEST` and checks all four n-well and both substrate `ties[]`
+   entries with `erc_status: clean`, 0 findings, but is not pinned in the
+   manifest. What
    changed when item 11 was first wired is the *reason*:
    [`signoff/t1-report.json`](../../signoff/t1-report.json)'s two item-11 rows
    moved from `no_evidence` to `check_failed`, with the run cited as a
@@ -7321,8 +7333,8 @@ tracker already owns.
      connectivity with no device recognition, and this block's analog ground
      return is partly the p-substrate. `GND: 1 island` therefore means *the
      drawn `GND` conductor is one island*, not *every NMOS body reaches it*.
-   - **`erc.missing_tie` is now computed for n-wells (0 findings on
-     `erc-reports/LATEST`), with three remaining caveats.** Through #501
+   - **`erc.missing_tie` is now computed for n-wells and the p-substrate
+     (0 findings on `erc-reports/LATEST`), with stated limits.** Through #501
      (`20261001-211722-1ca34e6`), no `ties[]` was declared and the spec
      carried `ties_disclosure.kind = "tool_limitation"` because
      klayout-tools#2169 turned a correct `ties[]` on a routed standard-cell
@@ -7336,25 +7348,19 @@ tracker already owns.
      selector. Each BOOST entry selects its well by its DR-024 tap box.
      `nwell_tap_vdd` excludes both boxes and wells marked `81/4`. Those box
      selectors put `nwell_tap_boost_p`, `nwell_tap_boost_n` and `nwell_tap_vdd`
-     in `erc_coverage.checked_by_well_assertion`. The p-substrate half remains
-     undeclared because sky130 draws no bulk pwell shape (klayout-tools#3750).
+     in `erc_coverage.checked_by_well_assertion`. Issue #1323
+     (`20261225-094321-217c6f19`) declares the p-substrate ties for `GND` and `VGND`
+     with `well_complement_of`; both are clean and both sit in
+     `checked_by_well_assertion`. A substrate pass means at least one
+     qualifying tap reaches the net, not that all taps or NMOS bodies do.
      Item 11 in `signoff/block-manifest.json` still cites #677's 28-finding
      `20261017-193237-9522693e/erc.json` beside the mismatched LVS (item 4).
-   - **The ERC record is again stale against `reports/LATEST` (check 16
-     above).** That qualification, carried by the 2026-09-23 pass, was
-     discharged from 2026-09-24 through #501 (2026-10-01) — including the
-     2026-09-26 record
-     (`layout/sar-adc-top/reports/20260926-081248-203cca3/sar_adc_top.gds`,
-     `sha256:72a5fb7f…`) this bullet previously named — but no longer holds:
-     `erc-reports/LATEST` (`20261021-104830-ddc1d72`, #708) grades
-     `layout/sar-adc-top/reports/20261021-104809-ddc1d72/sar_adc_top.gds`
-     (`sha256:a2b58035…`), whereas `layout/sar-adc-top/reports/LATEST` now
-     names `20261203-015327-2ebfc40f` (`sar_adc_top.gds` `sha256:7f768bb1…`,
-     after #733, #738 and #1162). Per the record's own "Staleness rule", a
-     newer `reports/<id>/` makes this ERC record stale against the current GDS
-     rather than wrong about the GDS it graded, and `run-erc.sh` is what mints
-     a fresh verdict beside it. Check 16's readout above recomputes that
-     closing word from the pointer and the stream's own sha256 on every CI run.
+   - **The ERC record is current against `reports/LATEST` (check 16
+     above).** `erc-reports/LATEST` (`20261225-094321-217c6f19`, #1323) grades
+     `layout/sar-adc-top/reports/20261203-015327-2ebfc40f/sar_adc_top.gds`
+     (`sha256:7f768bb1…`). A newer `reports/<id>/` would make it stale again
+     until `run-erc.sh` mints a fresh verdict; check 16's readout recomputes
+     that word on every CI run.
    - **"One island" is not "reaches a pad" — and that gap is now closed, by
      the layout rather than by the report.** `klt erc` grades continuity, not
      whether a continuous net terminates anywhere a package could bond to. On
@@ -8060,7 +8066,7 @@ tracker already owns.
     > evidence was read and still failed are `1 digital`, `4 analog`,
     > `4 digital`, `6 analog`, `11 analog`, `11 digital`; and its manifest cites
     > `layout/sar-adc-top/erc-reports/LATEST` at **20261017-193237-9522693e**
-    > against a pointer naming **20261021-104830-ddc1d72**,
+    > against a pointer naming **20261225-094321-217c6f19**,
     > `layout/sar-adc-top/reports/LATEST` at **20261001-211249-1ca34e6**
     > against a pointer naming **20261203-015327-2ebfc40f**: **stale**.
 
@@ -10838,9 +10844,17 @@ and is not claimed to be met.
   [`docs/citation-gate.md`](../citation-gate.md) — is what replaces it:
 
   > **128** of the **133** records under `sim/*/records/` name both an `ngspice`
-  > version and a 40-hex `open_pdks` commit, while of the **122** records under
-  > `layout/*/reports/` and `layout/*/erc-reports/` **121** name a `klt`
-  > version and **84** name the `open_pdks` commit
+  > version and a 40-hex `open_pdks` commit, while of the **123** records under
+  > `layout/*/reports/` and `layout/*/erc-reports/` **122** name a `klt`
+  > version and **85** name the `open_pdks` commit
+
+  **Update (2026-12-25, issue #1323):** the ERC record
+  `layout/sar-adc-top/erc-reports/20261225-094321-217c6f19/record.md` names `klt`
+  0.8.0 and the 40-hex `open_pdks` commit
+  `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`, moving the totals from 122 to
+  **123** records, 121 to **122** naming a `klt` version and 84 to **85** naming
+  the commit, restated from `--stats`. No flow newly pins the commit and no
+  earlier record was rewritten.
 
   **Update (2026-12-04, issue #1213):** `sim/comparator-decision/records/20261204-100428-0cb59e70.md`
   (the side-by-side single-ended vs balanced `±0.5 V` AC noise-drive comparison)
@@ -11012,9 +11026,9 @@ and is not claimed to be met.
   `sim/digital-sta/records/20261029-185629-5bb0e1e-sdf.md`) plus **1** ngspice
   record without a 40-hex commit (`sim/cdac-array-transfer/records/20261106-190301-7bdf8c4.md`).
   **128** of **129** ngspice records are pinned. On the `layout/` side,
-  **1** of **122** records names no `klt` version
+  **1** of **123** records names no `klt` version
   (`layout/comparator/reports/20260906-144802-eace0b6/record.md`,
-  a comparator PEX timing-probe record) and **38** of 122 name no 40-hex
+  a comparator PEX timing-probe record) and **38** of 123 name no 40-hex
   `open_pdks` commit across **7** flows. Restated 2026-12-19 (issue #836): one
   more `sim/` record, pinned, so 132 → **133** records and 127 → **128**
   pinned; the shortfall is unchanged at 5.
@@ -11109,8 +11123,8 @@ and is not claimed to be met.
   the tree: when first written on 2026-09-25, the 34-of-67 record census sat
   beside a 9-of-9 renderer census, and each flow's share of pre-#420 records
   retires only as that flow next re-runs. Reconciled against the live tree
-  (guarded by `sim/tests/test_proposal_census_prose.py`), the live **84 of
-  122** figure (**38** pre-#420 / pre-rebase historical records still naming
+  (guarded by `sim/tests/test_proposal_census_prose.py`), the live **85 of
+  123** figure (**38** pre-#420 / pre-rebase historical records still naming
   none) sits beside a renderer census reading **10 of 10** — which is precisely
   why both are stated. Neither moves a Section 4 verdict, and no verdict above
   is graded as though any of this were otherwise.
