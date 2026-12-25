@@ -486,9 +486,23 @@ VDD_PARAM = "vdd_val"
 #: half-rail margin of `<node>`).
 MARGIN_SUFFIX = "_hf"
 
-#: Per-unit `klt sim` kill. Generous by design: the same deck solves in
-#: seconds locally, and a timeout is a lost unit, not a retry.
-KLT_ROW_TIMEOUT_S = 1800.0
+#: The fleet's whole-job ceiling (`max_job_seconds`) and the fixed overhead
+#: its pre-submit check adds to a request's conservative fully-serial bound.
+FLEET_MAX_JOB_S = 3600.0
+FLEET_JOB_OVERHEAD_S = 120.0
+
+#: Per-unit `klt sim` kill. NOT a free parameter: the fleet compares the
+#: request's conservative fully-serial bound, `timeout_s * units + 120`,
+#: against its whole-job ceiling, and a job still running at the ceiling is
+#: killed with every unit reported `batch_job_timeout`. The nine-unit star
+#: therefore caps this at 386 s; 300 s holds the bound at 2820 s, inside the
+#: ceiling and in ONE job. (The 1800 s an earlier request carried bounds the
+#: star at 16320 s; the fleet's own remedy for that is `remote.hosts: 9` --
+#: nine jobs where one suffices.) The units of this campaign's last fleet
+#: run measured 40-46 s each (`corners/20261121-073156-75b91e85/report.json`
+#: `runtime_s`), so 300 s is >6x that, and each record's raw report carries
+#: the `runtime_s` the fleet actually saw for its own deck.
+KLT_ROW_TIMEOUT_S = 300.0
 
 #: One `.meas` card of the committed fragment: `<name> find v(<node>) at=<t>`
 #: (xschem-era spelling, lowercase keywords, exactly the form every record
@@ -1290,7 +1304,8 @@ def _claim_tail(supersedes: str) -> str:
 
 
 def run_row_evidence_campaign(
-    record: bool, backend: str | None = None, quiet: bool = False, supersedes: str = ""
+    record: bool, backend: str | None = None, quiet: bool = False, supersedes: str = "",
+    capacity_wait_s: float | None = klt_sim.DEFAULT_CAPACITY_WAIT_S,
 ) -> int:
     """The nine-point OAT sweep as ONE `klt sim` request (issue #1023).
 
@@ -1355,6 +1370,7 @@ def run_row_evidence_campaign(
                 request_dir / "request.json",
                 scratch_dir / "out",
                 backend=backend,
+                capacity_wait_s=capacity_wait_s,
                 label="sar-sequencer-behavioral row evidence",
                 report_path=corners_dir / "report.json",
             )
@@ -1633,6 +1649,11 @@ def main() -> int:
         "--backend", default=None,
         help="backend override for --klt-row-evidence (default: klt's own / $KLT_SIM_BACKEND)",
     )
+    ap.add_argument(
+        "--capacity-wait-s", type=float, default=klt_sim.DEFAULT_CAPACITY_WAIT_S,
+        help="seconds --wait-for-capacity waits out a batch_no_capacity refusal "
+             "(default: the harness's 600)",
+    )
     evidence.add_supersedes_argument(ap)
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args()
@@ -1653,7 +1674,7 @@ def main() -> int:
     if args.klt_row_evidence:
         return run_row_evidence_campaign(
             record=args.record, backend=args.backend, quiet=args.quiet,
-            supersedes=args.supersedes,
+            supersedes=args.supersedes, capacity_wait_s=args.capacity_wait_s,
         )
 
     if args.corners:
