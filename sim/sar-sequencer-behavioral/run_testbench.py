@@ -1228,6 +1228,28 @@ def client_digest_line(report: dict) -> str | None:
     return f"- submitting client ngspice binary sha256 (not the executor): `{digest}`"
 
 
+def supersession_shortfalls(report: dict, points: list[dict]) -> list[str]:
+    """Why this run may NOT be published as a successor record (issue #811):
+    the worker must report the full target PDK pin, one ngspice version and
+    one ngspice binary digest, and every check at every corner must carry a
+    measurement. A measured FAIL is not a shortfall."""
+    info = klt_sim.run_info(report)
+    target = f"{KLT_MODELS['pdk']} @ {pdk.resolve().open_pdks_commit_expected}"
+    problems = []
+    if info["worker_pdk"] != target:
+        problems.append(
+            f"executing-worker PDK is not `{target}` "
+            f"(seen: {info['worker_pdks_seen'] or 'none'})"
+        )
+    if not info["worker_ngspice"]:
+        problems.append("no single executing-worker ngspice version")
+    if info["worker_ngspice_binary_sha256"] is None:
+        problems.append("no single executing-worker ngspice binary sha256")
+    if any(row[2] is None for p in points for row in p["rows"]):
+        problems.append("at least one check carries no measurement")
+    return problems
+
+
 def _claim_tail(supersedes: str) -> str:
     """How the record's Claim sentence ends. Without `--supersedes` this is
     issue #1023's machine-graded binding beside the campaign's own reference
@@ -1301,7 +1323,14 @@ def run_row_evidence_campaign(
         record_id = prov.record_id
         corners_dir = EXPERIMENT_DIR / "corners" / record_id
         request_dir = corners_dir / "request"
-        request_dir.mkdir(parents=True, exist_ok=True)
+        # `klt_sim.submit()` reuses a report.json by path alone, so an
+        # existing directory could attach old results to these inputs.
+        try:
+            corners_dir.mkdir(parents=True)
+        except FileExistsError:
+            print(f"Refusing to reuse evidence directory {corners_dir}.", file=sys.stderr)
+            return 1
+        request_dir.mkdir()
         (request_dir / "tb.spice").write_text(body)
         (request_dir / "request.json").write_text(json.dumps(request, indent=1) + "\n")
 
@@ -1318,6 +1347,15 @@ def run_row_evidence_campaign(
             return 1
         logs = _copy_corner_logs(report, corners_dir)
 
+    submitted = f"sha256:{evidence.sha256_text(body)}"
+    measured = ((report.get("provenance") or {}).get("input") or {}).get("content_hash")
+    if measured != submitted:
+        print(
+            f"FAIL: the report's input hash ({measured}) is not the submitted "
+            f"deck's ({submitted}) -- refusing to grade it.",
+            file=sys.stderr,
+        )
+        return 1
     points, overall_ok = decode_row_report(report)
     mismatch = check_corner_identities(points, grid)
     if mismatch is not None:
@@ -1334,6 +1372,17 @@ def run_row_evidence_campaign(
                 f"  {p['corner_id']}: {'PASS' if p['all_pass'] else 'FAIL'} "
                 f"(worst digital margin {p['worst_margin_v']:.4f}V)"
             )
+
+    if record and old:
+        shortfalls = supersession_shortfalls(report, points)
+        if shortfalls:
+            print(
+                f"Not publishing a successor to {old.record_id}: "
+                + "; ".join(shortfalls)
+                + f". Run artifacts are kept in {corners_dir}.",
+                file=sys.stderr,
+            )
+            return 1
 
     if record:
         request_rel = f"corners/{record_id}/request"

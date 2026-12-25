@@ -471,7 +471,7 @@ class TestRecordEnvironmentAttribution(unittest.TestCase):
                 provenance_fixture.fake_provenance(m, tmp), \
                 mock.patch.object(m.toolchain, "preflight", return_value=None), \
                 mock.patch.object(m, "netlist_dut_klt", return_value="* stub DUT\n"), \
-                mock.patch.object(m.klt_sim, "submit", return_value=report), \
+                mock.patch.object(m.klt_sim, "submit", side_effect=_fake_submit(report)), \
                 contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(m.run_row_evidence_campaign(record=True, quiet=True), 0)
             return (Path(tmp) / "records"
@@ -594,7 +594,7 @@ def _superseding_report(per_corner: dict[str, float] | None = None,
     report = _fake_report([(proc, temp, vdd, by_id[m.corners_mod.corner_id(proc, temp, vdd)])
                            for proc, temp, vdd in grid])
     engine = {"remote": {"job_id": "j1", "worker_environment": {
-        "pdk": {"variant": "sky130A", "stamp_text": "x f6eeac7"},
+        "pdk": {"variant": "sky130A", "stamp_text": "x f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"},
         "simulator": {"version_banner": "** ngspice-47 : Circuit level"},
     }},
         # the submitting client's own build, preserved apart from the
@@ -668,6 +668,17 @@ class TestArchivedFragment(unittest.TestCase):
                 m.archived_fragment(OLD_RECORD)
 
 
+def _fake_submit(report: dict):
+    """A `klt_sim.submit` stand-in that stamps the report with the hash of the
+    deck actually submitted, as the real fleet report does."""
+    def submit(request_path, *_args, **_kwargs):
+        deck = (Path(request_path).parent / "tb.spice").read_text()
+        report.setdefault("provenance", {}).setdefault(
+            "input", {"content_hash": f"sha256:{m.evidence.sha256_text(deck)}"})
+        return report
+    return submit
+
+
 class TestSupersedingRecord(unittest.TestCase):
     """The real `--klt-row-evidence --record --supersedes <id>` writer, with
     toolchain preflight, DUT netlisting, the `klt sim` submit and git
@@ -681,7 +692,7 @@ class TestSupersedingRecord(unittest.TestCase):
                 provenance_fixture.fake_provenance(m, tmp), \
                 mock.patch.object(m.toolchain, "preflight", return_value=None), \
                 mock.patch.object(m, "netlist_dut_klt", return_value=self.STUB_DUT), \
-                mock.patch.object(m.klt_sim, "submit", return_value=report), \
+                mock.patch.object(m.klt_sim, "submit", side_effect=_fake_submit(report)), \
                 mock.patch.object(m, "archived_fragment", return_value=(REPLAY_FRAGMENT, "test-revision:fragment")) as archive, \
                 contextlib.redirect_stdout(io.StringIO()):
             (Path(tmp) / "records").mkdir()
@@ -799,8 +810,53 @@ class TestSupersedingRecord(unittest.TestCase):
         self.assertEqual(self.request, json.loads((archive / "request/request.json").read_text()))
         self.assertEqual(self.fragment_reads, 0)
 
+    def _refused(self, report: dict, *, prepare=None) -> str:
+        """Run the superseding writer and require that it publishes nothing."""
+        with tempfile.TemporaryDirectory() as tmp, \
+                provenance_fixture.fake_provenance(m, tmp), \
+                mock.patch.object(m.toolchain, "preflight", return_value=None), \
+                mock.patch.object(m.klt_sim, "submit", side_effect=_fake_submit(report)), \
+                mock.patch.object(m, "archived_fragment", return_value=(REPLAY_FRAGMENT, "test-revision:fragment")), \
+                contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()) as error:
+            records = Path(tmp) / "records"
+            records.mkdir()
+            (records / "LATEST").write_text("previous.md\n")
+            (records / OLD_RECORD_PATH.name).write_bytes(OLD_RECORD_PATH.read_bytes())
+            snapshots = Path(tmp) / "netlist-snapshots"
+            snapshots.mkdir()
+            (snapshots / OLD_SNAPSHOT_PATH.name).write_bytes(OLD_SNAPSHOT_PATH.read_bytes())
+            if prepare:
+                prepare(Path(tmp) / "corners" / provenance_fixture.RECORD_ID)
+            rc = m.run_row_evidence_campaign(record=True, quiet=True, supersedes=OLD_RECORD)
+            self.assertEqual(rc, 1)
+            self.assertFalse((records / f"{provenance_fixture.RECORD_ID}.md").exists())
+            self.assertEqual((records / "LATEST").read_text(), "previous.md\n")
+            return error.getvalue()
+
+    def test_an_existing_evidence_directory_is_refused(self):
+        def prepare(corners_dir):
+            corners_dir.mkdir(parents=True)
+            (corners_dir / "report.json").write_text("{}")
+
+        self.assertIn("Refusing to reuse", self._refused(_superseding_report(), prepare=prepare))
+
+    def test_a_report_for_another_deck_is_refused(self):
+        report = _superseding_report()
+        report["provenance"]["input"] = {"content_hash": "sha256:" + "0" * 64}
+        self.assertIn("input hash", self._refused(report))
+
+    def test_no_successor_without_a_worker_digest(self):
+        self.assertIn("binary sha256", self._refused(_superseding_report(digest=None)))
+
+    def test_no_successor_from_an_off_pin_worker(self):
+        report = _superseding_report()
+        stamp = report["environment"]["remote"]["worker_environment"]["pdk"]
+        stamp["stamp_text"] = "open_pdks c6d73a35f524070e85faff4a6a9eef49553ebc2b"
+        self.assertIn("executing-worker PDK", self._refused(report))
+
     def test_a_missing_worker_digest_is_stated_as_unmet(self):
-        record, _rc = self._record(_superseding_report(digest=None))
+        record, _rc = self._record(_superseding_report(digest=None), supersedes="")
         self.assertIn(
             "- executing ngspice binary sha256 (worker): NOT REPORTED by the "
             "batch report (`environment.engine_build.binary_sha256` is absent "
@@ -812,7 +868,7 @@ class TestSupersedingRecord(unittest.TestCase):
     def test_the_missing_digest_never_falls_back_to_the_clients_own_build(self):
         """Same banner, different executable: the submitting client's digest
         is preserved beside a null worker digest and must stay the client's."""
-        record, _rc = self._record(_superseding_report(digest=None))
+        record, _rc = self._record(_superseding_report(digest=None), supersedes="")
         self.assertIn("NOT REPORTED by the batch report", record)
         self.assertNotIn(f"sha256 (worker): `{CLIENT_DIGEST}`", record)
         self.assertNotIn(f"binary sha256 (worker): `{CLIENT_DIGEST}`", record)
