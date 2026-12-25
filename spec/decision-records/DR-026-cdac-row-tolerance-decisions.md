@@ -126,10 +126,15 @@ from them.
    of 1.9000 µm and the 512 positions per side. `run_transfer.check_structural_sizing()`
    checks the bench census and `sim/tests/test_cdac_fragment_design_parity.py`
    checks it against the design. The charge-transfer figure `cu_elec` stays
-   informational. Matching compliance remains open. The DR-019 calculation
+   informational. **This option retains a declared matching gap:** the row's
+   spec note reads "matching-limited", matching is statistical, and a
+   structural census cannot grade it. The row therefore stays `ratified-gap`
+   until #1330 settles the grading basis and matching evidence on that basis
+   is recorded. Matching compliance remains open. The DR-019 calculation
    meets the DR-003 limit on drawn dimensions, and the legacy model exceeds
    it on effective dimensions. Using a device model for matching compliance
-   requires a separate decision on the sizing and grading basis.
+   requires a separate decision on the sizing and grading basis, owned by
+   #1330.
 2. **Characterize the unit device electrically.** Probe a single sky130 MiM
    plate at a stated bias with a 1 MHz small-signal AC current. Derive
    capacitance from the imaginary part of its admittance and sweep the
@@ -149,6 +154,32 @@ from them.
   numbers" rule; this is exactly the decision this record exists to route
   to the operator.
 
+## Port parity: the GF180 resize precedent
+
+The GF180 sibling faced the same question of which matching coefficient sizes
+the unit cap. Its DR-0019 (Status field: `proposed`) sized `C_u` to the
+gain-error mismatch coefficient, `σ(gain error) = 32·σ_u`, and resized it
+from 17.24 to 35.6528 fF. Its README reports the resize as built.
+[GF180 DR-0019](https://github.com/2AMLogic/gf180-sar-adc/blob/99aca70b/spec/decision-records/DR-0019-cdac-unit-cap-resize-for-gain-error-margin.md)
+
+**Sky130 departs from that pattern here: this record proposes no resize.**
+
+- GF180's resize closes a miss against its ratified *mismatch* gain-error
+  row. Sky130 has no ratified or DRAFT row for that half. DR-003 Item 3
+  gives an analytic 3σ figure of 1.42 LSB, and this record relies on no
+  measured mismatch evidence for it (see #1118 on the Monte Carlo deck's bit
+  weighting).
+- Sky130's analogous row,
+  [DR-022](DR-022-cdac-gain-error-specified-not-sized.md)'s DRAFT
+  *systematic* gain error, measures 8.2–8.3 LSB at `tt`/27 °C against
+  `≤ 1.42 LSB` (about 5.8×). That is a zero-mismatch, top-plate parasitic
+  term. DR-022 decides against removing it by resizing the unit cap, and
+  [DR-025](DR-025-cdac-gain-error-closure-path.md) (`proposed`) holds the
+  closure path.
+- A plate resize motivated by matching is a separate sizing question (#1016).
+  It would change a RATIFIED row and needs operator approval. #1330 owns the
+  basis on which DR-003's floor is graded.
+
 ## Spec lines affected
 
 `spec/target-spec.md` target-table rows **LSB (differential)** and
@@ -165,7 +196,10 @@ notes. Issue #1021 owns the separate `V_REF` evidence gap.
   nominal scale and retain the measured coverage gap. Under option 2, retain
   the gap until a budget and converter threshold evidence exist. Neither option
   gives the five-code request an LSB row tag.
-- Under sampling-cap option 1, cite structural and layout evidence. The
+- Under sampling-cap option 1, cite structural and layout evidence for the
+  plate geometry and population only, and retain the declared matching gap:
+  ratifying the option does not release `sim/spec-coverage.json`'s
+  `ratified-gap` class for this row. The
   ratified drawn-area estimate sums to about 4.43 pF per side
   (512 × 8.66 fF); the pinned deck's device gives 4.3034 pF per side
   (512 × 8.4050 fF). Input-pin loading requires its own acquisition conditions
@@ -173,6 +207,10 @@ notes. Issue #1021 owns the separate `V_REF` evidence gap.
 
 ## Open items
 
+- **Matching basis for DR-003's floor (#1330).** `σ_u ≤ 1.4746%` is met on
+  drawn dimensions (1.4737%) and missed on the legacy model's effective
+  dimensions (1.4933%). #1330 owns which basis grades the floor. Ratifying an
+  option in this record does not settle it.
 - **V_REF evidence (#1021).** The reference-drive bench swept 0–3200 Ω on
   both reference pins over nine corners. Captured codes moved relative to
   the same corner's 0 Ω control. That establishes sensitivity to source

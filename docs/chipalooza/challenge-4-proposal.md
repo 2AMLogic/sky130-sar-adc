@@ -3133,8 +3133,8 @@ table is re-graded by it**: on 2026-09-18 all ten records then on disk reported
 the same statuses this document assumed — DR-001 and DR-003 `accepted`, the
 other eight `proposed`. Reconciled against the live directory (guarded by
 `sim/tests/test_proposal_census_prose.py`), `spec/decision-records/` holds
-**30** decision records: **4** `accepted` (`DR-001`, `DR-003`, `DR-022`,
-`DR-031`) and **26** `proposed` — so the two DR-007-gated rows (ENOB, INL/DNL)
+**31** decision records: **4** `accepted` (`DR-001`, `DR-003`, `DR-022`,
+`DR-031`) and **27** `proposed` — so the two DR-007-gated rows (ENOB, INL/DNL)
 stay *Informational only*, exactly as before. What changes is that DR-007's
 eventual ratification now fails CI at the moment the record moves, rather than
 at the later moment someone edits `spec/target-spec.md`.
@@ -10436,10 +10436,11 @@ tracker already owns.
     - **Absence-marker reconciliation (guarded by
       `sim/tests/test_proposal_absent_markers.py`).** PR #842 removed four
       markers (two in item 16, one in item 18, one in item 20) from the 35
-      present after item 23's 2026-12-07 bullet: **31** "(not in this tree)"
-      assertions remain across this document (2 in item 9, 5 in item 17, 7 in
-      item 18, 14 in item 19, 2 in item 21, 1 in item 23; 0 in items 15, 16,
-      and 20). Items 15 and 16 no longer carry stale "because this branch
+      present after item 23's 2026-12-07 bullet. The 2026-12-25 merge of
+      `main` into #1049 removed eight more (seven in item 18, one in item 23),
+      whose files are now in the tree: **23** "(not in this tree)"
+      assertions remain across this document (2 in item 9, 5 in item 17,
+      14 in item 19, 2 in item 21; 0 in items 15, 16, 18, 20, and 23). Items 15 and 16 no longer carry stale "because this branch
       carries them" phrasing, and items 18 and 20 no longer assert in present
       tense that `spec/decision-records/` holds no `DR-026` file.
     - **Criterion-4 live re-check and why no §4 verdict moves.** Re-fetched on
@@ -11012,14 +11013,14 @@ and is not claimed to be met.
   version also named the commit.
 
   **Current shortfall breakdown (reconciled 2026-12-13, guarded by
-  `sim/tests/test_proposal_census_prose.py`).** Currently **5** of the **133**
+  `sim/tests/test_proposal_census_prose.py`).** Currently **5** of the **138**
   `sim/` records fall short of the first column: **4** non-ngspice digital
   records (`sim/digital-functional/records/20261017-193811-9522693.md`,
   `sim/digital-functional/records/20261029-185640-5bb0e1e-sdf.md`,
   `sim/digital-sta/records/20261017-194050-9522693.md`, and
   `sim/digital-sta/records/20261029-185629-5bb0e1e-sdf.md`) plus **1** ngspice
   record without a 40-hex commit (`sim/cdac-array-transfer/records/20261106-190301-7bdf8c4.md`).
-  **128** of **129** ngspice records are pinned. On the `layout/` side,
+  **133** of **134** ngspice records are pinned. On the `layout/` side,
   **1** of **123** records names no `klt` version
   (`layout/comparator/reports/20260906-144802-eace0b6/record.md`,
   a comparator PEX timing-probe record) and **38** of 123 name no 40-hex
