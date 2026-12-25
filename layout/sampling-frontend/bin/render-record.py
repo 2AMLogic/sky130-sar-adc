@@ -56,9 +56,12 @@ from _record_common_strict import (  # noqa: E402
     load_json_strict,
     render_blocks_table,
     render_drc_coverage,
+    render_extracted_body_terminals,
     render_lvs_counts_row,
     render_lvs_findings,
+    render_lvs_negative_control_rows,
     render_net_correspondence,
+    render_nwell_domains_table,
     render_provenance_header,
     render_verdict_checklist,
     resolve_pdk_info_strict,
@@ -310,45 +313,15 @@ def main() -> int:
         f"{summary.get('well_gap_drawn_um')} um."
     )
     a("")
-    a("| Island | tap net | schematic devices | n-well x range (um) | tap (um) |")
-    a("| --- | --- | --- | --- | --- |")
-    for domain in summary.get("domains", []):
-        well = domain["well_um"]
-        tap = domain["tap_um"]
-        a(
-            f"| `{domain['id']}` | **{domain['tap_net']}** | "
-            f"{', '.join(domain['schematic_devices'])} | "
-            f"{well['x0']} .. {well['x1']} | "
-            f"{tap['x0']}..{tap['x1']} x {tap['y0']}..{tap['y1']} |"
-        )
-    a("")
-    a(f"Island-to-island gaps: {summary.get('island_gaps_um')} um.")
+    for line in render_nwell_domains_table(summary):
+        a(line)
     a(
         f"p-substrate tap (routed to GND): {summary.get('substrate_tap_um')} um."
     )
     a("")
 
-    a("## Extracted body terminals")
-    a("")
-    a(
-        "`klt extract --deck sky130` derives a PMOS body from the `nwell` "
-        "island the device actually sits in, named by whatever the tap inside "
-        "that island is routed to. No `nwell.pin` (64/5) well label is drawn "
-        "anywhere in this layout, deliberately: a drawn label would name the "
-        "well even if the tap routing were broken, which would make this "
-        "table a tautology instead of a measurement."
-    )
-    a("")
-    a("| Schematic device | island | expected body | extracted body | |")
-    a("| --- | --- | --- | --- | --- |")
-    for _bid, name, domain, *_rest in PFET_DEVICES:
-        expected = EXPECTED_BODY[name]
-        got = bodies.get(name)
-        a(
-            f"| `{name}` | `{domain}` | {expected} | "
-            f"{got} | {'OK' if got == expected else 'WRONG'} |"
-        )
-    a("")
+    for line in render_extracted_body_terminals(PFET_DEVICES, EXPECTED_BODY, bodies):
+        a(line)
     a(
         f"`unbiased_pmos_body_nets`: {len(unbiased)} "
         f"entr{'y' if len(unbiased) == 1 else 'ies'}. "
@@ -440,16 +413,14 @@ def main() -> int:
     )
     for line in render_lvs_counts_row(lvs, "good reference"):
         a(line)
-    for label, envelope in (
-        ("body-tie", lvs_bad_body),
-        ("device-parameter", lvs_bad_dev),
-        ("capacitor top-plate", lvs_bad_top),
-    ):
-        a(
-            f"| LVS ({label} negative control) | {envelope.get('status')} | "
-            f"mismatch_count={envelope.get('mismatch_count')}, "
-            f"categories={envelope.get('category_counts')} |"
+    for line in render_lvs_negative_control_rows(
+        (
+            ("body-tie", lvs_bad_body),
+            ("device-parameter", lvs_bad_dev),
+            ("capacitor top-plate", lvs_bad_top),
         )
+    ):
+        a(line)
     a("")
 
     for line in render_drc_coverage(coverage):

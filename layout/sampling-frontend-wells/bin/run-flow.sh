@@ -73,19 +73,9 @@ drc_blocks_fanout "$OUT_DIR" "${BLOCKS[@]}"
 # --- 3. Floorplan, n-well partition, taps, routing -------------------------
 python3 "$WELLS_DIR/bin/build_layout.py" "$OUT_DIR"
 
-# --- 4. Draw the wells, taps and every wire --------------------------------
-( cd "$OUT_DIR" && "$KLT" draw --params draw.request.json --cell-name ROUTE \
-    -o route.gds --format json > draw.json )
-
-# --- 5. Place the blocks + the well/routing cell ---------------------------
-( cd "$OUT_DIR" && "$KLT" gen-compose compose.request.json --format json > compose.json )
-if [[ ! -f "$OUT_DIR/${TOP}.gds" ]]; then
-  echo "run-flow.sh: gen-compose did not write ${TOP}.gds -- see compose.json" >&2
-  cat "$OUT_DIR/compose.json" >&2
-  echo "$RECORD_ID" > "$WELLS_DIR/reports/LATEST"
-  exit 1
-fi
-mv "$OUT_DIR/${TOP}.gds" "$OUT_DIR/sampling_frontend_pwells.gds"
+# --- 4/5. Draw the wells, taps and every wire; place the blocks + the
+# well/routing cell ------------------------------------------------------------
+draw_and_compose_route "$WELLS_DIR" "$TOP" sampling_frontend_pwells.gds
 
 # --- 6. Curated-deck DRC on the composed layout: must be CLEAN -------------
 # As of klt 0.4.0 this is also the n-well isolation verdict: the curated
@@ -102,12 +92,7 @@ mv "$OUT_DIR/${TOP}.gds" "$OUT_DIR/sampling_frontend_pwells.gds"
 # matched nothing (the failure mode this sub-block's README used to record
 # against klt 0.3.0's curated deck, which carried no n-well rules at all).
 # See drc/nwell_violation_fixture.json's header.
-cp "$VIOLATION_FIXTURE" "$OUT_DIR/nwell_violation_fixture.json"
-( cd "$OUT_DIR" && "$KLT" draw --params nwell_violation_fixture.json \
-    --cell-name NWELL_VIOLATION_FIXTURE -o nwell_violation_fixture.gds \
-    --format json > draw.fixture.json )
-( cd "$OUT_DIR" && "$KLT" drc nwell_violation_fixture.gds --deck sky130 \
-    --format json > drc.curated.fixture.json ) || true
+run_drc_fixture "$VIOLATION_FIXTURE" NWELL_VIOLATION_FIXTURE drc.curated.fixture.json
 
 # --- 8. Layout hygiene + pin labels land on drawn metal --------------------
 ( cd "$OUT_DIR" && "$KLT" precheck sampling_frontend_pwells.gds --deck sky130 \
@@ -124,24 +109,7 @@ cp "$VIOLATION_FIXTURE" "$OUT_DIR/nwell_violation_fixture.json"
 # reference declares as ports are exactly the fourteen labels drawn there.
 for kind in "" ".broken-body-tie" ".broken-device"; do
   cp "$WELLS_DIR/reference${kind}.spice" "$OUT_DIR/reference${kind}.spice"
-  cat > "$OUT_DIR/lvs${kind}.request.json" <<EOF
-{
-  "schema": "klt.lvs.request/1",
-  "engine": "klayout",
-  "layout": {
-    "file": "sampling_frontend_pwells.gds",
-    "deck": "sky130",
-    "top": "${TOP}"
-  },
-  "reference": {
-    "netlist": "reference${kind}.spice",
-    "top": "sampling_frontend_pwells"
-  },
-  "options": { "combine_devices": true }
-}
-EOF
-  ( cd "$OUT_DIR" && "$KLT" lvs "lvs${kind}.request.json" --format json \
-      > "lvs${kind}.json" ) || true
+  run_lvs_case "$kind" sampling_frontend_pwells.gds "$TOP" sampling_frontend_pwells true
 done
 
 # --- 11/12. Combined human-readable report + record summary (pass/fail

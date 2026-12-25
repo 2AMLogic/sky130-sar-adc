@@ -112,16 +112,25 @@ exists at all.
 
 ### Check 3 -- spec-row freshness (`check_spec_table_freshness`)
 
-This is the load-bearing check. In the Section 4 spec table, each row is one
-graded verdict, and each row must cite the *current* evidence for every flow
-it draws on: for each `layout/<block>/` or `sim/<campaign>/` flow a row
-cites, at least one of that row's cited record stamps must be what the flow's
-own `LATEST` pointer resolves to. A row may additionally cite superseded
+Each Section 4 verdict row must cite the current evidence for every flow it
+draws on. If a cited `layout/<block>/` or `sim/<campaign>/` flow publishes a
+`LATEST` pointer, the row must cite the record it names. A layout PEX report
+also qualifies if its extracted GDS matches the current layout report's
+`drc.json` input. For every cited `sim/<campaign>/records/<stamp>.md`
+record, check 3 also follows leading
+`- **Supersedes**:` links within that campaign's `records/` directory and
+requires the row to cite a terminal superseding record when one exists. When
+several chains branch from a cited record, a terminal record on any branch
+satisfies the check for that citation. This covers pointerless campaigns such
+as `sim/comparator-decision`, `sim/cdac-array-transfer`, and `sim/sampling-frontend`,
+as well as distinct sub-chains
+inside pointered campaigns (such as the coherent-sine pilot under
+`sim/full-conversion-transient`). A row may additionally cite superseded
 records (this document's style is to keep the supersession trail visible, and
 that is not a defect) -- what it may not do is cite *only* superseded ones,
 which is exactly the drift PR #239, #242, #276 and #282 each had to correct
-after the fact. Flows with no `LATEST` pointer are skipped: there is nothing
-to be stale against.
+after the fact. Pointerless flows still have no `LATEST` pointer to catch new
+distinct-claim records or re-runs that leave `Supersedes` unset (`(none)`).
 
 ### Check 4 -- pointer freshness (`check_pointer_claims`)
 
@@ -222,18 +231,39 @@ when no readout is stated; that the real proposal states one is asserted
 by `sim/tests/test_proposal_citations.py`.
 
 The check is per *stated readout*, not per document, so it covers as many
-flows as the document states -- since 2026-09-17 that is six rather than
-one: the composed `layout/sar-adc-top/` whose numbers the brief's two
-sign-off-bar rows quote (Section 4), plus the five sub-block flows that
-composition is built from (Section 3), whose DRC/LVS verdicts had been
+flows as the document states. On 2026-09-17 it covered six flows. They were
+the composed `layout/sar-adc-top/` whose numbers the brief's two
+sign-off-bar rows quote (Section 4), plus the five sub-block flows the
+composition then used (Section 3), whose DRC/LVS verdicts had been
 prose ("all DRC-clean and LVS-clean") with the one Section 4 row grading
 on them citing a README rather than a dated record. That is not a
 theoretical drift class here: `layout/cdac-array/`'s first LVS "match"
 verdict did not reproduce against its own committed artefacts (#148), and
 a hand re-read is what caught it. Which flows the real document must state
-a readout for is asserted, by name, in
+a readout for is asserted in
 `sim/tests/test_proposal_citations.py`, so dropping one is a test failure
 rather than a silently narrower gate.
+
+**How that membership is derived, and why not by name (2026-12-03).** That
+test carried a hand-kept list of six flow names until 2026-12-03, and it
+went stale without anything failing: issue #401 re-composed the top level
+on 2026-10-01 (`top_glue` and `halflsb_offset` in, `seln_inverters` out),
+check 14 followed because its census is read off `compose.json`, and
+nothing forced the check-9 list to. The two new blocks then had no gated
+readout for nine weeks -- their DRC/LVS figures lived only in Section 7's
+dated prose, which this check deliberately does not parse -- while the
+retired block kept its line under the heading "the five sub-block flows the
+top-level composition is built from". The same stretch also left an
+*ungated* gloss beside the readouts that overstated the records' mismatch
+entries by two in total, which is the ordinary check-9 limit rather than a
+new one: only the fixed sentence form is graded. The test now requires one
+sign-off readout per distinct source flow named by the document's check-14
+sentences. Several input cells can share that readout when they come from
+the same flow. A separate test compares the cell IDs in those sentences
+with the input cells in the composition manifest. The test also requires
+readouts for the composed top level itself and for `layout/seln-inverters/`,
+whose verdict Section 3 still cites after the flow's retirement. The document
+states eight sign-off readouts as of 2026-12-03.
 
 What it does NOT do, stated rather than glossed: it does not parse the
 numbers out of Section 4's or Section 7's prose. Those sections are full
@@ -397,20 +427,20 @@ the set to `klt gen-compose`. That resolution happens at run time and is not
 recorded anywhere: `compose.json` names each block, its offset and its bounding
 box, but nothing about *which record* the geometry came from -- no source path,
 no digest, no stamp. (Filed generically upstream, since it is a `klt` output
-gap rather than a fact about this design.) The record is therefore a snapshot
-of five sub-block records taken on one day, with no trace back to them.
+gap rather than a fact about this design.) The composed record preserves
+a snapshot of its inputs.
 
 That is exactly where Section 3 and Section 4 can silently disagree. Section
-3's five sub-block sign-off readouts are recomputed from each flow's *current*
+3's sub-block sign-off readouts are recomputed from each flow's *current*
 record by check 9, while Section 4's two sign-off-bar rows and its Area row are
 graded on the *composed* record. Re-run a sub-block and check 9 moves Section
 3's numbers forward; the composition is untouched and keeps grading geometry
 from the superseded record, with every other check green. It is not a
 hypothetical: it is the tree's state as of 2026-09-18. Issue #323's
 version-parity pass (PR #327) re-ran three sub-block flows under the pinned
-`klt 0.5.0` on 2026-09-17, and the composition `reports/LATEST` resolves to was
-built on 2026-09-15 -- so two of its five embedded inputs reproduce records
-their own flow no longer points at.
+`klt 0.5.0` on 2026-09-17, and the composition `reports/LATEST` then named was
+built on 2026-09-15. On the morning of 2026-09-18, two of its five
+embedded inputs reproduced records their own flows had superseded.
 
 So the document states, per composed input, how many records of the named flow
 the embedded copy reproduces, the newest of them, what that flow's pointer
@@ -656,27 +686,17 @@ that report rests on current layout records", not "the sign-off is correct".
 
 ### Check 18 -- Section 4 freshness coverage (`check_freshness_coverage`)
 
-Check 6 gates how much of the *prose* checks 4/5 cover. Nothing gated how
-much of the **table** check 3 covers, and check 3 is the load-bearing one.
+Check 18 measures how much of Section 4 check 3 can verify using a flow's
+`LATEST` pointer. When the census was introduced, 7 of 21 (row, flow) pairs
+spanned six rows and four simulation campaigns without a pointer. Readers
+could see which records those rows cited, but the proposal did not say which
+flows published a current record.
 
-Check 3's own entry above ends "Flows with no `LATEST` pointer are skipped:
-there is nothing to be stale against." That is true, and it is also the
-entire uncovered set -- stated only here, in the rationale document, and
-nowhere a reader of the proposal would meet it. The proposal's own summary of
-the gate said the opposite: "every row of the table above cites the *current*
-record of each `sim/`/`layout/` flow it draws on", without qualification. Of
-the 21 (row, flow) citation pairs in Section 4 when this check landed, **7 --
-spanning six rows and four `sim/` campaigns -- were not graded at all**, and
-their cells read exactly like the graded ones. That is the same
-prose-overstates-the-gate shape the "What 'attached' excludes" paragraph
-already had to correct once for checks 4/5, one table over.
-
-**The pair, not the citation, is the unit**, because it is what check 3
-evaluates: a row naming three stamps of one flow is one verdict about one
-flow. And each uncovered flow is stated **with its record count**, which is
-what says how large its hole is. A pointerless campaign holding one record has
-no other record its row could have meant; the twelve-record one is a citation
-chosen out of a set nothing re-derives.
+Each flow counts once per row, even when the row cites several of its records.
+The census lists each pointerless flow with its total record count. Such a
+flow may contain independent measurements, explicit supersession chains, or
+both. Check 3 follows those chains in simulation flows whether or not they
+publish a pointer.
 
 **Graded in both directions**, like checks 8, 10, 14, 15, 16 and 17. A
 campaign that starts publishing a pointer must leave the list; a flow that
@@ -687,22 +707,18 @@ than it is.
 **Why "just require every cited flow to publish a `LATEST`" is rejected** --
 recorded here so it is not re-proposed blind. It reads like the obvious fix
 and it is wrong for at least one of the flows it would apply to.
-`sim/comparator-decision` holds twelve records that are **not a supersession
-chain**: they carry three distinct claims -- input-referred noise, decision
-delay, and kickback -- and three different Section 4 rows cite three different
-records of it on purpose. There is no single "current" record of that campaign
-for a pointer to name, so minting one would not make those three rows graded;
-it would make two of them *wrongly* graded, and the fix for the resulting CI
-failure would be to re-point a correct citation at an unrelated record. The
-same shape can arise in any campaign whose records answer more than one
-question. Making the uncovered set visible is the honest gate; making it
-empty by fiat is not.
+`sim/comparator-decision` has separate records for input-referred noise,
+decision delay and kickback. Each Section 4 row cites the measurement that
+supports its claim. A single campaign-wide pointer would require some of
+those rows to cite an unrelated measurement.
 
-**What this check deliberately does NOT cover.** It says nothing about
-whether an ungraded citation is *stale* -- it cannot, which is the point:
-that judgement is exactly what no pointer file exists to make. A green check
-18 says "the table's ungraded set is the size and membership this document
-states", not "every citation in the table is current".
+**What this check deliberately does NOT cover.** It tracks `LATEST`-pointer
+coverage, not `Supersedes`-chain coverage. Check 3 follows explicit leading
+`- **Supersedes**:` links on every `sim/` campaign even without a `LATEST`
+pointer, but pointerless flows still have no pointer to detect a new
+distinct-claim record or a re-run whose `Supersedes` field is `(none)`. A green
+check 18 says "the table's pointerless set is the size and membership this
+document states", not "every unlinked re-run in those flows has been cited".
 
 ### Check 19 -- Section 5 bench-plan interface parity (`check_test_plan_ports`)
 
@@ -853,9 +869,9 @@ from the same subtraction, which is why a reader had no reason to doubt it --
 and exactly why the document's own restatement of it should be gated rather
 than trusted.
 
-**Three parts, all re-derived from the record the row itself cites** (by path,
-not through a `records/LATEST` pointer -- `sim/comparator-decision/` publishes
-none, so checks 3/4 have nothing to say about this row's freshness):
+**Check 21 re-derives three parts from the record the Kickback row cites by
+path.** `sim/comparator-decision/` has no `records/LATEST` pointer. Check 3
+follows the explicit kickback `Supersedes` chain to verify freshness.
 
 - **(a) The measurement and both multiples.** The peak, its `Vindiff` point,
   pin and instant, and `≈ 14.7×` / `≈ 36.7×` -- the multiples taken against the
@@ -1274,10 +1290,7 @@ by weakening the claim instead of stating the exceptions.
    the grid sentence existing, so deleting the inconvenient numbers is not a
    way to keep the blanket claim.
 
-**Three record shapes, all of them real.** A record declares its PVT points
-in one of three forms, and keying on only the first would misreport five
-records that *do* declare a single nominal point as declaring nothing -- in a
-check whose whole subject is overstatement:
+The checker reads PVT coverage from the following declarations and result tables.
 
 - `- **Corner matrix run**: process=[...], temperature_c=[...],
   supply_v=[...] (9 points, ...)`, written by
@@ -1285,13 +1298,20 @@ check whose whole subject is overstatement:
 - `- **Point/corner matrix**: `tt`/27C/1.8V only ...`, the mechanism-budget
   drivers' line;
 - `... PVT point process=tt temp=27.0C supply=1.8V`, inside the Monte Carlo
-  drivers' **Statistical convention** line -- stated there because the axis
-  those campaigns sample is mismatch, not PVT.
+  drivers' **Statistical convention** line.
+- The Liberty corner column in the digital macro results tables. Repeated
+  runs of the same corner count once.
+- The process column in the sampling front-end and CDAC handoff test-point
+  tables, using the temperature and supply in the record's matrix header.
+- The top-plate capacitance summary. Each numeric unit-capacitance row
+  identifies a completed corner. The sweep header also lists requested
+  corners whose results may be incomplete.
 
-A record matching none of the three declares no PVT point set of its own,
-which is a real answer rather than a parse failure: `sim/enob-estimate/`
-runs no ngspice at all and inherits its binding corner from the records it
-composes.
+For records with individual coordinates, the checker looks for every
+ratified process, temperature and supply combination in the one-at-a-time
+grid. A sweep can cover all nine and include additional capacitor corners.
+A record with no recognized declaration has no point count in the census.
+For example, the ENOB estimate inherits its inputs' coverage.
 
 **First live firing, and what it establishes about the census's unit
 (2026-09-25, issue #417).** The check failed on `main` inside two minutes of

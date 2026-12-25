@@ -1,0 +1,60 @@
+* klt sim -- generated corner deck, do not edit
+.lib /opt/pdk/sky130A/libs.tech/combined/sky130.lib.spice fs
+.include /var/tmp/eda-job-klt-sim-f2b7b8a95fa2/inputs/netlist.cir
+.temp 27.0
+.control
+alterparam vdd_val=1.8
+reset
+save all
+setplot new
+echo klt_step_begin 0 $curplot
+ac dec 20 1000 1e+09
+echo klt_step_end 0 $curplot
+set klt_plot_0 = $curplot
+let gain_fstart = mag(v(dip,din))[0]
+let ac__gain_fstart = gain_fstart
+print ac__gain_fstart
+let gain_fstop = mag(v(dip,din))[length(frequency)-1]
+let ac__gain_fstop = gain_fstop
+print ac__gain_fstop
+setplot new
+echo klt_step_begin 1 $curplot
+noise v(dip,din) Vdiff dec 20 1000 1e+09 20
+echo klt_step_end 1 $curplot
+set klt_plot_1 = $curplot
+set klt_pa1 = none
+set klt_pb1 = none
+foreach klt_p $plots
+set klt_pa1 = $klt_pb1
+set klt_pb1 = $klt_p
+end
+set klt_plot_1_spectrum = $klt_pa1
+let inoise = inoise_total
+let nz__inoise = inoise
+print nz__inoise
+let onoise = onoise_total
+let nz__onoise = onoise
+print nz__onoise
+setplot new
+echo klt_step_begin 2 $curplot
+op
+echo klt_step_end 2 $curplot
+set klt_plot_2 = $curplot
+let v_tail = v(tail)
+let op__v_tail = v_tail
+print op__v_tail
+let v_dip = v(dip)
+let op__v_dip = v_dip
+print op__v_dip
+let v_din = v(din)
+let op__v_din = v_din
+print op__v_din
+let ref_gain_fstart = {$klt_plot_1_spectrum}.onoise_spectrum[0] / {$klt_plot_1_spectrum}.inoise_spectrum[0]
+let op__ref_gain_fstart = ref_gain_fstart
+print op__ref_gain_fstart
+let ref_gain_fstop = {$klt_plot_1_spectrum}.onoise_spectrum[length({$klt_plot_1_spectrum}.onoise_spectrum)-1] / {$klt_plot_1_spectrum}.inoise_spectrum[length({$klt_plot_1_spectrum}.inoise_spectrum)-1]
+let op__ref_gain_fstop = ref_gain_fstop
+print op__ref_gain_fstop
+quit
+.endc
+.end

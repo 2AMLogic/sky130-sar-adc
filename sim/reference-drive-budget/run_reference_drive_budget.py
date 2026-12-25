@@ -336,8 +336,12 @@ def shard_count(n_units: int, *, serial_budget_s: float = SHARD_SERIAL_BUDGET_S,
     budgets"), so the sizing can use the MEASURED runtime instead. It stays
     conservative in the direction that matters: a job killed at the ceiling
     loses every unit in it, including the ones that had finished."""
-    per_shard = max(1, int((ceiling_s - overhead_s) // serial_budget_s))
-    return max(1, -(-n_units // per_shard))
+    return klt_sim.shard_count(
+        n_units,
+        serial_budget_s=serial_budget_s,
+        ceiling_s=ceiling_s,
+        overhead_s=overhead_s,
+    )
 
 
 def build_request(
@@ -433,15 +437,8 @@ def read_report(report: dict) -> tuple[dict[tuple, UnitResult], dict]:
 
     Raises on an error envelope or a report with no `corners[]`: a campaign
     stops on those rather than reporting a budget it did not measure."""
-    if not isinstance(report, dict):
-        raise ValueError("klt sim report is not a JSON object")
-    if "error" in report and "corners" not in report:
-        raise ValueError(f"klt sim error envelope: {json.dumps(report['error'])}")
-    corners = report.get("corners")
-    if not isinstance(corners, list):
-        raise ValueError("klt sim report has no corners[] list")
     out: dict[tuple, UnitResult] = {}
-    for c in corners:
+    for c in klt_sim.report_corners(report):
         params = c.get("params") or {}
         if VDD_PARAM not in params or R_REF_PARAM not in params:
             raise ValueError(
@@ -454,16 +451,8 @@ def read_report(report: dict) -> tuple[dict[tuple, UnitResult], dict]:
             supply_v=float(params[VDD_PARAM]),
             r_ohm=float(params[R_REF_PARAM]),
             status=str(c.get("status")),
-            values={
-                m["name"]: m.get("value")
-                for m in (c.get("measurements") or [])
-                if isinstance(m, dict) and "name" in m
-            },
-            errors=[
-                str(d.get("code"))
-                for d in (c.get("diagnostics") or [])
-                if isinstance(d, dict) and d.get("severity") == "error"
-            ],
+            values=klt_sim.corner_measurements(c),
+            errors=klt_sim.corner_error_codes(c),
         )
         key = (unit.process, unit.temp_c, unit.supply_v, unit.r_ohm)
         if key in out:
@@ -1094,28 +1083,29 @@ def _cross_check_uncontrolled_lines(run_pdk: str | None) -> list[str]:
     """The uncontrolled differences between THIS run and the committed
     full-conversion record every comparison above is made against.
 
-    Stated wherever the comparison is stated, not only in the Run section:
-    the two campaigns ran on different PDK commits, and an agreement across
-    two PDK commits is a different observation from an agreement within one
-    (issue #841 review)."""
+    State the PDK comparison beside the current measurements (issue #841)."""
     env = full_conversion_environment()
     them_pdk, them_ng = env.get("pdk"), env.get("ngspice")
     if not them_pdk:
         return ["**Uncontrolled difference not statable.** The compared record's "
                 "Environment block could not be read, so this record does not say what "
                 "the two runs differ in beyond the drive topology under test."]
+    if run_pdk:
+        same_pdk = klt_sim.pdk_commit_token(run_pdk) == klt_sim.pdk_commit_token(them_pdk)
+        comparison = ("Both runs report the same PDK commit." if same_pdk else
+                      "**That comparison is NOT controlled for PDK commit.**")
+        comparison += f" This run executed on `{run_pdk}`."
+    else:
+        comparison = ("The executing worker's environment is unknown, so PDK and simulator "
+                      "comparability with the full-conversion record is undetermined.")
     same_dut = env.get("dut_sha256") == evidence.sha256_file(DUT_NETLIST)
     return [
-        "**That comparison is NOT controlled for PDK commit.** This run executed on "
-        f"`{run_pdk or 'unknown'}`; the record compared with was produced on "
-        f"`{them_pdk}`"
-        + (f" (same simulator, `{them_ng}`)" if them_ng else "")
+        f"{comparison} The full-conversion record was produced on `{them_pdk}`"
+        + (f" with `{them_ng}`" if them_ng else "")
         + (", and against the same `design/sar_adc_top.spice` (sha256 "
            f"`{env.get('dut_sha256')}`)" if same_dut else
            ", and against a DIFFERENT `design/sar_adc_top.spice` than this run")
-        + ". The agreement above is therefore agreement ACROSS two PDK commits, not "
-        "within one, and the two runs also differ in submitting versus executing host. "
-        "Neither difference is controlled here.",
+        + ". The two runs also differ in execution route.",
     ]
 
 
@@ -1201,9 +1191,9 @@ def control_vs_ideal_drive_lines(analysis: dict, points: list) -> list[str]:
             "rung. So a 1 LSB movement here is not resolved beyond the "
             "run-to-run agreement of the two campaigns themselves, and the 0 LSB tier's "
             "boundary at such a corner is uncertain by that much. The multi-LSB "
-            "movements at the top of the sweep are well clear of it. Two candidate "
-            "explanations are visible in the records and this run separates NEITHER: the "
-            "uncontrolled PDK-commit difference named above, and the 1e-12 Ohm series "
+            "movements at the top of the sweep are well clear of it. This comparison "
+            "separates NEITHER the effect of a possible PDK-commit difference nor "
+            "the effect of the 1e-12 Ohm series "
             "element that stands in for `R_ref = 0` here but is absent from that "
             "record's deck.",
         ]
@@ -1320,8 +1310,9 @@ def write_record(analysis: dict, points: list, r_values: list[float], info: dict
                 + (f" {sorted(set(row['errors']))}" if row["errors"] else "")
                 + " |"
             )
+    env = klt_sim.executing_environment(prov, info)
     lines += ["", *reference_current_lines(analysis, points, r_values,
-                                           run_pdk=info.get("worker_pdk"))]
+                                           run_pdk=env["pdk"] if env["known"] else None)]
     lines += ["", *interpretation_lines(analysis, points, r_values)]
     lines += [
         "",
@@ -1349,9 +1340,8 @@ def write_record(analysis: dict, points: list, r_values: list[float], info: dict
         f"- ONE `klt sim` request, {len(points) * len(r_values)} units, status "
         f"`{info.get('status')}`, backend `{info.get('resolved_backend')}`, sharded "
         f"into {len(info.get('jobs') or [])} batch job(s) (`remote.hosts`).",
-        f"- Executing PDK `{info.get('worker_pdk')}`, executing simulator "
-        f"`{info.get('worker_ngspice')}` -- reported only because every shard agrees "
-        f"(seen: {info.get('worker_pdks_seen')}, {info.get('worker_ngspice_seen')}).",
+        f"- PDKs reported by shards: {info.get('worker_pdks_seen') or []}. "
+        f"Simulator versions reported: {info.get('worker_ngspice_seen') or []}.",
         f"- `corners.params` support on the worker image: "
         f"`{info.get('request_feature_status')}`. klt refuses rather than silently "
         "ignoring the axis, and this reader additionally refuses any corner that does "
@@ -1359,28 +1349,15 @@ def write_record(analysis: dict, points: list, r_values: list[float], info: dict
         f"- request `corners/{prov.record_id}/request.json`, deck "
         f"`corners/{prov.record_id}/tb.spice`, report `corners/{prov.record_id}/report.json`",
         "",
-        "| batch job | state | exit | instance | elapsed (s) | runner klt |",
-        "|---|---|---|---|---|---|",
-        *[
-            f"| `{j['job_id']}` | `{j['state']}` | `{j['exit_code']}` | "
-            f"`{j['instance_type']}` | {j['elapsed_seconds']} | `{j['runner_klt_version']}` |"
-            for j in (info.get("jobs") or [])
-        ],
+        *klt_sim.shard_jobs_table(info),
         "",
-        "**Uncontrolled difference.** The Environment block below names the PDK and ngspice "
-        "resolved on the SUBMITTING host; the numbers above were produced by the executing "
-        "worker named in this section. Where those differ, no comparison with a locally run "
-        "record is controlled for PDK or simulator version.",
+        "**Uncontrolled difference.** " + env["note"],
         "",
     ]
     klt_version = klt_sim.client_version()
-    worker_pdk = info.get("worker_pdk")
-    worker_ng = info.get("worker_ngspice")
-    pdk_line = (f"sky130A @ {worker_pdk.split()[-1]}" if worker_pdk else prov.pdk_line)
-    ng_line = (worker_ng.split()[0] if worker_ng else prov.ng_version)
     lines += evidence.environment_block(
-        pdk_line,
-        ng_line,
+        env["pdk"],
+        env["ngspice"],
         prov.netlist_sha,
         {
             "klt": klt_version,
@@ -1389,10 +1366,7 @@ def write_record(analysis: dict, points: list, r_values: list[float], info: dict
             "testbench fragment sha256": f"`{evidence.sha256_file(tb.FRAGMENT_PATH)}`",
             "DUT netlist sha256 above": "the assembled circuit body, not design/sar_adc_top.spice alone",
             "design/sar_adc_top.spice sha256": f"`{evidence.sha256_file(DUT_NETLIST)}`",
-            "PDK / ngspice above": (
-                "as reported by the executing worker" if worker_pdk and worker_ng
-                else "submitting host (the worker reported none)"),
-            "submitting host PDK / ngspice": f"{prov.pdk_line} / {prov.ng_version}",
+            **env["attribution_extra"],
         },
     )
     lines += [""]

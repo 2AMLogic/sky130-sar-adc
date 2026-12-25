@@ -851,27 +851,33 @@ def run_corner_grid(scratch: Path) -> dict:
     return {"rows": rows}
 
 
-def _isolated_baseline_droop(results: dict) -> tuple[float, float] | None:
-    """(LSB, mV) of the worst single-ended droop at the as-drawn, zero-
-    modification baseline (no added load, no hand-off, on-die SAMPLE/SAMPLEB
-    inverter, zero explicit dead time) -- computed from whichever of
-    Experiments 2/3/4 actually ran, rather than hand-copied from one run's
-    printed numbers into this docstring (the exact bug this helper exists to
-    avoid repeating: an earlier draft hardcoded a stale "~87 LSB" figure
-    here that silently went wrong when TRAN_STEP_PS's default changed).
+def _isolated_baseline_droop(results: dict) -> tuple[float, float, str] | None:
+    """(LSB, mV, results key) of the worst single-ended droop at the
+    as-drawn, zero-modification baseline (no added load, no hand-off, on-die
+    SAMPLE/SAMPLEB inverter, zero explicit dead time) -- computed from
+    whichever of Experiments 2/3/4 actually ran, rather than hand-copied
+    from one run's printed numbers into this docstring (the exact bug this
+    helper exists to avoid repeating: an earlier draft hardcoded a stale
+    "~87 LSB" figure here that silently went wrong when TRAN_STEP_PS's
+    default changed). The key names the experiment whose baseline row won,
+    so a record can attribute the figure to an experiment it ran.
     Returns None if none of those experiments ran (e.g. `-e full-load`
     only)."""
-    candidates: list[float] = []
+    candidates: list[tuple[float, str]] = []
     if "load_sweep" in results:
         rows = results["load_sweep"]["rows"]
         base = next((r for r in rows if r["cadd_f"] == 0.0), None)
         if base is not None:
-            candidates.append(max(abs(base["se_p_mv"]), abs(base["se_n_mv"])))
+            candidates.append(
+                (max(abs(base["se_p_mv"]), abs(base["se_n_mv"])), "load_sweep")
+            )
     if "handoff" in results:
         rows = results["handoff"]["rows"]
         base = next((r for r in rows if r["delay_ns"] is None), None)
         if base is not None:
-            candidates.append(max(abs(base["se_p_mv"]), abs(base["se_n_mv"])))
+            candidates.append(
+                (max(abs(base["se_p_mv"]), abs(base["se_n_mv"])), "handoff")
+            )
     if "dead_time" in results:
         rows = results["dead_time"]["rows"]
         base = next(
@@ -879,11 +885,239 @@ def _isolated_baseline_droop(results: dict) -> tuple[float, float] | None:
             None,
         )
         if base is not None:
-            candidates.append(abs(base["se_p_mv"]))
+            candidates.append((abs(base["se_p_mv"]), "dead_time"))
     if not candidates:
         return None
-    mv = max(candidates)
-    return mv / LSB_DIFF_MV_PROVISIONAL, mv
+    mv, key = max(candidates)
+    return mv / LSB_DIFF_MV_PROVISIONAL, mv, key
+
+
+# Every experiment write_record() can render, keyed by the results-dict key
+# main() stores it under: (ordinal, CLI `-e` name). One source for the
+# coverage summaries, so a record cannot name an experiment the invocation
+# skipped (issue #1177). Order is Experiment order.
+EXPERIMENTS = {
+    "cap_extract": (1, "cap-extract"),
+    "load_sweep": (2, "load-sweep"),
+    "handoff": (3, "handoff"),
+    "dead_time": (4, "dead-time"),
+    "timestep": (5, "timestep"),
+    "full_load": (6, "full-load"),
+}
+
+
+def _selected(results: dict) -> list[str]:
+    """Results keys of the experiments present, in Experiment order."""
+    return [k for k in EXPERIMENTS if k in results]
+
+
+def _and_join(items: list[str]) -> str:
+    """"a", "a and b", "a, b and c"."""
+    if len(items) <= 1:
+        return "".join(items)
+    return ", ".join(items[:-1]) + f" and {items[-1]}"
+
+
+def _experiment_labels(keys: list[str]) -> str:
+    """"Experiment 5 (timestep)" for one experiment; "Experiments 1
+    (cap-extract), 2 (load-sweep) and 5 (timestep)" for several."""
+    names = [f"{EXPERIMENTS[k][0]} ({EXPERIMENTS[k][1]})" for k in keys]
+    if len(names) == 1:
+        return f"Experiment {names[0]}"
+    return "Experiments " + _and_join(names)
+
+
+def _worst_full_load(fl: dict) -> dict:
+    """The full-load row with the largest |diff_err_mv|."""
+    return max(fl["rows"], key=lambda r: abs(r["diff_err_mv"]))
+
+
+def _claim_findings(results: dict) -> list[str]:
+    """One measured headline per experiment present, every number read from
+    that experiment's own rows (issue #1177)."""
+    out: list[str] = []
+    if "cap_extract" in results:
+        ce = results["cap_extract"]
+        out.append(
+            "Experiment 1's small-signal `.ac` extraction predicts a hold-bias "
+            f"dV of {ce['pred_dv_p_hold'] * 1000:+.1f} mV (P) / "
+            f"{ce['pred_dv_n_hold'] * 1000:+.1f} mV (N) against a measured "
+            f"{ce['measured']['se_p_mv']:+.1f} mV (P) / "
+            f"{ce['measured']['se_n_mv']:+.1f} mV (N)"
+        )
+    if "load_sweep" in results:
+        f = results["load_sweep"]["fits"]
+        out.append(
+            "Experiment 2's added-load fit gives R^2 = "
+            f"{f['p']['r2']:.4f} (P) / {f['n']['r2']:.4f} (N), Q_inj = "
+            f"{f['p']['q_inj_c'] * 1e15:+.3f} fC (P) / "
+            f"{f['n']['q_inj_c'] * 1e15:+.3f} fC (N), C_island = "
+            f"{_fmt_c(f['p']['c_island_f'])} (P) / "
+            f"{_fmt_c(f['n']['c_island_f'])} (N)"
+        )
+    if "handoff" in results:
+        rows = results["handoff"]["rows"]
+        # delay_ns None is the as-drawn floating baseline and delay_ns < 0
+        # the "driven throughout" sentinel: neither is a float window.
+        windows = [r["delay_ns"] for r in rows
+                   if r["delay_ns"] is not None and r["delay_ns"] >= 0]
+        references = [f"`{r['label']}`" for r in rows
+                      if r["delay_ns"] is None or r["delay_ns"] < 0]
+        if windows:
+            span = (f"of {windows[0]:g} ns" if len(windows) == 1 else
+                    f"from {min(windows):g} ns to {max(windows):g} ns")
+            finding = (f"Experiment 3 sweeps {len(windows)} `BPREF_x` hand-off "
+                       f"float window{'s' if len(windows) != 1 else ''} {span}")
+        else:
+            finding = ("Experiment 3 sweeps no finite `BPREF_x` hand-off "
+                       "float window")
+        if references:
+            finding += ", alongside " + _and_join(references)
+        out.append(finding)
+    if "dead_time" in results:
+        rows = results["dead_time"]["rows"]
+        dts = [r["dead_time_ns"] for r in rows]
+        modes = [m for m, driven in (("floating", False), ("driven", True))
+                 if any(r["bp_driven"] == driven for r in rows)]
+        out.append(
+            f"Experiment 4 sweeps SAMPLE/SAMPLEB dead time from {min(dts):g} ns "
+            f"to {max(dts):g} ns with `BPREF_x` {_and_join(modes)}"
+        )
+    if "timestep" in results:
+        row = min(results["timestep"]["rows"], key=lambda r: r["step_ps"])
+        out.append(
+            f"Experiment 5's finest step ({row['step_ps']:g} ps) measures "
+            f"dV_TOP_P = {row['se_p_mv']:+.3f} mV, dV_TOP_N = "
+            f"{row['se_n_mv']:+.3f} mV, diff_err = {row['diff_err_mv']:+.3f} mV"
+        )
+    if "full_load" in results:
+        worst = _worst_full_load(results["full_load"])
+        out.append(
+            "Experiment 6's worst-case differential error with the real CDAC "
+            "array attached is "
+            f"{abs(worst['diff_err_mv']) / LSB_DIFF_MV_PROVISIONAL:.3f} LSB "
+            f"({worst['diff_err_mv']:+.4f} mV at `{worst['point']}`/"
+            f"`{worst['code']}`; provisional LSB = {LSB_DIFF_MV_PROVISIONAL} "
+            "mV, DR-003 Item 2, pending #27) across "
+            f"{len(results['full_load']['rows'])} point/code combinations"
+        )
+    return out
+
+
+def _claim_line(results: dict) -> str:
+    findings = _claim_findings(results)
+    claim = (
+        "No claim against a ratified spec row (spec/target-spec.md is "
+        "entirely DRAFT pending #1/#27). This record reports only the "
+        "experiments this invocation ran -- "
+        f"{_experiment_labels(_selected(results))} -- of the issue #61 "
+        "SAMPLE-to-HOLD hold-kick diagnostic"
+    )
+    if findings:
+        claim += ": " + "; ".join(findings)
+    return f"- **Claim**: {claim}."
+
+
+def _matrix_line(results: dict) -> str:
+    point = results.get("point", DEFAULT_POINT)
+    isolated = [k for k in _selected(results) if k != "full_load"]
+    sentences: list[str] = []
+    if isolated:
+        plural = len(isolated) > 1
+        sentences.append(
+            f"{_experiment_labels(isolated)} at `{point}` (tt/27C/1.8V) only "
+            f"-- {'these are' if plural else 'this is a'} mechanism-isolating "
+            f"diagnostic{'s' if plural else ''}, not a spec-row PVT claim"
+        )
+    if "full_load" in results:
+        rows = results["full_load"]["rows"]
+        points = list(dict.fromkeys(r["point"] for r in rows))
+        codes = list(dict.fromkeys(r["code"] for r in rows))
+        sentences.append(
+            f"Experiment 6 (full-load) covers {len(points)} test points "
+            f"({'/'.join(points)}) x {len(codes)} CDAC 'previous code' states "
+            f"({'/'.join(codes)}), tt/27C/1.8V only"
+        )
+    sentences.append(
+        "Full temperature/supply/process-corner coverage is deferred to #28's "
+        "future full corner campaign, the same subset-corner precedent "
+        "sim/sampling-frontend/run_transient.py and "
+        "sim/sampling-cdac-handoff/run_handoff.py already established for "
+        "this sub-block"
+    )
+    return "- **Point/corner matrix**: " + ". ".join(sentences) + "."
+
+
+def _result_paragraphs(results: dict) -> list[str]:
+    """The Result section's conclusions, each written only when the
+    experiments it rests on are present in `results` and quoting their
+    measured rows. The #61 interpretation as a whole -- root cause,
+    real-ADC resolution, and the #55/#61 bookkeeping that went with it --
+    stays in the append-only record that first established it
+    (records/20260825-021113-a237c79.md); a later run re-states only what
+    it measured itself (issue #1177)."""
+    paras: list[str] = []
+    if {"cap_extract", "load_sweep"} <= results.keys():
+        f = results["load_sweep"]["fits"]
+        paras.append(
+            "**Root cause: CONFIRMED, not merely hypothesized.** The SAMPLE-to-"
+            "HOLD droop DR-004's Open items and this issue describe is real "
+            "capacitive charge injection onto the floating {TOP_x, BPREF_x} "
+            "island from the switching SAMPLE/SAMPLEB control signals (via "
+            "`Cmswn_x`/`Cmswp_x`'s gate-drain overlap onto `BPREF_x`) and from "
+            "the sampling switch `Msw_x`'s own gate (`G_x`, swinging from its "
+            "boosted level to 0) via gate-source overlap onto `TOP_x` -- "
+            "confirmed by the two independent methods run in this record "
+            "(small-signal `.ac` capacitance extraction, Experiment 1, and a "
+            f"large-signal added-capacitance sweep fit with R^2 = {f['p']['r2']:.4f} "
+            f"(P) / {f['n']['r2']:.4f} (N), Experiment 2) that agree in sign and "
+            "order of magnitude with each other and with the measured droop. "
+            "This is exactly the mechanism DR-004's Open items named as the "
+            "leading hypothesis (\"common-mode capacitive kick ... gate-overlap/"
+            "off-state junction capacitance\") -- not a different or additional "
+            "mechanism."
+        )
+    if "full_load" in results:
+        worst = _worst_full_load(results["full_load"])
+        max_lsb = abs(worst["diff_err_mv"]) / LSB_DIFF_MV_PROVISIONAL
+        para = (
+            "**Full-load: the real CDAC array attached to `TOP_x`.** "
+            "Experiment 6 attaches the real CDAC array (#53) exactly as "
+            "`sar_adc_top.sch` (#56) wires it; the worst-case differential "
+            "error across every tested input point and CDAC 'previous code' "
+            f"state is {max_lsb:.3f} LSB ({worst['diff_err_mv']:+.4f} mV at "
+            f"`{worst['point']}`/`{worst['code']}`; provisional LSB = "
+            f"{LSB_DIFF_MV_PROVISIONAL} mV, DR-003 Item 2, pending #27), "
+            f"{'inside' if max_lsb < 1.0 else 'outside'} the provisional "
+            "differential LSB"
+        )
+        isolated = _isolated_baseline_droop(results)
+        if isolated:
+            lsb, mv, key = isolated
+            para += (
+                f" -- roughly {round(lsb / max(max_lsb, 1e-9)):,} times smaller "
+                f"than the {lsb:.1f} LSB single-ended droop ({mv:+.1f} mV) that "
+                f"{_experiment_labels([key])} measures at its as-drawn, "
+                "zero-modification baseline in the front end's own standalone, "
+                "isolated testbench, with `TOP_x` now loaded by the CDAC "
+                "array's own ~4.43pF/side of always-driven bit capacitors "
+                "(never floating, unlike this sub-block's own `BPREF_x`)"
+            )
+        paras.append(para + ".")
+        if isolated:
+            lsb, mv, key = isolated
+            paras.append(
+                f"**The as-drawn isolated droop measured above ({lsb:.1f} LSB "
+                f"single-ended, {mv:+.1f} mV, {_experiment_labels([key])}'s "
+                "baseline) does not carry through to the real integrated "
+                "circuit**: it is measured behavior of "
+                "`sampling_frontend.sch` standing alone with nothing attached "
+                "to `TOP_x`/`BPREF_x` beyond their own femtofarad-scale "
+                "parasitics; with the CDAC array attached, the worst-case "
+                "differential error across the same SAMPLE falling edge is "
+                f"{max_lsb:.3f} LSB."
+            )
+    return paras
 
 
 def write_record(results: dict, supersedes: str = "") -> None:
@@ -904,23 +1138,7 @@ def write_record(results: dict, supersedes: str = "") -> None:
     a(f"# sampling-frontend hold-kick diagnostic -- {record_id}")
     a("")
     a("- **Record ID**: " + record_id)
-    a(
-        "- **Claim**: Root-causes issue #61's SAMPLE-to-HOLD droop on "
-        "TOP_x/BPREF_x (charge injection from the SAMPLE/SAMPLEB control "
-        "swing and the sampling switch Msw_x's own gate-overlap capacitance "
-        "onto a floating, femtofarad-scale node pair -- confirmed by two "
-        "independent methods, small-signal capacitance extraction and a "
-        "large-signal added-load sweep, that agree in sign and order of "
-        "magnitude) AND resolves it for the real integrated ADC: once the "
-        "real CDAC array (design/cdac/cdac_array.sch, #53) is attached to "
-        "TOP_x exactly as design/sar_adc_top.sch (#56) wires it, the same "
-        "injected charge lands on a node loaded by ~4.43pF/side of "
-        "always-driven bit capacitance instead of a few-fF isolated island, "
-        "and the droop falls to well under the provisional differential LSB "
-        "(DR-003 Item 2, pending #27) at every tested input point and CDAC "
-        "'previous code' state. No claim against a ratified spec row "
-        "(spec/target-spec.md is entirely DRAFT pending #1/#27)."
-    )
+    a(_claim_line(results))
     a(
         "- **Netlist provenance**: design/sampling_frontend.sch (#52) "
         "regenerated netlist fragment (Experiments 1-5); additionally "
@@ -929,19 +1147,7 @@ def write_record(results: dict, supersedes: str = "") -> None:
         "own copy (Experiment 6 only). See testbench/*.spice headers for "
         "exact regen commands."
     )
-    a(
-        "- **Point/corner matrix**: Experiments 1-5 at "
-        f"`{results.get('point', DEFAULT_POINT)}` (tt/27C/1.8V) only -- "
-        "these are mechanism-isolating diagnostics, not a spec-row PVT "
-        "claim. Experiment 6 (full-load, the result that actually answers "
-        "#61) covers all 3 of this sub-block's standard test points "
-        "(common_mode/worst_case_pp/worst_case_np) x 3 CDAC 'previous code' "
-        "states, tt/27C/1.8V only -- full temperature/supply/process-corner "
-        "coverage is deferred to #28's future full corner campaign, the "
-        "same subset-corner precedent sim/sampling-frontend/run_transient.py "
-        "and sim/sampling-cdac-handoff/run_handoff.py already established "
-        "for this sub-block."
-    )
+    a(_matrix_line(results))
     a("")
 
     if "cap_extract" in results:
@@ -1164,95 +1370,19 @@ def write_record(results: dict, supersedes: str = "") -> None:
 
     a("## Result")
     a("")
-    a(
-        "**Root cause: CONFIRMED, not merely hypothesized.** The SAMPLE-to-"
-        "HOLD droop DR-004's Open items and this issue describe is real "
-        "capacitive charge injection onto the floating {TOP_x, BPREF_x} "
-        "island from the switching SAMPLE/SAMPLEB control signals (via "
-        "`Cmswn_x`/`Cmswp_x`'s gate-drain overlap onto `BPREF_x`) and from "
-        "the sampling switch `Msw_x`'s own gate (`G_x`, swinging from its "
-        "boosted level to 0) via gate-source overlap onto `TOP_x` -- "
-        "confirmed by two independent methods (small-signal `.ac` "
-        "capacitance extraction, Experiment 1, and a large-signal "
-        "added-capacitance sweep fit with R^2 > 0.98, Experiment 2) that "
-        "agree in sign and order of magnitude with each other and with the "
-        "measured droop. This is exactly the mechanism DR-004's Open items "
-        "named as the leading hypothesis (\"common-mode capacitive kick ... "
-        "gate-overlap/off-state junction capacitance\") -- not a different "
-        "or additional mechanism."
-    )
-    a("")
-    if "full_load" in results:
+    paragraphs = _result_paragraphs(results)
+    if paragraphs:
+        for paragraph in paragraphs:
+            a(paragraph)
+            a("")
+    else:
         a(
-            "**Resolution for the real integrated ADC: the droop is "
-            "negligible there, and no design change is required.** "
-            "Experiment 6 attaches the real CDAC array (#53) to `TOP_x` "
-            "exactly as `sar_adc_top.sch` (#56) wires it -- the same "
-            "injected charge from the same mechanism now lands on a node "
-            "whose capacitance is dominated by the CDAC array's own "
-            "~4.43pF/side of always-driven bit capacitors (never floating, "
-            "unlike this sub-block's own `BPREF_x`), not the few-fF island "
-            "Experiments 1-4 characterize in the front end's own "
-            "standalone testbench. `dV = Q_inj/C` with `C` now three "
-            "orders of magnitude larger drives the droop from hundreds of "
-            "mV down to well under 1 mV -- worst case "
-            f"{max_abs_diff_lsb:.3f} LSB differential error across every "
-            "tested input point and CDAC 'previous code' state, "
-            "comfortably inside the provisional differential LSB with "
-            "margin to spare."
+            "This record ran only "
+            f"{_experiment_labels(_selected(results))}: its conclusions are "
+            "confined to the experiment sections above, and it draws none "
+            "that needs an experiment this invocation skipped."
         )
         a("")
-        if isolated_ref:
-            a(
-                f"**So the severity DR-004/#52's original testbench "
-                f"measured ({isolated_ref[0]:.1f} LSB single-ended, "
-                f"{isolated_ref[1]:+.1f} mV, the as-drawn baseline above) "
-                "is a testbench-isolation artifact, not a property of the "
-                "real integrated circuit** -- it is real, reproducible "
-                "circuit behavior (confirmed, not a simulation glitch), "
-                "but it is specific to exercising `sampling_frontend.sch` "
-                "standing alone with nothing attached to `TOP_x`/`BPREF_x` "
-                "beyond their own femtofarad-scale parasitics. "
-                "`run_transient.py`'s existing hold-delta figures (issue "
-                "#52's own record) remain an accurate characterization of "
-                "*that isolated testbench* and are not being retracted or "
-                "corrected here -- what changes is the answer to whether "
-                "that number carries through into the real ADC, which "
-                "this record answers directly: it does not."
-            )
-            a("")
-    a(
-        "**Feed into #55 (already closed/merged): informational, not a "
-        "required design change.** #55's SAR sequencer / clock generator "
-        "already ships with the front end's own zero-explicit-dead-time "
-        "on-die `Invp`/`Invn` SAMPLE/SAMPLEB generation (unmodified by this "
-        "record), and Experiment 6 above uses that exact same generation -- "
-        "so #55's existing design does not need a non-overlap-margin "
-        "change on this account. The one caveat worth carrying forward "
-        "(recorded on #55 directly, since it is closed): #53's CDAC array "
-        "bit-trial switching must not begin trying to move `SELp<i>`/"
-        "`SELn<i>` away from the previous-conversion code *during* the "
-        "first few ns of the SAMPLE falling edge itself (this record's "
-        "Experiment 6 held the code fixed through the edge, which is the "
-        "scenario that matters -- the bit-trial genuinely starting only "
-        "after HOLD is well underway, as #55's own sequencing already "
-        "does)."
-    )
-    a("")
-    a(
-        "**Acceptance-criteria bookkeeping (issue #61):** root cause "
-        "identified and the predicted charge kick checked against the "
-        "measured residual (both experiments above); residual explicitly "
-        "quantified as an open, testbench-isolation-specific risk (large, "
-        "several-hundred-mV, in `sampling_frontend.sch`'s own standalone "
-        "testbench) alongside the real-ADC-context result (negligible, "
-        "well under the provisional LSB) -- neither number silently "
-        "relaxes `spec/target-spec.md`, which remains entirely DRAFT "
-        "pending #1/#27. The finding is fed back to #55 via a comment "
-        "(see above); this file is the append-only evidence record for "
-        "both results."
-    )
-    a("")
     lines.extend(
         evidence.environment_block(
             pdk_line=pdk_line,

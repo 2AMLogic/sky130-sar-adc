@@ -33,16 +33,16 @@ from .common import (
     _assumption_lines,
     _avg_current_cells,
     _captured_code_table_lines,
+    _corners_environment_block,
     _mv,
     _open_corners_record,
     _stimulus_bullet,
     _wall_clock_table_lines,
-    arm_network_lines,
+    arm_networks_match,
     arm_table_lines,
     patch_dut_decap_ties,
     patch_dut_ground,
     subset_corner_lines,
-    tb,
     worst_mid_scale_delta,
 )
 from harness import corners as corners_mod, evidence
@@ -329,15 +329,11 @@ def decap_esr_anchor_matches_base_arm(ties: DecapTieMeasurement) -> bool:
     """
     anchor = decap_esr_arm(0.0, ties)
     base = ARMS_BY_NAME[DECAP_ESR_BASE_ARM]
-    anchor_net = [
-        line for line in arm_network_lines(anchor) if line and not line.startswith("*")
-    ]
-    base_net = [line for line in arm_network_lines(base) if line and not line.startswith("*")]
     body, _hits = patch_dut_ground(fc.dut_text())
     anchor_body, anchor_ties = patch_dut_decap_ties(body, anchor)
     base_body, base_ties = patch_dut_decap_ties(body, base)
     return (
-        anchor_net == base_net
+        arm_networks_match(anchor, base)
         and anchor_body == base_body == body
         and anchor_ties == base_ties == []
     )
@@ -889,18 +885,13 @@ def write_decap_esr_record(
     )
 
     lines.extend(
-        evidence.environment_block(
-            pdk_line=prov.pdk_line,
-            ngspice_line=prov.ng_version,
-            netlist_sha256=prov.netlist_sha,
+        _corners_environment_block(
+            prov,
+            runs=(
+                f"{len(points)} ({len(rungs)} rungs + the `{CONTROL_ARM}` control "
+                f"x {len(corner_ids)} corner point)"
+            ),
             extra={
-                "tran step": f"{tb.TRAN_STEP_NS} ns",
-                "simulated span": f"{tb.t_stop_ns():.1f} ns per run",
-                "runs": (
-                    f"{len(points)} ({len(rungs)} rungs + the `{CONTROL_ARM}` control "
-                    f"x {len(corner_ids)} corner point)"
-                ),
-                "testbench fragment sha256": f"`{evidence.sha256_file(tb.FRAGMENT_PATH)}`",
                 "decoupling-tie measurement": (
                     f"{ties.record}/decap-ties.json -- {ties.domain_esr_line()} per "
                     f"domain, {ties.capacitance_f * 1e12:.3f} pF per domain (issue #440)"

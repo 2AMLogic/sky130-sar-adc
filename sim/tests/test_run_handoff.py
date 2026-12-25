@@ -22,20 +22,132 @@ plausible-looking record rather than an error:
 
 from __future__ import annotations
 
+import io
+import json
+import re
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SIM_DIR = Path(__file__).resolve().parent.parent
 HANDOFF_DIR = SIM_DIR / "sampling-cdac-handoff"
 ACQUISITION_DIR = SIM_DIR / "sampling-acquisition-settling"
 sys.path.insert(0, str(SIM_DIR))
+sys.path.insert(0, str(SIM_DIR / "tests"))
 sys.path.insert(0, str(HANDOFF_DIR))
 sys.path.insert(0, str(ACQUISITION_DIR))
 
-from harness import corners as corners_mod  # noqa: E402
+from harness import acquisition, corners as corners_mod  # noqa: E402
+import provenance_fixture  # noqa: E402
 import run_handoff as rh  # noqa: E402
 import run_acquisition_settling as ras  # noqa: E402
+
+
+class TestCandidateRecordExecutingEnvironment(unittest.TestCase):
+    """The Environment block covers the grid and both code-state controls."""
+
+    REPORT_NAMES = ("report", "report_code_zero", "report_code_alt")
+
+    @staticmethod
+    def _report(stamp="deadbeef", banner="ngspice-47") -> dict:
+        return {"status": "pass", "environment": {
+            "backend": {"resolved": "batch"},
+            "remote": {"worker_environment": {
+                "pdk": {"variant": "sky130A", "stamp_text": stamp},
+                "simulator": {"version_banner": banner},
+            }},
+        }}
+
+    def _record_text(self, reports) -> str:
+        with tempfile.TemporaryDirectory() as tmp:
+            with provenance_fixture.fake_provenance(rh, tmp):
+                path = rh.write_candidate_record(
+                    {}, {}, ["tt_27c_1.80v"],
+                    reports=reports, workdirs={}, bt_record=None, bt_by_corner=None,
+                    bt_complete=None, regen_note="(none)")
+                return path.read_text()
+
+    def test_the_block_names_the_workers_pair_when_all_three_agree(self):
+        text = self._record_text({name: self._report() for name in self.REPORT_NAMES})
+        self.assertIn("- PDK: sky130A @ deadbeef", text)
+        self.assertIn("- ngspice: ngspice-47", text)
+        self.assertIn("- PDK / ngspice above: as run by the executing worker", text)
+        self.assertIn(
+            "- submitting host PDK / ngspice: sky130A @ testing / ngspice-46", text)
+
+    def test_each_control_must_report_the_same_complete_pair_as_the_grid(self):
+        for name, changed in (
+            ("report_code_zero", {"banner": None}),
+            ("report_code_alt", {"stamp": None}),
+            ("report_code_alt", {"banner": "ngspice-48"}),
+        ):
+            with self.subTest(report=name, changed=changed):
+                reports = {key: self._report() for key in self.REPORT_NAMES}
+                reports[name] = self._report(**changed)
+                text = self._record_text(reports)
+                self.assertIn("- PDK: sky130A @ testing", text)
+                self.assertIn("- ngspice: ngspice-46", text)
+                self.assertNotIn("- PDK: sky130A @ deadbeef", text)
+                self.assertNotIn("- ngspice: ngspice-47", text)
+                self.assertIn("- PDK / ngspice above: submitting host "
+                              "(worker environment unknown)", text)
+
+    def _replay_archived_candidate(self, missing_control=None):
+        archive = HANDOFF_DIR / "corners" / "20261123-002026-730a33ea"
+
+        def replay(request_path, out_dir, **kwargs):
+            name = request_path.parent.name
+            filename = "report.json" if name == "grid" else f"report_{name}.json"
+            report = json.loads((archive / filename).read_text())
+            if name == missing_control:
+                report["corners"] = []
+            return report
+
+        with tempfile.TemporaryDirectory() as tmp:
+            argv = ["run_handoff.py", "--dr027-candidate", "--record",
+                    "--backend", "batch", "--workdir", str(Path(tmp) / "work")]
+            with (
+                mock.patch.object(sys, "stdout", new_callable=io.StringIO) as stdout,
+                provenance_fixture.fake_provenance(rh, tmp),
+                mock.patch.object(sys, "argv", argv),
+                mock.patch.object(rh.toolchain, "preflight", return_value=None),
+                mock.patch.object(rh.pdk, "resolve_or_raise"),
+                mock.patch.object(rh, "assert_fragments_current", return_value="verified"),
+                mock.patch.object(rh.klt_sim, "submit", side_effect=replay),
+            ):
+                self.assertEqual(rh.main(), 0)
+            text = (Path(tmp) / "records" / "REC.md").read_text()
+        return stdout.getvalue(), text
+
+    def test_archived_batch_grid_and_local_controls(self):
+        stdout, text = self._replay_archived_candidate()
+        nominal_diffs = re.findall(
+            r"^tt_27c_1\.80v \[(\w+)\]: .* diff ([+-]\d+\.\d+) mV ", stdout, re.MULTILINE
+        )
+        self.assertEqual(nominal_diffs, [
+            ("prev_code_one", "-9.8552"),
+            ("prev_code_zero", "-7.6860"),
+            ("prev_code_alt", "-7.8284"),
+        ])
+        for code in ("prev_code_one", "prev_code_zero", "prev_code_alt"):
+            self.assertRegex(text, rf"\| `{code}` \| [+-]\d")
+        self.assertIn("- PDK: sky130A @ testing", text)
+        self.assertIn("- ngspice: ngspice-46", text)
+        self.assertIn("- PDK / ngspice above: submitting host (worker environment unknown)", text)
+        self.assertRegex(text, r"report\.json.*backend `batch`.*sky130A @ f6eeac7d.*ngspice-47")
+        for name in ("report_code_zero", "report_code_alt"):
+            self.assertRegex(
+                text, rf"{name}\.json.*backend `local`.*worker PDK `unknown`.*"
+                r"worker simulator `unknown`",
+            )
+        self.assertNotIn("only path that simulates locally", text)
+        self.assertNotIn("this record was produced by the executing worker", text)
+
+    def test_archived_batch_grid_and_local_controls_missing_row(self):
+        stdout, _ = self._replay_archived_candidate(missing_control="code_zero")
+        self.assertIn("tt_27c_1.80v [prev_code_zero]: INCOMPLETE", stdout.splitlines())
 
 
 class TestCornerGridIsTheSharedRatifiedGrid(unittest.TestCase):
@@ -281,7 +393,7 @@ class TestDR027CandidateStimulusWindows(unittest.TestCase):
     def test_both_deadlines_and_late_read_are_inside_pulse_two(self):
         # pulse #2 spans T_SAMPLE2_RISE_NS (+ its 0.2 ns edge) to
         # CAND_T_SAMPLE2_FALL_NS; every probe must sit strictly inside it.
-        active_from = rh.T_SAMPLE2_RISE_NS + rh.EDGE_TR_NS
+        active_from = rh.T_SAMPLE2_RISE_NS + acquisition.EDGE_TR_NS
         for at in (rh.CAND_FAST_AT_NS, rh.CAND_SLOW_AT_NS, rh.CAND_LATE_AT_NS):
             self.assertGreater(at, active_from)
             self.assertLess(at, rh.CAND_T_SAMPLE2_FALL_NS,
@@ -296,7 +408,11 @@ class TestDR027CandidateStimulusWindows(unittest.TestCase):
         )
 
     def test_pwl_points_extend_the_pulse_and_inputs_to_the_window_end(self):
-        sample, vinp, vinn = rh._candidate_pwl_points()
+        sample, vinp, vinn = acquisition.acquisition_pwl_points(
+            sample_high=1.0,
+            sample2_fall_ns=rh.CAND_T_SAMPLE2_FALL_NS,
+            stop_ns=rh.CAND_TRAN_STOP_NS,
+        )
         self.assertEqual(max(t for t, _v in sample), rh.CAND_TRAN_STOP_NS)
         self.assertEqual(max(t for t, _v in vinp), rh.CAND_TRAN_STOP_NS)
         self.assertEqual(max(t for t, _v in vinn), rh.CAND_TRAN_STOP_NS)
@@ -337,7 +453,19 @@ class TestDR027CandidateBodyAndRequest(unittest.TestCase):
     def test_supply_scaled_sources_replace_corner_baked_levels(self):
         body = rh.build_candidate_body()
         self.assertIn(f"{rh.CAND_SUPPLY_KEY} VDD 0 DC {rh.VDD}", body)
-        self.assertIn("Bsample SAMPLE 0 V=v(SMPN)*v(VDD)", body)
+        self.assertEqual(
+            [
+                line for line in body.splitlines()
+                if line.startswith(("Vinp ", "Vinn ", "Vsmpn ", "Bsample "))
+            ],
+            [
+                "Vinp VINP 0 pwl(0n 0.2 130n 0.2 130.2n 1.6 1040n 1.6)",
+                "Vinn VINN 0 pwl(0n 1.6 130n 1.6 130.2n 0.2 1040n 0.2)",
+                "Vsmpn SMPN 0 pwl(0n 0 10n 0 10.2n 1 110n 1 110.2n 0 "
+                "160n 0 160.2n 1 1020n 1 1020.2n 0 1040n 0)",
+                "Bsample SAMPLE 0 V=v(SMPN)*v(VDD)",
+            ],
+        )
         self.assertIn("Bvrefp VREFP 0 V=v(VDD)", body)
         # the baseline campaign's fixed levels stay fixed
         self.assertIn(f"Vvcm VCM 0 DC {rh.VCM}", body)

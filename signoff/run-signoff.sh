@@ -41,7 +41,7 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MANIFEST="signoff/block-manifest.json"
 REPORT="signoff/t1-report.json"
-PINNED_VERSION="0.8.0"
+REQUIREMENTS="signoff/requirements.txt"
 
 mode="write"
 case "${1-}" in
@@ -68,10 +68,13 @@ if ! command -v "$KLT" >/dev/null 2>&1; then
   exit 2
 fi
 
+PINNED_VERSION="$(grep -E '^klayout-tools==' "$REQUIREMENTS" | head -1 | sed -nE 's/^klayout-tools==([0-9][0-9A-Za-z.+-]*)[[:space:]]*$/\1/p' || true)"
 resolved_version="$("$KLT" --version 2>&1 | awk '{print $NF}')"
 echo "klt: $(command -v "$KLT") (${resolved_version})" >&2
-if [ "$resolved_version" != "$PINNED_VERSION" ]; then
-  echo "warning: grader is ${resolved_version}, signoff/requirements.txt pins ${PINNED_VERSION}." >&2
+if [ -z "$PINNED_VERSION" ]; then
+  echo "warning: no 'klayout-tools==' pin found in ${REQUIREMENTS}; not checking the grader version." >&2
+elif [ "$resolved_version" != "$PINNED_VERSION" ]; then
+  echo "warning: grader is ${resolved_version}, ${REQUIREMENTS} pins ${PINNED_VERSION}." >&2
   echo "         A different build may grade differently; CI uses the pin." >&2
 fi
 

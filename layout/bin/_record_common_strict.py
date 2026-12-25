@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import json
 import subprocess
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 
@@ -174,19 +175,28 @@ def render_provenance_header(
 
 
 def render_blocks_table(
-    out_dir: Path, blocks: tuple[str, ...], block_drc: dict
+    out_dir: Path,
+    blocks: tuple[str, ...],
+    block_drc: dict,
+    title: str = "Blocks (`klt gen`)",
 ) -> list[str]:
-    """Return the ``## Blocks (`klt gen`)`` table shared byte-for-byte by the
-    `comparator`/`sampling-frontend`/`halflsb-offset` flows: one row per entry
-    of *blocks*, read from that block's own `<block>.json` `klt gen` envelope
-    under *out_dir*, with its per-block DRC status looked up in *block_drc*.
+    """Return the ``## Blocks (...)`` table shared byte-for-byte by the
+    `comparator`/`sampling-frontend`/`sampling-frontend-wells`/`halflsb-offset`
+    flows: one row per entry of *blocks*, read from that block's own
+    `<block>.json` `klt gen` envelope under *out_dir*, with its per-block DRC
+    status looked up in *block_drc*.
+
+    `title` covers the one heading difference, the way `render_lvs_findings`
+    takes one: `sampling-frontend-wells` titles the section ``Blocks (`klt gen
+    mos_array`)``, naming the generator its nine blocks all come from, while
+    the other three flows keep the default.
 
     Each envelope is read with `load_json_strict`, so a block named in *blocks*
     whose `klt gen` envelope is missing aborts rendering rather than emitting a
     row of `None`s -- these flows have already generated every block they list.
     """
     lines = [
-        "## Blocks (`klt gen`)",
+        f"## {title}",
         "",
         "| Block | Cell | Devices | bbox (um) | own DRC |",
         "| --- | --- | --- | --- | --- |",
@@ -228,6 +238,31 @@ def render_lvs_counts_row(lvs: dict, label: str) -> list[str]:
         f"{counts.get('nets', {}).get('reference')} matched, "
         f"pins {counts.get('pins', {}).get('matched')}/"
         f"{counts.get('pins', {}).get('reference')} matched |"
+    ]
+
+
+def render_lvs_negative_control_rows(
+    controls: Sequence[tuple[str, dict]]
+) -> list[str]:
+    """Return the results-table rows the `comparator`/`sampling-frontend`/
+    `sampling-frontend-wells`/`halflsb-offset` flows render for their LVS
+    negative controls: one ``| LVS ({label} negative control) | {status} |
+    mismatch_count=..., categories=... |`` row per `(label, envelope)` pair,
+    in the order given, directly beneath the `render_lvs_counts_row` row.
+
+    *label* is the parenthesised control name and goes in verbatim, which is
+    how the `halflsb-offset` flow spells its one control that is expected to
+    come back clean: ``swapped-enable, EXPECTED to match``. *status* is the
+    envelope's own verdict, never re-derived here -- whether a control's
+    outcome is acceptable is that flow's verdict check, not this row's -- and
+    a missing key prints `None` like the other `klt` envelope fields these
+    rows sit beside.
+    """
+    return [
+        f"| LVS ({label} negative control) | {envelope.get('status')} | "
+        f"mismatch_count={envelope.get('mismatch_count')}, "
+        f"categories={envelope.get('category_counts')} |"
+        for label, envelope in controls
     ]
 
 
@@ -294,6 +329,86 @@ def render_lvs_findings(lvs: dict, title: str = "Reported LVS findings") -> list
             "Every finding above is reported at `severity: warning` with "
             f"`error_count = {lvs.get('error_count')}`; `klt lvs`'s own overall "
             f"verdict for this run is `{lvs.get('status')}`."
+        )
+    lines.append("")
+    return lines
+
+
+def render_nwell_domains_table(summary: dict) -> list[str]:
+    """Return the n-well domain partition table and its `Island-to-island
+    gaps:` line, byte-identical across the `sampling-frontend`/
+    `sampling-frontend-wells` flows: one row per domain, a blank line, then
+    the gaps line, which is where the returned list ends.
+
+    *summary* is the dict `build_layout.py` writes (`layout.summary.json` /
+    `wells.summary.json`); its `domains` and `island_gaps_um` are what
+    `_geometry_common.summarize_pfet_domains()` returned. A missing top-level
+    key degrades the way the inlined code did -- no `domains` is a header-only
+    table, no `island_gaps_um` prints `None` -- but a domain entry without its
+    `well_um`/`tap_um` geometry raises `KeyError`, also as the inlined code
+    did: the row prints both rectangles.
+
+    Each flow's own trailing lines -- `sampling-frontend`'s `p-substrate tap`
+    -- follow the gaps line and stay in the caller.
+    """
+    lines = [
+        "| Island | tap net | schematic devices | n-well x range (um) | tap (um) |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for domain in summary.get("domains", []):
+        well = domain["well_um"]
+        tap = domain["tap_um"]
+        lines.append(
+            f"| `{domain['id']}` | **{domain['tap_net']}** | "
+            f"{', '.join(domain['schematic_devices'])} | "
+            f"{well['x0']} .. {well['x1']} | "
+            f"{tap['x0']}..{tap['x1']} x {tap['y0']}..{tap['y1']} |"
+        )
+    lines.append("")
+    lines.append(f"Island-to-island gaps: {summary.get('island_gaps_um')} um.")
+    return lines
+
+
+def render_extracted_body_terminals(
+    devices: Sequence[tuple],
+    expected_body: Mapping[str, str],
+    bodies: Mapping[str, str | None],
+) -> list[str]:
+    """Return the `## Extracted body terminals` section, byte-identical across
+    the `sampling-frontend`/`sampling-frontend-wells` flows: the heading, the
+    methodology paragraph, the five-column device table and its closing blank
+    line.
+
+    *devices* is a `_pfet_devices.PFET_DEVICES`-shaped table, of which only
+    columns 1 and 2 are read (schematic name, island). *expected_body* maps
+    that name to the net its island's tap is routed to, and *bodies* is what
+    the caller's own `_extracted_bodies` matched. A device *bodies* does not
+    mention prints `None` and `WRONG` rather than being skipped: an
+    unrecognised extraction is a failed body tie as far as this table is
+    concerned, which is how the caller's verdict already scores it.
+
+    The count lines that follow the table (`unbiased_pmos_body_nets`,
+    `single_terminal_nets`) differ per flow and stay in the caller.
+    """
+    lines = [
+        "## Extracted body terminals",
+        "",
+        "`klt extract --deck sky130` derives a PMOS body from the `nwell` "
+        "island the device actually sits in, named by whatever the tap inside "
+        "that island is routed to. No `nwell.pin` (64/5) well label is drawn "
+        "anywhere in this layout, deliberately: a drawn label would name the "
+        "well even if the tap routing were broken, which would make this "
+        "table a tautology instead of a measurement.",
+        "",
+        "| Schematic device | island | expected body | extracted body | |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for _bid, name, domain, *_rest in devices:
+        expected = expected_body[name]
+        got = bodies.get(name)
+        lines.append(
+            f"| `{name}` | `{domain}` | {expected} | "
+            f"{got} | {'OK' if got == expected else 'WRONG'} |"
         )
     lines.append("")
     return lines

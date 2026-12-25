@@ -254,6 +254,21 @@
           ]
         },
         {
+          "experiment": "shared-bus-reference-drive",
+          "runner": "sim/shared-bus-reference-drive/run_shared_bus_reference_drive.py",
+          "testbench": [
+            "design/sar_adc_top.spice",
+            "sim/full-conversion-transient/testbench/full_conversion_tb_fragment.spice"
+          ],
+          "testbench_note": "No deck of its own: the runner reads the full-conversion campaign's committed fragment in place and uses it verbatim except for the two reference source cards, which it re-points to a drive node followed by a three-element network per pad -- the swept r_src (bus-side source impedance) to a bus node, the swept c_bus (bus/decoupling capacitance) from that node to ground, and a fixed 5 Ohm r_sw (the slot switch, the published ceiling) to the die; sim/reference-drive-budget/ with its series resistor split by a capacitance. The assembled circuit body and the klt sim request are committed per record under sim/shared-bus-reference-drive/corners/<record-id>/.",
+          "cold_start": "python3 sim/shared-bus-reference-drive/run_shared_bus_reference_drive.py --record --backend batch",
+          "documented_in": "sim/shared-bus-reference-drive/README.md",
+          "covers": "The interface precondition on the REFERENCE side, extended to a shared analog bus: how much bus-side source impedance VREFP/VREFN tolerate behind a fixed 5 Ohm slot switch at each of several swept bus capacitances before the converter's captured codes move, over the full ratified corner set at the DR-006 worst-case f_clk this DRAFT row derives. Indexed here -- rather than under a row of its own -- for the same reason sim/reference-drive-budget/ is: it measures the SAME quantity the full-conversion bench measures (the captured code of each DC input) with the reference drive made non-ideal, and its yardstick timing comes from this row. It executes the first action of the 2026-12-19 operator ruling on #836 (the campaign route (iii) of the Challenge #4 proposal's Section 7 Item 11 needed before VINP/VINN/VCM can be put in a three-dedicated-pad slot). No bus capacitance or source impedance is published, so both are swept axes and no swept value is a claim about the bus; the grid selects pairs whose r_src * c_bus is at most 200 ns, one fifth of the deck's discarded start-up conversion. The codes describe the five-input transient stimulus. The c_bus = 0 column re-measures reference-drive-budget's series sweep within the same request as its wiring check. Informational -- it grades nothing against this DRAFT row, edits no spec row, and chooses no route; it models nothing of the other projects' loading or of a shared bus's high-frequency behaviour.",
+          "records": [
+            "sim/shared-bus-reference-drive/records/20261219-213927-64744b17.md"
+          ]
+        },
+        {
           "experiment": "full-conversion-transient",
           "runner": "sim/full-conversion-transient/run_conversion.py",
           "testbench": [

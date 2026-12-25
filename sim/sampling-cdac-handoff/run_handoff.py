@@ -95,13 +95,9 @@ from harness import evidence, klt_sim, measure, pdk, testbench, toolchain  # noq
 from harness.acquisition import (  # noqa: E402
     BUDGET_PROBE_AT_NS,
     CONFIRM_AT_NS,
-    EDGE_TR_NS,
     SIDES,
-    T_INPUT_TOGGLE_NS,
     T_PHASE_SLOW_NS,
     T_PHASE_WORST_NS,
-    T_SAMPLE1_FALL_NS,
-    T_SAMPLE1_RISE_NS,
     T_SAMPLE1_WIDTH_NS,
     T_SAMPLE2_RISE_NS,
     TRAN_STOP_NS,
@@ -110,6 +106,7 @@ from harness.acquisition import (  # noqa: E402
     V_FINAL_P,
     V_INITIAL_N,
     V_INITIAL_P,
+    acquisition_pwl_points,
     acquisition_sources,
 )
 
@@ -531,8 +528,8 @@ def main() -> int:
     )
     ap.add_argument(
         "--backend", default=None,
-        help="klt sim backend for --dr027-candidate (default: klt's own / "
-        "KLT_SIM_BACKEND; the grid goes to the batch fleet)",
+        help="requested klt sim backend for --dr027-candidate (default: "
+        "klt's own / KLT_SIM_BACKEND). Each report records its resolved backend.",
     )
     ap.add_argument(
         "--workdir", type=Path, default=None,
@@ -1268,35 +1265,6 @@ def candidate_cdac_fragment() -> tuple[str, int]:
     return header + "\n" + "\n".join(lines), n
 
 
-def _candidate_pwl_points() -> tuple[list[tuple[float, float]], list[tuple[float, float]], list[tuple[float, float]]]:
-    """(sample-control, vinp, vinn) PWL point lists, the baseline
-    acquisition stimulus with SAMPLE pulse #2 widened (see
-    CAND_T_SAMPLE2_WIDTH_NS). The SAMPLE control is NORMALISED 0..1 (scaled
-    by v(VDD) in the body); the input extremes keep the baseline campaign's
-    own fixed levels."""
-    sample = [
-        (0.0, 0.0),
-        (T_SAMPLE1_RISE_NS, 0.0),
-        (T_SAMPLE1_RISE_NS + EDGE_TR_NS, 1.0),
-        (T_SAMPLE1_FALL_NS, 1.0),
-        (T_SAMPLE1_FALL_NS + EDGE_TR_NS, 0.0),
-        (T_SAMPLE2_RISE_NS, 0.0),
-        (T_SAMPLE2_RISE_NS + EDGE_TR_NS, 1.0),
-        (CAND_T_SAMPLE2_FALL_NS, 1.0),
-        (CAND_T_SAMPLE2_FALL_NS + EDGE_TR_NS, 0.0),
-        (CAND_TRAN_STOP_NS, 0.0),
-    ]
-    vinp = [
-        (0.0, V_INITIAL_P), (T_INPUT_TOGGLE_NS, V_INITIAL_P),
-        (T_INPUT_TOGGLE_NS + EDGE_TR_NS, V_FINAL_P), (CAND_TRAN_STOP_NS, V_FINAL_P),
-    ]
-    vinn = [
-        (0.0, V_INITIAL_N), (T_INPUT_TOGGLE_NS, V_INITIAL_N),
-        (T_INPUT_TOGGLE_NS + EDGE_TR_NS, V_FINAL_N), (CAND_TRAN_STOP_NS, V_FINAL_N),
-    ]
-    return sample, vinp, vinn
-
-
 def build_candidate_body(code_name: str = CORNERS_CODE_STATE) -> str:
     """Circuit BODY for the candidate study's `klt sim` requests: no `.lib`,
     `.temp`, `.control`, `.meas` or `.end` (klt emits those). The front-end
@@ -1307,7 +1275,11 @@ def build_candidate_body(code_name: str = CORNERS_CODE_STATE) -> str:
     control are normalised sources scaled by the corner supply (the
     input-drive-budget campaign's own re-expression); VCM and the input
     extremes stay fixed at the baseline campaign's values."""
-    sample, vinp, vinn = _candidate_pwl_points()
+    sample, vinp, vinn = acquisition_pwl_points(
+        sample_high=1.0,
+        sample2_fall_ns=CAND_T_SAMPLE2_FALL_NS,
+        stop_ns=CAND_TRAN_STOP_NS,
+    )
     code_bits = CODE_STATES[code_name]
     L: list[str] = [
         "* sim/sampling-cdac-handoff -- DR-027 candidate-geometry study",
@@ -1543,7 +1515,10 @@ def _report_backend(rep: dict) -> str:
     """The backend a report says it actually ran on (environment.backend.
     resolved) -- the record states what happened, not what was requested."""
     env = rep.get("environment") or {}
-    return str((env.get("backend") or {}).get("resolved"))
+    backend = env.get("backend")
+    if isinstance(backend, dict):
+        backend = backend.get("resolved")
+    return backend or "unreported"
 
 
 def _fmt_mv(v: float | None, nd: int = 4) -> str:
@@ -1626,7 +1601,6 @@ def verdict_lines(
         bt_txt = "no companion bit-trial record supplied (--bit-trial-record)"
         if bt_by_corner is not None:
             tkey = "t99_ns"
-            ekey = "pend_fast_err_mv" if stat == "fast" else "pend_slow_err_mv"
             valid = [
                 (cid, r) for cid, rows in bt_by_corner.items() for r in rows
                 if r.get(tkey) is not None
@@ -1695,7 +1669,6 @@ def write_candidate_record(
     grid: dict[str, dict],
     control: dict[str, dict],
     cids: list[str],
-    info: dict,
     reports: dict[str, dict],
     workdirs: dict[str, Path],
     bt_record: str | None,
@@ -1723,9 +1696,8 @@ def write_candidate_record(
         (d / "request.json").write_text((wd / "request.json").read_text())
         (d / "tb.spice").write_text((wd / "tb.spice").read_text())
 
-    worker_pdk = info.get("worker_pdk")
-    worker_ng = info.get("worker_ngspice")
-    exec_known = bool(worker_pdk and worker_ng)
+    runs = {name: klt_sim.run_info(rep) for name, rep in reports.items()}
+    env = klt_sim.executing_environment(prov, runs.values())
     klt_version = klt_sim.client_version()
     complete = [c for c in cids if grid.get(c, {}).get("complete")]
 
@@ -1878,7 +1850,6 @@ def write_candidate_record(
         "diff err @ fast (mV) | diff err @ slow (mV) |",
         "|---|---|---|---|---|",
     ]
-    baseline_id = corners_mod.corner_id("tt", 27.0, VDD)
     for code_name, row in control.items():
         lines.append(
             f"| `{code_name}` | {_fmt_mv(row.get('fast_p_err_mv'))} | "
@@ -1995,46 +1966,45 @@ def write_candidate_record(
         f"    --bit-trial-record <that run's record id>",
         "```",
         "",
-        "Three `klt sim` submits, as recorded in each archived report's "
-        "`environment`: "
-        + "; ".join(
-            f"`{name}` backend `{_report_backend(rep)}`"
-            for name, rep in reports.items()
-        )
-        + ". The 9-corner grid is submitted with `--wait-for-capacity 600`; "
-        "the two single-corner code-state controls carry no capacity wait "
-        "(the client refuses that flag for a single unit). No ngspice loop "
-        "runs on the submitting host. `--probe` runs one corner on the local "
-        "backend and is the only path that simulates locally. Requests and "
-        "bodies are committed "
-        f"under `corners/{prov.record_id}/request/`, the raw reports beside "
-        f"this record under `corners/{prov.record_id}/`.",
+        f"Batch grid requests use `--wait-for-capacity {klt_sim.DEFAULT_CAPACITY_WAIT_S:g}`. "
+        "The two single-corner controls omit the capacity wait. "
+        f"Requests and bodies are archived under `corners/{prov.record_id}/request/` "
+        f"and the raw reports under `corners/{prov.record_id}/`.",
         "",
         "## `klt sim` runs",
         "",
-        f"- grid job `{info.get('job_id')}`, status `{info.get('status')}`, "
-        f"backend `{info.get('backend')}`, executing PDK "
-        f"`{info.get('worker_pdk')}`, executing simulator "
-        f"`{info.get('worker_ngspice')}`"
-        + (", sharded" if info.get("sharded") else "")
-        + ".",
+    ]
+    for name, info in runs.items():
+        label = "Grid" if name == "report" else f"Control {name.removeprefix('report_')}"
+        job_ids = ", ".join(f"`{job['job_id']}`" for job in info["jobs"])
+        lines.append(
+            f"- {label} (`{name}.json`), backend `{_report_backend(reports[name])}`, "
+            f"status `{info['status']}`, worker PDK `{info['worker_pdk'] or 'unknown'}`, "
+            f"worker simulator `{info['worker_ngspice'] or 'unknown'}`"
+            + (", sharded" if info["sharded"] else "")
+            + (f", jobs {job_ids}" if job_ids else "")
+            + "."
+        )
+    lines += [
         "",
         "**Uncontrolled difference -- against the 1.9000 um baseline "
         f"grid.** [`records/{CAND_BASELINE_RECORD}.md`]"
         f"({CAND_BASELINE_RECORD}.md) was minted on "
         "`sky130A @ c6d73a35f524070e85faff4a6a9eef49553ebc2b` / `ngspice-46` "
-        "by an in-process ngspice loop; this record was produced by the "
-        "executing worker named above. Where those differ, a change between "
+        "by an in-process ngspice loop. Where those versions differ from "
+        "the grid's reported versions, a change between "
         "the two records is as readily a PDK or simulator-version difference "
         "as a geometry one; the controlled comparison is structural (same "
         "stimulus shape, same probe instants, same fragments modulo the "
         "plate side), and the fast-deadline column is directly comparable "
         "corner-for-corner.",
         "",
+        env["note"],
+        "",
     ]
     lines += evidence.environment_block(
-        f"sky130A @ {worker_pdk.split()[-1]}" if exec_known else prov.pdk_line,
-        worker_ng.split()[0] if exec_known else prov.ng_version,
+        env["pdk"],
+        env["ngspice"],
         prov.netlist_sha,
         {
             "klt": klt_version,
@@ -2048,9 +2018,7 @@ def write_candidate_record(
                 f"slow {CAND_SLOW_TRAN_STEP_NS:g} ns ceiling x "
                 f"{CAND_TRAN_STOP_NS:g} ns"
             ),
-            "PDK / ngspice above": "as run by the executing worker"
-            if exec_known else "submitting host (executing worker did not report)",
-            "submitting host PDK / ngspice": f"{prov.pdk_line} / {prov.ng_version}",
+            **env["attribution_extra"],
         },
     )
     lines += [""]
@@ -2110,7 +2078,6 @@ def candidate_main(args: argparse.Namespace) -> int:
 
     reports: dict[str, dict] = {}
     workdirs: dict[str, Path] = {}
-    grid_info: dict = {}
     grid: dict[str, dict] = {}
     control: dict[str, dict] = {}
     for name, code_name, sub_cids in [
@@ -2118,37 +2085,36 @@ def candidate_main(args: argparse.Namespace) -> int:
         ("code_zero", "prev_code_zero", [baseline_cid]),
         ("code_alt", "prev_code_alt", [baseline_cid]),
     ]:
-        report, info = submit_candidate(
+        report, _ = submit_candidate(
             workroot / name, code_name, sub_cids, args.backend,
             args.timeout_s, hosts=(args.hosts if name == "grid" else None),
         )
         results, _ = klt_sim.measurements_by_corner(
             report, CAND_SUPPLY_KEY, null_error_corners=False
         )
-        for cid in results:
-            row = candidate_corner_row(results[cid] or {}, code_name)
-            if name == "grid":
-                grid[cid] = row
-            else:
-                control[code_name] = row
-        # the grid's own baseline-corner row doubles as the control table's
-        # prev_code_one entry
+        rows = {
+            cid: candidate_corner_row(values or {}, code_name)
+            for cid, values in results.items()
+        }
         if name == "grid":
+            grid = rows
+            # The grid's baseline doubles as the all-ones control.
             control[CORNERS_CODE_STATE] = grid.get(baseline_cid, {})
-            grid_info = info
             reports["report"] = report
             workdirs["grid"] = workroot / name
         else:
+            if baseline_cid in rows:
+                control[code_name] = rows[baseline_cid]
             reports[f"report_{name}"] = report
             workdirs[name] = workroot / name
         for cid in sub_cids:
-            r = grid.get(cid) or control.get(code_name, {})
-            if r.get("complete"):
+            row = rows.get(cid, {})
+            if row.get("complete"):
                 print(
-                    f"{cid} [{code_name}]: worst node {r['worst_node']} "
-                    f"fast {r['worst_fast_err_mv']:+.4f} mV, "
-                    f"diff {r['fast_diff_err_mv']:+.4f} mV "
-                    f"({abs(r['fast_diff_err_mv']) / HALF_LSB_MV:.2f}x half-LSB)"
+                    f"{cid} [{code_name}]: worst node {row['worst_node']} "
+                    f"fast {row['worst_fast_err_mv']:+.4f} mV, "
+                    f"diff {row['fast_diff_err_mv']:+.4f} mV "
+                    f"({abs(row['fast_diff_err_mv']) / HALF_LSB_MV:.2f}x half-LSB)"
                 )
             else:
                 print(f"{cid} [{code_name}]: INCOMPLETE")
@@ -2162,7 +2128,7 @@ def candidate_main(args: argparse.Namespace) -> int:
 
     if args.record:
         write_candidate_record(
-            grid, control, cids, grid_info, reports, workdirs,
+            grid, control, cids, reports, workdirs,
             bt_record, bt_by_corner, bt_complete, regen_note,
             note=args.note, supersedes=args.supersedes,
         )

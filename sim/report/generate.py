@@ -35,13 +35,22 @@ If one is found, the citation is stale -- the report is citing a record a
 newer one has explicitly superseded, and `--check` (and `main()`'s default
 "write" path) exits non-zero rather than rendering a stale claim silently.
 
+The lookup is `sim/report/supersession.py`'s `find_superseding_sibling()`,
+which the summary-plot gate uses too (issue #1298), so the report and the
+figures recognize the same replacement and read the `Supersedes` field with
+the same syntax.
+
 Digital partition (issue #619): the same generator also renders
 `docs/characterization-report-digital.md` from the campaign the
 `sim/digital-partition/records/LATEST` record names (`--write`/`--check` cover
 both documents), `--check` rejects a changed digital-partition netlist or routed
 layout without a regenerated campaign, and `--write-envelope` (re)writes
 `signoff/evidence/digital-characterization.generic.json` -- refusing unless the
-campaign meets the item-8 digital checklist.
+campaign meets the item-8 digital checklist. That campaign is selected once per
+invocation (issue #1252): `main()` reads `records/LATEST` a single time and
+hands the result to the freshness check, the renderer and the envelope
+builder, so a re-mint that advances the pointer mid-run cannot put one
+campaign in the document and another in the envelope.
 
 Summary plots (issue #835): `--check` also runs `sim/report/plots.py`'s
 stdlib-only staleness gate over `docs/plots/`, so a figure drawn from evidence
@@ -71,6 +80,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # sim/ on path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "digital-partition"))
 from report import manifest  # noqa: E402  (path setup must precede this import)
 from report import plots  # noqa: E402  (summary-plot staleness gate, issue #835)
+from report.supersession import find_superseding_sibling  # noqa: E402
 import digital_report  # noqa: E402  (sim/digital-partition/, issue #619)
 
 
@@ -113,25 +123,6 @@ class Citation:
         self.supersedes = extract_field(self.text, "Supersedes")
 
 
-def find_superseding_sibling(record_path: Path) -> Path | None:
-    """If some OTHER `*.md` file in `record_path`'s own directory names it
-    via that other record's own `Supersedes` field, return that sibling's
-    path. Otherwise None. This is sim/'s append-only convention
-    (sim/README.md "Supersedes") read in the direction a citation needs:
-    "has anything superseded the specific record I'm citing?" Pure
-    filesystem + regex, independent of sim/report/manifest.py, so it is
-    directly unit-testable against a synthetic directory (see
-    sim/tests/test_report.py)."""
-    record_id = extract_field(record_path.read_text(), "Record ID") or record_path.stem
-    for sibling in sorted(record_path.parent.glob("*.md")):
-        if sibling == record_path:
-            continue
-        sibling_supersedes = extract_field(sibling.read_text(), "Supersedes")
-        if sibling_supersedes and record_id in sibling_supersedes:
-            return sibling
-    return None
-
-
 def check_freshness(rows: tuple[manifest.Row, ...] = manifest.ROWS) -> list[str]:
     """Return a list of human-readable problems (empty == fresh). A cited
     `sim/*/records/*.md` file is stale if `find_superseding_sibling()` finds
@@ -165,16 +156,17 @@ def check_freshness(rows: tuple[manifest.Row, ...] = manifest.ROWS) -> list[str]
     return problems
 
 
-def check_digital_freshness(repo: Path = REPO_ROOT) -> list[str]:
+def check_digital_freshness(selection: tuple[str, dict] | None, repo: Path) -> list[str]:
     """Problems with the digital-partition section (issue #619): the record
-    `records/LATEST` names was superseded by a later sibling, or the
-    partition netlist / routed layout the campaign pinned has changed
-    without a regenerated campaign. Empty when no digital record exists (the
-    report then states the gap) or everything is fresh."""
-    got = digital_report.latest_record(repo)
-    if got is None:
+    `records/LATEST` named when `selection` was made (the `(record id,
+    campaign)` `digital_report.latest_record()` returned, read once per
+    invocation) was superseded by a later sibling, or the partition netlist /
+    routed layout the campaign pinned has changed without a regenerated
+    campaign. Empty when no digital record exists (the report then states the
+    gap) or everything is fresh."""
+    if selection is None:
         return []
-    rid, camp = got
+    rid, camp = selection
     problems: list[str] = []
     rec = repo / "sim/digital-partition/records" / f"{rid}.md"
     superseder = find_superseding_sibling(rec)
@@ -309,7 +301,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    problems = check_freshness() + check_digital_freshness()
+    selection = digital_report.latest_record(REPO_ROOT)
+    problems = check_freshness() + check_digital_freshness(selection, REPO_ROOT)
     if problems:
         print("STALE CITATIONS:", file=sys.stderr)
         for p in problems:
@@ -317,7 +310,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     content = render_report()
-    digital_content = digital_report.render(REPO_ROOT)
+    digital_content = digital_report.render(selection)
 
     if args.write_envelope:
         import hashlib
@@ -326,7 +319,7 @@ def main(argv: list[str] | None = None) -> int:
         DIGITAL_REPORT_PATH.write_text(digital_content)
         sha = "sha256:" + hashlib.sha256(digital_content.encode()).hexdigest()
         try:
-            env = digital_report.build_envelope(REPO_ROOT, sha)
+            env = digital_report.build_envelope(selection, sha)
         except ValueError as exc:
             print(f"refusing to write the digital envelope: {exc}", file=sys.stderr)
             return 1

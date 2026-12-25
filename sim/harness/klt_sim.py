@@ -43,6 +43,18 @@ when the client is absent, fails, or writes empty stdout, so a missing
 local executable cannot abort record generation after a simulation report
 already exists.
 
+The executing-worker attribution a record renders right after `run_info()`
+is shared here for the same reason (issue #1094): `executing_environment()`
+takes the submitting host's provenance and one or more `run_info()` dicts and
+returns the Environment block's PDK / ngspice lines, the two extras that say
+whose they are, and the sentence that says the same in prose. The seven
+batch drivers that had each carried a private copy had drifted four ways:
+two filled the block's two lines independently and so labelled a half-known
+run by the wrong host, four said in prose that the block named the
+SUBMITTING host while it stamped the worker's values, six re-parsed and
+re-hardcoded `"sky130A @ ..."` over a string `run_info()` had already
+formatted, and two compared the host's ngspice version by different rules.
+
 Stdlib plus one pure harness sibling (`corners.corner_id` -- string
 formatting, still no PDK), and the subprocess runner is injectable
 (`runner=`), so these paths are unit-testable without `klt`, the PDK or
@@ -58,7 +70,7 @@ import re
 import subprocess
 import sys
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from .corners import corner_id, parse_corner_id
@@ -213,6 +225,17 @@ def write_inputs(workdir: Path, files: dict[str, str]) -> bool:
     a report exists with none), the stale `report.json` is renamed to
     `report.stale-<fingerprint>.json` -- never deleted -- so the next
     `submit()` re-simulates. Returns True when a stale report was set aside.
+
+    The archive is named after the fingerprint the stale report was written
+    beside, so a campaign that revisits an input meets the same name again,
+    and `Path.rename` REPLACES an existing destination on POSIX: the second
+    report silently took the first one's place (issue #1215). A taken name
+    therefore moves to its first free numbered sibling --
+    `report.stale-<fingerprint>.1.json`, `.2.json`, ... -- so no archive is
+    ever replaced. Every sibling still matches `report.stale-*.json`.
+
+    One writer per `workdir`, as for the inputs and the report themselves:
+    the free name is chosen by looking, then the rename lands.
     """
     workdir.mkdir(parents=True, exist_ok=True)
     h = hashlib.sha256()
@@ -224,7 +247,13 @@ def write_inputs(workdir: Path, files: dict[str, str]) -> bool:
     previous = stamp.read_text().strip() if stamp.is_file() else None
     stale = report.is_file() and previous != fp
     if stale:
-        report.rename(workdir / f"report.stale-{(previous or 'unfingerprinted')[:12]}.json")
+        stem = f"report.stale-{(previous or 'unfingerprinted')[:12]}"
+        archive = workdir / f"{stem}.json"
+        n = 0
+        while archive.exists():
+            n += 1
+            archive = workdir / f"{stem}.{n}.json"
+        report.rename(archive)
     for name, text in files.items():
         (workdir / name).write_text(text)
     stamp.write_text(fp + "\n")
@@ -344,18 +373,16 @@ def run_info(report: dict) -> dict:
         # A LOST shard reports as a null fleet entry (a real campaign hit
         # this: 5 of 9 corners `lost_shard`, and reading the report crashed
         # run_info before the campaign could report the loss). A missing
-        # shard contributes no environment facts; the corners it carried
-        # report their own `lost_shard` status either way.
+        # shard has unknown environment values and cannot establish consensus.
         if not isinstance(entry, dict):
-            continue
+            entry = {}
         worker = entry.get("worker_environment") or {}
-        pdk_stamp = (worker.get("pdk") or {}).get("stamp_text")
+        pdk_stamp = ((worker.get("pdk") or {}).get("stamp_text") or "").strip()
         variant = (worker.get("pdk") or {}).get("variant")
         ng = ngspice_from_banner((worker.get("simulator") or {}).get("version_banner") or "")
-        if pdk_stamp:
-            pdks.add(f"{variant} @ {pdk_stamp.split()[-1]}" if variant else pdk_stamp)
-        if ng:
-            ngs.add(ng)
+        pdk = f"{variant} @ {pdk_stamp.split()[-1]}" if variant and pdk_stamp else pdk_stamp
+        pdks.add(pdk or None)
+        ngs.add(ng)
         feats = entry.get("runner_request_features") or {}
         if feats.get("status"):
             features.add(str(feats["status"]))
@@ -395,8 +422,8 @@ def run_info(report: dict) -> dict:
         # letting one shard's environment stand for the whole run.
         "worker_pdk": next(iter(pdks)) if len(pdks) == 1 else None,
         "worker_ngspice": next(iter(ngs)) if len(ngs) == 1 else None,
-        "worker_pdks_seen": sorted(pdks),
-        "worker_ngspice_seen": sorted(ngs),
+        "worker_pdks_seen": sorted(pdks - {None}),
+        "worker_ngspice_seen": sorted(ngs - {None}),
         "request_feature_status": next(iter(features)) if len(features) == 1 else None,
         # The engine that executed the run (`worker` on a batch job, `local`
         # for a one-unit local run) and the sha256 of ITS ngspice executable.
@@ -416,6 +443,124 @@ def run_info(report: dict) -> dict:
     }
 
 
+def shard_jobs_table(info: dict) -> list[str]:
+    """Render the batch jobs from run_info() in report order."""
+    lines = [
+        "| batch job | state | exit | instance | elapsed (s) | runner klt |",
+        "|---|---|---|---|---|---|",
+    ]
+    for job in info.get("jobs") or []:
+        lines.append(
+            f"| `{job['job_id']}` | `{job['state']}` | `{job['exit_code']}` | "
+            f"`{job['instance_type']}` | {job['elapsed_seconds']} | `{job['runner_klt_version']}` |"
+        )
+    return lines
+
+
+def pdk_commit_token(text) -> str:
+    """The commit token of a PDK line: the last whitespace-separated token
+    after the last `@`.
+
+    That is the token `run_info()` reads off a worker's own stamp
+    (`stamp.split()[-1]`), so the forms a line takes compare by commit:
+    `"{variant} @ {sha}"`, a stamp the worker reported without a variant,
+    and the submitting host's own line. A host line carrying
+    `pdk.resolved_commit()`'s "(unverified -- ...)" suffix ends in that
+    suffix and never in the commit, so an unverifiable install never
+    compares equal to a worker's.
+    """
+    tokens = str(text or "").rsplit("@", 1)[-1].split()
+    return tokens[-1] if tokens else ""
+
+
+def executing_environment(prov, info) -> dict:
+    """Resolve the worker environment for a record, with a labelled fallback
+    to the submitting host's provenance (issue #1094).
+
+    `info` is one `run_info()` dict, any iterable of them (a campaign that
+    submits one request per variant gets one per variant, and its numbers
+    come from several workers), or None. `prov` is the submitting host's own
+    provenance, read for `pdk_line` and `ng_version` only.
+
+    The worker's environment is `known` only when every run reported BOTH
+    its PDK and its simulator and they all agree. One all-or-nothing rule,
+    because the Environment block's PDK and ngspice lines are one claim. Two
+    of the seven private copies this replaces filled those lines
+    independently and then labelled the PAIR by whether both were present,
+    so a run reporting one of the two stamped the worker's value under a
+    submitting-host label.
+
+    `pdk` is the worker's `worker_pdk` verbatim: `run_info()` already
+    formats it `"{variant} @ {sha}"`, so no campaign re-prefixes it.
+    `matches_host` compares the PDK commit (`pdk_commit_token()`) and the
+    whole ngspice version string. It is true only for a confirmed match.
+    A difference in either known field proves a mismatch. If neither field
+    proves a mismatch and host provenance is incomplete, the note reports
+    that the comparison is undetermined.
+
+    Returns `{known, pdk, ngspice, runner_klt, matches_host,
+    attribution_extra, note}`: `pdk` / `ngspice` are the
+    `evidence.environment_block()` arguments, `attribution_extra` the two
+    block extras saying whose they are, and `note` the sentence saying the
+    same in prose. A record renders all three from this one dict, so its
+    prose cannot contradict its block.
+    """
+    if info is None:
+        runs: list = []
+    elif isinstance(info, Mapping):
+        runs = [info]
+    else:
+        runs = list(info)
+    infos = [run if isinstance(run, Mapping) else {} for run in runs]
+    pdks = {run.get("worker_pdk") or None for run in infos}
+    ngs = {run.get("worker_ngspice") or None for run in infos}
+    worker_pdk = next(iter(pdks)) if len(pdks) == 1 else None
+    worker_ng = next(iter(ngs)) if len(ngs) == 1 else None
+    known = worker_pdk is not None and worker_ng is not None
+    runner_klt = next(
+        (job.get("runner_klt_version")
+         for run in infos for job in (run.get("jobs") or [])
+         if job.get("runner_klt_version")),
+        None,
+    )
+    matches_host = False
+    if known:
+        host_commit = pdk_commit_token(prov.pdk_line)
+        pdk_match = None
+        # resolved_commit() can display the expected pin of an unverified install.
+        if host_commit not in ("", "unknown") and "(unverified" not in prov.pdk_line:
+            pdk_match = host_commit == pdk_commit_token(worker_pdk)
+        host_ng = (prov.ng_version or "").strip()
+        ng_match = host_ng == worker_ng.strip() if ngspice_from_banner(host_ng) else None
+        matches_host = pdk_match is True and ng_match is True
+        note = ("The Environment block below names the PDK and ngspice of the "
+                "EXECUTING worker. The submitting host recorded "
+                f"`{prov.pdk_line}` / `{prov.ng_version}`. ")
+        if matches_host:
+            note += "They are the same for this run."
+        elif pdk_match is False or ng_match is False:
+            note += ("**They differ for this run**. A comparison with a run on the "
+                     "submitting host cannot isolate the effect of a design change.")
+        else:
+            note += "The host-to-worker comparison is undetermined."
+    else:
+        note = ("The worker reports do not establish a single PDK and simulator pair. "
+                "The Environment block below names the SUBMITTING host's PDK and ngspice.")
+    return {
+        "known": known,
+        "pdk": worker_pdk if known else prov.pdk_line,
+        "ngspice": worker_ng if known else prov.ng_version,
+        "runner_klt": runner_klt,
+        "matches_host": matches_host,
+        "attribution_extra": {
+            "PDK / ngspice above": "as run by the executing worker" if known
+            else "submitting host (worker environment unknown)",
+            "submitting host PDK / ngspice": f"{prov.pdk_line} / {prov.ng_version}",
+        },
+        "note": note,
+    }
+
+
 def finite(x) -> bool:
     """True when `x` is a real, finite JSON number.
 
@@ -425,6 +570,36 @@ def finite(x) -> bool:
     from (issue #904).
     """
     return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
+def report_corners(report: dict) -> list[dict]:
+    """Read the corner list, including an empty list, from a klt sim report."""
+    if not isinstance(report, dict):
+        raise ValueError("klt sim report is not a JSON object")
+    if "error" in report and "corners" not in report:
+        raise ValueError(f"klt sim error envelope: {json.dumps(report['error'])}")
+    corners = report.get("corners")
+    if not isinstance(corners, list):
+        raise ValueError("klt sim report has no corners[] list")
+    return corners
+
+
+def corner_measurements(corner: dict) -> dict[str, float | None]:
+    """Return raw values by measurement name, preserving missing values as None."""
+    return {
+        measurement["name"]: measurement.get("value")
+        for measurement in (corner.get("measurements") or [])
+        if isinstance(measurement, dict) and "name" in measurement
+    }
+
+
+def corner_error_codes(corner: dict) -> list[str]:
+    """Return codes for error-severity diagnostics in report order."""
+    return [
+        str(diagnostic.get("code"))
+        for diagnostic in (corner.get("diagnostics") or [])
+        if isinstance(diagnostic, dict) and diagnostic.get("severity") == "error"
+    ]
 
 
 def measurements_by_corner(
@@ -439,9 +614,13 @@ def measurements_by_corner(
     #904, extending #865's `run_info()` consolidation to the one identical
     decoding block it had deliberately left per-driver).
 
-    `supply_key` selects the corner's supply out of its `supply_v` map; the
-    campaign's module constant (`SUPPLY_KEY` = "vsup" today) moves to this
-    argument rather than being baked into yet another module.
+    `supply_key` selects the corner's supply out of its `supply_v` map, or,
+    for a `corners.params` request (issue #1213: a deck whose supply is a
+    `.param`), out of its `params` map -- the campaign's module constant
+    (`SUPPLY_KEY` = "vsup" today) moves to this argument rather than being
+    baked into yet another module. A corner that reports the key on neither
+    axis is refused by name: keying it on a guessed supply would file one
+    corner's measurements under another's id.
 
     `null_error_corners=False` keeps each MEASUREMENT's own value at a corner
     whose status is `error`/`inconclusive`. A corner can carry that status
@@ -455,19 +634,18 @@ def measurements_by_corner(
     lost their whole measured grid to one legitimately-missing bit-0
     crossing.)
     """
-    if not isinstance(report, dict):
-        raise ValueError("klt sim report is not a JSON object")
-    if "error" in report and "corners" not in report:
-        raise ValueError(f"klt sim error envelope: {report['error']}")
     out: dict[str, dict[str, float | None]] = {}
-    for c in report.get("corners") or []:
+    for c in report_corners(report):
         sv = (c.get("supply_v") or {}).get(supply_key)
+        if sv is None:
+            sv = (c.get("params") or {}).get(supply_key)
+        if sv is None:
+            raise ValueError(
+                f"klt sim corner {c.get('corner_id')!r} reports neither "
+                f"supply_v[{supply_key!r}] nor params[{supply_key!r}]"
+            )
         cid = corner_id(c["process"], float(c["temperature_c"]), float(sv))
-        vals = {
-            m["name"]: m.get("value")
-            for m in (c.get("measurements") or [])
-            if isinstance(m, dict) and "name" in m
-        }
+        vals = corner_measurements(c)
         if null_error_corners and c.get("status") in ("error", "inconclusive"):
             vals = {k: None for k in vals}
         out[cid] = vals
@@ -579,8 +757,28 @@ def saved_vectors(meas_cards: list[str]) -> list[str]:
     return sorted(found)
 
 
+def shard_count(
+    n_units: int, *, serial_budget_s: float, ceiling_s: float, overhead_s: float
+) -> int:
+    """Return the batch job count assuming each job runs its units serially.
+
+    Reserve overhead once per job. If even one unit exceeds the remaining
+    budget, give each unit its own job. An empty grid returns one job.
+    """
+    units_per_job = max(1, int((ceiling_s - overhead_s) // serial_budget_s))
+    return max(1, (n_units + units_per_job - 1) // units_per_job)
+
+
+#: The two `klt sim` corner axes an OAT campaign's swept point may be
+#: spelled on. `supply_v` keys a voltage SOURCE; `params` keys a `.param` --
+#: `klt sim` rejects a `.param` name given as a `supply_v` key, and altering
+#: only the source would leave every other reader of the parameter at
+#: nominal (issue #1213).
+OAT_SUPPLY_AXES = ("supply_v", "params")
+
+
 def oat_corners(
-    corner_ids: Sequence[str], supply_key: str
+    corner_ids: Sequence[str], supply_key: str, *, axis: str = "supply_v"
 ) -> tuple[dict, list[dict]]:
     """The `corners` axis block and `exclude` list for a one-at-a-time PVT
     grid given as corner-id strings.
@@ -591,14 +789,23 @@ def oat_corners(
     byte-identical private copies of this expansion (issues #1052, #1054);
     this is the one copy. `exclude` is empty when the ids already cover the
     full product (a single corner, or a complete grid).
+
+    `axis` is the corner axis the swept point is spelled on (issue #1213):
+    the default `supply_v`, or `params` for a deck that reads its supply
+    through a `.param`. The id's third component is `supply_key`'s value on
+    either axis; the expansion itself is the same grid.
     """
+    if axis not in OAT_SUPPLY_AXES:
+        raise ValueError(
+            f"unknown OAT supply axis {axis!r}; expected one of {OAT_SUPPLY_AXES}"
+        )
     pts = [parse_corner_id(c) for c in corner_ids]
     procs = sorted({p for p, _, _ in pts})
     temps = sorted({t for _, t, _ in pts})
     vdds = sorted({v for _, _, v in pts})
     want = set(pts)
     exclude = [
-        {"process": p, "temperature_c": t, "supply_v": {supply_key: v}}
+        {"process": p, "temperature_c": t, axis: {supply_key: v}}
         for p in procs
         for t in temps
         for v in vdds
@@ -606,7 +813,7 @@ def oat_corners(
     ]
     corners = {
         "process": procs,
-        "supply_v": {supply_key: vdds},
+        axis: {supply_key: vdds},
         "temperature_c": temps,
     }
     return corners, exclude
@@ -627,6 +834,7 @@ def build_oat_request(
     backend: str | None = None,
     batch: dict | None = None,
     hosts: int | None = None,
+    supply_axis: str = "supply_v",
 ) -> dict:
     """One `klt sim` request for an OAT corners campaign (issues #1052,
     #1054).
@@ -638,6 +846,10 @@ def build_oat_request(
     the consolidated drivers assembled privately, so no committed request
     artifact changes shape. `hosts` > 1 appends a `remote` block (the
     shared-fleet sharding knob) after every other conditional key.
+    `supply_axis` spells the swept point on `corners.params` instead of
+    `corners.supply_v` for a deck that reads its supply through a `.param`
+    (`oat_corners()`); the default is the `supply_v` every consolidated
+    driver emits.
     """
     has_steps = analysis_steps is not None
     if has_steps and (analysis is not None or measurements is not None):
@@ -651,7 +863,7 @@ def build_oat_request(
             "measurements= pair -- one of the two is required, and the pair "
             "is all-or-nothing"
         )
-    corners, exclude = oat_corners(corner_ids, supply_key)
+    corners, exclude = oat_corners(corner_ids, supply_key, axis=supply_axis)
     req: dict = {
         "netlist": netlist_name,
         "engine": "ngspice",

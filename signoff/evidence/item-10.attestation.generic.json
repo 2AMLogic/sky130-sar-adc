@@ -18,7 +18,7 @@
       "path": "README.md",
       "passed": true,
       "executed": true,
-      "content_hash": "sha256:bb875e3611525460ef27a98b09ea33f1836a830def1e54a63e523e6cad8e5181"
+      "content_hash": "sha256:63392d62e1ad34c8bd17bfbf668bf93674bcb4cf7db53955169d0dcd786160ad"
     },
     {
       "check": "present",
@@ -34,7 +34,7 @@
       "path": "spec/target-spec.md",
       "passed": true,
       "executed": true,
-      "content_hash": "sha256:5dd8c1a81d3ca43de813a06b46cabd70056f3579619f3dcac8324d5c476cd8c4"
+      "content_hash": "sha256:2c170d9a13ce8d29a9ccbd32833fcd4b4506466bd79e9adf841a5094f1f13f7d"
     },
     {
       "check": "present",
@@ -42,7 +42,7 @@
       "path": ".github/workflows/ci.yml",
       "passed": true,
       "executed": true,
-      "content_hash": "sha256:a57087705e1342f3777c0e08918923a848739cc46e5ed27ebb332681a68dc76e"
+      "content_hash": "sha256:3a094203928f93af08c67f2eb83a1bcbf45d1994dfe06cce07dc37718ae84d10"
     },
     {
       "check": "ci-workflow-runs",

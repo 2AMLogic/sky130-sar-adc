@@ -1,77 +1,32 @@
-"""Shared low-level geometry primitive for the layout sub-block
-`build_layout.py` scripts.
+"""Shared low-level geometry primitives for the `layout/*/bin/` scripts that
+use it, imported via a `sys.path` insert rather than a package install --
+this directory's shared-module convention (`_record_common.py`,
+`_flow_common.sh`).
 
-Used by `layout/comparator/bin/build_layout.py`,
-`layout/sampling-frontend-wells/bin/build_layout.py`, and
-`layout/sampling-frontend/bin/build_layout.py`, which import this module via
-a `sys.path` insert (see either script's own header) rather than a package
-install, matching this directory's existing `_record_common.py` /
-`_flow_common.sh` shared-module convention.
+Houses: the nanometre database unit and `Rect`; the tap/well-tie layers,
+licon1 pitch and `tap_shapes()` core; the metal-stack layer table with its
+cut/pad sizing, `BuildError` and `step_down_to_met1()`; the Row-1 PFET n-well
+island floorplan and its constants; the `_assert_well_isolation()` /
+`_assert_column_pitch()` build-time checks; and the `klt` request/report
+plumbing each sub-block `main()` writes its documents with. Each constant's
+rationale and each helper's own contract and history sit beside the code.
 
-Houses the byte-identical shell all sub-blocks hand-rolled: the nanometre
-database unit, the micrometres -> nanometres converter, and the `Rect` base
-class's shared members (`__slots__`, `__init__`, `um()`, `centred()`,
-`as_um()`, `hwire()`, `vwire()`) -- the wiring helpers `hwire()`/`vwire()`
-are shared by `sampling-frontend-wells` and `sampling-frontend`, which both
-build met1/met2 wires and landing pads the same way (this module's own
-`WIRE_UM` only supplies their default width; each consumer keeps its own
-module-level `WIRE_UM`, byte-identical to this one, for its other uses).
-`within()` for the comparator's greedy track router remains a genuine,
-sub-block-specific extension and stays defined on that sub-block's own
-`Rect` subclass, not here.
+Four flows -- `comparator`, `halflsb-offset`, `sampling-frontend` and
+`sampling-frontend-wells` -- draw their taps through the `tap_shapes()` core,
+each behind its own wrapper; all but `comparator` also run both spacing checks.
 
-Also houses the tap/well-tie structure all three consumers draw the same
-way: `tap_shapes()` (the shared shape-construction core -- tap+li1 rects
-plus a licon1 column, at the `L_TAP`/`L_LICON`/`L_LI1`/`LICON_PITCH_UM`
-layers/pitch defined here), and the `sampling-frontend`/
-`sampling-frontend-wells` pair's own `_assert_well_isolation()` and
-`_assert_column_pitch()` build-time invariant checks (byte-identical between
-those two consumers; `comparator` does not use either check). Each consumer
-still owns its own `tap_shapes()` *wrapper*: `comparator`'s returns a `Pin`,
-the other two return `(shapes, cx, cy)` -- see `tap_shapes()`'s own
-docstring below for why the shared core stays shape-only.
-
-Since issue #909 it also houses the Row-1 PFET n-well island floorplan,
-`floorplan_pfet_well_islands()` -- "walk the device table in domain order,
-place each domain's blocks on a fixed pitch, and size one n-well rectangle
-plus one tap strip per domain" -- which `sampling-frontend-wells` (issue
-#122's own recipe) and `sampling-frontend` Row 1 held byte-identical copies
-of, differing only in the function name, the docstring, and whether the
-shared `_pfet_devices` table was spelled `PFET_DEVICES` or aliased to
-`DEVICES`. The nine constants that plan was the only reader of in each
-consumer (`WELL_MARGIN_UM`, `WELL_TAP_MARGIN_UM`, `WELL_BELOW_UM`,
-`WELL_ABOVE_UM`, the four `TAP_{X,Y}{0,1}_UM` and `BLOCK_PITCH_UM`) moved
-here with it; `WELL_GAP_UM` deliberately did NOT, and is a parameter
-instead, because each consumer has three readers of its own copy -- the same
-`WIRE_UM`-style retention this header records above. Each flow keeps its own
-public wrapper name (`floorplan()` / `floorplan_row1()`) so nothing else in
-either module moved. `layout/halflsb-offset/bin/build_layout.py` carries
-seven of those constants at the same values but plans a different,
-group-based floorplan with no per-domain tap net, and has other local
-readers of them, so it is deliberately not a consumer of this function.
-
-Since issue #495 it also houses the metal-stack layer table and
-`step_down_to_met1()` -- the "walk any generator port down to met1 before
-routing it" via-stack emitter `layout/sampling-frontend/bin/build_layout.py`
-worked out empirically (three layer cases, each with a DRC finding behind
-it) and `layout/halflsb-offset/bin/build_layout.py` needs verbatim, because
-both compose `klt gen cap_array` MiM units (met3 bottom-plate / met4
-top-plate ports) alongside `klt gen mos_array` devices (li1 S/G/D ports).
-
-`layout/sampling-frontend/bin/build_layout.py` kept its own byte-identical
-`_step_down_to_met1` for a while after that extraction, because that
-function's output is the *drawn geometry* behind that flow's committed
-DRC-clean / LVS-match record and this repo's records are append-only, so
-re-pointing it belonged with that flow's next re-run rather than with a
-sibling block's first one. Issue #845 did the fold-in once that flow had
-re-run: this is now the only copy, and both consumers call it. The
-equivalence test that held the two copies honest meanwhile
-(`sim/tests/test_geometry_common_shared_helpers.py`) had already proved the
-fold-in a no-op for drawn geometry; what remains there pins THIS emitter's
-own output, layer case by layer case, rather than two copies against each
-other.
+Every shape list and request document here is drawn geometry behind a flow's
+committed, append-only record -- key order included, since `json.dumps` writes
+keys in insertion order -- so a change to an emitter changes every consumer at
+once and must be re-recorded, never a local tidy-up.
+`sim/tests/test_geometry_common_shared_helpers.py` pins what this module emits
+and replays each sub-block script's `main()` against its committed record,
+requiring the same bytes back.
 """
 from __future__ import annotations
+
+import json
+from pathlib import Path
 
 DBU = 1000  # nm per um
 
@@ -119,7 +74,7 @@ class Rect:
         return cls.um(x - width / 2, lo - width / 2, x + width / 2, hi + width / 2)
 
 
-# --- tap/well-tie structure: layers + pitch, shared by all three consumers ---
+# --- tap/well-tie structure: layers + pitch, shared by all four consumers ----
 L_TAP = (65, 44)
 L_LICON = (66, 44)
 L_LI1 = (67, 20)
@@ -181,14 +136,14 @@ def tap_shapes(spec: dict, licon_um: float) -> list[tuple[tuple[int, int], "Rect
     future consumer could reasonably size its own licon1 cuts differently).
 
     Returns the shape list only -- deliberately not a `(shapes, cx, cy)` or
-    `(shapes, Pin)` tuple, because the three consumers disagree on what else
+    `(shapes, Pin)` tuple, because the four consumers disagree on what else
     to return: `layout/comparator/bin/build_layout.py`'s own `tap_shapes()`
-    wrapper builds a `Pin` from these shapes plus `spec`, while
-    `layout/sampling-frontend/bin/build_layout.py` and
-    `layout/sampling-frontend-wells/bin/build_layout.py`'s wrappers each
-    return `(shapes, cx, cy)` floats instead. Each wrapper computes its own
-    return contract from `spec` (which already carries `x0`/`x1`/`y0`/`y1`)
-    rather than this shared core guessing which flavour to produce.
+    wrapper builds a `Pin` from these shapes plus `spec`, while the wrappers
+    in `layout/halflsb-offset/`, `layout/sampling-frontend/` and
+    `layout/sampling-frontend-wells/` each return `(shapes, cx, cy)` floats
+    instead. Each wrapper computes its own return contract from `spec` (which
+    already carries `x0`/`x1`/`y0`/`y1`) rather than this shared core guessing
+    which flavour to produce.
     """
     x0, x1, y0, y1 = spec["x0"], spec["x1"], spec["y0"], spec["y1"]
     shapes: list[tuple[tuple[int, int], "Rect"]] = [
@@ -242,8 +197,8 @@ def step_down_to_met1(
     `layout/sampling-frontend/bin/build_layout.py`'s own
     `_step_down_to_met1`, whose geometry that flow's committed record was
     drawn with; issue #845 folded that copy in, so this is the one emitter
-    both consumers now call -- see this module's header for that staging and
-    for what pins this function's output today.
+    both consumers now call. Its output is pinned layer case by layer case
+    by `sim/tests/test_geometry_common_shared_helpers.py`.
     """
     if layer == L_LI1:
         shapes.append((L_MCON, Rect.centred(x, y, MCON_UM, MCON_UM)))
@@ -260,12 +215,9 @@ def step_down_to_met1(
             x = x + MET3_VIA_INSET_UM
         shapes.append((L_MET2, Rect.centred(x, y, STACK_PAD_UM, STACK_PAD_UM)))
         shapes.append((L_VIA2, Rect.centred(x, y, VIA23_UM, VIA23_UM)))
-        # The FINAL met1 pad, unlike the via2/via3 landing pads above, only has
-        # to enclose via1 (0.15um) -- WIRE_UM (0.30) already clears that with
-        # margin, and matching it to the jog wire's own width avoids a corner
-        # notch a wider STACK_PAD_UM pad would leave between itself and the
-        # (narrower) hwire/riser, which read back as met1.space.1 when first
-        # built that way.
+        # The FINAL met1 pad only has to enclose via1, but at
+        # VIA1_SITE_PAD_UM, not WIRE_UM: the enclosure rule that sizes it is
+        # recorded beside that constant.
         shapes.append((L_MET1, Rect.centred(x, y, VIA1_SITE_PAD_UM, VIA1_SITE_PAD_UM)))
         shapes.append((L_VIA1, Rect.centred(x, y, VIA1_UM, VIA1_UM)))
         return x, y
@@ -451,3 +403,146 @@ def _assert_column_pitch(columns: dict[float, str], minimum: float) -> None:
                 f"{columns[xb]!r} (x={xb:.3f}) are {xb - xa:.3f} um apart, "
                 f"below the {minimum:.2f} um wire+space pitch"
             )
+
+
+# --- `klt` request / report plumbing, shared by all four sub-blocks ---------
+def load_block(report_path: Path) -> dict:
+    """Read one `klt gen` block report.
+
+    Returns ``{"ports": {name: (x, y, width, direction, layer)}, "bbox"}``.
+    A port's ``width`` is its pad's extent *perpendicular to the direction it
+    faces* (height for an S/D port, width for a gate port) and ``layer`` is
+    the ``(layer, datatype)`` pair its pad is drawn on -- the two fields
+    :func:`step_down_to_met1` and the caller's jog both read, which is why
+    this is the five-field form: `layout/sampling-frontend-wells/bin/
+    build_layout.py` carried a three-field copy that dropped them and still
+    unpacked it positionally.
+    """
+    report = json.loads(report_path.read_text())
+    ports = {}
+    for port in report["ports"]:
+        layer = (port["layer"]["layer"], port["layer"]["datatype"])
+        ports[port["name"]] = (
+            port["x_um"],
+            port["y_um"],
+            port["width_um"],
+            port["direction_deg"],
+            layer,
+        )
+    return {"ports": ports, "bbox": report["bbox_um"]}
+
+
+def draw_request(
+    shapes: list[tuple[tuple[int, int], Rect]],
+    labels: list[tuple[tuple[int, int], str, float, float]],
+) -> dict:
+    """The ``klt draw`` request document for a flow's accumulated shapes and
+    pin labels.
+
+    Key order is part of the document: each flow's ``draw.request.json`` is an
+    append-only record compared as bytes, and ``json.dumps`` writes keys in
+    insertion order.
+    """
+    return {
+        "shapes": [
+            {"layer": list(layer), "rect_um": rect.as_um()} for layer, rect in shapes
+        ],
+        "labels": [
+            {"layer": list(layer), "text": text, "at_um": [x, y]}
+            for layer, text, x, y in labels
+        ],
+    }
+
+
+def compose_request(
+    origins: dict[str, dict[str, float]],
+    block_ids: list[str] | None = None,
+    *,
+    pdk_variant: str = "sky130A",
+) -> dict:
+    """The ``klt.gen_compose.request/1`` document: every generated block plus
+    the routing cell at ``{0.0, 0.0}``, at explicit origins.
+
+    ``block_ids`` is the placement sequence -- the ``blocks`` list and
+    ``placement.order`` -- and defaults to ``origins``' own key order. A flow
+    whose sequence comes from elsewhere passes it explicitly: ``comparator``
+    from ``BLOCK_X``, ``sampling-frontend-wells`` from its device table.
+
+    Deliberately no ``routing`` block: ``klt gen-compose`` is used purely as
+    a placer here (``connectivity`` is empty), because its own routing is
+    advisory and not DRC-clean -- every wire is in the ``route`` block, drawn
+    from :func:`draw_request`'s document. ``origins`` is not modified; the
+    routing cell is added to the request's own copy, so a flow can report the
+    same table as ``block_origins_um``.
+    """
+    order = list(origins) if block_ids is None else list(block_ids)
+    return {
+        "schema": "klt.gen_compose.request/1",
+        "pdk": {"variant": pdk_variant},
+        "blocks": [{"id": bid, "generator_report": f"{bid}.json"} for bid in order]
+        + [{"id": "route", "generator_report": "draw.json"}],
+        "placement": {
+            "strategy": "explicit",
+            "order": order + ["route"],
+            "origins_um": {**origins, "route": {"x": 0.0, "y": 0.0}},
+        },
+        "connectivity": [],
+    }
+
+
+def summarize_pfet_domains(
+    domains: list[dict], devices: list[tuple]
+) -> tuple[list[dict], list[float]]:
+    """The Row-1 summary both sampling-frontend flows write: each n-well
+    island of :func:`floorplan_pfet_well_islands`'s ``domains`` with its
+    rectangle, tap and schematic device names rounded to 3 decimals, plus the
+    drawn gap between each adjacent pair of islands.
+
+    ``devices`` is the device table the plan was given
+    (``_pfet_devices.PFET_DEVICES``); ``schematic_devices`` names a domain's
+    members by their schematic name (column 1) rather than their block id,
+    looked up by domain (column 2), so a domain the table does not know
+    summarises with none.
+    """
+    summary = [
+        {
+            "id": domain["id"],
+            "tap_net": domain["net"],
+            "members": domain["members"],
+            "schematic_devices": [row[1] for row in devices if row[2] == domain["id"]],
+            "well_um": {k: round(v, 3) for k, v in domain["well"].items()},
+            "tap_um": {k: round(v, 3) for k, v in domain["tap"].items()},
+        }
+        for domain in domains
+    ]
+    island_gaps_um = [
+        round(b["well"]["x0"] - a["well"]["x1"], 3)
+        for a, b in zip(domains, domains[1:])
+    ]
+    return summary, island_gaps_um
+
+
+def write_build_artifacts(
+    reports_dir: Path,
+    draw_params: dict,
+    compose_request: dict,
+    summary: dict,
+    summary_filename: str,
+) -> None:
+    """`main()`'s last step: write ``draw.request.json`` and
+    ``compose.request.json`` under their fixed names and the flow's own
+    summary under ``summary_filename``, each ``indent=2`` plus a trailing
+    newline, then print the one line every flow's ``main()`` reports first --
+    before whatever flow-specific lines it adds after.
+    """
+    (reports_dir / "draw.request.json").write_text(
+        json.dumps(draw_params, indent=2) + "\n"
+    )
+    (reports_dir / "compose.request.json").write_text(
+        json.dumps(compose_request, indent=2) + "\n"
+    )
+    (reports_dir / summary_filename).write_text(json.dumps(summary, indent=2) + "\n")
+    print(
+        f"build_layout.py: {len(draw_params['shapes'])} shapes, "
+        f"{len(draw_params['labels'])} labels, {len(compose_request['blocks'])} blocks"
+    )

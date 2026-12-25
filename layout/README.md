@@ -67,15 +67,11 @@ layout/bin/setup-venv.sh          # creates layout/.venv with the pinned klt
 layout/bin/setup-venv.sh --force  # reinstall (after bumping requirements.txt)
 ```
 
-`layout/.venv/` is git-ignored; `layout/requirements.txt` is the pin
-(`klayout-tools==0.3.0` from PyPI — see that file for why a PyPI release pin
-rather than the git-commit pin `2AMLogic/sky130-bandgap` had to use; the
-0.2.0 → 0.3.0 bump came with issue #100, whose MiM-cap array needs the
-met2–met5 / via2–via4 connectivity 0.2.0's sky130 extraction deck did not
-have, and carried a dummy-device-suppression fix that forced the
-trivial-cell LVS references to be re-derived — issue #104). `klt`
-brings its own KLayout wheel, so no system KLayout install is required. The
-PDK itself comes from `ciel` — see `docs/environment-setup.md`.
+The setup script installs the PyPI release of `klayout-tools` pinned in
+[`layout/requirements.txt`](requirements.txt) into the git-ignored
+`layout/.venv/`. Comments in that file explain why the pin changed over time.
+`klt` brings its own KLayout wheel, so no system KLayout install is required.
+The PDK itself comes from `ciel` — see `docs/environment-setup.md`.
 
 ## The trivial-cell proof
 

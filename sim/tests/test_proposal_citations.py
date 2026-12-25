@@ -120,6 +120,7 @@ class FixtureTree:
         excursion_dut: str = "a" * 64,
         excursion_undecoupled: bool = True,
         excursion_prose: str = "",
+        supersedes: str | None = None,
     ):
         records = self.root / "sim" / campaign / "records"
         records.mkdir(parents=True, exist_ok=True)
@@ -267,6 +268,8 @@ class FixtureTree:
                 body += f"| `{corner}` |" + " 2.097 |" * len(power_terms)
                 body += f" {total:.3f} |\n"
             body += "\n## Findings\n\n- fixture\n"
+        if supersedes is not None:
+            body += f"\n- **Supersedes**: {supersedes}\n"
         (records / f"{stamp}.md").write_text(body)
         if latest:
             (records / "LATEST").write_text(f"{stamp}.md\n")
@@ -805,7 +808,7 @@ class TestSpecTableFreshness(unittest.TestCase):
         )
         self.assertEqual(misses, [])
 
-    def test_flow_with_no_latest_pointer_is_skipped(self):
+    def test_pointerless_flow_without_a_superseder_passes(self):
         self.tree.add_sim_record("enob-estimate", "20260906-082749-7724af3")
         row = (
             "| ENOB | > 7.5 bit | DRAFT | informational | "
@@ -825,6 +828,275 @@ class TestSpecTableFreshness(unittest.TestCase):
             " then.\n"
         )
         self.assertEqual(self.tree.check(body), [])
+
+    def _pex_row(self, block, current, source, responses, *, extracted_cell=None):
+        gds_name = block.replace("-", "_")
+        for layout_stamp in {current, source}:
+            self.tree.add_layout_record(
+                block,
+                layout_stamp,
+                latest=layout_stamp == current,
+                drc={"file": f"{gds_name}.gds"},
+                gds={gds_name: b"block gds"},
+            )
+        reports = f"layout/{block}/reports"
+        gds = f"{reports}/{source}/{extracted_cell or gds_name}.gds"
+        if extracted_cell:
+            (self.tree.root / gds).write_bytes(b"component gds")
+        stamp = "20261121-103712-a71fe14a"
+        self.tree.add_layout_record(
+            block, stamp, provenance=f"- layout source: `{gds}`\n"
+        )
+        report = self.tree.root / reports / stamp
+        for name in ("extract.json", *responses):
+            field = "file" if name == "extract.json" else "layout"
+            (report / name).write_text(json.dumps({field: {"path": gds}}))
+        row = f"| Post-layout PVT | brief | — | UNMET | [PEX](../../{reports}/{stamp}/record.md) |"
+        return spec_table(row), report
+
+    def test_pex_record_extracted_from_current_latest_passes(self):
+        current = "20261027-193302-4433671f"
+        body, _ = self._pex_row("cdac-array", current, current, ["pex.json"])
+        self.assertEqual(self.tree.check(body), [])
+
+    def test_pex_from_component_of_current_block_is_reported(self):
+        current = "20261027-193302-4433671f"
+        for block, component, responses in (
+            ("cdac-array", "cdac_unit_cell", ["pex.json"]),
+            ("comparator", "inpair", ["pex_zero.json", "pex_cal.json"]),
+            ("sampling-frontend", "csamp", ["pex.json"]),
+        ):
+            with self.subTest(block=block):
+                body, _ = self._pex_row(
+                    block, current, current, responses, extracted_cell=component
+                )
+                misses = self.tree.check(body)
+                self.assertEqual(len(misses), 1, misses)
+                self.assertIn('spec row "Post-layout PVT"', misses[0])
+
+    def test_pex_checks_the_archived_drc_input_path(self):
+        current = "20261027-193302-4433671f"
+        body, report = self._pex_row("cdac-array", current, current, ["pex.json"])
+        drc = report.parent / current / "drc.json"
+        source = f"layout/cdac-array/reports/{current}/cdac_array.gds"
+        for field, accepted in (
+            (f"/build/checkout/{source}", True),
+            (source, True),
+            ({"scope": "repo", "path": source}, True),
+            ("/build/other-report/cdac_array.gds", False),
+            (None, False),
+        ):
+            with self.subTest(field=field):
+                drc.write_text(json.dumps({"file": field}))
+                misses = self.tree.check(body)
+                self.assertEqual(not misses, accepted, misses)
+
+    def test_pex_record_extracted_from_superseded_gds_is_reported(self):
+        current = "20261027-183338-b96026c2"
+        body, _ = self._pex_row(
+            "comparator",
+            current,
+            "20260906-113406-2d66a6a",
+            ["pex_zero.json", "pex_cal.json"],
+        )
+        misses = self.tree.check(body)
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn(current, misses[0])
+
+    def test_current_pex_claim_requires_matching_gds_in_every_envelope(self):
+        current = "20261027-183338-b96026c2"
+        old = "20260906-113406-2d66a6a"
+        self.tree.add_layout_record("comparator", old, gds={"comparator": b"old gds"})
+        body, report = self._pex_row(
+            "comparator", current, current, ["pex_zero.json", "pex_cal.json"]
+        )
+        self.assertEqual(self.tree.check(body), [])
+        for name in ("extract.json", "pex_zero.json", "pex_cal.json"):
+            with self.subTest(envelope=name):
+                envelope = report / name
+                original = envelope.read_text()
+                envelope.write_text(original.replace(current, old))
+                self.assertTrue(self.tree.check(body))
+                envelope.unlink()
+                self.assertTrue(self.tree.check(body))
+                envelope.write_text(original)
+
+    def _sim_row(self, parameter: str, campaign: str, *stamps: str) -> str:
+        cites = " ".join(
+            f"[`sim/{campaign}/records/{s}.md`](../../sim/{campaign}/records/{s}.md)"
+            for s in stamps
+        )
+        return f"| {parameter} | target | DRAFT | informational | {cites} |"
+
+    def test_superseded_sim_record_in_pointerless_flow_is_reported(self):
+        old = "20260925-050027-0259924"
+        new = "20261106-190623-7bdf8c4"
+        for field in (
+            old,
+            f"`{old}` (metadata correction)",
+            f"records/{old}",
+            f"`sim/comparator-decision/records/{old}.md`",
+            f"[`records/{old}.md`]({old}.md) -- re-run under new PDK",
+            f"[prior](./{old}.md)",
+            f"[prior]({old}.md#environment)",
+            f"[prior](./{old}.md#environment)",
+        ):
+            with self.subTest(field=field):
+                tree = FixtureTree(self)
+                tree.add_sim_record("comparator-decision", old)
+                tree.add_sim_record("comparator-decision", new, supersedes=field)
+                stale = spec_table(
+                    self._sim_row("Comparator metric", "comparator-decision", old)
+                )
+                misses = tree.check(stale)
+                self.assertEqual(len(misses), 1, misses)
+                self.assertIn('spec row "Comparator metric"', misses[0])
+                self.assertIn(old, misses[0])
+                self.assertIn(new, misses[0])
+                current = spec_table(
+                    self._sim_row("Comparator metric", "comparator-decision", old, new)
+                )
+                self.assertEqual(tree.check(current), [])
+
+    def test_supersedes_paths_identify_the_same_sibling_in_all_three_forms(self):
+        old = "20260925-050027-0259924"
+        new = "20261106-190623-7bdf8c4"
+        self.tree.add_sim_record("local", old)
+        self.tree.add_sim_record("other", old)
+        row = spec_table(self._sim_row("Row", "local", old))
+        for target, is_sibling in (
+            (f"{old}.md", True),
+            (f"./{old}.md", True),
+            (f"./{old}.md#environment", True),
+            (f"../../../sim/local/records/{old}.md", True),
+            (f"../../../sim/other/records/{old}.md", False),
+            (f"sim/other/records/{old}.md", False),
+            (f"{old}.md.bak", False),
+        ):
+            for field in (target, f"`{target}`", f"[prior]({target})"):
+                with self.subTest(field=field):
+                    self.tree.add_sim_record(
+                        "local", new, supersedes=f"{field} beside [local]({old}.md)"
+                    )
+                    misses = self.tree.check(row)
+                    if is_sibling:
+                        self.assertEqual(len(misses), 1, misses)
+                        self.assertIn(new, misses[0])
+                    else:
+                        self.assertEqual(misses, [])
+
+    def test_either_terminal_superseder_satisfies_a_fork(self):
+        old = "20260924-041815-afcb1b5"
+        terminals = ("20260925-050027-0259924", "20261106-190623-7bdf8c4")
+        self.tree.add_sim_record("comparator-decision", old)
+        for stamp in terminals:
+            self.tree.add_sim_record("comparator-decision", stamp, supersedes=old)
+        stale = self._sim_row("Row", "comparator-decision", old)
+        misses = self.tree.check(spec_table(stale))
+        self.assertEqual(len(misses), 2, misses)
+        for stamp in terminals:
+            with self.subTest(terminal=stamp):
+                self.assertTrue(any(stamp in miss for miss in misses), misses)
+                row = self._sim_row("Row", "comparator-decision", old, stamp)
+                self.assertEqual(self.tree.check(spec_table(row)), [])
+
+    def test_transitive_sim_supersedes_chain_reports_terminal_record(self):
+        first = "20260924-041815-afcb1b5"
+        second = "20260925-050027-0259924"
+        third = "20261106-190623-7bdf8c4"
+        self.tree.add_sim_record("comparator-decision", first)
+        self.tree.add_sim_record("comparator-decision", second, supersedes=first)
+        self.tree.add_sim_record("comparator-decision", third, supersedes=second)
+        misses = self.tree.check(
+            spec_table(
+                self._sim_row("Comparator metric", "comparator-decision", first, second)
+            )
+        )
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn(third, misses[0])
+        self.assertEqual(
+            self.tree.check(
+                spec_table(
+                    self._sim_row(
+                        "Comparator metric", "comparator-decision", first, second, third
+                    )
+                )
+            ),
+            [],
+        )
+
+    def test_superseded_sim_subchain_in_pointered_flow_is_reported(self):
+        dc_latest = "20261011-112119-188e94c"
+        sine_old = "20261011-110009-320dbc6"
+        sine_new = "20261106-193045-7bdf8c4"
+        self.tree.add_sim_record("full-conversion-transient", dc_latest, latest=True)
+        self.tree.add_sim_record("full-conversion-transient", sine_old)
+        self.tree.add_sim_record(
+            "full-conversion-transient", sine_new, supersedes=sine_old
+        )
+        stale = spec_table(
+            self._sim_row("ENOB", "full-conversion-transient", dc_latest, sine_old)
+        )
+        misses = self.tree.check(stale)
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn(sine_new, misses[0])
+        current = spec_table(
+            self._sim_row(
+                "ENOB", "full-conversion-transient", dc_latest, sine_old, sine_new
+            )
+        )
+        self.assertEqual(self.tree.check(current), [])
+
+    def test_supersedes_prose_mentions_do_not_mark_unrelated_records_superseded(self):
+        old = "20260905-201703-f012255"
+        new = "20260908-074408-80df05e"
+        unrelated = "20260907-052526-f589273"
+        self.tree.add_sim_record("vcm-drive-budget", old)
+        self.tree.add_sim_record("vcm-drive-budget", unrelated)
+        self.tree.add_sim_record(
+            "vcm-drive-budget",
+            new,
+            supersedes=(
+                f"[`records/{old}.md`]({old}.md) -- unrelated record "
+                f"({unrelated}) is not superseded by this record"
+            ),
+        )
+        self.assertEqual(
+            self.tree.check(
+                spec_table(self._sim_row("Sample rate", "vcm-drive-budget", unrelated))
+            ),
+            [],
+        )
+        misses = self.tree.check(
+            spec_table(self._sim_row("Sample rate", "vcm-drive-budget", old))
+        )
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn(new, misses[0])
+
+    def test_pointered_flow_does_not_duplicate_miss_when_latest_is_superseder(self):
+        old = "20260906-211700-00d26af"
+        new = "20260908-051436-6ccd72d"
+        self.tree.add_sim_record("sampling-acquisition-settling", old)
+        self.tree.add_sim_record(
+            "sampling-acquisition-settling", new, latest=True, supersedes=old
+        )
+        misses = self.tree.check(
+            spec_table(
+                self._sim_row("Sample rate", "sampling-acquisition-settling", old)
+            )
+        )
+        self.assertEqual(len(misses), 1, misses)
+        self.assertIn(new, misses[0])
+
+    def test_supersedes_cycle_terminates_cleanly(self):
+        first = "20260906-000001-aaaaaaa"
+        second = "20260906-000002-bbbbbbb"
+        self.tree.add_sim_record("cycle-demo", first, supersedes=second)
+        self.tree.add_sim_record("cycle-demo", second, supersedes=first)
+        self.assertEqual(
+            self.tree.check(spec_table(self._sim_row("Row", "cycle-demo", first))),
+            [],
+        )
 
 
 class TestPointerClaims(unittest.TestCase):
@@ -2515,6 +2787,17 @@ class TestErcReadout(unittest.TestCase):
         self._erc()
         self.assertEqual(self.tree.check(self._readout()), [])
 
+    def test_the_object_shaped_file_field_of_klt_0_8_is_read(self):
+        """klt 0.8.0 writes `file` as `{"path", "scope"}`, not a string."""
+        self._erc()
+        report_path = (
+            checker.REPO_ROOT / "layout" / self.BLOCK / "erc-reports" / self.ERC / "erc.json"
+        )
+        report = json.loads(report_path.read_text())
+        report["file"] = {"path": report["file"], "scope": "repo"}
+        report_path.write_text(json.dumps(report))
+        self.assertEqual(self.tree.check(self._readout()), [])
+
     def test_an_island_count_that_moved_is_reported(self):
         """The 2026-09-24 defect shape: the layout moved, the table did not."""
         self._erc(supplies={"VDD": 1, "GND": 1, "VPWR": 2, "VGND": 2}, erc_status="violations")
@@ -2699,7 +2982,7 @@ class TestAgainstTheRealProposal(unittest.TestCase):
         )
         # Every flow the census names must really publish no pointer, and hold
         # at least one record -- otherwise the list is naming a flow that does
-        # not exist rather than one this gate cannot grade.
+        # not exist.
         for flow, records in coverage["flows"]:
             with self.subTest(flow=flow):
                 top, block = flow.split("/", 1)
@@ -2852,14 +3135,30 @@ class TestAgainstTheRealProposal(unittest.TestCase):
         that flow and still exit 0 -- the same vacuity trap checks 4, 6 and 8
         each needed a guard for. The flows asserted are every one this
         design's sign-off rests on: the composed top level the brief's two
-        sign-off-bar rows are graded on (Section 4), and the five sub-blocks
+        sign-off-bar rows are graded on (Section 4), and every sub-block flow
         that composition is built from (Section 3), whose own "DRC-clean and
         LVS-clean" verdicts were prose until 2026-09-17.
 
+        The sub-block half is derived, not remembered. This list was six
+        hand-written names until 2026-12-03, and it went stale when issue
+        #401 re-composed the top level (PR #500, 2026-10-01): `top_glue` and
+        `halflsb_offset` entered the composition and `seln_inverters` left
+        it. Check 14 followed, because its census is read off `compose.json`,
+        but nothing forced this list to, so the two new blocks had no gated
+        readout while the retired one kept its line under the heading "the
+        five sub-block flows the top-level composition is built from". The
+        composed set is now read out of the document's own check-14
+        composition-input sentences. Each distinct source flow needs one
+        sign-off readout, even when it supplies multiple cells. The cell
+        membership test compares the input cells with the manifest.
+
         Asserted as a set with an explicit expected membership, not merely a
         non-empty list: a sub-block flow whose readout is dropped is exactly
-        the regression this guards, and a *new* sub-block flow gaining a
-        readout should be a deliberate edit here rather than a silent pass.
+        the regression this guards. Two members are named rather than
+        derived, each for a stated reason: the composed top level (it is the
+        composing flow, not an input), and `layout/seln-inverters/` (no
+        longer composed since issue #401, but Section 3 still states its
+        DRC/LVS verdict in prose, so its readout stays gated).
         """
         doc = CHIPALOOZA_DIR / "challenge-4-proposal.md"
         collapsed, _offsets = checker._collapse_quoted_prose(doc.read_text())
@@ -2867,18 +3166,12 @@ class TestAgainstTheRealProposal(unittest.TestCase):
             match.group("flow")
             for match in checker.READOUT_RE.finditer(collapsed)
         ]
-        self.assertEqual(
-            sorted(stated),
-            [
-                "layout/cdac-array",
-                "layout/comparator",
-                "layout/sampling-frontend",
-                "layout/sar-adc-top",
-                "layout/sar-sequencer",
-                "layout/seln-inverters",
-            ],
-            stated,
-        )
+        composed_flows = {
+            match.group("flow")
+            for match in checker.COMPOSITION_INPUT_RE.finditer(collapsed)
+        }
+        expected = composed_flows | {"layout/sar-adc-top", "layout/seln-inverters"}
+        self.assertEqual(sorted(stated), sorted(expected), stated)
         self.assertEqual(len(stated), len(set(stated)), f"a flow is stated twice: {stated}")
 
     def test_every_stated_signoff_readout_is_backed_by_real_verdict_files(self):
@@ -3515,19 +3808,8 @@ class TestT1Readout(unittest.TestCase):
 
 
 class TestFreshnessCoverage(unittest.TestCase):
-    """Check 18: the stated coverage of check 3 over Section 4 must be real.
-
-    Check 3 grades a row's citation only when the flow it names publishes a
-    `LATEST` pointer; a flow that publishes none is skipped, and the cell
-    reads exactly like a graded one. The proposal's own summary of the gate
-    said "every row of the table above cites the *current* record of each
-    `sim/`/`layout/` flow it draws on" while 7 of its 21 (row, flow) pairs
-    were not graded at all -- the same prose-overstates-the-gate shape check 6
-    exists for, one table over.
-
-    The load-bearing fixtures here are the two directions: a pointerless flow
-    left OUT of the stated list (the gate reading better than it is) and a
-    flow left IN after it starts publishing a pointer.
+    """Check 18 counts Section 4 row/flow pairs with and without a `LATEST`
+    pointer. Explicit sim supersession links can occur in either group.
     """
 
     GRADED = "20260917-180543-527ec73"
@@ -3536,10 +3818,9 @@ class TestFreshnessCoverage(unittest.TestCase):
 
     def setUp(self):
         self.tree = FixtureTree(self)
-        # One graded flow: a `layout/` flow that publishes a pointer.
+        # One layout flow publishes a pointer.
         self.tree.add_layout_record("cdac-array", self.GRADED, latest=True)
-        # One ungraded flow holding two records and no pointer -- the shape
-        # that matters, since the row is choosing between them unchecked.
+        # The sim flow has two records and no pointer.
         self.tree.add_sim_record("cdac-array-transfer", self.UNGRADED_A)
         self.tree.add_sim_record("cdac-array-transfer", self.UNGRADED_B)
 
@@ -3564,10 +3845,10 @@ class TestFreshnessCoverage(unittest.TestCase):
         )
         return (
             f"of the **{pairs}** (spec row, evidence flow) citation pairs in "
-            f"Section 4's table, **{graded}** name a flow that publishes a "
-            "`LATEST` pointer and are therefore freshness-checked by check 3; "
-            f"the remaining **{ungraded}** name a flow that publishes none, "
-            f"whose current record nothing grades: {rendered}.\n"
+            f"Section 4's table, **{graded}** cite flows whose `LATEST` pointer "
+            f"check 3 verifies. The remaining **{ungraded}** cite flows without "
+            f"a pointer — {rendered}. Check 3 also follows explicit `Supersedes` "
+            "links in `sim/` flows in either group.\n"
         )
 
     def _body(self, sentence: str = "") -> str:
@@ -3605,7 +3886,10 @@ class TestFreshnessCoverage(unittest.TestCase):
         )
         misses = self.tree.check(body)
         self.assertTrue(any("lists `sim/cdac-array-transfer`" in m for m in misses), misses)
-        self.assertTrue(any("graded=1" in m and "graded=3" in m for m in misses), misses)
+        self.assertTrue(
+            any("pairs with a pointer is 1, but the live count is 3" in m for m in misses),
+            misses,
+        )
 
     def test_a_drifted_record_count_is_reported_in_both_directions(self):
         """A stated count that is not the tree's own is two findings, not none."""
@@ -3634,6 +3918,9 @@ class TestFreshnessCoverage(unittest.TestCase):
         """A `--stats` paste must pass, or the documented fix does not work."""
         body = self._body()
         sentence = checker.freshness_coverage_sentence(checker.freshness_coverage(body))
+        expected = self._sentence(3, 1, 2, [("sim/cdac-array-transfer", 2)])
+        self.assertEqual(sentence + "\n", expected)
+        self.assertIsNotNone(checker.FRESHNESS_COVERAGE_RE.fullmatch(sentence))
         self.assertEqual(self.tree.check(body + sentence + "\n"), [])
 
     def test_a_document_stating_no_census_is_not_failed_for_it(self):
@@ -5185,8 +5472,8 @@ class TestCornerGridCensus(unittest.TestCase):
         return (
             f"of the **{pairs}** (spec row, `sim/` record) citation pairs in "
             f"Section 4's table, **{full}** name a record that declares the "
-            f"full **{points}**-point grid, **{subset}** name one that "
-            f"declares a smaller PVT point set, and **{unstated}** name one "
+            f"full **{points}**-point grid, **{subset}** name one "
+            f"whose declared points omit at least one grid point, and **{unstated}** name one "
             f"that declares no PVT point set of its own: {rendered}.\n"
         )
 
@@ -5200,8 +5487,7 @@ class TestCornerGridCensus(unittest.TestCase):
     def _body(self, sentence: str = "", grid: str = "") -> str:
         return f"{self._table()}\n{grid or self.GRID}\n\n{sentence}"
 
-    def test_all_three_record_shapes_are_parsed(self):
-        """Keying on the campaign line alone would misreport two of the three."""
+    def test_campaign_budget_and_monte_carlo_declarations_are_parsed(self):
         full = checker.declared_pvt_points(
             corner_matrix_line(self.PROCESS, self.TEMPS, self.SUPPLIES)
         )
@@ -5217,6 +5503,116 @@ class TestCornerGridCensus(unittest.TestCase):
         self.assertEqual(monte["points"], 1, monte)
 
         self.assertIsNone(checker.declared_pvt_points("fixture record\n"))
+
+    def test_plain_corner_matrix_label_in_batch_noise_record(self):
+        plain = (
+            "- Corner matrix run: process=['ff', 'fs', 'sf', 'ss', 'tt'], "
+            "temperature_c=[-40, 27.0, 125], supply_v=[1.62, 1.8, 1.98] "
+            "(9 points, one-at-a-time per sim/README.md)"
+        )
+        expected = {
+            "points": 9,
+            "process": self.PROCESS,
+            "temps": self.TEMPS,
+            "supplies": self.SUPPLIES,
+        }
+        self.assertEqual(checker.declared_pvt_points(plain), expected)
+        self.assertIsNone(checker.declared_pvt_points("Earlier record used " + plain))
+
+    def test_liberty_corners_come_from_result_rows_once_per_point(self):
+        for header in ("Corner", "SDF Liberty corner"):
+            with self.subTest(header=header):
+                record = (
+                    f"| Macro | {header} | Result |\n"
+                    "|---|---|---|\n"
+                    "| `sequencer` | tt_025C_1v80 | 8 |\n"
+                    "| `sequencer` | tt_100C_1v80 | 8 |\n"
+                    "| `sequencer` | ss_100C_1v60 | 8 |\n"
+                    "| `sequencer` | ff_n40C_1v95 | 8 |\n"
+                    "| `glue` | ff_n40C_1v95 | 6 |\n\n"
+                    "| Macro | Missing corner | Reason |\n"
+                    "|---|---|---|\n"
+                    "| `glue` | ff_125C_1v80 | no Liberty file |\n"
+                )
+                self.assertEqual(
+                    checker.declared_pvt_points(record),
+                    {
+                        "points": 4,
+                        "coordinates": {
+                            ("tt", 25.0, 1.8),
+                            ("tt", 100.0, 1.8),
+                            ("ss", 100.0, 1.6),
+                            ("ff", -40.0, 1.95),
+                        },
+                        "process": ("ff", "ss", "tt"),
+                        "temps": (-40.0, 25.0, 100.0),
+                        "supplies": (1.6, 1.8, 1.95),
+                    },
+                )
+
+    def test_suffixed_sim_record_stamp_resolves_full_filename(self):
+        self.tree.add_sim_record("digital-sta", "20261029-185629-5bb0e1e-sdf")
+        row = (
+            "| **Post-layout PVT simulation, full ADC** | brief sign-off bar | — | "
+            "**UNMET** | [SDF STA](../../sim/digital-sta/records/"
+            "20261029-185629-5bb0e1e-sdf.md) |"
+        )
+        body = f"{spec_table(row)}\n{self.GRID}\n"
+        census = checker.corner_grid_census(body)
+        self.assertEqual(
+            census["records"],
+            [("sim/digital-sta/records/20261029-185629-5bb0e1e-sdf.md", None)],
+            census,
+        )
+
+    def test_top_plate_sweep_must_cover_each_ratified_point(self):
+        ids = [f"{process}_27c_1.80v" for process in self.PROCESS]
+        ids += ["tt_-40c_1.80v", "tt_125c_1.80v", "tt_27c_1.62v", "tt_27c_1.98v"]
+        ids += [f"{rc}_27c_1.80v" for rc in ("ll", "hh", "hl", "lh")]
+        path = f"sim/top-plate-cpar/records/{self.FULL}.md"
+        body = spec_table(f"| Gain error | — | DRAFT | Informational | `{path}` |")
+        for missing in (False, True):
+            with self.subTest(missing=missing):
+                completed = len(ids) - int(missing)
+                rows = []
+                for cid in ids:
+                    value = (
+                        "INCOMPLETE" if missing and cid == "tt_27c_1.62v" else "8.405"
+                    )
+                    rows.append(f"| `{cid}` | {value} | |")
+                record = (
+                    f"- **Corners**: {completed}/{len(ids)} complete: {', '.join(ids)}\n\n"
+                    "| corner | C_u (fF) | C_par mean (fF) |\n|---|---|---|\n"
+                    + "\n".join(rows)
+                )
+                self.tree.add_sim_record("top-plate-cpar", self.FULL, corners=record)
+                census = checker.corner_grid_census(body + "\n" + self.GRID)
+                self.assertEqual(census["full"], int(not missing))
+                self.assertEqual(
+                    census["records"], [(path, completed)] if missing else []
+                )
+
+    def test_sampling_point_tables_count_pvt_once_per_process(self):
+        frontend = """\
+| Point | Corner | VINP | VINN |
+|---|---|---|---|
+| a | tt | 0.2 | 1.6 |
+| b | tt | 1.6 | 0.2 |"""
+        handoff = """\
+| Point | Code | Corner | VINP | VINN |
+|---|---|---|---|---|
+| a | one | tt | 0.2 | 1.6 |
+| a | alt | tt | 0.2 | 1.6 |
+| b | one | ss | 1.6 | 0.2 |"""
+        for header, rows, expected in (
+            ("Corner matrix run", frontend, {("tt", 27.0, 1.8)}),
+            ("Corner/point matrix", handoff, {("tt", 27.0, 1.8), ("ss", 27.0, 1.8)}),
+        ):
+            with self.subTest(header=header):
+                record = f"- **{header}**: test points at tt/27C/1.8V\n\n{rows}"
+                self.assertEqual(
+                    checker.declared_pvt_points(record)["coordinates"], expected
+                )
 
     def test_census_of_a_known_table_is_computed_per_row_record_pair(self):
         census = checker.corner_grid_census(self._body())

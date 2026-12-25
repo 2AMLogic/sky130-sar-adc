@@ -65,19 +65,9 @@ drc_blocks_fanout "$OUT_DIR" "${BLOCKS[@]}"
 # --- 3. Floorplan + route ---------------------------------------------------
 python3 "$COMPARATOR_DIR/bin/build_layout.py" "$OUT_DIR"
 
-# --- 4. Draw every wire, tap and well shape --------------------------------
-( cd "$OUT_DIR" && "$KLT" draw --params draw.request.json --cell-name ROUTE \
-    -o route.gds --format json > draw.json )
-
-# --- 5. Place the blocks + the routing cell into one composed cell ----------
-( cd "$OUT_DIR" && "$KLT" gen-compose compose.request.json --format json > compose.json )
-if [[ ! -f "$OUT_DIR/${TOP}.gds" ]]; then
-  echo "run-flow.sh: gen-compose did not write ${TOP}.gds -- see compose.json" >&2
-  cat "$OUT_DIR/compose.json" >&2
-  echo "$RECORD_ID" > "$COMPARATOR_DIR/reports/LATEST"
-  exit 1
-fi
-mv "$OUT_DIR/${TOP}.gds" "$OUT_DIR/comparator.gds"
+# --- 4/5. Draw every wire, tap and well shape; place the blocks + the routing
+# cell into one composed cell --------------------------------------------------
+draw_and_compose_route "$COMPARATOR_DIR" "$TOP" comparator.gds
 
 # --- 6. DRC on the composed layout: must be CLEAN --------------------------
 ( cd "$OUT_DIR" && "$KLT" drc comparator.gds --deck sky130 --format json > drc.json ) || true
@@ -92,17 +82,7 @@ mv "$OUT_DIR/${TOP}.gds" "$OUT_DIR/comparator.gds"
 # reference declares as ports are exactly the seven labels drawn there.
 for kind in "" ".broken-device" ".broken-topology"; do
   cp "$COMPARATOR_DIR/reference${kind}.spice" "$OUT_DIR/reference${kind}.spice"
-  cat > "$OUT_DIR/lvs${kind}.request.json" <<EOF
-{
-  "schema": "klt.lvs.request/1",
-  "engine": "klayout",
-  "layout": { "file": "comparator.gds", "deck": "sky130", "top": "${TOP}" },
-  "reference": { "netlist": "reference${kind}.spice", "top": "comparator" },
-  "options": { "combine_devices": true }
-}
-EOF
-  ( cd "$OUT_DIR" && "$KLT" lvs "lvs${kind}.request.json" --format json \
-      > "lvs${kind}.json" ) || true
+  run_lvs_case "$kind" comparator.gds "$TOP" comparator true
 done
 
 # --- 9/10. Combined human-readable report + record summary (pass/fail

@@ -412,6 +412,26 @@ Disclosures the grader cannot make:
   46, batch worker vs local harness, `.spiceinit` vs in-`.control` solver
   switch) — see the record's own uncontrolled-differences section; no
   attribution is claimed.
+- **Balanced `±0.5 V` drive reconciliation (`DR-029`, `Status: proposed`).**
+  Issue #1213's side-by-side `klt sim` comparison
+  (`sim/comparator-decision/records/20261204-100428-0cb59e70.md`) shows that
+  on this differential `v(dip,din)` bench raw `inoise` is already
+  differential-referred (`inoise_bal / inoise_se = 1.000000` across all 9
+  corners is a consistency check; the structural argument in DR-029, not that
+  ratio, is why) so `sqrt(2) × inoise` double-counts by `sqrt(2)` (without it,
+  binding `tt_125c_1.80v` is `0.6400 mV rms` on `klt sim`'s trapezoidal
+  integral, `36.9 %` under baseline, `8/9` below stretch). **Those figures
+  are band-limited at the `1 GHz` upper edge, not converged:** the archived
+  band-edge gains fit a single pole at `~2.9–5.0 GHz`, widening the band can
+  only add noise, and `DR-029`'s single-pole extrapolation (an estimate, not a
+  measurement; no `f_stop` sweep is archived) gives `~1.02–1.44 mV rms`, above
+  the `1.0148 mV rms` baseline at 9/9 corners. The `f_stop` bound, the
+  estimator choice and the #350 regeneration-inclusive measurement are open
+  re-mint gates in `DR-029`. Because dropping
+  `sqrt(2)` widens the graded margin, `signoff/block-manifest.json` keeps the
+  conservative `20261121-010219-75b91e8` citation unchanged until operator
+  ratification of
+  `spec/decision-records/DR-029-comparator-ac-noise-balanced-drive-and-referral.md`.
 - **Minting client ≠ grader pin.** The envelope was minted by a throwaway
   `klt 0.9.0` client matching its runner (`signoff/requirements.txt`'s 0.8.0
   grader pin is untouched); the 0.8.0 grader already takes this manifest
@@ -634,17 +654,18 @@ in a fixed order and stops at the first:
    fixed in the pinned 0.6.0 and no false `erc.supply_short` appears), and
    `erc-reports/20261017-193237-9522693e/` reports 28 `erc.missing_tie`
    findings — 26 distinct wells, 2 of them with no tap on either rail; see that
-   record's `record.md`. The p-substrate half is not declared
-   (klayout-tools#3750). Item 11 stays `unmet` after #103 clears until those
-   are resolved or filed.
+   record's `record.md`. That cited record predates the p-substrate ties; the
+   newer, uncited `erc-reports/20261225-094321-217c6f19/` declares them
+   (issue #1323) and reports no `erc.missing_tie` on the current composed
+   stream. Repointing the manifest is #743.
 
 So fixing the LVS alone would move the reason, not the verdict.
 
 **Two things a reader should not over-read from the passing table.** `klt erc`
 is a geometric wire/via model with no device recognition, so `GND: 1 island`
 means the drawn `GND` conductor is one island, not that every NMOS body reaches
-it — the substrate half is exactly what `erc.missing_tie` would cover, and
-that half is still undeclared (klayout-tools#3750). And "one island" is not "reaches a pad" — the second half of that
+it. The substrate `ties[]` entries (issue #1323) do not close that: they need
+only one qualifying tap in the substrate region to reach `GND` / `VGND`. And "one island" is not "reaches a pad" — the second half of that
 warning is now discharged: analog `GND` had no top-level pin on this block at
 all until issue #362 drew one (`spec/decision-records/DR-012-analog-ground-pad.md`),
 and the ERC row read `1` both before and after, which is precisely why the gap

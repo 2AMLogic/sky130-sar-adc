@@ -2,6 +2,139 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-09-30
+
+- **Issue #338** (closed): CI: gate the metal minimum-area measurement so a new isolated sub-minimum pad cannot land silently
+- **Issue #495** (closed): layout/halflsb-offset: DR-009's 8-primitive half-LSB offset network has no drawn geometry
+- **PR #124**: fix(ratification): remove unwrapped private-repo reference from market-key/SKILL.md
+- **PR #343**: ci: gate the metal minimum-area measurement in the PDK-smoke job
+- **PR #402**: feat(layout): lay out the current top-level glue bank and gate it against the schematic
+- **PR #497**: layout/halflsb-offset: draw DR-009's 8-primitive half-LSB offset network (DRC-clean, LVS-clean)
+
+### 2026-09-29
+
+- **Issue #493** (closed): Dedup render-record.py markdown sections shared by comparator/sampling-frontend/sampling-frontend-wells
+- **PR #494**: Dedup render-record.py markdown sections shared by comparator/sampling-frontend/sampling-frontend-wells
+
+### 2026-09-28
+
+- **Issue #474** (closed): Dedup klt-version/pdk-info provenance fetch across three strict render-record.py scripts
+- **Issue #488** (closed): Remove unused, pin-bypassing npm script: package.json's check:signoff
+- **Issue #491** (closed): Remove unused extra_meas parameter in run_hold_kick.py's build_transient()
+- **PR #489**: chore: remove unused, pin-bypassing check:signoff npm script
+- **PR #490**: Dedup klt-version/pdk-info provenance fetch into _record_common_strict
+- **PR #492**: refactor: drop unused extra_meas parameter from hold-kick build_transient()
+
+### 2026-09-27
+
+- **Issue #477** (closed): Remove unused variable in build_layout.py's via4-landing check
+- **Issue #478** (closed): Primary checkout carries an uncommitted, stale-base Loom resync (18 files, main 43 behind origin/main)
+- **Issue #482** (closed): Dedup records/LATEST pointer-write across eight sim/*/run_*.py drivers
+- **Issue #486** (closed): Dedup sim/supply-impedance-sensitivity/run_supply_impedance.py's four record-writer table blocks
+- **PR #484**: Remove unused variable in build_layout.py's via4-landing check
+- **PR #485**: refactor(sim): fold the records/LATEST pointer write into evidence.write_latest_pointer()
+- **PR #487**: refactor(#486): dedup run_supply_impedance.py's four record-writer table blocks
+
+### 2026-09-26
+
+- **Issue #409** (closed): Supply-return impedance sensitivity: full PVT grid, no-gnd-pad price, R/L sweep, extracted substrate network all deferred by #378
+- **Issue #431** (closed): design: size on-die supply decoupling -- #378 measured 129-259 mV die-ground bounce with the GND pad bonded
+- **Issue #440** (closed): layout: place DR-016's two per-domain decoupling caps in layout/sar-adc-top/ and re-verify DRC/LVS/ERC
+- **Issue #450** (closed): Citation gate: nothing grades §7 Item 11's excursion-figure enumeration for completeness
+- **Issue #453** (closed): spec: DR-017 names the wrong records/LATEST and claims a uniqueness that four other records contradict
+- **Issue #455** (closed): sim: mid-scale conversion at fs_27c_1.80v moves 6 LSB under a 0.1-Ohm supply resistor -- deterministic, not the supply-return mechanism
+- **Issue #464** (closed): spec: DR-017's "they move when #448 mints the decoupled one" prediction has been overtaken — the decoupled record exists and records/LATEST did not move
+- **Issue #465** (closed): layout/sim: measure whether cutting the decoupling ties' via-dominated ESR (13.8 Ω/domain) actually helps, before drawing via arrays
+- **Issue #469** (closed): sim: take the combined front-end + CDAC top-plate load to the ratified PVT grid (mechanism (d) at the assembled load)
+- **Issue #475** (closed): worktree.sh stale-reset moves a local branch backwards past its own pushed tip, risking a force-push over an open PR
+- **Issue #476** (closed): Dedup evidence-record open boilerplate in sim/comparator-decision/run.py's seven writers
+- **PR #445**: feat(sim): sweep the substrate return on DR-012's rejected topology, and correct the DR-015 sentence it falsifies
+- **PR #446**: docs(chipalooza): give the on-die-decoupling gap its tracker, and gate it (issue #121)
+- **PR #447**: docs(chipalooza): grade the null-option ladder axis, correct #409's item status (issue #121)
+- **PR #449**: design: size on-die supply decoupling per domain (DR-017) -- one MiM cap each, from an area budget the bounce response cannot be sized against
+- **PR #451**: feat(sim): advance #409's corner grid in session-sized pieces and file its substrate-extraction gap
+- **PR #452**: docs(chipalooza): finish §7's ladder pass — the pp reading rule, the enumeration, and check 34's positive guard (issue #121)
+- **PR #454**: docs(chipalooza): re-check rules-4.html's publish status (issue #121)
+- **PR #456**: feat(sim): run #409's full ratified corner grid -- all five arms x nine points (issue #409 item 1)
+- **PR #457**: docs(chipalooza): close #409 item 1 in §7, cite the full 9-point/5-arm grid record (issue #121)
+- **PR #458**: spec(DR-017): grade the shipped decoupling value -- Amendment A refutes the 1/sqrt(C) sizing model (issue #431)
+- **PR #459**: docs(chipalooza): record #409's closure in §7 item 9, disclose item 4's untracked residue (issue #121)
+- **PR #460**: feat(docs): grade §7's undecoupled excursion enumeration from the tree
+- **PR #461**: docs(chipalooza): correct the INL/DNL row's klt-yield gap citation, file the unaddressed successor (issue #121)
+- **PR #462**: docs(chipalooza): re-verify #440/#431 tracking state in §7 Item 1 (issue #121)
+- **PR #463**: docs(spec): erratum DR-017's mis-cited records/LATEST and false uniqueness claim (issue #453)
+- **PR #466**: layout: place DR-017's two per-domain decoupling caps and re-verify DRC/LVS/ERC (issue #440)
+- **PR #467**: docs(chipalooza): correct six present-tense LVS counts left at 88, and gate the form (issue #121)
+- **PR #468**: docs(chipalooza): record #440 and #431 closures and PR #402 conflict (issue #121)
+- **PR #471**: docs: strike DR-017's overtaken decoupled-record prediction
+- **PR #472**: sim+spec: the mid-scale code is a coin flip on a metastable MSB, not a supply-return sensitivity (issue #455)
+- **PR #473**: layout/sim: measure that the decoupling ties' ESR AMPLIFIES the die-side bounce, then cut it with 2x2 via arrays (issue #465)
+- **PR #479**: fix(loom): stop worktree.sh resetting a branch back past its own pushed tip (issue #475)
+- **PR #480**: refactor(#476): migrate six evidence writers to evidence.open_record()
+- **PR #481**: sim: take the assembled front-end + CDAC top-plate load to the ratified PVT grid (#469)
+
+### 2026-09-25
+
+- **Issue #349** (closed): comparator kickback: static-preamp topology (DR-004) closes the gap slew-limiting left open — follow-on to #346
+- **Issue #364** (closed): erc-supply-spec.json's prose comments describe the pre-#355 run and are now stale
+- **Issue #377** (closed): Two of the four analog blocks still draw no ground conductor — the analog ground mesh DR-012 left open
+- **Issue #378** (closed): No testbench measures the ground return — DR-012's impedance argument is design-time reasoning, not evidence
+- **Issue #379** (closed): check 17: t1_readout()'s failed-row list is not tier-filtered, while the counts beside it are
+- **Issue #383** (closed): Remove unused import: DOMAIN_TAP_NET in sampling-frontend(-wells) gen_blocks.py
+- **Issue #390** (closed): comparator kickback: split the kickback measurement into common-mode and differential components (gate for DR-014)
+- **Issue #394** (closed): PR #388 (issue #383) broke DOMAIN_TAP_NET import: ImportError in sampling-frontend(-wells) build_layout.py/render-record.py
+- **Issue #399** (closed): test(layout): add import-smoke coverage for layout entry-point scripts (the gap that let PR #388's ImportError reach main)
+- **Issue #400** (closed): layout/halflsb-offset: DR-009's 8-primitive half-LSB offset network has no drawn geometry
+- **Issue #405** (closed): sim: four campaigns publish no records/LATEST, so a third of Section 4's citations are not freshness-checked
+- **Issue #406** (closed): citation gate check 25: `.control` block bodies are scanned as device cards (a `let` line counts as an inductor)
+- **Issue #407** (closed): layout records do not pin the PDK commit their DRC/LVS/ERC verdicts ran against (33 of 67)
+- **Issue #417** (closed): main is red: §4 corner-grid census (check 28) does not know about the enob-estimate record #415 minted
+- **Issue #422** (closed): CI: a PR can merge onto a moved base without re-running its checks, so a cross-cutting census gate only catches the conflict on main
+- **Issue #424** (closed): check 30's pin predicate is satisfied by a prose mention of `klt pdk find`, not only by an invocation
+- **Issue #434** (closed): comparator kickback: measure headroom-neutral mitigation classes (double-tail latch, cross-coupled neutralization, complementary-clock compensation) — DR-014 Consequences §4
+- **PR #380**: evidence(layout): refresh erc-supply-spec.json's stale prose and re-mint the ERC record
+- **PR #384**: docs(chipalooza): make the bench plan executable on the 22-port part (issue #121)
+- **PR #385**: feat(layout): mesh all three analog blocks' drawn grounds to the GND pad
+- **PR #386**: docs(chipalooza): gate the directory list check 2's coverage rests on (issue #121)
+- **PR #388**: fix(layout): remove unused DOMAIN_TAP_NET import from sampling-frontend(-wells) gen_blocks.py
+- **PR #389**: docs(chipalooza): gate the device inventory, and find the glue the layout lost (issue #121)
+- **PR #391**: fix(chipalooza): scope check 17's failed-row list to tier T1 (#379)
+- **PR #392**: docs(spec): DR-014, static preamp not adopted for comparator kickback; DR-004 §1 stands
+- **PR #393**: docs(chipalooza): gate the Kickback row's derived arithmetic, correct a mischaracterization (issue #121)
+- **PR #395**: docs(chipalooza): fold DR-014's kickback disposition into §4, gate it (issue #121)
+- **PR #396**: docs(chipalooza): gate the currency claim a stamped citation carries (issue #121)
+- **PR #397**: docs(chipalooza): gate the row count a quoted command output carries (issue #121)
+- **PR #398**: fix(layout): restore DOMAIN_TAP_NET re-export in both sampling-frontend gen_blocks.py
+- **PR #403**: feat(sim): split comparator kickback into common-mode and differential parts
+- **PR #404**: docs(chipalooza): gate the ground plan's unmeasured half, record #387's split (issue #121)
+- **PR #408**: docs(chipalooza): gate §8's provenance claim, and count the layout third it overstated (issue #121)
+- **PR #410**: evidence(sim): supply-return impedance sensitivity campaign, retires DR-012's open item (issue #378)
+- **PR #411**: docs(chipalooza): correct #103's tracking state in §3/§4, gate the second copy (issue #121)
+- **PR #412**: feat(sim): make the supply-return campaign restartable with a gated log cache
+- **PR #413**: test(layout): import-smoke gate for layout/*/bin entry points (issue #399)
+- **PR #414**: docs(chipalooza): count how much of §4 stands on the ratified PVT grid, gate it (issue #121)
+- **PR #415**: sim: mint records/LATEST for the 2 genuinely single-current-record campaigns
+- **PR #416**: docs(chipalooza): record #400's not-planned closure, gate an absence claim (issue #121)
+- **PR #418**: fix(chipalooza): skip .control block bodies in the ground-return deck scan
+- **PR #419**: docs(chipalooza): repoint the census's stale ENOB record after #405's re-point (issue #121)
+- **PR #420**: fix(layout): pin the resolved open_pdks commit in every record renderer
+- **PR #421**: docs(chipalooza): re-point §4's corner-grid census onto the current enob-estimate record
+- **PR #423**: docs(chipalooza): grade the renderer half of §8's provenance census (issue #121)
+- **PR #425**: ci: arm the merge-time base-freshness guard with one required status check
+- **PR #427**: docs(chipalooza): record #417's closure where §4 still called it tracking (issue #121)
+- **PR #429**: feat(sim): compute the no-gnd-pad vs package ground-pad ablation (issue #409)
+- **PR #430**: docs(chipalooza): grade the arm axis behind §7's DR-012 retirement (issue #121)
+- **PR #432**: feat(sim): bounded 2-D R/L sweep for the supply-return campaign, and a cost probe that prices it (issue #409)
+- **PR #433**: fix(chipalooza): stop check 30's pin regex from counting a comment as a pin
+- **PR #435**: docs(chipalooza): grade the sweep-box axis §7's DR-012 retirement leans on (issue #121)
+- **PR #436**: docs(chipalooza): re-verify PR #402's live label state, §7 Item 1 (issue #121)
+- **PR #437**: docs(chipalooza): give DR-014's headroom-neutral follow-on a tracker
+- **PR #438**: feat(sim): run the bounded 2-D R/L sweep and mint its record (issue #409)
+- **PR #441**: Measure cross-coupled neutralization; DR-016 closes DR-014's headroom-neutral gate (issue #434)
+- **PR #442**: feat(sim): run the no-gnd-pad arm and price DR-012's rejected ground-pad option
+- **PR #443**: docs(chipalooza): record klayout-tools#2397's closure, the third of PR #352's findings (issue #121)
+- **PR #444**: docs(chipalooza): record #440's decoupling-cap placement requirement in §7 Item 1 (issue #121)
+
 ### 2026-09-24
 
 - **Issue #345** (closed): Commit a klt signoff block manifest so this block's T1 state is graded, not hand-read

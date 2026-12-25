@@ -102,6 +102,8 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 CHIPALOOZA_DIR = REPO_ROOT / "docs" / "chipalooza"
+sys.path.insert(0, str(REPO_ROOT / "sim"))
+from harness.corners import RATIFIED_PROCESS_CORNERS, oat_grid, parse_corner_id
 
 # Top-level directories whose paths this repo owns, and can therefore resolve.
 # A reference whose first segment is not one of these belongs to some other
@@ -161,7 +163,9 @@ POINTER_CLAIM_RE = re.compile(r"current\s+`(reports|records)/LATEST`")
 STAMP = r"\d{8}-\d{6}-[0-9a-f]+"
 EVIDENCE_PATH_RE = re.compile(
     r"(?P<top>sim|layout)/(?P<block>[A-Za-z0-9._-]+)/"
-    r"(?P<pointer_dir>records|reports)/(?P<stamp>" + STAMP + r")"
+    r"(?P<pointer_dir>records|reports)/(?P<stamp>"
+    + STAMP
+    + r"(?:-[a-z][a-z0-9-]*(?=\.md\b))?)"
     r"(?:\.md)?(?:/[A-Za-z0-9._-]+)?"
 )
 
@@ -615,36 +619,29 @@ T1_CITED_RE = re.compile(
     r"against a pointer naming \*\*(?P<latest>[0-9a-z-]+)\*\*"
 )
 
-# How an empty uncovered-flow clause renders in check 18's sentence. Never
+# How an empty pointerless-flow list renders in check 18's sentence. Never
 # path-shaped, so it cannot be mistaken for a flow -- same convention as
 # `T1_NO_RECORD`.
 FRESHNESS_NONE = "**none**"
 
-# Check 18's coverage census of check 3, matched against the same
-# blockquote-aware collapsed text checks 9, 14, 15, 16 and 17 read. Check 3
-# can only ask "is this the current record?" of a flow that publishes a
-# `LATEST` pointer; `_pointer_stamp()` returns None for one that does not and
-# the pair is skipped in silence. This sentence states how large that skipped
-# set is and which flows are in it, so neither can drift unnoticed -- exactly
-# what check 6 does for checks 4/5, one table over.
+# Check 18 counts Section 4 row/flow pairs with and without a usable `LATEST`
+# pointer and lists the pointerless flows. Check 3 also follows explicit sim
+# supersession links in both groups.
 #
 # Deliberately free of the phrase "current `records/LATEST`", for check 17's
 # reason: spelling it that way would enrol this sentence in check 4/6's
 # pointer-claim census, where it is not a citation of anything.
 FRESHNESS_COVERAGE_RE = re.compile(
     r"of the \*\*(?P<pairs>\d+)\*\* \(spec row, evidence flow\) citation pairs "
-    r"in Section 4's table, \*\*(?P<graded>\d+)\*\* name a flow that publishes a "
-    r"`LATEST` pointer and are therefore freshness-checked by check 3; the "
-    r"remaining \*\*(?P<ungraded>\d+)\*\* name a flow that publishes none, whose "
-    r"current record nothing grades: (?P<flows>" + re.escape(FRESHNESS_NONE)
-    + r"|(?:`(?:sim|layout)/[A-Za-z0-9._-]+` \(\*\*\d+\*\* records?\)(?:, )?)+)\."
+    r"in Section 4's table, \*\*(?P<graded>\d+)\*\* cite flows whose `LATEST` pointer "
+    r"check 3 verifies\. The remaining \*\*(?P<ungraded>\d+)\*\* cite flows without "
+    r"a pointer — (?P<flows>" + re.escape(FRESHNESS_NONE)
+    + r"|(?:`(?:sim|layout)/[A-Za-z0-9._-]+` \(\*\*\d+\*\* records?\)(?:, )?)+)\. "
+    r"Check 3 also follows explicit `Supersedes` links in `sim/` flows in either group\."
 )
 
-# One flow inside that sentence's uncovered-flow clause: the flow path and how
-# many records it holds. The count is load-bearing rather than decorative -- a
-# pointerless flow holding one record is a far smaller hole than one holding
-# twelve, and it is the twelve-record case where the document is picking a
-# citation out of a set nothing re-derives.
+# Each pointerless flow is listed with its total record count, including both
+# records linked by supersession and records that support independent claims.
 FRESHNESS_FLOW_RE = re.compile(
     r"`(?P<flow>(?:sim|layout)/[A-Za-z0-9._-]+)` "
     r"\(\*\*(?P<records>\d+)\*\* records?\)"
@@ -1005,17 +1002,15 @@ CORNER_GRID_RE = re.compile(
 # in the PDK library, so it is the one anchor that is not the document's.
 SIM_PDK_JSON = "sim/pdk.json"
 
-# The three shapes in which a record under `sim/*/records/` declares the PVT
-# points it ran at. All three are real and in use; keying on only the first
-# would misreport five records that DO declare a single nominal point as
-# declaring nothing, in a check whose whole subject is overstatement.
-#
+# Declarations of simulated PVT points in records under `sim/*/records/`.
 # (a) the corner-campaign driver's own line, written by
-#     `sim/harness/corners.py:corner_matrix_summary_line()`.
+#     `sim/harness/corners.py:corner_matrix_summary_line()`. The batch noise
+#     record uses the same fields with a plain Markdown list label.
 RECORD_CORNER_MATRIX_RE = re.compile(
-    r"\*\*Corner matrix run\*\*:\s*process=\[(?P<process>[^\]]*)\],\s*"
+    r"(?:\*\*Corner matrix run\*\*|^- Corner matrix run):\s*process=\[(?P<process>[^\]]*)\],\s*"
     r"temperature_c=\[(?P<temps>[^\]]*)\],\s*supply_v=\[(?P<supplies>[^\]]*)\]\s*"
-    r"\((?P<points>\d+)\s+(?:PVT\s+)?points?\b"
+    r"\((?P<points>\d+)\s+(?:PVT\s+)?points?\b",
+    re.MULTILINE,
 )
 
 # (b) the mechanism-budget drivers' line (`tt`/27C/1.8V only, ...).
@@ -1033,6 +1028,34 @@ RECORD_CORNER_TRIPLE_RE = re.compile(
     r"`?(?P<process>tt|ss|ff|sf|fs)`?\s*/\s*(?P<temp>-?\d+(?:\.\d+)?)\s*C\s*/\s*"
     r"(?P<supply>\d+(?:\.\d+)?)\s*V",
     re.I,
+)
+
+# (d) Liberty corner IDs in the macro results tables of digital timing records.
+# Limit the scan to these columns so that controls and declared gaps are excluded.
+RECORD_LIBERTY_TABLE_RE = re.compile(
+    r"^\| Macro \| (?:Corner|(?:SDF )?Liberty corner) \|[^\n]*\n"
+    r"(?P<rows>(?:\|[^\n]*(?:\n|$))+)",
+    re.MULTILINE,
+)
+LIBERTY_CORNER_ID_RE = re.compile(
+    r"(?P<process>tt|ss|ff|sf|fs)_(?P<temp>n?\d+)C_(?P<supply>\d+v\d+)"
+)
+
+# The top-plate runner's header lists requested IDs, including incomplete runs.
+# Only the numeric rows in its per-corner summary are completed measurements.
+TOP_PLATE_TABLE_RE = re.compile(
+    r"^\| corner \| C_u \(fF\) \| C_par mean \(fF\) \|[^\n]*\n"
+    r"(?P<rows>(?:\|[^\n]*(?:\n|$))+)",
+    re.MULTILINE,
+)
+SAMPLING_MATRIX_RE = re.compile(
+    r"^- \*\*(?:Corner matrix run|Corner/point matrix)\*\*: (?P<body>[^\n]*)",
+    re.MULTILINE,
+)
+SAMPLING_TABLE_RE = re.compile(
+    r"^(?P<header>\| Point \| (?:Code \| )?Corner \| VINP \| VINN \|[^\n]*)\n"
+    r"(?P<rows>(?:\|[^\n]*(?:\n|$))+)",
+    re.MULTILINE,
 )
 
 # What the census renders when every cited record declares the full grid --
@@ -1054,10 +1077,12 @@ CORNER_GRID_CENSUS_RE = re.compile(
     r"of the \*\*(?P<pairs>\d+)\*\* \(spec row, `sim/` record\) citation pairs "
     r"in Section 4's table, \*\*(?P<full>\d+)\*\* name a record that declares "
     r"the full \*\*(?P<points>\d+)\*\*-point grid, \*\*(?P<subset>\d+)\*\* name "
-    r"one that declares a smaller PVT point set, and \*\*(?P<unstated>\d+)\*\* "
+    r"one whose declared points omit at least one grid point, and \*\*(?P<unstated>\d+)\*\* "
     r"name one that declares no PVT point set of its own: (?P<records>"
     + re.escape(CORNER_GRID_NONE)
-    + r"|(?:" + _CORNER_GRID_ENTRY + r"(?:, )?)+)\."
+    + r"|(?:"
+    + _CORNER_GRID_ENTRY
+    + r"(?:, )?)+)\."
 )
 
 # One record inside that sentence's exception clause: the record it names and
@@ -1854,9 +1879,124 @@ def spec_table_rows(text: str) -> list[tuple[int, str]]:
     return rows
 
 
+PEX_LAYOUT_SOURCE_RE = re.compile(
+    r"^- layout source:[ \t]*`(?P<path>layout/(?P<block>[A-Za-z0-9._-]+)/reports/"
+    r"(?P<stamp>" + STAMP + r")/[A-Za-z0-9._-]+\.gds)`",
+    re.MULTILINE,
+)
+
+
+def _drc_names_gds(source: str) -> bool:
+    """Does the DRC report beside this GDS identify it as the checked layout?"""
+    gds = REPO_ROOT / source
+    drc = _load_json(gds.with_name("drc.json"))
+    recorded = drc.get("file") if drc else None
+    if isinstance(recorded, dict):
+        return recorded.get("scope") == "repo" and recorded.get("path") == source
+    if not isinstance(recorded, str):
+        return False
+    if Path(recorded).is_absolute():
+        # The CDAC report includes the build machine's checkout prefix.
+        return recorded.endswith("/" + source)
+    return recorded in (gds.name, source)
+
+
+def _pex_source_stamp(block: str, stamp: str) -> str | None:
+    """Return the source GDS stamp for a layout PEX report, or None."""
+    report_dir = REPO_ROOT / "layout" / block / "reports" / stamp
+    if (report_dir / "drc.json").is_file():
+        return None
+    record = report_dir / "record.md"
+    if not record.is_file():
+        return None
+    match = PEX_LAYOUT_SOURCE_RE.search(record.read_text())
+    if match is None or match.group("block") != block:
+        return None
+    source = match.group("path")
+    if not (REPO_ROOT / source).is_file() or not _drc_names_gds(source):
+        return None
+
+    # A comparator run measures zero input and a separate gain calibration.
+    responses = {
+        name
+        for name in ("pex.json", "pex_zero.json", "pex_cal.json")
+        if (report_dir / name).is_file()
+    }
+    if responses not in ({"pex.json"}, {"pex_zero.json", "pex_cal.json"}):
+        return None
+    for name in ("extract.json", *responses):
+        envelope = _load_json(report_dir / name)
+        field = "file" if name == "extract.json" else "layout"
+        gds = envelope.get(field) if envelope else None
+        if not isinstance(gds, dict) or gds.get("path") != source:
+            return None
+    return match.group("stamp")
+
+
+RECORD_STAMP = STAMP + r"(?:-[a-z][a-z0-9-]*)?"
+RECORD_SUPERSEDES_LINE_RE = re.compile(
+    r"^\s*-\s*\*\*Supersedes\*\*:\s*(.+)$", re.MULTILINE
+)
+RECORD_SUPERSEDES_TARGET_RE = re.compile(
+    r"^(?:"
+    rf"(?P<quote>`?)(?P<bare>(?:[A-Za-z0-9._/-]*/)?{RECORD_STAMP})"
+    r"(?:\.md)?(?:#[^\s`,;)]*)?(?P=quote)"
+    r"|\[[^\]]*\]\((?P<link>[^)\s]+)\)"
+    r")(?=$|[\s,;)\u2014\u2013]|\.(?=\s|$)|-(?=-|\s))"
+)
+
+
+def _sim_supersedes_graph(block: str) -> dict[str, set[str]]:
+    records_dir = REPO_ROOT / "sim" / block / "records"
+    if not records_dir.is_dir():
+        return {}
+    graph: dict[str, set[str]] = {}
+    records = set(records_dir.glob("*.md"))
+    for path in sorted(records):
+        stamp = path.stem
+        match = RECORD_SUPERSEDES_LINE_RE.search(path.read_text(errors="replace"))
+        if match is None:
+            continue
+        target_match = RECORD_SUPERSEDES_TARGET_RE.match(match.group(1).strip())
+        if target_match is None:
+            continue
+        reference = target_match.group("link")
+        if reference is None:
+            reference = target_match.group("bare") + ".md"
+            # Bare paths can also be repository- or campaign-relative.
+            if reference.startswith("sim/"):
+                reference = "/" + reference
+            elif reference.startswith("records/"):
+                reference = "../" + reference
+        sibling = _resolve(path, reference)
+        if sibling in records and sibling != path:
+            graph.setdefault(sibling.stem, set()).add(stamp)
+    return graph
+
+
+def _terminal_superseding_stamps(stamp: str, graph: dict[str, set[str]]) -> set[str]:
+    if stamp not in graph:
+        return set()
+    visited = {stamp}
+    stack = list(graph[stamp])
+    terminals: set[str] = set()
+    while stack:
+        cur = stack.pop()
+        if cur in visited:
+            continue
+        visited.add(cur)
+        nxt = graph.get(cur)
+        if not nxt:
+            terminals.add(cur)
+        else:
+            stack.extend(nxt)
+    return terminals
+
+
 def check_spec_table_freshness(doc: Path, text: str) -> list[str]:
     """Check 3: every Section 4 verdict row cites current evidence."""
     misses = []
+    supersedes_graphs: dict[str, dict[str, set[str]]] = {}
     for line_number, row in spec_table_rows(text):
         cited_stamps: dict[tuple[str, str], set[str]] = {}
         for cite in EVIDENCE_PATH_RE.finditer(row):
@@ -1865,15 +2005,43 @@ def check_spec_table_freshness(doc: Path, text: str) -> list[str]:
         parameter = row.strip("|").split("|")[0].strip().replace("**", "")
         for (top, block), stamps in sorted(cited_stamps.items()):
             current = _pointer_stamp(top, block)
-            if current is None or current in stamps:
-                continue
-            misses.append(
-                f"{doc.name}:{line_number}: spec row \"{parameter}\" cites "
-                f"`{top}/{block}/` only at superseded record(s) "
-                f"{', '.join('`' + s + '`' for s in sorted(stamps))} -- that "
-                f"flow's current "
-                f"{POINTER_DIR_BY_TOP_LEVEL[top]}/LATEST is `{current}`"
-            )
+            latest_missed = False
+            if (
+                current is not None
+                and current not in stamps
+                and not (
+                    top == "layout"
+                    and any(_pex_source_stamp(block, s) == current for s in stamps)
+                )
+            ):
+                latest_missed = True
+                misses.append(
+                    f'{doc.name}:{line_number}: spec row "{parameter}" cites '
+                    f"`{top}/{block}/` only at superseded record(s) "
+                    f"{', '.join('`' + s + '`' for s in sorted(stamps))} -- that "
+                    f"flow's current "
+                    f"{POINTER_DIR_BY_TOP_LEVEL[top]}/LATEST is `{current}`"
+                )
+            if top == "sim":
+                if block not in supersedes_graphs:
+                    supersedes_graphs[block] = _sim_supersedes_graph(block)
+                graph = supersedes_graphs[block]
+                missing_by_terminal: dict[str, set[str]] = {}
+                for stamp in sorted(stamps):
+                    terminals = _terminal_superseding_stamps(stamp, graph)
+                    if not terminals or (terminals & stamps):
+                        continue
+                    for terminal in sorted(terminals):
+                        if latest_missed and terminal == current:
+                            continue
+                        missing_by_terminal.setdefault(terminal, set()).add(stamp)
+                for terminal, superseded in sorted(missing_by_terminal.items()):
+                    misses.append(
+                        f'{doc.name}:{line_number}: spec row "{parameter}" cites '
+                        f"`sim/{block}/` record(s) "
+                        f"{', '.join('`' + s + '`' for s in sorted(superseded))} "
+                        f"without citing superseding record `{terminal}`"
+                    )
     return misses
 
 
@@ -3261,7 +3429,12 @@ def erc_readout(block: str) -> dict | None:
             continue
         islands[net] = len(finding.get("islands") or [])
 
-    graded = ERC_GRADED_RE.search(str(report.get("file") or ""))
+    # klt 0.8.0 records `file` as `{"path": ..., "scope": ...}`; earlier
+    # releases wrote the path as a bare string.
+    named = report.get("file")
+    if isinstance(named, dict):
+        named = named.get("path")
+    graded = ERC_GRADED_RE.search(str(named or ""))
     latest = _pointer_stamp("layout", block)
     return {
         "erc_status": report.get("erc_status"),
@@ -3574,10 +3747,8 @@ def _flow_record_count(top: str, block: str) -> int:
     """How many records `<top>/<block>/` holds, in that tree's own shape.
 
     A `sim/` campaign's records are `records/<stamp>.md` files; a `layout/`
-    flow's are `reports/<stamp>/` directories. Counted rather than taken on
-    trust because it is the number that says how big an ungraded citation
-    really is: one record is a flow with nothing to be stale against, twelve
-    is a flow whose cited record nothing re-derives.
+    flow's are `reports/<stamp>/` directories. Check 18 lists the total for
+    each cited flow without a pointer, including records linked by supersession.
     """
     pointer_dir = REPO_ROOT / top / block / POINTER_DIR_BY_TOP_LEVEL[top]
     if not pointer_dir.is_dir():
@@ -3588,19 +3759,10 @@ def _flow_record_count(top: str, block: str) -> int:
 
 
 def freshness_coverage(text: str) -> dict:
-    """How much of Section 4's table check 3 actually grades.
+    """Count Section 4 row/flow pairs with and without a `LATEST` pointer.
 
-    Check 3 resolves "the current record" of a cited flow from that flow's own
-    `LATEST` pointer, and skips -- silently, and correctly, since there is
-    nothing to be stale against -- any flow that publishes none. That makes
-    the *scope* of the document's headline freshness claim a volatile fact
-    about this repository's trees rather than about the document, and nothing
-    re-derived it: a row citing a pointerless campaign reads exactly like a
-    graded one.
-
-    Counted per (row, flow) pair rather than per citation, because that is the
-    unit check 3 evaluates: a row citing three stamps of one flow is one
-    verdict about one flow, not three.
+    Multiple stamps from the same flow on one row count once. Check 3 also
+    follows explicit `Supersedes` links in sim flows independently of this census.
     """
     pairs = {
         (line_number, cite.group("top"), cite.group("block"))
@@ -3636,27 +3798,31 @@ def freshness_coverage_sentence(coverage: dict) -> str:
     )
     return (
         f"of the **{coverage['pairs']}** (spec row, evidence flow) citation "
-        f"pairs in Section 4's table, **{coverage['graded']}** name a flow "
-        "that publishes a `LATEST` pointer and are therefore freshness-checked "
-        f"by check 3; the remaining **{coverage['ungraded']}** name a flow that "
-        f"publishes none, whose current record nothing grades: {flows}."
+        f"pairs in Section 4's table, **{coverage['graded']}** cite flows whose "
+        f"`LATEST` pointer check 3 verifies. The remaining **{coverage['ungraded']}** "
+        f"cite flows without a pointer — {flows}. Check 3 also follows explicit "
+        "`Supersedes` links in `sim/` flows in either group."
     )
 
 
 def check_freshness_coverage(doc: Path, text: str) -> list[str]:
-    """Check 18: the stated coverage of check 3 over Section 4 must be the real one."""
+    """Check 18: verify Section 4's stated `LATEST`-pointer coverage."""
     collapsed, offsets = _collapse_quoted_prose(text)
     misses = []
     for stated in FRESHNESS_COVERAGE_RE.finditer(collapsed):
         where = f"{doc.name}:{_line_of(text, offsets[stated.start()])}"
         actual = freshness_coverage(text)
-        for field in ("pairs", "graded", "ungraded"):
+        for field, label in (
+            ("pairs", "pairs in total"),
+            ("graded", "pairs with a pointer"),
+            ("ungraded", "pairs without a pointer"),
+        ):
             claimed = int(stated.group(field))
             if claimed != actual[field]:
                 misses.append(
                     f"{where}: the Section 4 freshness-coverage census says "
-                    f"{field}={claimed}, but this document's live census is "
-                    f"{field}={actual[field]} -- restate it from `python3 "
+                    f"the count of {label} is {claimed}, but the live count is {actual[field]} "
+                    f"-- restate it from `python3 "
                     f"docs/chipalooza/check_proposal_citations.py --stats`"
                 )
 
@@ -3675,8 +3841,8 @@ def check_freshness_coverage(doc: Path, text: str) -> list[str]:
             misses.append(
                 f"{where}: the Section 4 freshness-coverage census "
                 f"{'lists' if stated_here else 'omits'} `{flow}` at **{count}** "
-                f"record(s) as cited-but-ungraded, which is not what this "
-                f"repository's own trees report -- restate it from `python3 "
+                f"record(s) among flows without a `LATEST` pointer -- restate "
+                f"it from `python3 "
                 f"docs/chipalooza/check_proposal_citations.py --stats`"
             )
     return misses
@@ -4931,13 +5097,34 @@ def stated_corner_grid(text: str) -> dict | None:
     }
 
 
+def _sampling_table_points(
+    record: str, table: re.Match
+) -> list[tuple[str, float, float]]:
+    """The sampling benches vary process and input, at fixed temperature and supply."""
+    header = SAMPLING_MATRIX_RE.search(record)
+    if header is None:
+        return []
+    conditions = {
+        (float(point["temp"]), float(point["supply"]))
+        for point in RECORD_CORNER_TRIPLE_RE.finditer(header["body"])
+    }
+    if len(conditions) != 1:
+        return []
+    temp, supply = conditions.pop()
+    column = _row_cells(table["header"]).index("Corner")
+    points = []
+    for row in table["rows"].splitlines():
+        cells = _row_cells(row)
+        if len(cells) > column and cells[column] in RATIFIED_PROCESS_CORNERS:
+            points.append((cells[column], temp, supply))
+    return points
+
+
 def declared_pvt_points(record: str) -> dict | None:
     """The PVT point set a `sim/` record declares for itself, or None.
 
-    Three shapes, all in use in this tree (see `RECORD_*` above). A record
-    matching none of them declares no PVT point set of its own -- which is a
-    real answer, not a parse failure: the ENOB re-analyses run no ngspice at
-    all and inherit their binding corner from the records they combine.
+    Read the record's own corner declaration or measured results.
+    A derived record may inherit its inputs' coverage and declare none itself.
     """
     matrix = RECORD_CORNER_MATRIX_RE.search(record)
     if matrix is not None:
@@ -4966,10 +5153,39 @@ def declared_pvt_points(record: str) -> dict | None:
                 )
             ]
     if not triples:
+        for table in RECORD_LIBERTY_TABLE_RE.finditer(record):
+            for row in table.group("rows").splitlines():
+                cells = _row_cells(row)
+                if len(cells) < 2:
+                    continue
+                corner = LIBERTY_CORNER_ID_RE.fullmatch(cells[1].strip("`"))
+                if corner:
+                    triples.append(
+                        (
+                            corner["process"],
+                            float(corner["temp"].replace("n", "-")),
+                            float(corner["supply"].replace("v", ".")),
+                        )
+                    )
+    sampling = SAMPLING_TABLE_RE.search(record)
+    if sampling is not None:
+        triples.extend(_sampling_table_points(record, sampling))
+
+    top_plate = TOP_PLATE_TABLE_RE.search(record)
+    if top_plate is not None:
+        for row in top_plate["rows"].splitlines():
+            cells = _row_cells(row)
+            if len(cells) >= 2 and re.fullmatch(r"\d+(?:\.\d+)?", cells[1]):
+                try:
+                    triples.append(parse_corner_id(cells[0].strip("`")))
+                except ValueError:
+                    continue
+    if not triples and top_plate is None:
         return None
-    points = sorted(set(triples))
+    points = set(triples)
     return {
         "points": len(points),
+        "coordinates": points,
         "process": tuple(sorted({point[0] for point in points})),
         "temps": tuple(sorted({point[1] for point in points})),
         "supplies": tuple(sorted({point[2] for point in points})),
@@ -5003,20 +5219,30 @@ def corner_grid_census(text: str) -> dict | None:
     }
     counts = {"full": 0, "subset": 0, "unstated": 0}
     records: dict[str, int | None] = {}
+    # DR-003 centers the one-at-a-time grid on TT, 27 °C and 1.80 V.
+    required = set(
+        oat_grid("tt", 27.0, 1.8, grid["process"], grid["temps"], grid["supplies"])
+    )
     for _line, block, stamp in pairs:
         body = _sim_record_text(block, stamp)
         declared = declared_pvt_points(body) if body is not None else None
         path = f"sim/{block}/records/{stamp}.md"
-        if declared is not None and (
-            declared["points"] == grid["points"]
-            and declared["process"] == grid["process"]
-            and declared["temps"] == grid["temps"]
-            and declared["supplies"] == grid["supplies"]
-        ):
+        if declared is None:
+            counts["unstated"] += 1
+            records[path] = None
+            continue
+        if "coordinates" in declared:
+            covers_grid = required <= declared["coordinates"]
+        else:
+            covers_grid = all(
+                declared[key] == grid[key]
+                for key in ("points", "process", "temps", "supplies")
+            )
+        if covers_grid:
             counts["full"] += 1
             continue
-        counts["subset" if declared is not None else "unstated"] += 1
-        records[path] = declared["points"] if declared is not None else None
+        counts["subset"] += 1
+        records[path] = declared["points"]
     return {
         "pairs": len(pairs),
         "points": grid["points"],
@@ -5047,8 +5273,8 @@ def corner_grid_sentence(census: dict) -> str:
         f"of the **{census['pairs']}** (spec row, `sim/` record) citation pairs "
         f"in Section 4's table, **{census['full']}** name a record that "
         f"declares the full **{census['points']}**-point grid, "
-        f"**{census['subset']}** name one that declares a smaller PVT point "
-        f"set, and **{census['unstated']}** name one that declares no PVT "
+        f"**{census['subset']}** name one whose declared points omit at least one grid point, "
+        f"and **{census['unstated']}** name one that declares no PVT "
         f"point set of its own: {records}."
     )
 
@@ -6365,9 +6591,7 @@ def main(argv: list[str]) -> int:
                 f"{census['window']} characters after the phrase, and "
                 f"{census['narration']} name none at all"
             )
-            # And the other coverage census, about check 3 rather than checks
-            # 4/5: how much of Section 4's table names a flow whose current
-            # record is resolvable at all.
+            # Check 18 counts row/flow pairs for the pointer part of check 3.
             print(
                 f"{doc.name}: "
                 f"{freshness_coverage_sentence(freshness_coverage(doc.read_text()))}"

@@ -84,19 +84,9 @@ drc_blocks_fanout "$OUT_DIR" "${BLOCKS[@]}"
 # --- 3. Floorplan, n-well partition, taps, routing -------------------------
 python3 "$SF_DIR/bin/build_layout.py" "$OUT_DIR"
 
-# --- 4. Draw the wells, taps and every wire --------------------------------
-( cd "$OUT_DIR" && "$KLT" draw --params draw.request.json --cell-name ROUTE \
-    -o route.gds --format json > draw.json )
-
-# --- 5. Place the blocks + the well/routing cell ---------------------------
-( cd "$OUT_DIR" && "$KLT" gen-compose compose.request.json --format json > compose.json )
-if [[ ! -f "$OUT_DIR/${TOP}.gds" ]]; then
-  echo "run-flow.sh: gen-compose did not write ${TOP}.gds -- see compose.json" >&2
-  cat "$OUT_DIR/compose.json" >&2
-  echo "$RECORD_ID" > "$SF_DIR/reports/LATEST"
-  exit 1
-fi
-mv "$OUT_DIR/${TOP}.gds" "$OUT_DIR/$DELIVERABLE"
+# --- 4/5. Draw the wells, taps and every wire; place the blocks + the
+# well/routing cell ------------------------------------------------------------
+draw_and_compose_route "$SF_DIR" "$TOP" "$DELIVERABLE"
 
 # --- 6. Curated-deck DRC on the composed layout: must be CLEAN -------------
 ( cd "$OUT_DIR" && "$KLT" drc "$DELIVERABLE" --deck sky130 \
@@ -106,12 +96,7 @@ mv "$OUT_DIR/${TOP}.gds" "$OUT_DIR/$DELIVERABLE"
 # Without this, "clean" above would be indistinguishable from a deck that
 # matched nothing on the well layer -- which is exactly what klt 0.3.0's
 # curated deck did (see drc/nwell_rules_fixture.json's header).
-cp "$SF_DIR/drc/nwell_rules_fixture.json" "$OUT_DIR/nwell_rules_fixture.json"
-( cd "$OUT_DIR" && "$KLT" draw --params nwell_rules_fixture.json \
-    --cell-name NWELL_RULES_FIXTURE -o nwell_rules_fixture.gds \
-    --format json > draw.fixture.json )
-( cd "$OUT_DIR" && "$KLT" drc nwell_rules_fixture.gds --deck sky130 \
-    --format json > drc.fixture.json ) || true
+run_drc_fixture "$SF_DIR/drc/nwell_rules_fixture.json" NWELL_RULES_FIXTURE drc.fixture.json
 
 # --- 8. Layout hygiene + pin labels land on drawn metal --------------------
 ( cd "$OUT_DIR" && "$KLT" precheck "$DELIVERABLE" --deck sky130 \
@@ -136,24 +121,7 @@ cp "$SF_DIR/drc/nwell_rules_fixture.json" "$OUT_DIR/nwell_rules_fixture.json"
 # be trading evidence quality for nothing.
 for kind in "" ".broken-body-tie" ".broken-device" ".broken-topology"; do
   cp "$SF_DIR/reference${kind}.spice" "$OUT_DIR/reference${kind}.spice"
-  cat > "$OUT_DIR/lvs${kind}.request.json" <<EOF
-{
-  "schema": "klt.lvs.request/1",
-  "engine": "klayout",
-  "layout": {
-    "file": "${DELIVERABLE}",
-    "deck": "sky130",
-    "top": "${TOP}"
-  },
-  "reference": {
-    "netlist": "reference${kind}.spice",
-    "top": "sampling_frontend"
-  },
-  "options": { "combine_devices": false }
-}
-EOF
-  ( cd "$OUT_DIR" && "$KLT" lvs "lvs${kind}.request.json" --format json \
-      > "lvs${kind}.json" ) || true
+  run_lvs_case "$kind" "$DELIVERABLE" "$TOP" sampling_frontend false
 done
 
 # --- 11/12. Combined human-readable report + record summary (pass/fail

@@ -8,6 +8,7 @@ committed repo artifacts."""
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import json
 import math
@@ -15,6 +16,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SIM_DIR = Path(__file__).resolve().parent.parent
 REPO = SIM_DIR.parent
@@ -22,6 +24,8 @@ sys.path.insert(0, str(SIM_DIR))
 sys.path.insert(0, str(SIM_DIR / "digital-partition"))
 
 from harness import corners as corners_mod, klt_sim  # noqa: E402
+import provenance_fixture  # noqa: E402
+from report import generate  # noqa: E402
 import digital_area as da  # noqa: E402
 import digital_char as dc  # noqa: E402
 import digital_report as dr  # noqa: E402
@@ -409,6 +413,11 @@ def klt_report(units, remote=None):
     return {"status": "pass", "corners": corners, "environment": {"remote": remote or {"job_id": "j1"}}}
 
 
+def report_job(path: Path) -> str:
+    """The job id a report on disk came from."""
+    return json.loads(path.read_text())["environment"]["remote"]["job_id"]
+
+
 def fleet_shard(job, runner="0.9.0", client="0.9.0", compat="match"):
     """One `environment.remote.fleet[]` entry, keyed as the fleet writes it.
 
@@ -578,6 +587,87 @@ class TestSubmitter(unittest.TestCase):
             with self.assertRaises(rdp.SubmitError):
                 env(12.0, ["tt_27c_1.80v"])
 
+    def _job_runner(self, calls):
+        """A runner answering each call with a passing report that carries its
+        own job id, so a test can tell which submission a report came from."""
+        def runner(argv):
+            calls.append(argv)
+            rep = klt_report({"tt_27c_1.80v": ("pass", perfect_values(), [])},
+                             remote={"job_id": f"job-{len(calls)}"})
+            return 0, json.dumps(rep), ""
+
+        return runner
+
+    def test_an_identical_probe_costs_one_fleet_job(self):
+        """The resume promise the fingerprint must leave intact: a probe
+        whose deck and request are byte-identical to a completed one is
+        served from the cache (#1212)."""
+        dut = dc.extract_dut((REPO / "design/sar_adc_top.spice").read_text())
+        calls = []
+        with tempfile.TemporaryDirectory() as td:
+            for _ in range(2):
+                _, info = rdp.make_submitter(Path(td), dut, "batch", self._job_runner(calls))(12.0, ["tt_27c_1.80v"])
+                self.assertEqual(info["job_id"], "job-1")
+        self.assertEqual(len(calls), 1)
+
+    def test_a_changed_request_resubmits_and_keeps_the_earlier_report(self):
+        """A probe directory is keyed by (frequency, corner set) only, so a
+        request edit lands beside a completed job's report. That report
+        belongs to the earlier request: it is set aside, and the new request
+        gets its own fleet job (#1212)."""
+        dut = dc.extract_dut((REPO / "design/sar_adc_top.spice").read_text())
+        calls = []
+        runner = self._job_runner(calls)
+        skew = {"capacity_wait_s": 3600.0, "runner_version_check": "warn"}
+        default = {"capacity_wait_s": 3600.0}  # `--allow-runner-skew` absent
+        with tempfile.TemporaryDirectory() as td:
+            _, info = rdp.make_submitter(Path(td), dut, "batch", runner, batch=skew)(12.0, ["tt_27c_1.80v"])
+            self.assertEqual((len(calls), info["job_id"]), (1, "job-1"))
+            for _ in range(2):
+                _, info = rdp.make_submitter(Path(td), dut, "batch", runner, batch=default)(12.0, ["tt_27c_1.80v"])
+                self.assertEqual((len(calls), info["job_id"]), (2, "job-2"))
+            probe, = Path(td).glob("f*")
+            self.assertEqual(report_job(probe / "report.json"), "job-2")
+            stale, = probe.glob("report.stale-*.json")
+            self.assertEqual(report_job(stale), "job-1")
+            self.assertNotIn("runner_version_check", json.loads((probe / "request.json").read_text())["batch"])
+
+    def test_a_changed_deck_resubmits_and_keeps_the_earlier_report(self):
+        """The same directory and request with different deck text (a
+        partition netlist or deck-generator edit between runs) must not be
+        answered with the earlier deck's report (#1212)."""
+        dut = dc.extract_dut((REPO / "design/sar_adc_top.spice").read_text())
+        calls = []
+        runner = self._job_runner(calls)
+        deck = dc.build_netlist
+        with tempfile.TemporaryDirectory() as td:
+            rdp.make_submitter(Path(td), dut, "batch", runner)(12.0, ["tt_27c_1.80v"])
+            with mock.patch.object(dc, "build_netlist", side_effect=lambda f, d: deck(f, d) + "* deck edit\n"):
+                _, info = rdp.make_submitter(Path(td), dut, "batch", runner)(12.0, ["tt_27c_1.80v"])
+            self.assertEqual((len(calls), info["job_id"]), (2, "job-2"))
+            probe, = Path(td).glob("f*")
+            self.assertEqual(report_job(probe / "report.json"), "job-2")
+            stale, = probe.glob("report.stale-*.json")
+            self.assertEqual(report_job(stale), "job-1")
+            self.assertTrue((probe / "tb.spice").read_text().endswith("* deck edit\n"))
+
+    def test_a_report_left_unstamped_is_not_trusted(self):
+        """A directory written before inputs were fingerprinted holds a
+        report nothing can vouch for: it is set aside and the probe is
+        submitted once more, then cached normally (#1212)."""
+        dut = dc.extract_dut((REPO / "design/sar_adc_top.spice").read_text())
+        calls = []
+        with tempfile.TemporaryDirectory() as td:
+            rdp.make_submitter(Path(td), dut, "batch", self._job_runner(calls))(12.0, ["tt_27c_1.80v"])
+            probe, = Path(td).glob("f*")
+            (probe / "inputs.sha256").unlink()
+            _, info = rdp.make_submitter(Path(td), dut, "batch", self._job_runner(calls))(12.0, ["tt_27c_1.80v"])
+            self.assertEqual((len(calls), info["job_id"]), (2, "job-2"))
+            stale, = probe.glob("report.stale-*.json")
+            self.assertEqual(report_job(stale), "job-1")
+            _, info = rdp.make_submitter(Path(td), dut, "batch", self._job_runner(calls))(12.0, ["tt_27c_1.80v"])
+            self.assertEqual((len(calls), info["job_id"]), (2, "job-2"))
+
 
 DEF_FIXTURE = """VERSION 5.8 ;
 DESIGN blk ;
@@ -645,6 +735,191 @@ class TestArea(unittest.TestCase):
         for macro in ("sar_sequencer", "top_glue"):
             self.assertTrue(a["sources"][macro]["def_sha256"].startswith("sha256:"))
         self.assertEqual(set(a["sources"]["composition"]["origins_um"]), {"sar_sequencer", "top_glue"})
+
+
+LAYOUT_BLOCKS = {"sar_sequencer": ("layout/sar-sequencer", "sar_sequencer.def"),
+          "top_glue": ("layout/top-glue", "top_glue.def")}
+COMPOSED_TOP = "layout/sar-adc-top"
+
+
+def routed_def(macro: str, tag: str, die_um=(10.0, 20.0)) -> str:
+    """A parseable routed DEF for `macro` whose text is distinct per `tag`."""
+    w, h = (round(v * 1000) for v in die_um)
+    return (DEF_FIXTURE.replace("DESIGN blk", f"DESIGN {macro}_{tag}")
+            .replace("( 10000 20000 )", f"( {w} {h} )"))
+
+
+def routed_artifacts(rdir: Path, macro: str, tag: str, *, stem=None, die_um=(10.0, 20.0)) -> None:
+    """A routed DEF / GDS pair for `macro` in `rdir`, named `<stem>.def` /
+    `<stem>.gds` -- the writer's default names when `stem` is not given."""
+    stem = stem or LAYOUT_BLOCKS[macro][1].removesuffix(".def")
+    rdir.mkdir(parents=True, exist_ok=True)
+    (rdir / f"{stem}.def").write_text(routed_def(macro, tag, die_um))
+    (rdir / f"{stem}.gds").write_text(f"GDS {macro} {tag}\n")
+
+
+def compose_record(repo: Path, record: str, *, glue_x=100.0, point=True) -> None:
+    """The composed top's `compose.request.json` in `reports/<record>/`,
+    placing `sar_sequencer` at the origin and `top_glue` `glue_x` um to its
+    right; `reports/LATEST` names the record unless `point` is false."""
+    top = repo / COMPOSED_TOP / "reports" / record
+    top.mkdir(parents=True)
+    (top / "compose.request.json").write_text(json.dumps({"placement": {"origins_um": {
+        "sar_sequencer": {"x": 0.0, "y": 0.0}, "top_glue": {"x": glue_x, "y": 0.0}}}}))
+    if point:
+        (repo / COMPOSED_TOP / "reports/LATEST").write_text(f"{record}\n")
+
+
+def layout_record(repo: Path, record: str, *, die_um=(10.0, 20.0), glue_x=100.0, point=True) -> None:
+    """One layout record under `repo` for every block the area tooling reads:
+    each macro's default-named routed pair under `layout/<block>/reports/
+    <record>/` and the composed top's request, with every `reports/LATEST`
+    naming the record unless `point` is false."""
+    for macro, (d, _fname) in LAYOUT_BLOCKS.items():
+        routed_artifacts(repo / d / "reports" / record, macro, record, die_um=die_um)
+        if point:
+            (repo / d / "reports/LATEST").write_text(f"{record}\n")
+    compose_record(repo, record, glue_x=glue_x, point=point)
+
+
+class TestLayoutPointers(unittest.TestCase):
+    """The area writer (`digital_area.derive`) and the freshness check
+    (`digital_report.freshness_problems`) name a layout report through one
+    macro table and one `reports/LATEST` resolver (#1255), exercised on a
+    fixture repo whose pointers move -- the committed tree's never do."""
+
+    POINTERS = ("layout/sar-sequencer", "layout/top-glue", "layout/sar-adc-top")
+
+    def setUp(self):
+        td = tempfile.TemporaryDirectory()
+        self.addCleanup(td.cleanup)
+        self.repo = Path(td.name)
+        (self.repo / "design").mkdir()
+        (self.repo / "design/sar_adc_top.spice").symlink_to(REPO / "design/sar_adc_top.spice")
+
+    def campaign(self, sources=None) -> dict:
+        """A fresh campaign for the fixture repo: the current partition-netlist
+        pin and either `sources` or the ones the writer records right now."""
+        return {"summary": {"area": {"sources": sources if sources is not None else da.derive(self.repo)["sources"]}},
+                "pins": {"digital partition netlist sha256":
+                         dr.partition_netlist_sha((REPO / "design/sar_adc_top.spice").read_text())}}
+
+    def test_the_resolver_returns_the_record_a_pointer_names(self):
+        layout_record(self.repo, "R1")
+        compose_record(self.repo, "R2", point=False)
+        self.assertEqual(da.latest_report_dir(self.repo, "layout/sar-sequencer"),
+                         self.repo / "layout/sar-sequencer/reports/R1")
+        self.assertEqual(da.compose_request_path(self.repo),
+                         self.repo / "layout/sar-adc-top/reports/R1/compose.request.json")
+        (self.repo / "layout/sar-adc-top/reports/LATEST").write_text("R2\n")
+        self.assertEqual(da.compose_request_path(self.repo),
+                         self.repo / "layout/sar-adc-top/reports/R2/compose.request.json")
+
+    def test_both_callers_name_a_report_only_through_the_one_resolver(self):
+        """Every pointer the writer and the check read -- each macro's and the
+        composition's -- is resolved by `latest_report_dir`, so the two cannot
+        be given different report rules."""
+        layout_record(self.repo, "R1")
+        camp = self.campaign()
+        real, seen = da.latest_report_dir, []
+
+        def spy(repo, layout_dir):
+            seen.append(layout_dir)
+            return real(repo, layout_dir)
+
+        with mock.patch.object(da, "latest_report_dir", spy):
+            da.derive(self.repo)
+            self.assertEqual(dr.freshness_problems(camp, self.repo), [])
+        self.assertEqual(seen, list(self.POINTERS) * 2)
+
+    def test_the_writer_records_what_each_pointer_names(self):
+        """The writer records each macro's DEF / GDS and the compose request
+        in the record its pointer names, with the hashes of those files; a
+        re-route of one macro moves only that macro's source."""
+        layout_record(self.repo, "R1")
+        layout_record(self.repo, "R2", die_um=(12.0, 20.0), point=False)
+        s = da.derive(self.repo)["sources"]
+        for macro, (d, fname) in LAYOUT_BLOCKS.items():
+            self.assertEqual(s[macro]["report"], f"{d}/reports/R1")
+            self.assertEqual(s[macro]["def"], f"{d}/reports/R1/{fname}")
+            self.assertEqual(s[macro]["gds"], f"{d}/reports/R1/{fname.replace('.def', '.gds')}")
+            for kind in ("def", "gds"):
+                self.assertEqual(s[macro][f"{kind}_sha256"], da.sha256_prefixed(self.repo / s[macro][kind]))
+        self.assertEqual(s["composition"]["compose_request"], f"{COMPOSED_TOP}/reports/R1/compose.request.json")
+        self.assertEqual(s["composition"]["compose_request_sha256"],
+                         da.sha256_prefixed(self.repo / s["composition"]["compose_request"]))
+        self.assertEqual(da.parse_def((self.repo / s["sar_sequencer"]["def"]).read_text()).design,
+                         "sar_sequencer_R1")
+        (self.repo / "layout/sar-sequencer/reports/LATEST").write_text("R2\n")
+        s2 = da.derive(self.repo)["sources"]
+        self.assertEqual(s2["sar_sequencer"]["def"], "layout/sar-sequencer/reports/R2/sar_sequencer.def")
+        self.assertEqual(da.parse_def((self.repo / s2["sar_sequencer"]["def"]).read_text()).design,
+                         "sar_sequencer_R2")
+        self.assertNotEqual(s2["sar_sequencer"]["def_sha256"], s["sar_sequencer"]["def_sha256"])
+        self.assertEqual(s2["top_glue"], s["top_glue"])
+        self.assertEqual(s2["composition"], s["composition"])
+
+    def test_a_missing_source_is_named_not_skipped(self):
+        """A pointer or a routed artifact that is not there stops the writer
+        and the check with the missing path, rather than reading as fresh."""
+        layout_record(self.repo, "R1")
+        camp = self.campaign()
+        pointer = self.repo / "layout/top-glue/reports/LATEST"
+        pointer.unlink()
+        for probe in (lambda: da.derive(self.repo), lambda: dr.freshness_problems(camp, self.repo)):
+            with self.assertRaises(FileNotFoundError) as cm:
+                probe()
+            self.assertIn("layout/top-glue/reports/LATEST", str(cm.exception))
+        pointer.write_text("GONE\n")
+        for probe in (lambda: da.derive(self.repo), lambda: dr.freshness_problems(camp, self.repo)):
+            with self.assertRaises(FileNotFoundError) as cm:
+                probe()
+            self.assertIn("layout/top-glue/reports/GONE/top_glue.def", str(cm.exception))
+
+    def test_the_check_reads_the_basename_the_campaign_recorded(self):
+        """A campaign may record its routed artifacts under basenames other
+        than the writer's defaults. The check re-hashes exactly those, in the
+        record the pointer names now; the default-named files are never
+        consulted, and a re-route that advances the pointer is read in the new
+        record under the recorded basename."""
+        layout_record(self.repo, "R1")
+        srcs = da.derive(self.repo)["sources"]
+        for macro, (d, _fname) in LAYOUT_BLOCKS.items():
+            routed_artifacts(self.repo / d / "reports/R1", macro, "as-recorded", stem=f"routed_{macro}")
+            for kind in ("def", "gds"):
+                srcs[macro][kind] = f"{srcs[macro]['report']}/routed_{macro}.{kind}"
+                srcs[macro][f"{kind}_sha256"] = da.sha256_prefixed(self.repo / srcs[macro][kind])
+        camp = self.campaign(sources=srcs)
+        self.assertEqual(dr.freshness_problems(camp, self.repo), [])
+        for macro, (d, _fname) in LAYOUT_BLOCKS.items():
+            routed_artifacts(self.repo / d / "reports/R1", macro, "re-routed-in-place")
+        self.assertEqual(dr.freshness_problems(camp, self.repo), [])
+        (self.repo / "layout/top-glue/reports/R1/routed_top_glue.gds").write_text("GDS top_glue edited\n")
+        problems = dr.freshness_problems(camp, self.repo)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("top_glue routed GDS changed since the campaign", problems[0])
+        routed_artifacts(self.repo / "layout/top-glue/reports/R2", "top_glue", "R2", stem="routed_top_glue")
+        (self.repo / "layout/top-glue/reports/LATEST").write_text("R2\n")
+        problems = dr.freshness_problems(camp, self.repo)
+        self.assertEqual(len(problems), 2, problems)
+        self.assertEqual(sorted(p.split(" changed since")[0] for p in problems),
+                         ["top_glue routed DEF", "top_glue routed GDS"])
+
+    def test_a_recomposed_top_is_reported_through_the_pointer(self):
+        layout_record(self.repo, "R1")
+        camp = self.campaign()
+        self.assertEqual(dr.freshness_problems(camp, self.repo), [])
+        compose_record(self.repo, "R2", glue_x=120.0)
+        self.assertEqual(dr.freshness_problems(camp, self.repo),
+                         [("composed placement of top_glue changed since the campaign "
+                           "({'x': 100.0, 'y': 0.0} -> {'x': 120.0, 'y': 0.0})")])
+
+    def test_a_campaign_without_a_macro_source_is_reported(self):
+        layout_record(self.repo, "R1")
+        srcs = da.derive(self.repo)["sources"]
+        del srcs["top_glue"]
+        self.assertEqual(dr.freshness_problems(self.campaign(sources=srcs), self.repo),
+                         ["campaign has no area source for top_glue"])
 
 
 def synthetic_campaign(meets=True):
@@ -839,6 +1114,124 @@ class TestRecordRendering(unittest.TestCase):
             self.assertIn(f"`{cid}`", text)
 
 
+def write_probe(probe_dir: Path, name: str, report) -> Path:
+    """One probe directory under `probe_dir` holding a minimal deck and
+    `report` as its `report.json`: an object is JSON-encoded, a `str` is
+    written verbatim (so a test can hand over a malformed report) and `None`
+    writes no report at all."""
+    d = probe_dir / name
+    d.mkdir(parents=True)
+    (d / "tb.spice").write_text("* deck\n")
+    if report is not None:
+        (d / "report.json").write_text(report if isinstance(report, str) else json.dumps(report))
+    return d
+
+
+class TestReportEngines(unittest.TestCase):
+    """The record's two engine-provenance fields (`engine (from reports)`,
+    `ngspice line`), each probe report being read once (#1211)."""
+
+    def test_committed_campaign_is_reproduced_with_one_read_per_report(self):
+        """Both stored strings come back from the committed reports, and every
+        report is read and decoded exactly once (the writer used to read each
+        one twice)."""
+        rid, stored = dr.latest_record(REPO)
+        corners = rdp.EXPERIMENT_DIR / "corners" / rid
+        reports = sorted(corners.glob("*/report.json"))
+        self.assertTrue(reports, f"no committed probe reports under {corners}")
+        read_text, reads = Path.read_text, []
+
+        def counted(self, *args, **kwargs):
+            reads.append(self.name)
+            return read_text(self, *args, **kwargs)
+
+        with mock.patch.object(Path, "read_text", counted), \
+                mock.patch.object(json, "loads", wraps=json.loads) as loads:
+            got = rdp.report_engines(corners)
+        self.assertEqual(reads, ["report.json"] * len(reports))
+        self.assertEqual(loads.call_count, len(reports))
+        self.assertEqual(got, {"engine (from reports)": stored["environment"]["engine (from reports)"],
+                               "ngspice line": stored["environment"]["ngspice line"]})
+
+    def test_repeated_and_mixed_versions_are_deduplicated_and_sorted_as_text(self):
+        with tempfile.TemporaryDirectory() as td:
+            for i, version in enumerate(("46", "46", "9", "47", "46")):
+                write_probe(Path(td), f"f{i:04.1f}MHz_p",
+                            {"environment": {"engine": "ngspice", "engine_version": version}})
+            got = rdp.report_engines(Path(td))
+        self.assertEqual(got, {"engine (from reports)": "ngspice 46, ngspice 47, ngspice 9",
+                               "ngspice line": "ngspice-46, ngspice-47, ngspice-9"})
+
+    def test_no_report_leaves_the_engine_blank_and_the_version_unknown(self):
+        with tempfile.TemporaryDirectory() as td:
+            write_probe(Path(td), "f0012.0000MHz_p", None)
+            got = rdp.report_engines(Path(td))
+        self.assertEqual(got, {"engine (from reports)": "", "ngspice line": "unknown"})
+
+    def test_missing_engine_keys_are_recorded_as_none_not_rejected(self):
+        """A report with no `environment` object, or one without the engine
+        keys, names no engine: the record says so rather than failing or
+        guessing one."""
+        with tempfile.TemporaryDirectory() as td:
+            write_probe(Path(td), "f0012.0000MHz_p", {"status": "pass"})
+            write_probe(Path(td), "f0024.0000MHz_p", {"environment": {}})
+            got = rdp.report_engines(Path(td))
+        self.assertEqual(got, {"engine (from reports)": "None None", "ngspice line": "ngspice-None"})
+
+    def test_a_malformed_report_stops_minting_before_anything_is_published(self):
+        """Corrupt JSON, or a report whose `environment` is not an object, is
+        rejected by name: a record must not describe an engine it could not
+        read. The rejection precedes the first write of `mint_record()`, so an
+        aborted mint leaves the experiment directory exactly as found
+        (`netlist-snapshots/` is append-only: an orphan could not be removed)."""
+        for label, report in (
+            ("truncated JSON", '{"status": "pass", "corners": ['),
+            ("environment is not an object", '{"environment": "ngspice 46"}'),
+            ("report is not an object", "[]"),
+        ):
+            with self.subTest(report=label), tempfile.TemporaryDirectory() as td:
+                experiment, probes = Path(td) / "experiment", Path(td) / "probes"
+                (experiment / "records").mkdir(parents=True)
+                (experiment / "records" / "LATEST").write_text("OLD.md\n")
+                write_probe(probes, "f0012.0000MHz_bad", report)
+
+                def tree():
+                    return sorted(str(p.relative_to(experiment)) for p in experiment.rglob("*"))
+
+                before = tree()
+                with mock.patch.object(rdp, "EXPERIMENT_DIR", experiment):
+                    with self.assertRaises(ValueError) as raised:
+                        rdp.mint_record({"environment": {}, "pins": {}}, "", probes)
+                self.assertIn(str(probes / "f0012.0000MHz_bad" / "report.json"), str(raised.exception))
+                self.assertEqual(tree(), before)
+
+    def test_minted_record_carries_both_fields_from_its_reports(self):
+        summ = synthetic_campaign()
+        summ["area"] = dict(da.derive(REPO))
+        camp = {
+            "summary": summ,
+            "probe_log": [{"index": 0, "f_mhz": 12.0, "corners": CORNERS,
+                           "run": {"backend": "batch", "remote": {"job_id": "j"}, "status": "pass"}}],
+            "negative_control_run": {"backend": "batch", "remote": {"job_id": "n"}, "status": "pass"},
+            "pins": {"PDK": "sky130A @ f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"},
+            "environment": {"backend": "batch"},
+        }
+        with tempfile.TemporaryDirectory() as td:
+            experiment, probes = Path(td) / "experiment", Path(td) / "probes"
+            for name, version in (("f0012.0000MHz_p", "46"), ("f0024.0000MHz_p", "46"), ("f0096.0000MHz_p", "47")):
+                write_probe(probes, name, {"environment": {"engine": "ngspice", "engine_version": version}})
+            with provenance_fixture.fake_provenance(rdp, experiment, record_id="R1"):
+                rdp.mint_record(camp, "", probes)
+            stored = json.loads((experiment / "runs" / "R1" / "campaign.json").read_text())["environment"]
+            record = (experiment / "records" / "R1.md").read_text()
+            self.assertEqual((experiment / "records" / "LATEST").read_text(), "R1.md\n")
+        expected = {"engine (from reports)": "ngspice 46, ngspice 47",
+                    "ngspice line": "ngspice-46, ngspice-47"}
+        self.assertEqual({k: stored[k] for k in expected}, expected)
+        self.assertIn("- ngspice: ngspice-46, ngspice-47\n", record)
+        self.assertIn("- engine (from reports): ngspice 46, ngspice 47\n", record)
+
+
 class TestReportAndEnvelope(unittest.TestCase):
     def make_repo(self, td: Path, meets=True):
         (td / "sim/digital-partition/records").mkdir(parents=True)
@@ -847,39 +1240,50 @@ class TestReportAndEnvelope(unittest.TestCase):
         (td / "sim/digital-partition/records/LATEST").write_text("R1.md\n")
         camp = {"summary": synthetic_campaign(meets), "pins": {"digital partition netlist sha256": "sha256:x"}}
         (td / "sim/digital-partition/runs/R1/campaign.json").write_text(json.dumps(camp))
-        return camp
+        return dr.latest_record(td)
 
     def test_no_record_states_the_gap(self):
         with tempfile.TemporaryDirectory() as td:
-            text = dr.render(Path(td))
+            selection = dr.latest_record(Path(td))
+            text = dr.render(selection)
+            with self.assertRaises(ValueError):
+                dr.build_envelope(selection, "sha256:abc")
         self.assertIn("no digital characterization record minted", text)
         self.assertIn("unmeasured", text)
 
     def test_report_distinguishes_digital_from_adc_capability(self):
         with tempfile.TemporaryDirectory() as td:
-            self.make_repo(Path(td))
-            text = dr.render(Path(td))
+            text = dr.render(self.make_repo(Path(td)))
         self.assertIn("is not the ADC's", text)
         self.assertIn("records/R1.md", text)
         self.assertIn("MET", text)
 
     def test_unmet_campaign_reports_reasons_and_refuses_envelope(self):
         with tempfile.TemporaryDirectory() as td:
-            self.make_repo(Path(td), meets=False)
-            text = dr.render(Path(td))
+            selection = self.make_repo(Path(td), meets=False)
+            text = dr.render(selection)
             self.assertIn("NOT MET", text)
             self.assertIn("unmet:", text)
             with self.assertRaises(ValueError):
-                dr.build_envelope(Path(td), "sha256:abc")
+                dr.build_envelope(selection, "sha256:abc")
 
     def test_envelope_shape_when_met(self):
         with tempfile.TemporaryDirectory() as td:
-            self.make_repo(Path(td))
-            env = dr.build_envelope(Path(td), "sha256:abc")
+            env = dr.build_envelope(self.make_repo(Path(td)), "sha256:abc")
         self.assertEqual(env["kind"], "generic")
         self.assertEqual(env["status"], "pass")
         self.assertEqual(env["source"], dr.DOC_REL)
         self.assertEqual(env["provenance"]["input"]["content_hash"], "sha256:abc")
+
+    def test_render_and_envelope_follow_the_selection_not_the_pointer(self):
+        """Neither reads `records/LATEST`: both describe the campaign they
+        were handed even after a re-mint moved the pointer (#1252)."""
+        with tempfile.TemporaryDirectory() as td:
+            selection = self.make_repo(Path(td))
+            (Path(td) / "sim/digital-partition/records/LATEST").write_text("GONE.md\n")
+            self.assertIn("records/R1.md", dr.render(selection))
+            env = dr.build_envelope(selection, "sha256:abc")
+        self.assertIn("sim/digital-partition/records/R1.md", "\n".join(env["_comment"]))
 
     def test_partition_hash_ignores_analog_only_edits(self):
         text = (REPO / "design/sar_adc_top.spice").read_text()
@@ -910,6 +1314,168 @@ class TestReportAndEnvelope(unittest.TestCase):
         stale = json.loads(json.dumps(camp))
         stale["summary"]["area"]["sources"]["composition"]["origins_um"]["top_glue"] = {"x": 0, "y": 0}
         self.assertTrue(any("composed placement" in p for p in dr.freshness_problems(stale, REPO)))
+
+
+class TestCliSelection(unittest.TestCase):
+    """`sim/report/generate.py` selects the digital campaign once per
+    invocation (#1252). An evidence re-mint can advance `records/LATEST` while
+    a report is being written; the freshness check, the rendered document and
+    the envelope must then all keep describing the campaign that was selected,
+    never a later one."""
+
+    ANALOG_DOC = "# analog characterization report (fixture)\n"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.area = dict(da.derive(REPO))
+        cls.pin = dr.partition_netlist_sha((REPO / "design/sar_adc_top.spice").read_text())
+
+    def setUp(self):
+        td = tempfile.TemporaryDirectory()
+        self.addCleanup(td.cleanup)
+        self.repo = Path(td.name)
+        self.exp = self.repo / "sim/digital-partition"
+        (self.exp / "records").mkdir(parents=True)
+        (self.exp / "runs").mkdir()
+        (self.repo / "docs").mkdir()
+        (self.repo / "signoff/evidence").mkdir(parents=True)
+        (self.repo / "design").mkdir()
+        (self.repo / "design/sar_adc_top.spice").symlink_to(REPO / "design/sar_adc_top.spice")
+        (self.repo / "layout").symlink_to(REPO / "layout", target_is_directory=True)
+        (self.repo / "docs/characterization-report.md").write_text(self.ANALOG_DOC)
+        self.report = self.repo / "docs/characterization-report-digital.md"
+        self.envelope = self.repo / "signoff/evidence/digital-characterization.generic.json"
+
+    def mint(self, rid: str, meets: bool, supersedes="(none)", pointer=True, pin=None):
+        """Commit one campaign record the way `mint_record()` does: the
+        campaign under `runs/<rid>/`, the record under `records/` and, unless
+        `pointer` is false, `records/LATEST` naming it. The campaign carries
+        the repo's current partition-netlist pin and routed-layout sources, so
+        it is fresh."""
+        camp = {"summary": {**synthetic_campaign(meets), "area": self.area},
+                "pins": {"digital partition netlist sha256": self.pin if pin is None else pin}}
+        (self.exp / "runs" / rid).mkdir()
+        (self.exp / "runs" / rid / "campaign.json").write_text(json.dumps(camp))
+        (self.exp / "records" / f"{rid}.md").write_text(
+            f"- **Record ID**: {rid}\n- **Supersedes**: {supersedes}\n")
+        if pointer:
+            (self.exp / "records/LATEST").write_text(f"{rid}.md\n")
+        return camp
+
+    def cli(self, argv, remint=None):
+        """Run the real `generate.main(argv)` against the fixture repo. The
+        analog-report stages are stubbed; they never read the digital
+        campaign. `remint()` runs once the digital document has been rendered
+        and before the envelope is built from it, standing in for a re-mint
+        that lands mid-invocation. Returns `(exit status, stdout, stderr,
+        record ids selected)`."""
+        latest, render, selected = dr.latest_record, dr.render, []
+
+        def select(repo):
+            got = latest(repo)
+            selected.append(None if got is None else got[0])
+            return got
+
+        def render_then_remint(selection):
+            text = render(selection)
+            if remint is not None:
+                remint()
+            return text
+
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.ExitStack() as stack:
+            for name, value in (("REPO_ROOT", self.repo),
+                                ("REPORT_PATH", self.repo / "docs/characterization-report.md"),
+                                ("DIGITAL_REPORT_PATH", self.report),
+                                ("DIGITAL_ENVELOPE_PATH", self.envelope)):
+                stack.enter_context(mock.patch.object(generate, name, value))
+            stack.enter_context(mock.patch.object(generate, "check_freshness", return_value=[]))
+            stack.enter_context(mock.patch.object(generate, "render_report", return_value=self.ANALOG_DOC))
+            stack.enter_context(mock.patch.object(generate.plots, "check", return_value=[]))
+            stack.enter_context(mock.patch.object(dr, "latest_record", select))
+            stack.enter_context(mock.patch.object(dr, "render", render_then_remint))
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = generate.main(argv)
+        return rc, out.getvalue(), err.getvalue(), selected
+
+    def test_a_re_mint_landing_after_selection_cannot_lend_its_met_checklist(self):
+        """A is selected with its checklist unmet; B (passing) lands once A's
+        document is rendered and before the envelope is built. No envelope
+        may name B over A's report."""
+        self.mint("A", meets=False)
+        rc, _, err, selected = self.cli(["--write-envelope"], remint=lambda: self.mint("B", meets=True))
+        self.assertEqual(rc, 1, err)
+        self.assertFalse(self.envelope.exists())
+        self.assertIn("refusing to write the digital envelope: campaign does not meet", err)
+        doc = self.report.read_text()
+        self.assertIn("records/A.md", doc)
+        self.assertIn("NOT MET", doc)
+        self.assertEqual((self.exp / "records/LATEST").read_text(), "B.md\n")
+        self.assertEqual(selected, ["A"])
+
+    def test_envelope_names_the_selected_campaign_and_hashes_its_report(self):
+        """B (passing) is selected; an unmet A lands once B's document is
+        rendered. The envelope still names B and hashes that document."""
+        self.mint("B", meets=True)
+        rc, _, err, selected = self.cli(["--write-envelope"], remint=lambda: self.mint("A", meets=False))
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(selected, ["B"])
+        self.assertEqual((self.exp / "records/LATEST").read_text(), "A.md\n")
+        doc = self.report.read_text()
+        self.assertIn("records/B.md", doc)
+        env = json.loads(self.envelope.read_text())
+        comment = "\n".join(env["_comment"])
+        self.assertIn("sim/digital-partition/records/B.md", comment)
+        self.assertNotIn("records/A.md", comment)
+        self.assertEqual(env["status"], "pass")
+        self.assertEqual(env["provenance"]["input"]["content_hash"],
+                         "sha256:" + hashlib.sha256(doc.encode()).hexdigest())
+
+    def test_no_record_states_the_gap_and_refuses_the_envelope(self):
+        rc, _, err, _ = self.cli(["--write"])
+        self.assertEqual(rc, 0, err)
+        rc, _, err, _ = self.cli(["--check"])
+        self.assertEqual(rc, 0, err)
+        self.assertIn("no digital characterization record minted", self.report.read_text())
+        rc, _, err, selected = self.cli(["--write-envelope"])
+        self.assertEqual(selected, [None])
+        self.assertEqual(rc, 1, err)
+        self.assertIn("refusing to write the digital envelope: no digital characterization record", err)
+        self.assertFalse(self.envelope.exists())
+
+    def test_superseded_selected_record_is_refused_before_anything_is_written(self):
+        self.mint("A", meets=True)
+        self.mint("B", meets=True, supersedes="A", pointer=False)
+        rc, _, err, selected = self.cli(["--write-envelope"])
+        self.assertEqual(selected, ["A"])
+        self.assertEqual(rc, 1, err)
+        self.assertIn("[digital] A.md has been superseded by B.md", err)
+        self.assertFalse(self.report.exists())
+        self.assertFalse(self.envelope.exists())
+
+    def test_a_supersession_with_whitespace_before_the_colon_is_refused_too(self):
+        """Issue #1298: the digital leg reads `Supersedes` through the same
+        lookup as the analog report and the plot gate, so a space before the
+        colon cannot keep a superseded campaign selectable."""
+        self.mint("A", meets=True)
+        self.mint("B", meets=True, supersedes="A", pointer=False)
+        (self.exp / "records" / "B.md").write_text(
+            "- **Record ID**: B\n- **Supersedes** : A\n")
+        rc, _, err, selected = self.cli(["--write-envelope"])
+        self.assertEqual(selected, ["A"])
+        self.assertEqual(rc, 1, err)
+        self.assertIn("[digital] A.md has been superseded by B.md", err)
+        self.assertFalse(self.report.exists())
+        self.assertFalse(self.envelope.exists())
+
+    def test_changed_pin_is_refused_before_anything_is_written(self):
+        self.mint("A", meets=True, pin="sha256:deadbeef")
+        rc, _, err, selected = self.cli(["--write-envelope"])
+        self.assertEqual(selected, ["A"])
+        self.assertEqual(rc, 1, err)
+        self.assertIn("[digital] digital partition netlist changed since the campaign", err)
+        self.assertFalse(self.report.exists())
+        self.assertFalse(self.envelope.exists())
 
 
 if __name__ == "__main__":

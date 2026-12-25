@@ -128,11 +128,8 @@ BOUNDARY_TOLERANCE_LSB = 1
 #: leaves room for an ss/-40C-style slow point without one stuck unit
 #: eating a shard.
 DEFAULT_TIMEOUT_S = 1200.0
-#: Serial wall-clock budget allowed per unit when sizing shards -- the same
-#: sizing rule reference-drive-budget.shard_count() documents: the fleet's
-#: whole-job ceiling kills a job and loses EVERY unit in it, so shards are
-#: sized as if their units ran serially, against the MEASURED per-unit cost
-#: rather than the per-unit kill.
+#: Serial wall-clock budget per input level. The fleet's whole-job ceiling
+#: applies to all levels in a shard, so sizing uses their serial runtime.
 SHARD_SERIAL_BUDGET_S = 600.0
 FLEET_JOB_CEILING_S = 3600.0
 FLEET_JOB_OVERHEAD_S = 120.0
@@ -196,11 +193,13 @@ def check_input_levels(levels) -> list[float]:
 def shard_count(n_units: int, *, serial_budget_s: float = SHARD_SERIAL_BUDGET_S,
                 ceiling_s: float = FLEET_JOB_CEILING_S,
                 overhead_s: float = FLEET_JOB_OVERHEAD_S) -> int:
-    """How many batch jobs (`remote.hosts`) the sweep needs so each shard
-    fits the fleet's whole-job ceiling even if its units ran SERIALLY --
-    reference-drive-budget.shard_count()'s sizing rule, unchanged."""
-    per_shard = max(1, int((ceiling_s - overhead_s) // serial_budget_s))
-    return max(1, -(-n_units // per_shard))
+    """Size the batch request using the input sweep's per-level runtime budget."""
+    return klt_sim.shard_count(
+        n_units,
+        serial_budget_s=serial_budget_s,
+        ceiling_s=ceiling_s,
+        overhead_s=overhead_s,
+    )
 
 
 # --------------------------------------------------------------------------
@@ -335,15 +334,8 @@ def read_report(report: dict) -> tuple[dict[float, SweepUnit], dict]:
     Raises on an error envelope, a report with no `corners[]`, a corner
     that echoes no `vin_frac` param (an older worker image dropping the
     field must not be read as a result), or two corners at one level."""
-    if not isinstance(report, dict):
-        raise ValueError("klt sim report is not a JSON object")
-    if "error" in report and "corners" not in report:
-        raise ValueError(f"klt sim error envelope: {json.dumps(report['error'])}")
-    corners = report.get("corners")
-    if not isinstance(corners, list):
-        raise ValueError("klt sim report has no corners[] list")
     out: dict[float, SweepUnit] = {}
-    for c in corners:
+    for c in klt_sim.report_corners(report):
         params = c.get("params") or {}
         if INPUT_SWEEP_PARAM not in params:
             raise ValueError(
@@ -357,16 +349,8 @@ def read_report(report: dict) -> tuple[dict[float, SweepUnit], dict]:
         out[frac] = SweepUnit(
             fraction=frac,
             status=str(c.get("status")),
-            values={
-                m["name"]: m.get("value")
-                for m in (c.get("measurements") or [])
-                if isinstance(m, dict) and "name" in m
-            },
-            errors=[
-                str(d.get("code"))
-                for d in (c.get("diagnostics") or [])
-                if isinstance(d, dict) and d.get("severity") == "error"
-            ],
+            values=klt_sim.corner_measurements(c),
+            errors=klt_sim.corner_error_codes(c),
         )
     # Both batch report shapes (single-job and sharded `remote.fleet[]`) are
     # read by `harness.klt_sim.run_info()` -- the shared reader every batch
@@ -618,6 +602,7 @@ def write_record(rows: dict[float, dict], info: dict, req: dict, tag_dir: Path,
             "boundary at a level the converter's behaviour was never "
             "observed at.",
         ]
+    env = klt_sim.executing_environment(prov, info)
     lines += [
         "",
         "**This is an informational measurement of the unmodified schematic, "
@@ -645,10 +630,8 @@ def write_record(rows: dict[float, dict], info: dict, req: dict, tag_dir: Path,
         f"status `{info.get('status')}`, backend `{info.get('backend')}`, "
         f"resolved backend `{info.get('resolved_backend')}`, sharded into "
         f"{len(info.get('jobs') or [])} batch job(s) (`remote.hosts`).",
-        f"- Executing PDK `{info.get('worker_pdk')}`, executing simulator "
-        f"`{info.get('worker_ngspice')}` -- reported only because every shard "
-        f"agrees (seen: {info.get('worker_pdks_seen')}, "
-        f"{info.get('worker_ngspice_seen')}).",
+        f"- PDKs reported by shards: {info.get('worker_pdks_seen') or []}. "
+        f"Simulator versions reported: {info.get('worker_ngspice_seen') or []}.",
         f"- `corners.params` support on the worker image: "
         f"`{info.get('request_feature_status')}`. This reader additionally "
         f"refuses any corner that does not echo back its own "
@@ -657,30 +640,15 @@ def write_record(rows: dict[float, dict], info: dict, req: dict, tag_dir: Path,
         f"`corners/{prov.record_id}/tb.spice`, report "
         f"`corners/{prov.record_id}/report.json`",
         "",
-        "| batch job | state | exit | instance | elapsed (s) | runner klt |",
-        "|---|---|---|---|---|---|",
-        *[
-            f"| `{j['job_id']}` | `{j['state']}` | `{j['exit_code']}` | "
-            f"`{j['instance_type']}` | {j['elapsed_seconds']} | "
-            f"`{j['runner_klt_version']}` |"
-            for j in (info.get("jobs") or [])
-        ],
+        *klt_sim.shard_jobs_table(info),
         "",
-        "**Uncontrolled difference.** The Environment block below names the "
-        "PDK and ngspice resolved on the SUBMITTING host; the numbers above "
-        "were produced by the executing worker named in this section. Where "
-        "those differ, no comparison with a locally run record is controlled "
-        "for PDK or simulator version.",
+        "**Uncontrolled difference.** " + env["note"],
         "",
     ]
     klt_version = klt_sim.client_version()
-    worker_pdk = info.get("worker_pdk")
-    worker_ng = info.get("worker_ngspice")
-    pdk_line = (f"sky130A @ {worker_pdk.split()[-1]}" if worker_pdk else prov.pdk_line)
-    ng_line = (worker_ng.split()[0] if worker_ng else prov.ng_version)
     lines += evidence.environment_block(
-        pdk_line,
-        ng_line,
+        env["pdk"],
+        env["ngspice"],
         prov.netlist_sha,
         {
             "klt": klt_version,
@@ -689,10 +657,7 @@ def write_record(rows: dict[float, dict], info: dict, req: dict, tag_dir: Path,
             "testbench fragment sha256": f"`{evidence.sha256_file(tb.SWEEP_FRAGMENT_PATH)}`",
             "DUT netlist sha256 above": "the assembled circuit body, not design/sar_adc_top.spice alone",
             "design/sar_adc_top.spice sha256": f"`{evidence.sha256_file(DUT_NETLIST)}`",
-            "PDK / ngspice above": (
-                "as reported by the executing worker" if worker_pdk and worker_ng
-                else "submitting host (the worker reported none)"),
-            "submitting host PDK / ngspice": f"{prov.pdk_line} / {prov.ng_version}",
+            **env["attribution_extra"],
         },
     )
     lines += [""]

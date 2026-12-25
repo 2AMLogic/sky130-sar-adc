@@ -19,6 +19,7 @@ import io
 import json
 import sys
 import tempfile
+import types
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -152,6 +153,41 @@ class TestSubmitArgv(unittest.TestCase):
         argv = klt_sim.submit_argv(Path("/w/r.json"), Path("/w/out"), "batch",
                                    capacity_wait_s=3600.0)
         self.assertEqual(argv[argv.index("--wait-for-capacity") + 1], "3600")
+
+
+class TestWriteInputs(unittest.TestCase):
+    """The cache fence in front of `submit()`'s by-path reuse (issue #1212):
+    a report written beside DIFFERENT inputs is set aside, never deleted.
+    The archive is named after the fingerprint those inputs carried, so a
+    campaign that revisits an input meets the same name again -- and
+    `Path.rename` replaces an existing destination on POSIX, which silently
+    swapped the report archived first for the newer one (issue #1215)."""
+
+    @staticmethod
+    def _job_id(report: Path) -> str:
+        return json.loads(report.read_text())["job_id"]
+
+    def test_a_revisited_fingerprint_never_replaces_an_earlier_archive(self):
+        """Decks A, B, A, B in one directory, a completed job's report
+        written after each: four jobs were run, and four reports remain."""
+        with tempfile.TemporaryDirectory() as td:
+            wd = Path(td)
+            fp, stale = {}, []
+            for job, deck in enumerate("ABAB", start=1):
+                stale.append(klt_sim.write_inputs(wd, {"tb.spice": deck, "request.json": "{}"}))
+                fp[deck] = (wd / "inputs.sha256").read_text().strip()
+                (wd / "report.json").write_text(json.dumps({"job_id": f"job-{job}"}))
+            self.assertEqual(stale, [False, True, True, True])
+            # the active report is the last job's
+            self.assertEqual(self._job_id(wd / "report.json"), "job-4")
+            # the FIRST archive under a fingerprint keeps the name every
+            # reader of this directory already knows (#1212's tests, the README)
+            self.assertEqual(self._job_id(wd / f"report.stale-{fp['A'][:12]}.json"), "job-1")
+            self.assertEqual(self._job_id(wd / f"report.stale-{fp['B'][:12]}.json"), "job-2")
+            # the second A report went beside it instead of over it
+            archives = sorted(wd.glob("report.stale-*.json"))
+            self.assertEqual(sorted(self._job_id(p) for p in archives),
+                             ["job-1", "job-2", "job-3"])
 
 
 class TestSubmit(unittest.TestCase):
@@ -518,6 +554,14 @@ class TestRunInfo(unittest.TestCase):
         info = self._info({"fleet": [self._shard("a"), self._shard("b", ng="ngspice-46")]})
         self.assertIsNone(info["worker_ngspice"])
 
+    def test_a_lost_shard_prevents_consensus_and_preserves_reported_values(self):
+        info = self._info({"fleet": [self._shard("a"), None]})
+        self.assertIsNone(info["worker_pdk"])
+        self.assertIsNone(info["worker_ngspice"])
+        self.assertEqual(info["worker_pdks_seen"], ["sky130A @ f6eeac7"])
+        self.assertEqual(info["worker_ngspice_seen"], ["ngspice-47"])
+        self.assertEqual([j["job_id"] for j in info["jobs"]], ["a"])
+
     def test_every_shards_version_skew_facts_reach_jobs(self):
         """Issue #888: `runner_compatibility` / `client_klt_version` are
         PER-SHARD and absent from `environment.remote` on a sharded run, so a
@@ -623,6 +667,229 @@ class TestRunInfo(unittest.TestCase):
         self.assertIsNone(info["worker_ngspice_binary_sha256_reason"])
 
 
+class TestExecutingEnvironment(unittest.TestCase):
+    """Issue #1094: ONE worker-vs-submitting-host resolution for every batch
+    driver, so a record's Environment block and the prose beside it are
+    rendered from the same dict and cannot disagree.
+
+    `prov` is the submitting host's own provenance; the helper reads
+    `pdk_line` and `ng_version` off it and nothing else, so a stand-in
+    object stands in for the PDK here.
+    """
+
+    HOST = ("sky130A @ f6eeac7", "ngspice-47")
+
+    @staticmethod
+    def _prov(*host) -> object:
+        return types.SimpleNamespace(pdk_line=host[0], ng_version=host[1])
+
+    @staticmethod
+    def _info(pdk="sky130A @ deadbeef", ng="ngspice-47", runner="klt 9.9.9") -> dict:
+        jobs = [{"job_id": "job-42", "runner_klt_version": runner}] if runner else []
+        return {"worker_pdk": pdk, "worker_ngspice": ng, "jobs": jobs}
+
+    def _env(self, info, *host) -> dict:
+        return klt_sim.executing_environment(self._prov(*(host or self.HOST)), info)
+
+    def test_a_run_that_reported_itself_is_named_verbatim(self):
+        env = self._env(self._info())
+        self.assertTrue(env["known"])
+        self.assertEqual(env["pdk"], "sky130A @ deadbeef")
+        self.assertEqual(env["ngspice"], "ngspice-47")
+        self.assertEqual(env["runner_klt"], "klt 9.9.9")
+        self.assertEqual(env["attribution_extra"], {
+            "PDK / ngspice above": "as run by the executing worker",
+            "submitting host PDK / ngspice": "sky130A @ f6eeac7 / ngspice-47",
+        })
+        self.assertFalse(env["matches_host"], "deadbeef is not the host's commit")
+
+    def test_a_worker_stamp_that_names_no_variant_is_not_re_prefixed(self):
+        """`run_info()` already formats `"{variant} @ {sha}"`. Six private
+        copies re-split that and re-hardcoded `"sky130A @ ..."`, naming a
+        variant the worker never reported."""
+        env = self._env(self._info(pdk="other_pdks deadbeef"))
+        self.assertEqual(env["pdk"], "other_pdks deadbeef")
+        self.assertEqual(env["ngspice"], "ngspice-47", "the token, not re-split")
+
+    def test_a_run_that_reported_no_runner_version_reports_none(self):
+        env = self._env(self._info(runner=None))
+        self.assertIsNone(env["runner_klt"])
+
+    def test_several_runs_that_agree_are_one_known_environment(self):
+        """One request per variant: every run's worker must report the same
+        pair before the campaign's numbers are attributed to a known one."""
+        env = self._env([self._info(), self._info(runner=None), self._info()])
+        self.assertTrue(env["known"])
+        self.assertEqual(env["pdk"], "sky130A @ deadbeef")
+        self.assertEqual(env["runner_klt"], "klt 9.9.9",
+                         "the first runner version any run reported")
+        env = self._env(self._info() for _ in range(2))
+        self.assertTrue(env["known"], "any iterable of run-info dicts")
+
+    def test_one_disagreeing_run_makes_the_whole_campaign_unknown(self):
+        for disagreeing in (self._info(pdk="sky130A @ caffee"),
+                           self._info(ng="ngspice-46")):
+            with self.subTest(run=disagreeing):
+                env = self._env([self._info(), disagreeing])
+                self.assertFalse(env["known"])
+                self.assertEqual(env["pdk"], self.HOST[0])
+                self.assertEqual(env["ngspice"], self.HOST[1])
+
+    def test_a_run_that_is_not_a_run_info_dict_reports_nothing(self):
+        """A missing entry is a run that reported nothing, not a run to skip:
+        skipping it would let the remaining runs stand for the campaign."""
+        env = self._env([self._info(), None])
+        self.assertFalse(env["known"])
+        self.assertEqual(env["pdk"], self.HOST[0])
+
+    def test_a_half_known_run_falls_back_on_both_lines(self):
+        """The defect two private copies carried: they filled the PDK line
+        from the worker and the ngspice line from the submitting host, then
+        labelled the PAIR by whether both were present."""
+        for half in (self._info(ng=None), self._info(pdk=None)):
+            with self.subTest(run=half):
+                env = self._env(half)
+                self.assertFalse(env["known"])
+                self.assertEqual(env["pdk"], self.HOST[0],
+                                 "the worker's PDK is not stamped alone")
+                self.assertEqual(env["ngspice"], self.HOST[1])
+                self.assertEqual(
+                    env["attribution_extra"]["PDK / ngspice above"],
+                    "submitting host (worker environment unknown)")
+                self.assertIn("The worker reports do not establish a single PDK and simulator pair",
+                              env["note"])
+
+    def test_no_run_info_falls_back_to_the_submitting_host(self):
+        for info in (None, {}, []):
+            with self.subTest(info=info):
+                env = self._env(info)
+                self.assertFalse(env["known"])
+                self.assertEqual(env["pdk"], self.HOST[0])
+                self.assertEqual(env["ngspice"], self.HOST[1])
+                self.assertIsNone(env["runner_klt"])
+                self.assertFalse(env["matches_host"])
+
+    def test_an_empty_report_is_not_a_report(self):
+        for blank in (None, ""):
+            with self.subTest(blank=blank):
+                env = self._env(self._info(pdk=blank, ng=blank))
+                self.assertFalse(env["known"])
+                self.assertEqual(env["attribution_extra"]["PDK / ngspice above"],
+                                 "submitting host (worker environment unknown)")
+
+    def test_matches_host_compares_the_pdk_commit_and_the_whole_version(self):
+        def matches(*host, pdk="sky130A @ deadbeef", ng="ngspice-47") -> bool:
+            return self._env(self._info(pdk=pdk, ng=ng), *host)["matches_host"]
+
+        same = ("sky130A @ deadbeef", "ngspice-47")
+        self.assertTrue(matches(*same))
+        self.assertTrue(matches(" sky130A @  deadbeef ", " ngspice-47 \n"),
+                        "surrounding whitespace is not a difference")
+        self.assertTrue(matches(*same, pdk="open_pdks deadbeef"),
+                        "the stamp `run_info()` emits when no variant is named")
+        self.assertFalse(matches("sky130A @ cafe", "ngspice-47"))
+        self.assertFalse(matches("sky130A @ deadbeef", "ngspice-46"))
+        self.assertFalse(matches("sky130A @ deadbeef", "ngspice-47 (custom build)"),
+                         "a version is compared whole, not by its last token")
+        self.assertFalse(
+            matches("sky130A @ deadbeef (unverified -- no SOURCES file or volare layout)",
+                    "ngspice-47"),
+            "an unverifiable host install never equals a worker's commit")
+
+    def test_an_unknown_worker_never_counts_as_a_match(self):
+        for half in (self._info(ng=None), self._info(pdk=None)):
+            with self.subTest(run=half):
+                self.assertFalse(self._env(half, "sky130A @ deadbeef", "ngspice-47")
+                                 ["matches_host"])
+
+    def test_pdk_commit_token(self):
+        for text, token in (
+            ("sky130A @ deadbeef", "deadbeef"),
+            ("open_pdks deadbeef", "deadbeef"),
+            (" sky130A @  deadbeef ", "deadbeef"),
+            ("sky130A @ deadbeef (unverified -- no SOURCES file or volare layout)",
+             "layout)"),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(klt_sim.pdk_commit_token(text), token)
+
+    def test_the_note_says_what_the_block_label_says(self):
+        env = self._env(self._info(pdk="sky130A @ f6eeac7"))
+        self.assertIn("names the PDK and ngspice of the EXECUTING worker", env["note"])
+        self.assertIn("They are the same for this run.", env["note"])
+        self.assertNotIn("differ", env["note"].lower())
+        self.assertEqual(env["attribution_extra"]["PDK / ngspice above"],
+                         "as run by the executing worker")
+
+        env = self._env(self._info())
+        self.assertIn("**They differ for this run**", env["note"])
+        self.assertNotIn("same for this run", env["note"])
+        self.assertEqual(env["attribution_extra"]["PDK / ngspice above"],
+                         "as run by the executing worker")
+
+        env = self._env(None)
+        self.assertIn("The worker reports do not establish a single PDK and simulator pair", env["note"])
+        self.assertIn("names the SUBMITTING host's PDK and ngspice", env["note"])
+        self.assertNotIn("differ", env["note"].lower())
+        self.assertTrue(env["attribution_extra"]["PDK / ngspice above"]
+                        .startswith("submitting host"))
+
+
+class TestCornerReportHelpers(unittest.TestCase):
+    def test_corners_list_is_authoritative_even_with_an_error(self):
+        for corners in ([], [{"process": "tt"}, {"process": "ss"}]):
+            with self.subTest(corners=corners):
+                report = {"corners": corners, "error": {"code": "partial"}}
+                self.assertEqual(klt_sim.report_corners(report), corners)
+
+    def test_rejects_non_object_and_missing_or_non_list_corners(self):
+        with self.assertRaisesRegex(ValueError, "not a JSON object"):
+            klt_sim.report_corners([])
+        for report in ({}, {"corners": None}, {"corners": {}}):
+            with self.subTest(report=report):
+                with self.assertRaisesRegex(ValueError, r"no corners\[\] list"):
+                    klt_sim.report_corners(report)
+
+    def test_error_envelope_includes_json_payload(self):
+        with self.assertRaises(ValueError) as caught:
+            klt_sim.report_corners({"error": {"code": "batch_no_capacity", "retry": True}})
+        self.assertEqual(str(caught.exception),
+                         'klt sim error envelope: {"code": "batch_no_capacity", "retry": true}')
+
+    def test_measurements_keep_last_named_value_and_missing_values(self):
+        corner = {"measurements": [
+            None, {"value": 9}, {"name": "a", "value": 2.0}, {"name": "missing"},
+            {"name": "a", "value": 0.0},
+        ]}
+        self.assertEqual(klt_sim.corner_measurements(corner), {"a": 0.0, "missing": None})
+        self.assertEqual(klt_sim.corner_measurements({}), {})
+
+    def test_error_codes_keep_order_and_only_error_severity(self):
+        corner = {"diagnostics": [
+            None, {"severity": "warning", "code": "limit"},
+            {"severity": "error", "code": 42}, {"severity": "error", "code": "measurement"},
+        ]}
+        self.assertEqual(klt_sim.corner_error_codes(corner), ["42", "measurement"])
+        self.assertEqual(klt_sim.corner_error_codes({}), [])
+
+
+class TestShardJobsTable(unittest.TestCase):
+    def test_header_and_ordered_job_rows(self):
+        header = ["| batch job | state | exit | instance | elapsed (s) | runner klt |",
+                  "|---|---|---|---|---|---|"]
+        self.assertEqual(klt_sim.shard_jobs_table({}), header)
+        jobs = [
+            {"job_id": "b", "state": "done", "exit_code": 0, "instance_type": "c7i",
+             "elapsed_seconds": 12.5, "runner_klt_version": "1.0"},
+            {"job_id": "a", "state": "lost", "exit_code": None, "instance_type": None,
+             "elapsed_seconds": None, "runner_klt_version": None},
+        ]
+        self.assertEqual(klt_sim.shard_jobs_table({"jobs": jobs}), header + [
+            "| `b` | `done` | `0` | `c7i` | 12.5 | `1.0` |",
+            "| `a` | `lost` | `None` | `None` | None | `None` |",
+        ])
+
+
 class TestMeasurementsByCorner(unittest.TestCase):
     """Issue #904: the per-corner transcription is ONE harness function.
 
@@ -654,6 +921,23 @@ class TestMeasurementsByCorner(unittest.TestCase):
             self._report(supply_v={"vdig": 3.3}), "vdig")
         self.assertEqual(list(out), ["tt_27c_3.30v"])
 
+    def test_a_params_axis_point_is_keyed_on_its_swept_parameter(self):
+        """Issue #1213: a `corners.params` request reports the swept point
+        under `params` with an empty `supply_v`, and keys the same way."""
+        out, _info = klt_sim.measurements_by_corner(
+            self._report(supply_v={}, params={"vsup": 1.62}), "vsup")
+        self.assertEqual(out, {"tt_27c_1.62v": {"step.ctop": 1.5}})
+
+    def test_supply_v_wins_when_a_corner_reports_both(self):
+        out, _info = klt_sim.measurements_by_corner(
+            self._report(supply_v={"vsup": 1.8}, params={"vsup": 1.62}), "vsup")
+        self.assertEqual(list(out), ["tt_27c_1.80v"])
+
+    def test_a_point_on_neither_axis_is_refused_by_name(self):
+        with self.assertRaisesRegex(ValueError, r"neither.*vsup"):
+            klt_sim.measurements_by_corner(
+                self._report(supply_v={}, params={"vdd": 1.8}), "vsup")
+
     def test_an_error_envelope_is_refused_not_read_as_zero_corners(self):
         with self.assertRaises(ValueError):
             klt_sim.measurements_by_corner({"error": {"code": "batch_no_capacity"}}, "vsup")
@@ -663,6 +947,12 @@ class TestMeasurementsByCorner(unittest.TestCase):
             out, _info = klt_sim.measurements_by_corner(
                 self._report(status=status), "vsup")
             self.assertEqual(out["tt_27c_1.80v"], {"step.ctop": None}, status)
+
+    def test_missing_or_non_list_corners_is_refused(self):
+        for report in ({"status": "pass"}, {"corners": {}}):
+            with self.subTest(report=report):
+                with self.assertRaisesRegex(ValueError, r"no corners\[\] list"):
+                    klt_sim.measurements_by_corner(report, "vsup")
 
     def test_an_envelope_beside_corners_is_still_readable(self):
         report = self._report()
@@ -759,6 +1049,34 @@ class TestSavedVectors(unittest.TestCase):
         self.assertEqual(klt_sim.saved_vectors([]), [])
 
 
+class TestShardCount(unittest.TestCase):
+    def test_exact_fit_and_partial_job(self):
+        for units, jobs in ((0, 1), (2, 1), (3, 2)):
+            with self.subTest(units=units):
+                self.assertEqual(
+                    klt_sim.shard_count(
+                        units, serial_budget_s=1000, ceiling_s=2100, overhead_s=100
+                    ),
+                    jobs,
+                )
+
+        # One more second of overhead leaves room for only one unit per job.
+        self.assertEqual(
+            klt_sim.shard_count(
+                3, serial_budget_s=1000, ceiling_s=2100, overhead_s=101
+            ),
+            3,
+        )
+
+    def test_one_unit_per_job_when_the_unit_exceeds_the_budget(self):
+        self.assertEqual(
+            klt_sim.shard_count(
+                3, serial_budget_s=2000, ceiling_s=2100, overhead_s=120
+            ),
+            3,
+        )
+
+
 class TestOatCorners(unittest.TestCase):
     """Issue #1052: the OAT `corners`/`exclude` expansion is ONE harness
     function. The four consolidated campaigns keep pinning their full
@@ -806,6 +1124,30 @@ class TestOatCorners(unittest.TestCase):
     def test_an_unparseable_corner_id_is_refused(self):
         with self.assertRaises(ValueError):
             klt_sim.oat_corners(["not-a-corner-id"], "vsup")
+
+    def test_a_params_axis_names_the_swept_point_on_params(self):
+        """A deck whose supply is a `.param` (the comparator noise body's
+        `vdd_val`, issue #1213) is swept through `corners.params`: `klt sim`
+        rejects a `.param` name given as a `supply_v` key, and altering only
+        the source would leave every other reader of the parameter at
+        nominal."""
+        corners, exclude = klt_sim.oat_corners(
+            ["tt_27c_1.80v", "tt_125c_1.80v", "ss_27c_1.80v"], "vdd_val",
+            axis="params")
+        self.assertEqual(corners, {
+            "process": ["ss", "tt"],
+            "params": {"vdd_val": [1.8]},
+            "temperature_c": [27.0, 125.0],
+        })
+        self.assertEqual(exclude, [
+            {"process": "ss", "temperature_c": 125.0, "params": {"vdd_val": 1.8}},
+        ])
+
+    def test_any_axis_but_the_two_klt_accepts_is_refused(self):
+        for axis in ("nominal_v", "options", None):
+            with self.subTest(axis=axis):
+                with self.assertRaises(ValueError):
+                    klt_sim.oat_corners(["tt_27c_1.80v"], "vsup", axis=axis)
 
 
 class TestBuildOatRequest(unittest.TestCase):
@@ -860,6 +1202,36 @@ class TestBuildOatRequest(unittest.TestCase):
         self.assertEqual(list(req), ["netlist", "engine", "models", "corners",
                                      "analysis", "measurements", "options",
                                      "batch"])
+
+    def test_supply_axis_params_moves_the_swept_point_onto_params(self):
+        """Issue #1213: a campaign whose deck reads its supply through a
+        `.param` gets the same OAT grid with the swept point spelled under
+        `corners.params`, and nothing else about the request changes."""
+        req = klt_sim.build_oat_request(
+            "tb.spice", ["tt_27c_1.80v", "tt_27c_1.62v", "ss_27c_1.80v"],
+            "vdd_val", analysis_steps=self.STEPS, supply_axis="params")
+        self.assertEqual(req, {
+            "netlist": "tb.spice",
+            "engine": "ngspice",
+            "models": {"pdk": "sky130A",
+                       "lib": "libs.tech/combined/sky130.lib.spice"},
+            "corners": {"process": ["ss", "tt"],
+                        "params": {"vdd_val": [1.62, 1.8]},
+                        "temperature_c": [27.0]},
+            "analysis_steps": self.STEPS,
+            "options": {"timeout_s": 900.0, "keep_artifacts": True},
+            "exclude": [{"process": "ss", "temperature_c": 27.0,
+                         "params": {"vdd_val": 1.62}}],
+        })
+
+    def test_supply_axis_defaults_to_supply_v_and_refuses_any_other(self):
+        req = klt_sim.build_oat_request(
+            "tb.spice", ["tt_27c_1.80v"], "vsup", analysis_steps=self.STEPS)
+        self.assertEqual(list(req["corners"]), ["process", "supply_v", "temperature_c"])
+        with self.assertRaises(ValueError):
+            klt_sim.build_oat_request(
+                "tb.spice", ["tt_27c_1.80v"], "vsup", analysis_steps=self.STEPS,
+                supply_axis="nominal_v")
 
     def test_a_covering_grid_omits_exclude_and_none_omits_backend(self):
         req = klt_sim.build_oat_request(
@@ -1078,6 +1450,18 @@ class TestNoDriverKeepsItsOwnSubmitBlock(unittest.TestCase):
                 )
 
 
+class TestCampaignReportValidation(unittest.TestCase):
+    def test_campaigns_use_shared_report_envelope_validation(self):
+        for path in sorted(SIM_DIR.glob("*/*.py")) + sorted(SIM_DIR.glob("*/*/*.py")):
+            relative = path.relative_to(SIM_DIR)
+            if relative.parts[0] in ("harness", "tests"):
+                continue
+            source = path.read_text()
+            for marker in ("klt sim report has no corners[] list", "klt sim error envelope:"):
+                with self.subTest(module=str(relative), marker=marker):
+                    self.assertFalse(marker in source, "use harness.klt_sim.report_corners()")
+
+
 class TestNoCampaignModuleKeepsItsOwnOatExpansion(unittest.TestCase):
     """Issues #1052/#1054: the OAT `corners`/`exclude` expansion and the
     request assembly around it live in `harness.klt_sim.oat_corners()` /
@@ -1262,6 +1646,97 @@ class TestNoConsolidatedWriterProbesKltVersionDirectly(unittest.TestCase):
                     text,
                     f"{rel} still defines a private klt_client_version() helper",
                 )
+
+
+class TestNoConsolidatedWriterResolvesTheExecutingEnvironmentItself(unittest.TestCase):
+    """Issue #1094: the seven batch drivers resolve the executing worker's
+    PDK and simulator through `harness.klt_sim.executing_environment()`,
+    never from a private copy.
+
+    Keyed on the artifacts a private copy necessarily carries, each one a
+    drift the seven copies had actually accumulated: the Environment block's
+    two attribution labels, a private all-or-nothing gate, a private
+    host-vs-worker comparison, the re-parsed and re-prefixed `"sky130A @ ..."`
+    line, and the sentence that said the block names the SUBMITTING host
+    while the block stamped the worker's values.
+    """
+
+    CONSOLIDATED = (
+        "vcm-drive-budget/run_vcm_drive_budget.py",
+        "full-conversion-transient/full_conversion_campaigns/input_sweep.py",
+        "reference-drive-budget/run_reference_drive_budget.py",
+        "input-drive-budget/run_input_drive_budget.py",
+        "top-plate-cpar/run_top_plate_cpar.py",
+        "sampling-cdac-handoff/run_handoff.py",
+        "cdac-bit-trial-settling/run_bit_trial_settling.py",
+    )
+
+    PRIVATE_COPY_MARKERS = (
+        '"PDK / ngspice above"',
+        '"submitting host PDK / ngspice"',
+        "exec_known =",
+        "exec_matches_host =",
+        'f"sky130A @ {',
+        "resolved on the SUBMITTING host",
+    )
+
+    def test_every_consolidated_writer_delegates_to_klt_sim_executing_environment(self):
+        for rel in self.CONSOLIDATED:
+            text = (SIM_DIR / rel).read_text()
+            with self.subTest(module=rel):
+                self.assertIn(
+                    "klt_sim.executing_environment(",
+                    text,
+                    f"{rel} must call klt_sim.executing_environment() (issue #1094)",
+                )
+                self.assertNotIn(
+                    "def executing_environment",
+                    text,
+                    f"{rel} still defines its own executing_environment()",
+                )
+
+    def test_no_consolidated_writer_keeps_a_private_copy(self):
+        for rel in self.CONSOLIDATED:
+            text = (SIM_DIR / rel).read_text()
+            for marker in self.PRIVATE_COPY_MARKERS:
+                with self.subTest(module=rel, marker=marker):
+                    self.assertNotIn(
+                        marker, text,
+                        f"{rel} carries '{marker}' -- render the block from "
+                        "klt_sim.executing_environment() instead (issue #1094)")
+
+    def test_the_markers_are_what_a_private_copy_actually_carries(self):
+        """The guard keys on text, so assert each marker against a sketch of
+        the copies it was written for -- a marker that matches none of them
+        would make the two tests above pass vacuously."""
+        private_copy = (
+            'exec_known = bool(worker_pdk and worker_ng)\n'
+            'exec_matches_host = exec_known and host.split("@")[-1] == worker.split()[-1]\n'
+            'pdk = f"sky130A @ {worker_pdk.split()[-1]}" if exec_known else prov.pdk_line\n'
+            '"PDK / ngspice above": "as run by the executing worker" if exec_known else "x",\n'
+            '"submitting host PDK / ngspice": f"{prov.pdk_line} / {prov.ng_version}",\n'
+            'names the PDK and ngspice resolved on the SUBMITTING host;\n'
+        )
+        for marker in self.PRIVATE_COPY_MARKERS:
+            with self.subTest(marker=marker):
+                self.assertIn(marker, private_copy)
+
+    def test_no_campaign_module_outside_the_harness_renders_the_attribution_itself(self):
+        """The list above cannot see a NEW campaign. Discovered by content:
+        any campaign module that carries the block's attribution label or
+        the re-prefixed PDK line is a private copy, whatever it calls it."""
+        for p in sorted(SIM_DIR.glob("*/*.py")) + sorted(SIM_DIR.glob("*/*/*.py")):
+            if p.parent.name in ("harness", "tests") or "harness/" in p.as_posix():
+                continue
+            text = p.read_text()
+            for marker in ('"PDK / ngspice above"', '"submitting host PDK / ngspice"',
+                           'f"sky130A @ {'):
+                with self.subTest(module=f"{p.parent.name}/{p.name}", marker=marker):
+                    self.assertNotIn(
+                        marker, text,
+                        f"{p.parent.name}/{p.name} renders the executing-worker "
+                        "attribution itself -- use harness.klt_sim."
+                        "executing_environment() (issue #1094)")
 
 
 if __name__ == "__main__":

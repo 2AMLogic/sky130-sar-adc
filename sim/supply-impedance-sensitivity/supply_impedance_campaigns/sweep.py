@@ -30,13 +30,14 @@ from .common import (
     TERMINAL_ORDER,
     _assumption_lines,
     _captured_code_table_lines,
+    _corners_environment_block,
     _mv,
     _open_corners_record,
     _provenance_bullet,
     _rail_current_table_lines,
     _stimulus_bullet,
     _wall_clock_table_lines,
-    arm_network_lines,
+    arm_networks_match,
     arm_table_lines,
     subset_corner_lines,
     tb,
@@ -157,17 +158,7 @@ def sweep_anchor_matches_base_arm() -> bool:
     carry the arm's name), which is the level at which "electrically the same
     deck" is a fact rather than an intention.
     """
-    anchor = [
-        line
-        for line in arm_network_lines(sweep_arm(1.0, R_SUBX_OHM))
-        if line and not line.startswith("*")
-    ]
-    base = [
-        line
-        for line in arm_network_lines(ARMS_BY_NAME[SWEEP_BASE_ARM])
-        if line and not line.startswith("*")
-    ]
-    return anchor == base
+    return arm_networks_match(sweep_arm(1.0, R_SUBX_OHM), ARMS_BY_NAME[SWEEP_BASE_ARM])
 
 
 # --------------------------------------------------------------------------
@@ -537,12 +528,8 @@ def write_sweep_record(
     a("")
     lines.extend(_wall_clock_table_lines(points, control, "point"))
     a(
-        "Reported for the same two reasons the arm-comparison record reports it: it "
-        "is the input to the subset-corner justification below, and the cost itself "
-        "tracks the physics -- an undecoupled series inductance against the die's "
-        "own capacitance rings above the clock rate and forces the transient "
-        "solver's timestep down. These are wall-clock seconds on a shared, "
-        "contended host, so they are ratios between points rather than a benchmark."
+        "These elapsed times give the cost of running each sweep point on the "
+        "shared host. Use them to budget a repeat of this sweep."
     )
     a("")
 
@@ -600,18 +587,13 @@ def write_sweep_record(
     )
 
     lines.extend(
-        evidence.environment_block(
-            pdk_line=prov.pdk_line,
-            ngspice_line=prov.ng_version,
-            netlist_sha256=prov.netlist_sha,
+        _corners_environment_block(
+            prov,
+            runs=(
+                f"{len(points)} ({len(grid_points)} swept points + the "
+                f"`{CONTROL_ARM}` control x {len(corner_ids)} corner point)"
+            ),
             extra={
-                "tran step": f"{tb.TRAN_STEP_NS} ns",
-                "simulated span": f"{tb.t_stop_ns():.1f} ns per run",
-                "runs": (
-                    f"{len(points)} ({len(grid_points)} swept points + the "
-                    f"`{CONTROL_ARM}` control x {len(corner_ids)} corner point)"
-                ),
-                "testbench fragment sha256": f"`{evidence.sha256_file(tb.FRAGMENT_PATH)}`",
                 "swept box": (
                     "bond L in {"
                     + ", ".join(f"{m:g}x" for m in l_mults)

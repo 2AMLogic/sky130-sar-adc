@@ -1,0 +1,36 @@
+* comparator-decision input-referred noise -- balanced +/-0.5 V AC klt sim deck BODY (issue #1213).
+*
+* Netlist FRAGMENT: `klt sim` supplies the .lib corner section, .temp, the
+* per-corner .param vdd_val override, and the .control block that runs the
+* .ac / .noise / .op analysis steps and measurements.
+*
+* METHOD: Identical five-device reduced sub-model, DC bias (`vdd_val/2` on
+* both inputs, `CLK` at `vdd_val`), output (`v(dip,din)`), band (`1 kHz ..
+* 1 GHz`), and `option sparse` solver setting as `tb_body.spice`, differing
+* ONLY in the AC stimulus:
+*   - `Vdiff` (`AC 1`) drives `VINP` at `+0.5 V AC` and `VINN` at `-0.5 V AC`
+*     around `Vcm = vdd_val/2` through two ideal, noiseless voltage-controlled
+*     voltage sources (`Evinp`, `Evinn`) -- a pure `1 V` differential input
+*     with zero common-mode excitation (`(v(VINP) + v(VINN))/2 = Vcm`).
+*   - Why coupled `Evinp`/`Evinn` onto one `Vdiff` rather than two independent
+*     `Vinp` (`AC 0.5`) / `Vinn` (`AC -0.5`) sources: in ngspice, `.noise
+*     v(dip,din) <insrc>` ignores every independent source's `AC` magnitude
+*     and excites `1 V` ONLY on `<insrc>` while shorting every other
+*     independent voltage source (`Vinn`) to AC ground. Coupling both inputs
+*     to `Vdiff` makes `noise v(dip,din) Vdiff` excite `+0.5 V` on `VINP` and
+*     `-0.5 V` on `VINN` simultaneously at every frequency across the band.
+
+.param vdd_val = 1.8
+
+Vdd     VDD   0   dc {vdd_val}
+Vclkfix CLK   0   dc {vdd_val}
+Vcm     VCM   0   dc {vdd_val/2}
+Vdiff   VDIFF 0   dc 0 AC 1
+Evinp   VINP  VCM VDIFF 0 0.5
+Evinn   VINN  VCM VDIFF 0 -0.5
+
+XM_TAIL    TAIL CLK GND GND sky130_fd_pr__nfet_01v8 L=0.5 W=8 nf=1
+XM_INN     DIP  VINN TAIL GND sky130_fd_pr__nfet_01v8 L=0.5 W=4 nf=1
+XM_INP     DIN  VINP TAIL GND sky130_fd_pr__nfet_01v8 L=0.5 W=4 nf=1
+XM_RST_DIP DIP  DIP  VDD  VDD sky130_fd_pr__pfet_01v8 L=0.5 W=4 nf=1
+XM_RST_DIN DIN  DIN  VDD  VDD sky130_fd_pr__pfet_01v8 L=0.5 W=4 nf=1

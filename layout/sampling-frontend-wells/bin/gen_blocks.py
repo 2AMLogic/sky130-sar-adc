@@ -75,7 +75,11 @@ from _gen_common import add_klt_pdk_args, run_gen, write_and_check  # noqa: E402
 # ``from gen_blocks import ..., DOMAIN_TAP_NET, ...``).  Dropping it here is
 # not an unused-import cleanup -- it breaks both of them at import time.
 # Do not remove (issues #251, #383/PR #388, #394).
-from _pfet_devices import DOMAIN_TAP_NET, PFET_DEVICES as DEVICES  # noqa: E402,F401
+from _pfet_devices import (  # noqa: E402,F401
+    DOMAIN_TAP_NET,
+    PFET_DEVICES as DEVICES,
+    pfet_params,
+)
 
 #: Nets promoted to top-level pins.  Every net in this cell is external to it
 #: (it is a PFET-only slice of a larger schematic), so all fourteen are ports.
@@ -97,20 +101,6 @@ PIN_NETS = (
 )
 
 
-def block_params(w_um: float, l_um: float) -> dict:
-    """`klt gen mos_array` params for one unmatched PFET switch."""
-    return {
-        "w_um": w_um,
-        "l_um": l_um,
-        "fingers": 1,
-        "rows": 1,
-        "cols": 1,
-        "dummy": 0,
-        "flavor": "pfet",
-        "gate_contact": True,
-    }
-
-
 def main() -> int:
     parser = add_klt_pdk_args(argparse.ArgumentParser(description=__doc__))
     args = parser.parse_args()
@@ -120,7 +110,7 @@ def main() -> int:
         gds_path = args.out_dir / f"{block_id}.gds"
         json_path = args.out_dir / f"{block_id}.json"
         stdout, stderr = run_gen(
-            args.klt, args.pdk, "mos_array", block_params(w_um, l_um), schematic_name.upper(), gds_path
+            args.klt, args.pdk, "mos_array", pfet_params(w_um, l_um), schematic_name.upper(), gds_path
         )
         report = write_and_check(block_id, stdout, stderr, json_path)
         if report is None:
