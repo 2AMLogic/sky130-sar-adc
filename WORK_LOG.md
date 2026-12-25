@@ -13,6 +13,7 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 
 - **PR #1326**: layout: declare the p-substrate ties in the top-level ERC supply spec
 - **Issue #1323** (closed): Declare the p-substrate ties in the top-level ERC supply spec now that klt supports them
+- **Issue #1014** (closed): T1 item 5 (analog): cite spec_row-tagged klt sim envelopes for the ratified analog rows as a 5.analog manifest entry
 
 ### 2026-12-24
 
