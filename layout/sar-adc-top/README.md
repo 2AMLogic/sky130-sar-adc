@@ -1623,11 +1623,15 @@ were not edited.
 `ties[]` entries (`nwell_tap_vdd`, `nwell_tap_vpwr`, `tap.drawing 65/44` in
 `nwell.drawing 64/20`, up to `li1`) in `erc-supply-spec.json`, replacing the
 `ties_disclosed_tool_limitation` disclosure (klayout-tools#2169 is fixed in the
-pinned 0.6.0). Record `erc-reports/20261017-193237-9522693e/` is the first to carry them. The
-**p-substrate half is still not declared** — sky130 draws no substrate shape to
-name as the well side (klayout-tools#3750) — so a clean `erc.missing_tie` would
-still not say every NMOS body reaches `GND`/`VGND`. Earlier records keep their
-`tool_limitation` text; they are append-only.
+pinned 0.6.0). Record `erc-reports/20261017-193237-9522693e/` is the first to carry them.
+Earlier records keep their `tool_limitation` text; they are append-only.
+
+Since issue #1323 the **p-substrate half** is declared too
+(`substrate_tap_gnd`, `substrate_tap_vgnd`, using
+`ties[].well_complement_of`); record `erc-reports/20261225-094321-217c6f19/`
+is the first to carry it, and reports no findings. A substrate pass means at
+least one qualifying tap in the substrate region reaches the net. It does
+**not** say every tap, or every NMOS body, reaches `GND`/`VGND`.
 
 Since issue #684 two further `ties[]` entries (`nwell_tap_boost_p`,
 `nwell_tap_boost_n`) grade the two boosted-side wells against `BOOST_P` /

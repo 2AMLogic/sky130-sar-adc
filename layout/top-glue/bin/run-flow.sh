@@ -36,11 +36,14 @@
 #   7. record.md
 # Steps 1-7 are _flow_common.sh's run_pnr_drc_lvs_flow, shared with the
 # sar-sequencer and seln-inverters flow scripts (#647). Step 0 is this
-# block's own and has three runs, in this order:
-#   0a. the bare gate above, BEFORE the record directory is created -- a
-#       drifted netlist must not mint a record at all;
-#   0b. a captured run opening the record's schematic-parity.txt, via the
-#       shared flow's FLOW_PRE_ROUTE_HOOK;
+# block's own and runs the checker twice, in this order:
+#   0a. the gate itself, BEFORE the record directory is created -- a
+#       drifted netlist must not mint a record at all. Its output is
+#       captured and printed here, and IS the record's pre-route evidence;
+#   0b. that captured 0a output opening the record's schematic-parity.txt,
+#       via the shared flow's FLOW_PRE_ROUTE_HOOK -- a copy, not a second
+#       run, so the gate that licensed the record and the record's own
+#       evidence are one execution (#1285);
 #   0c. a post-route run against the routed netlist, appending to the same
 #       file via FLOW_POST_ROUTE_HOOK -- proving the router did not add,
 #       drop or rename an instance on the way to the GDS the LVS reference
@@ -70,14 +73,23 @@ fi
 # Deliberately BEFORE the record directory is created: a netlist that has
 # drifted from the schematic must not mint a record at all, so no future
 # reader can cite a DRC/LVS verdict over geometry built from the wrong
-# topology.
-python3 "$BLOCK_DIR/bin/check-schematic-parity.py"
+# topology. Captured once (#1285): printed here, and copied into the record
+# by the pre-route hook below, so the gate that licensed the record and the
+# record's pre-route evidence are one execution rather than two.
+PARITY_LOG="$(mktemp)"
+trap 'rm -f "$PARITY_LOG"' EXIT
+if ! python3 "$BLOCK_DIR/bin/check-schematic-parity.py" > "$PARITY_LOG" 2>&1; then
+  cat "$PARITY_LOG" >&2
+  echo "run-flow.sh: schematic parity FAILED -- refusing to mint a record" >&2
+  exit 1
+fi
+cat "$PARITY_LOG"
 
-# --- 0b/0c. The gate's two in-record runs, as flow hooks --------------------
-# (the hooks see the shared flow's OUT_DIR once the record exists)
+# --- 0b/0c. The gate's in-record evidence, as flow hooks --------------------
+# (the hooks see the shared flow's OUT_DIR once the record exists). Only the
+# routed netlist is checked again; the committed netlist is not.
 flow_parity_pre_route() {
-  python3 "$BLOCK_DIR/bin/check-schematic-parity.py" \
-    > "$OUT_DIR/schematic-parity.txt" 2>&1
+  cat "$PARITY_LOG" > "$OUT_DIR/schematic-parity.txt"
 }
 flow_parity_post_route() {
   python3 "$BLOCK_DIR/bin/check-schematic-parity.py" \

@@ -528,12 +528,8 @@ def write_sweep_record(
     a("")
     lines.extend(_wall_clock_table_lines(points, control, "point"))
     a(
-        "Reported for the same two reasons the arm-comparison record reports it: it "
-        "is the input to the subset-corner justification below, and the cost itself "
-        "tracks the physics -- an undecoupled series inductance against the die's "
-        "own capacitance rings above the clock rate and forces the transient "
-        "solver's timestep down. These are wall-clock seconds on a shared, "
-        "contended host, so they are ratios between points rather than a benchmark."
+        "These elapsed times give the cost of running each sweep point on the "
+        "shared host. Use them to budget a repeat of this sweep."
     )
     a("")
 

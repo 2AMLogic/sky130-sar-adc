@@ -30,7 +30,7 @@ SIM_DIR = Path(__file__).resolve().parent.parent
 REPO_ROOT = SIM_DIR.parent
 sys.path.insert(0, str(SIM_DIR))
 
-from report import generate, manifest  # noqa: E402
+from report import generate, manifest, plots  # noqa: E402
 
 
 class TestExtractField(unittest.TestCase):
@@ -56,7 +56,12 @@ class TestFindSupersedingSibling(unittest.TestCase):
     state, so a future real supersession event cannot silently make this
     test start (or stop) exercising the code path it's checking."""
 
-    def _write(self, records_dir: Path, record_id: str, supersedes: str = "(none)") -> Path:
+    def _write(
+        self, records_dir: Path, record_id: str, supersedes: str = "(none)", pad: bool = False
+    ) -> Path:
+        """`pad` renders the field as `- **Supersedes** : ...`, with a space
+        before the colon -- the same replacement, in a spacing variant the
+        plot gate's field reader already accepted."""
         records_dir.mkdir(parents=True, exist_ok=True)
         path = records_dir / f"{record_id}.md"
         path.write_text(
@@ -64,7 +69,7 @@ class TestFindSupersedingSibling(unittest.TestCase):
             f"- **Record ID**: {record_id}\n"
             "- **Claim**: synthetic fixture record, not real evidence\n"
             "- **Overall**: PASS\n"
-            f"- **Supersedes**: {supersedes}\n"
+            f"- **Supersedes**{' ' if pad else ''}: {supersedes}\n"
         )
         return path
 
@@ -88,6 +93,64 @@ class TestFindSupersedingSibling(unittest.TestCase):
             )
             found = generate.find_superseding_sibling(old)
             self.assertEqual(found, newer)
+
+    def test_detects_superseder_when_whitespace_precedes_the_colon(self):
+        """Issue #1298: `- **Supersedes** : old` names the same replacement
+        as the canonical line. The report's own lookup used to require the
+        colon straight after the bold name, so this line superseded a cited
+        record as far as the plot gate was concerned and left the report
+        citing it."""
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            records_dir = Path(tmp) / "records"
+            old = self._write(records_dir, "20260101-000000-aaaaaaa")
+            newer = self._write(
+                records_dir,
+                "20260102-000000-bbbbbbb",
+                supersedes="20260101-000000-aaaaaaa",
+                pad=True,
+            )
+            self.assertEqual(generate.find_superseding_sibling(old), newer)
+
+    def test_falls_back_to_the_filename_stem_when_the_record_states_no_id(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            records_dir = Path(tmp) / "records"
+            old = records_dir / "20260101-000000-aaaaaaa.md"
+            old.parent.mkdir(parents=True)
+            old.write_text("# A record that states no Record ID field\n\n- **Overall**: PASS\n")
+            newer = self._write(
+                records_dir, "20260102-000000-bbbbbbb", supersedes="20260101-000000-aaaaaaa"
+            )
+            self.assertEqual(generate.find_superseding_sibling(old), newer)
+
+    def test_returns_the_first_sorted_match_when_two_siblings_supersede_it(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            records_dir = Path(tmp) / "records"
+            old = self._write(records_dir, "20260101-000000-aaaaaaa")
+            self._write(
+                records_dir, "20260103-000000-ccccccc", supersedes="20260101-000000-aaaaaaa"
+            )
+            first = self._write(
+                records_dir, "20260102-000000-bbbbbbb", supersedes="20260101-000000-aaaaaaa"
+            )
+            self.assertEqual(generate.find_superseding_sibling(old), first)
+
+    def test_searches_only_the_records_own_directory(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            records_dir = Path(tmp) / "experiment" / "records"
+            old = self._write(records_dir, "20260101-000000-aaaaaaa")
+            elsewhere = Path(tmp) / "another-experiment" / "records"
+            self._write(
+                elsewhere, "20260102-000000-bbbbbbb", supersedes="20260101-000000-aaaaaaa"
+            )
+            self.assertIsNone(generate.find_superseding_sibling(old))
 
     def test_check_freshness_reports_stale_citation(self):
         """End-to-end through check_freshness() with a fabricated Row
@@ -119,6 +182,38 @@ class TestFindSupersedingSibling(unittest.TestCase):
             self.assertIn("superseded", problems[0])
             self.assertIn("fixture-row", problems[0])
 
+    def test_check_freshness_reports_a_padded_supersession(self):
+        """The CI-facing entry point, not just the lookup: a sibling whose
+        `Supersedes` line carries a space before its colon is reported with
+        the diagnostic a canonical one gets."""
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            records_dir = Path(tmp) / "records"
+            old = self._write(records_dir, "20260101-000000-aaaaaaa")
+            newer = self._write(
+                records_dir,
+                "20260102-000000-bbbbbbb",
+                supersedes="20260101-000000-aaaaaaa",
+                pad=True,
+            )
+            fake_row = manifest.Row(
+                id="fixture-row",
+                spec_row="Fixture row",
+                status="RATIFIED",
+                conditions="n/a",
+                verdict="n/a",
+                notes="",
+                sim_citations=(str(old),),
+            )
+            problems = generate.check_freshness(rows=(fake_row,))
+            self.assertEqual(len(problems), 1, problems)
+            self.assertEqual(
+                problems[0],
+                f"[fixture-row] {old} has been superseded by {newer} -- update the "
+                "citation in sim/report/manifest.py.",
+            )
+
     def test_check_freshness_reports_missing_citation(self):
         fake_row = manifest.Row(
             id="missing-row",
@@ -132,6 +227,20 @@ class TestFindSupersedingSibling(unittest.TestCase):
         problems = generate.check_freshness(rows=(fake_row,))
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("does not exist", problems[0])
+
+
+class TestOneSupersedingLookup(unittest.TestCase):
+    """Issue #1298: the characterization report and the summary-plot gate
+    ask the same question -- "has a sibling record superseded this one?" --
+    and must ask it of one lookup. They each carried a copy, and the copies
+    read the `Supersedes` field with different syntax, so one replacement
+    could be stale for a figure and fresh for the report."""
+
+    def test_both_gates_call_the_same_lookup(self):
+        from report import supersession  # noqa: PLC0415
+
+        self.assertIs(supersession.find_superseding_sibling, generate.find_superseding_sibling)
+        self.assertIs(supersession.find_superseding_sibling, plots.find_superseding_sibling)
 
 
 class TestManifestAgainstRealRepo(unittest.TestCase):

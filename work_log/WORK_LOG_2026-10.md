@@ -2,6 +2,150 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-23
+
+- **PR #718**: feat: store new corner-run evidence via klt artifact, commit only manifests
+- **Issue #717** (closed): Adopt the common artifact store for sim evidence (manifests in git, bytes via klt artifact)
+
+### 2026-10-21
+
+- **PR #710**: layout: re-run sign-off flows under open_pdks f6eeac7 as new reports
+- **Issue #708** (closed): Re-qualify layout sign-off reports under open_pdks f6eeac7 (#670 split)
+- **PR #530**: docs(spec): DR-022 proposes a systematic gain-error spec row instead of resizing the CDAC or comparator
+- **PR #703**: Bump Repo Skills 0.24.3 -> 0.24.7
+- **PR #707**: refactor: share Stimulus and Netlist-provenance record bullets via helpers
+- **Issue #705** (closed): Dedup Stimulus/Netlist-provenance prose copied across run_supply_impedance.py record writers
+
+### 2026-10-20
+
+- **PR #671**: build: re-pin open_pdks to f6eeac7 (ciel) and verify PDK SOURCES revision
+- **Issue #669** (closed): Re-pin open_pdks to f6eeac7 + ciel 2.6.1 + revision-checked PDK search (#668 phase 1)
+- **Issue #629** (closed): Dedupe repeated testbench entries in the generated spec-coverage index
+
+### 2026-10-18
+
+- **PR #694**: refactor: drive checks 30-34 from one table-driven census checker
+- **Issue #688** (closed): Dedupe repeated census checks in check_proposal_citations.py
+- **PR #692**: layout: declare the BOOST_P/BOOST_N n-wells as ERC ties, re-mint ERC record (2 -> 0 findings)
+- **Issue #684** (closed): ERC: 2 n-wells flagged erc.missing_tie by both ties[] entries (no tap on VDD or VPWR)
+
+### 2026-10-17
+
+- **PR #690**: layout: grade n-well ties per rail with the std-cell marker on klt 0.7.0, re-mint sar-adc-top ERC record (28 -> 2 findings)
+- **Issue #685** (closed): ERC: per-rail well selector for the n-well ties[] (24 cross-domain erc.missing_tie flags)
+- **PR #686**: docs(layout): classify the two both-flagged n-wells as BOOST_P/BOOST_N-tied
+- **PR #682**: layout(sar-adc-top): declare n-well ties[] in the ERC supply spec and compute erc.missing_tie
+- **Issue #677** (closed): Item 11: declare ties[] in the top-level ERC supply spec now that klayout-tools#2169 is fixed
+
+### 2026-10-16
+
+- **PR #673**: Bump Repo Skills 0.24.1 -> 0.24.3
+
+### 2026-10-15
+
+- **PR #664**: docs(proposal): record #2722 closure and 2026-10-14 hierarchical-LVS probes
+- **PR #663**: Bump Repo Skills 0.19.5 -> 0.24.1
+
+### 2026-10-14
+
+- **PR #662**: layout(sar-adc-top): re-run hierarchical-LVS probe on newer klt -- GND/VGND merge still the only blocker (#103)
+- **PR #660**: layout(sar-adc-top): hierarchical extract measured -- LVS mismatch is DR-012's merge (Part of #103)
+
+### 2026-10-13
+
+- **PR #659**: fix(signoff): verify lvs environment digests even when an input hash is present
+- **Issue #657** (closed): signoff README: item 4 'missing pin' premise (klt 0.5.0 null provenance) contradicts the cited 0.6.0 lvs.json
+
+### 2026-10-12
+
+- **PR #655**: layout: export PDK=sky130A in flow scripts
+- **PR #653**: docs: evaluate klayout-tools 0.7.0 against pinned 0.6.0 (no bump)
+- **PR #651**: refactor(layout): fold shared P&R/DRC/LVS pipeline into run_pnr_drc_lvs_flow
+- **PR #650**: layout: retire erc-requirements.txt, run ERC on the DRC/LVS venv (#648)
+- **Issue #652** (closed): Flow scripts rely on ambient $PDK=sky130A; a shell without it makes klt resolve a gf180mcu PDK
+- **Issue #649** (closed): Evaluate klayout-tools 0.7.0 against the pinned 0.6.0 grader before the next pin bump
+- **Issue #648** (closed): Retire layout/erc-requirements.txt: the second klt pin's 0.5.0 premise no longer holds
+- **Issue #647** (closed): Dedupe P&R flow scaffolding shared by sar-sequencer, seln-inverters, top-glue run-flow.sh
+
+### 2026-10-11
+
+- **PR #644**: docs(claude): check interpretations against raw results before review
+- **PR #643**: Consolidate klt-precheck helpers in render-record scripts
+- **PR #641**: Re-mint full-conversion reference campaign and coherent-sine capture under the DR-023 solver policy
+- **PR #639**: sim: named full-conversion solver policy, DC solver audit, and DR-023
+- **PR #636**: sim: root-cause coherent-sine conversion 9 (solver artefact) + switching diagnostics
+- **Issue #640** (closed): Auditor process pattern: verify evidence interpretations against raw results before review
+- **Issue #642** (closed): Consolidate klt-precheck helpers in render-record scripts; two copies read the wrong key
+- **Issue #638** (closed): Re-mint the full-conversion reference campaign and coherent-sine capture under the DR-023 solver policy
+- **Issue #637** (closed): Harness: default ngspice solver settings produced a spurious register flip; audit transient evidence
+- **Issue #632** (closed): Auditor guard decision: keep stash-scope:create-redirect; use worktree stash wrappers
+
+### 2026-10-10
+
+- **PR #634**: docs(signoff): scope item 7 no-pex claim (#633)
+- **Issue #633** (closed): signoff/README: item 7 says no klt pex report exists, but three comparator pex envelopes do
+- **PR #631**: sim: conversion-9 trace in the coherent-sine run + new record (Part of #621)
+- **PR #630**: chore: remove unused imports (ruff F401)
+- **Issue #624** (closed): Remove 10 unused imports flagged by ruff F401 (L_MET3/L_MET4 regression, test files)
+- **PR #627**: Characterize the digital partition: Fmax bracket, rail power, routed area (#619)
+- **Issue #619** (closed): Characterize the digital partition: measured frequency limit, rail power and routed area
+- **PR #626**: Pin klt yield toolchain; refresh Item 6 narrative (#625)
+- **Issue #625** (closed): Mint klt yield envelopes from the persisted item-6 samples and pin the yield toolchain
+- **PR #623**: Coherent-sine per-code outlier diagnostic (#621, partial)
+- **PR #620**: Mint first pinned-toolchain coherent-sine ENOB record via manual CI dispatch (#605)
+- **Issue #605** (closed): Mint the first --coherent-sine ENOB record on a pinned (ngspice >= 46) toolchain
+- **PR #618**: test: pin sweep-checkpoint write confinement as intended behavior (#615)
+- **Issue #615** (closed): Guard telemetry: routine sweep checkpoint writes blocked by worktree-write-confinement
+- **PR #617**: test: unit tests for _record_common_strict and _gen_common (#612)
+- **Issue #612** (closed): Add PDK-free unit tests for strict layout record and generator helpers
+- **PR #614**: refactor: split comparator-decision run.py into per-campaign modules (#613)
+- **Issue #613** (closed): Split the 4.5k-line sim/comparator-decision/run.py into per-campaign modules behind a thin CLI
+- **PR #611**: test: PDK-free exit-code tests for harness cli and mc_cli
+- **Issue #604** (closed): test: PDK-free exit-code tests for sim/harness/cli.py and mc_cli.py (entry points with zero tests)
+- **Issue #600** (closed): Guard telemetry: investigate scoped path resolution for worktree-write-confinement-unresolved-var
+
+### 2026-10-09
+
+- **PR #608**: CI gate: mechanically enforce the append-only rule for sim/ evidence (#599)
+- **Issue #599** (closed): CI gate: mechanically enforce the append-only rule for sim/ evidence records
+- **PR #606**: Coherent-sine FFT SNDR/ENOB mode for the full-conversion transient (#603)
+- **Issue #603** (closed): Dynamic coherent-tone ENOB from the full-conversion transient (replace the behavioral-only estimate)
+- **PR #601**: test: PDK-free unit tests for _lvs_reference_common.py
+- **Issue #598** (closed): test: PDK-free unit tests for layout/bin/_lvs_reference_common.py (shared by five LVS-reference and parity callers, zero tests)
+- **PR #597**: CI: pin volare in the pdk-smoke job
+- **Issue #596** (closed): CI: pin volare in the pdk-smoke job (the one unpinned link in the toolchain chain)
+- **PR #594**: test: PDK-free deck-builder tests for three more sim runners (#593)
+- **Issue #593** (closed): test: PDK-free deck-builder tests for cdac-array-transfer, sampling-acquisition-settling and comparator-decision kickback/pickoff/noise decks (follow-on to #591)
+- **PR #592**: test: PDK-free deck-builder tests for four sim runners
+- **Issue #591** (closed): test: PDK-free deck-builder tests for four untested sim runners (bit-trial, sequencer-delay, vcm-drive, sampling-frontend transient)
+
+### 2026-10-08
+
+- **PR #589**: ENOB yield: per-draw conditional estimates from real CDAC draws (#587)
+- **Issue #587** (closed): ENOB yield: derive conditional estimates per real CDAC draw instead of grading two summaries
+- **PR #586**: docs(t1-gap): reduce item-11 row to a pointer
+- **Issue #583** (closed): docs/t1-gap.md: item-11 row is a 3 KB hand-kept status cell the file's own preamble disclaims
+- **PR #585**: lint: discover shell scripts for bash -n (4 unchecked)
+- **Issue #582** (closed): lint: discover shell scripts for bash -n instead of a hand-maintained list (4 scripts unchecked)
+- **PR #581**: docs(signoff): align layout/LVS/ERC narrative with manifest-selected October evidence
+- **Issue #579** (closed): Align signoff layout, LVS and ERC narrative with manifest-selected October evidence
+- **PR #578**: refactor(sim): shared corner-sweep iterator in harness.corners (#576)
+- **Issue #576** (closed): Extract the shared corner-sweep loop from five sim drivers into harness.corners
+- **PR #574**: fix(sim): reject non-finite SPICE measurements before conversion verdicts
+- **PR #575**: docs(report): refresh superseded layout and whole-ADC limitations (#572)
+- **PR #571**: refactor(sim): centralize ratified corner-set constants (#546)
+- **PR #570**: docs: freeze citation gate at 38 checks
+- **PR #567**: Persist klt yield samples document beside report
+- **Issue #573** (closed): Render unavailable power (power_w=None) as n/a in supply-impedance records
+- **Issue #569** (closed): Reject non-finite SPICE measurements before conversion verdicts
+- **Issue #572** (closed): Refresh superseded layout and whole-ADC limitations in characterization narrative
+- **Issue #546** (closed): Dedup SUPPLY_TOLERANCE/TEMPS_C/PROCESS_CORNERS constants copied across 9 sim drivers
+- **Issue #543** (closed): Freeze or trim the proposal-citation gate: ~16k lines guarding one document
+- **Issue #561** (closed): Refine S3 download-to-stdout classification
+- **Issue #563** (closed): Persist klt yield samples document so item-6 yield envelopes are freshness-pinnable
+- **PR #565**: docs: refresh README status against current evidence
+- **Issue #560** (closed): docs: refresh README status against existing layout, conversion and ratified spec evidence
+
 ### 2026-10-07
 
 - **PR #559**: test: PDK-free unit tests for sar-sequencer-behavioral runner

@@ -239,8 +239,9 @@
         "of drawn geometry and which no purely geometric model can see. A clean",
         "one-island verdict on 'GND' here therefore means 'the drawn GND",
         "conductor is one island', NOT 'every NMOS body reaches it'. The",
-        "substrate half is exactly what erc.missing_tie would have graded -- and",
-        "that half is not declared, see _ties_comment below."
+        "substrate half is graded by the substrate_tap_gnd ties[] entry, and only",
+        "as far as 'at least one tap in the substrate region reaches GND' -- see",
+        "_ties_comment below."
       ]
     },
     {
@@ -315,15 +316,23 @@
     "rail. The tap, its reach to li1, and the net it sits on are still",
     "measured by klt; only WHICH wells belong to the class is asserted.",
     "",
-    "NOT DECLARED: the p-substrate half. sky130 draws no pwell/tub shape for",
-    "the bulk substrate, so there is no `well_layer` to name; the only other",
-    "form (`well_layer: null` + `well_boxes`) needs the substrate to be",
-    "described as boxes, which a region defined as 'everywhere outside the",
-    "n-wells' cannot be without either covering the whole die (graded as",
-    "skipped work, degenerate_well_assertion) or hand-listing every gap. The",
-    "substrate tie is therefore ungraded here, stated rather than hidden;",
-    "GND/VGND substrate taps are still not evidence of anything in this file.",
-    "See the generic tool-gap issue cited in the record's record.md."
+    "P-SUBSTRATE TIES (issue #1323). sky130 draws no pwell/tub shape for the",
+    "bulk substrate, so the two substrate entries name it as a complement:",
+    "`well_layer: null` + `well_complement_of: [64/20]` (klayout-tools#3750),",
+    "the top-cell extent minus the n-wells. Both use tap.drawing 65/44 up to",
+    "li1. substrate_tap_gnd counts every tap outside the n-wells;",
+    "substrate_tap_vgnd narrows the tap with `tap_requires: [81/4]`",
+    "(areaid.standardc), i.e. to the standard-cell macros' taps (DR-010,",
+    "DR-012: two pads, one shared substrate). klt 0.8.0 has no `tap_excludes`,",
+    "so the GND entry cannot be limited to taps outside 81/4; and it rejects",
+    "`well_requires`/`well_excludes` when `well_layer` is null. Both entries",
+    "are reported under erc_coverage.checked_by_well_assertion.",
+    "",
+    "WHAT A SUBSTRATE PASS MEANS. erc.missing_tie is graded per merged region",
+    "and needs AT LEAST ONE qualifying tap in it to reach the net. A clean",
+    "result does not show that every substrate tap, or every NMOS body, reaches",
+    "GND or VGND. A tap counts as reaching the net where it overlaps li1 that",
+    "does; klt does not check for a licon1 there or for the tap's implant."
   ],
   "ties": [
     {
@@ -365,6 +374,25 @@
       "connect_to": "li1",
       "well_requires": ["81/4"],
       "net": "VPWR"
+    },
+    {
+      "name": "substrate_tap_gnd",
+      "well_layer": null,
+      "well_complement_of": ["64/20"],
+      "tap_layer": "65/44",
+      "tap_is_dedicated": true,
+      "connect_to": "li1",
+      "net": "GND"
+    },
+    {
+      "name": "substrate_tap_vgnd",
+      "well_layer": null,
+      "well_complement_of": ["64/20"],
+      "tap_layer": "65/44",
+      "tap_is_dedicated": true,
+      "tap_requires": ["81/4"],
+      "connect_to": "li1",
+      "net": "VGND"
     }
   ]
 }
