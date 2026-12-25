@@ -567,7 +567,10 @@ CLIENT_DIGEST = (
 COMPARISON_HEADING = (
     f"## Comparison with the superseded record (`{OLD_RECORD}`, issue #811)"
 )
-FLEET_RECORD = "20261126-113902-4f1b0b9c"
+# A committed `klt sim` record. Its report carries no worker binary digest, so
+# the fixture copy is given one to show the predecessor's is read from there.
+FLEET_RECORD = "20261121-073156-75b91e85"
+FLEET_DIGEST = "ab" * 32
 # A distinguishable archived input for tests that run in shallow CI checkouts.
 REPLAY_FRAGMENT = FRAGMENT.replace("1570.1n {vdd_val}", "1570.1n 0.00")
 
@@ -708,6 +711,10 @@ class TestSupersedingRecord(unittest.TestCase):
                     dest = Path(tmp) / path
                     dest.parent.mkdir(exist_ok=True, parents=True)
                     shutil.copyfile(_OLD_FAMILY / path, dest)
+                archived = Path(tmp) / "corners" / FLEET_RECORD / "report.json"
+                predecessor = json.loads(archived.read_text())
+                predecessor["environment"]["engine_build"]["binary_sha256"] = FLEET_DIGEST
+                archived.write_text(json.dumps(predecessor))
             rc = m.run_row_evidence_campaign(
                 record=True, quiet=True, supersedes=supersedes
             )
@@ -800,10 +807,8 @@ class TestSupersedingRecord(unittest.TestCase):
         record, rc = self._record(_superseding_report(), supersedes=FLEET_RECORD)
         self.assertEqual(rc, 0)
         archive = _OLD_FAMILY / "corners" / FLEET_RECORD
-        report = json.loads((archive / "report.json").read_text())
-        digest = report["environment"]["engine_build"]["binary_sha256"]
         diffs = record.split("### Differences from the superseded record", 1)[1]
-        self.assertIn(f"there (executing ngspice binary sha256 (worker): `{digest}`)", diffs)
+        self.assertIn(f"there (executing ngspice binary sha256 (worker): `{FLEET_DIGEST}`)", diffs)
         self.assertIn("previously klt sim graded signed half-rail margins", diffs)
         self.assertNotIn("raw node samples", diffs)
         self.assertEqual(self.body, (archive / "request/tb.spice").read_text())
