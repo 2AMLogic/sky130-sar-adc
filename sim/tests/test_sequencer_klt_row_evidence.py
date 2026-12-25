@@ -810,12 +810,12 @@ class TestSupersedingRecord(unittest.TestCase):
         self.assertEqual(self.request, json.loads((archive / "request/request.json").read_text()))
         self.assertEqual(self.fragment_reads, 0)
 
-    def _refused(self, report: dict, *, prepare=None) -> str:
+    def _refused(self, report: dict, *, prepare=None, submit=None) -> str:
         """Run the superseding writer and require that it publishes nothing."""
         with tempfile.TemporaryDirectory() as tmp, \
                 provenance_fixture.fake_provenance(m, tmp), \
                 mock.patch.object(m.toolchain, "preflight", return_value=None), \
-                mock.patch.object(m.klt_sim, "submit", side_effect=_fake_submit(report)), \
+                mock.patch.object(m.klt_sim, "submit", side_effect=submit or _fake_submit(report)), \
                 mock.patch.object(m, "archived_fragment", return_value=(REPLAY_FRAGMENT, "test-revision:fragment")), \
                 contextlib.redirect_stdout(io.StringIO()), \
                 contextlib.redirect_stderr(io.StringIO()) as error:
@@ -833,6 +833,18 @@ class TestSupersedingRecord(unittest.TestCase):
             self.assertFalse((records / f"{provenance_fixture.RECORD_ID}.md").exists())
             self.assertEqual((records / "LATEST").read_text(), "previous.md\n")
             return error.getvalue()
+
+    def test_no_successor_when_the_submitted_inputs_are_not_the_replay(self):
+        report = _superseding_report()
+        fake = _fake_submit(report)
+
+        def other_deck(request_path, *args, **kwargs):
+            deck = request_path.parent / "tb.spice"
+            result = fake(request_path, *args, **kwargs)  # hashes the replay deck
+            deck.write_text(deck.read_text() + "* revised stimulus\n")
+            return result
+
+        self.assertIn("not the replay", self._refused(report, submit=other_deck))
 
     def test_an_existing_evidence_directory_is_refused(self):
         def prepare(corners_dir):

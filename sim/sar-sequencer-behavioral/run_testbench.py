@@ -1189,6 +1189,8 @@ def comparison_lines(old: Predecessor, points: list[dict], overall_ok: bool, rep
         f"- **DUT**: replay of `netlist-snapshots/{old.record_id}.spice` "
         f"({len(instance_cards(old.dut))} instance cards, snapshot SHA-256 `{evidence.sha256_text(old.dut)}`).",
         f"- **Stimulus**: replayed from {old.stimulus_source}.",
+        f"- **Replayed deck**: SHA-256 `{evidence.sha256_text(old.body)}`; the writer "
+        "publishes a successor only when the submitted deck and request are this replay.",
         f"- **Grading**: previously {old.grading}. This run samples signed half-rail "
         "margins and applies the batch request limits and the strict bit rule.",
         "",
@@ -1226,6 +1228,20 @@ def client_digest_line(report: dict) -> str | None:
     if not (isinstance(digest, str) and klt_sim.SHA256_HEX.fullmatch(digest)):
         return None
     return f"- submitting client ngspice binary sha256 (not the executor): `{digest}`"
+
+
+def replay_shortfalls(old: Predecessor, request_dir: Path) -> list[str]:
+    """Why the inputs in `request_dir` are NOT the predecessor's (issue #811).
+    A run of a revised DUT or waveform is a different measurement, however
+    good its provenance, and may not be published as a successor."""
+    body = (request_dir / "tb.spice").read_text()
+    request = json.loads((request_dir / "request.json").read_text())
+    problems = []
+    if body != old.body or instance_cards(body) != instance_cards(old.dut):
+        problems.append("the submitted deck is not the replay of the predecessor's DUT and stimulus")
+    if request != old.request:
+        problems.append("the submitted request is not the predecessor's replay request")
+    return problems
 
 
 def supersession_shortfalls(report: dict, points: list[dict]) -> list[str]:
@@ -1374,7 +1390,7 @@ def run_row_evidence_campaign(
             )
 
     if record and old:
-        shortfalls = supersession_shortfalls(report, points)
+        shortfalls = replay_shortfalls(old, request_dir) + supersession_shortfalls(report, points)
         if shortfalls:
             print(
                 f"Not publishing a successor to {old.record_id}: "
