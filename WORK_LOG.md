@@ -9,6 +9,11 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 
 ## Entries
 
+### 2026-12-25
+
+- **PR #1326**: layout: declare the p-substrate ties in the top-level ERC supply spec
+- **Issue #1323** (closed): Declare the p-substrate ties in the top-level ERC supply spec now that klt supports them
+
 ### 2026-12-24
 
 - **PR #1321**: chore(loom): resync installed Loom to v0.20.176
