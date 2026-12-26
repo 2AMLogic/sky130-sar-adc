@@ -2441,8 +2441,10 @@ flow record was minted. The measurement below used a throwaway venv (outside the
 repo) built from klayout-tools `main` at `6bbed29`
 (`klt 0.7.1.dev380+g6bbed29ae978`, klayout 0.30.12).
 
-`bin/probe-hierarchical-lvs.sh` (new; reads a flow record, writes only a new
-append-only `probe-reports/<id>/`) ran four LVS compares on the composed GDS of
+`bin/probe-hierarchical-lvs.sh` (new in `51263071`; it read a flow record and
+wrote only a new append-only `probe-reports/<id>/`. Since removed by #1328,
+after DR-031 ratified a grading method that does not use it -- it is in git
+history at that commit) ran four LVS compares on the composed GDS of
 record `20261003-041400-571f036` in one tool build
 (`probe-reports/20261014-054828-aa2a164/summary.txt`). "Hierarchical" = the six sub-block cells selected with
 `--hierarchical-cells`, the per-circuit settings the `run-flow.sh` step-7
@@ -2489,8 +2491,8 @@ counts) on the newer build. What the table supports, and no more:
 
 The host `klt` (`klt 0.7.1.dev428+gc68a2198cafc`, newer than the `6bbed29` build
 the previous update measured) now lists `klt extract --hierarchical-cells`.
-`bin/probe-hierarchical-lvs.sh` re-run unchanged on the same GDS (record
-`20261003-041400-571f036`) wrote
+`bin/probe-hierarchical-lvs.sh` (since removed by #1328, see above) re-run
+unchanged on the same GDS (record `20261003-041400-571f036`) wrote
 `probe-reports/20261014-212619-4e58071/`. Result, same four measurements:
 
 | | status | devices lay/ref/matched | nets lay/ref/matched | errors |
