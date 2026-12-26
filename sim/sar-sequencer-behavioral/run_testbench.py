@@ -51,6 +51,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import sys
 import tempfile
@@ -1305,7 +1306,7 @@ def _claim_tail(supersedes: str) -> str:
 
 def run_row_evidence_campaign(
     record: bool, backend: str | None = None, quiet: bool = False, supersedes: str = "",
-    capacity_wait_s: float | None = klt_sim.DEFAULT_CAPACITY_WAIT_S,
+    capacity_wait_s: float = klt_sim.DEFAULT_CAPACITY_WAIT_S,
 ) -> int:
     """The nine-point OAT sweep as ONE `klt sim` request (issue #1023).
 
@@ -1321,7 +1322,20 @@ def run_row_evidence_campaign(
     campaign is that row's machine-graded binding and supersedes no record.
     With `--supersedes <record-id>` the runner replays that corner
     record (issue #811). It validates the predecessor's snapshot, waveform and
-    comparison inputs before submitting, then renders the measured deltas."""
+    comparison inputs before submitting, then renders the measured deltas.
+
+    `capacity_wait_s` may lengthen the harness's `--wait-for-capacity` but
+    never shorten or drop it (issue #811): a value that is not finite and at
+    least that default is refused before any evidence directory exists."""
+    floor = klt_sim.DEFAULT_CAPACITY_WAIT_S
+    if (capacity_wait_s is None or not math.isfinite(capacity_wait_s)
+            or capacity_wait_s < floor):
+        print(
+            f"Refusing capacity wait {capacity_wait_s!r}: it must be a finite "
+            f"number of seconds, at least {floor:g}.",
+            file=sys.stderr,
+        )
+        return 1
     gate = toolchain.preflight()
     if gate is not None:
         return gate
@@ -1652,7 +1666,7 @@ def main() -> int:
     ap.add_argument(
         "--capacity-wait-s", type=float, default=klt_sim.DEFAULT_CAPACITY_WAIT_S,
         help="seconds --wait-for-capacity waits out a batch_no_capacity refusal "
-             "(default: the harness's 600)",
+             "(default and minimum: the harness's 600)",
     )
     evidence.add_supersedes_argument(ap)
     ap.add_argument("--quiet", action="store_true")

@@ -781,6 +781,24 @@ class TestSupersedingRecord(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertEqual(self.submit_kwargs["capacity_wait_s"], 3600.0)
 
+    def test_a_short_or_unbounded_capacity_wait_never_reaches_submission(self):
+        """Issue #811 requires the wait: neither the campaign nor the CLI may
+        shorten or drop it, and a refusal allocates no evidence directory."""
+        cli = ["run_testbench.py", "--klt-row-evidence", "--record", "--capacity-wait-s"]
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(m, "EXPERIMENT_DIR", Path(tmp)), \
+                mock.patch.object(m.toolchain, "preflight", return_value=None), \
+                mock.patch.object(m.klt_sim, "submit") as submit, \
+                contextlib.redirect_stderr(io.StringIO()):
+            for wait in (None, 0.0, -1.0, 599.0, float("nan"), float("inf")):
+                with self.subTest(wait=wait):
+                    self.assertEqual(m.run_row_evidence_campaign(
+                        record=True, quiet=True, capacity_wait_s=wait), 1)
+            with mock.patch.object(sys, "argv", [*cli, "0"]):
+                self.assertEqual(m.main(), 1)
+            submit.assert_not_called()
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+
     def test_old_new_and_delta_per_corner_at_the_printed_precision(self):
         record, _rc = self._record(_superseding_report(
             {"tt_27c_1.62v": 0.81, "tt_27c_1.98v": 0.98}
