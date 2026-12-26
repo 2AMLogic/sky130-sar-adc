@@ -9,11 +9,29 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 
 ## Entries
 
+### 2026-12-26
+
+- **PR #1342**: refactor(sim): delegate the params-axis OAT exclude expansions to the harness
+- **PR #1340**: sim: import the #757 DC reference campaign re-mint and record the gain verdict (#757)
+- **PR #1339**: chore(layout): remove the answered probe-hierarchical-lvs.sh one-off LVS probe (#1328)
+- **PR #1338**: layout: remove the stale probe-abstract-cells.py ablation harness (#1324)
+- **PR #1337**: chore(loom): resync installed Loom to v0.20.187
+- **PR #1336**: sim: add a batch replay mode for the sequencer-logic-delay corners record (#811, family tooling; replay unmeasured)
+- **PR #1335**: sim: supersede the August sequencer corner record with a batch replay under f6eeac7 (#811, family 1/11)
+- **PR #1332**: sim: size the sequencer row request to the fleet's whole-job ceiling (#811)
+- **PR #1333**: chore(loom): resync installed Loom to v0.20.186
+- **Issue #1341** (closed): Delegate the three remaining private params-axis PVT exclude expansions to harness.klt_sim.oat_corners()
+- **Issue #757** (closed): sim: per-corner gain extraction and corrected-code reporting across all 9 corners
+- **Issue #1328** (closed): Remove the answered probe-hierarchical-lvs.sh one-off LVS probe (superseded by DR-031's grading method)
+- **Issue #1324** (closed): Remove the stale probe-abstract-cells.py ablation harness (hardcodes the retired seln_inverters macro)
+
 ### 2026-12-25
 
 - **PR #1326**: layout: declare the p-substrate ties in the top-level ERC supply spec
 - **Issue #1323** (closed): Declare the p-substrate ties in the top-level ERC supply spec now that klt supports them
 - **Issue #1014** (closed): T1 item 5 (analog): cite spec_row-tagged klt sim envelopes for the ratified analog rows as a 5.analog manifest entry
+- **PR #1101**: sim: re-run sequencer corner sweep on batch as superseding record
+- **PR #1331**: chore(loom): resync installed Loom to v0.20.184
 
 ### 2026-12-24
 
