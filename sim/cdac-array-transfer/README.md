@@ -2,8 +2,7 @@
 
 Standalone experiment: exercises `design/cdac/cdac_array.sch`'s own
 code-vs-output linearity, in isolation from the sampling front end,
-comparator, and SAR logic (none of which exist yet — see issue #53's
-"Dependencies: none").
+comparator, and SAR logic.
 
 ## Why this experiment does NOT have a `testbench/tb.json`
 
@@ -36,14 +35,21 @@ python3 sim/cdac-array-transfer/run_transfer.py --record
 ```
 
 **Ratified-spec-row campaign (issue #28)** — the same DUT swept across the
-full ratified corner set and graded against the ratified `V_REF` / LSB /
-CDAC unit-cap-and-array-size rows, written as its own record (`--record`
+full ratified corner set for structural and five-code functional checks. It
+writes its own record (`--record`
 above still writes only the pre-ratification informational record; the two
 are independent flags, not a superseding pair):
 
 ```sh
 python3 sim/cdac-array-transfer/run_transfer.py --ratified-record
 ```
+
+Three of the rows it is indexed for (`V_REF`, `LSB (differential)` and
+`Sampling cap (CDAC unit × array)`) are declared gaps (issue #1021, DR-026):
+the record it writes scopes its `Overall` to the structural census and the
+monotonicity / polarity checks and states those gaps. The census reads the
+bench fragment; `sim/tests/test_cdac_fragment_design_parity.py` compares that
+fragment's capacitors with `design/sar_adc_top.spice`.
 
 That is the cold-start invocation `sim/spec-coverage.json` indexes for those
 three spec rows; `sim/check_spec_coverage.py` checks this file still
@@ -148,3 +154,67 @@ python3 sim/cdac-array-transfer/compare_klt_envelope.py OUTDIR/report.json.gz   
 Result so far: record `records/20261106-180843-15ea2ea.md` (NOT RUN -- the
 fleet refused the job on a client/runner version mismatch; no comparison was
 possible). Raw report: `klt-sim/20261106-180843-15ea2ea/`.
+
+## CDAC stimulus, transfer and sizing checks (issue #1021)
+
+`testbench/klt/request-graded.json` (driven by `run_klt_graded.py`) is the
+graded sibling of the pilot request above: same DUT (`tb_body.spice` ->
+`tb_cdac_array_transfer.spice`), same 9-point ratified OAT corner grid, same
+ten raw top-plate FINDs, plus the ratified-row observables. What is graded
+and what is deliberately not:
+
+| Row | Observable in the envelope | Pass condition | Status |
+|---|---|---|---|
+| `V_REF` | `vref_ratio = (VREFP − VREFN) / VDD` and `v_vrefn` read ideal voltage sources. The DUT cannot change either result. | Stimulus checks only. The untagged limits are 1 ± 1e-5 on the ratio and ±1e-5 V on VREFN. At six significant digits the step above unity is 1e-5. | **Gap** (#1021). All nine corners read 1 and 0 V. Coverage requires evidence of the reference delivered under load. |
+| LSB (differential) | The reference span and 10-bit resolution give the nominal ADC LSB. The bench drives complementary subarray codes. Each increment changes the ideal differential level by two ADC LSBs. | The four untagged `mono_step_*` limits accept nonnegative voltage steps. The writer separately requires strict increase across spans of 256, 256, 256 and 254 ideal ADC LSBs. The bench measures no adjacent converter thresholds. | **Gap** (#1021). Proposed DR-026 considers a derived grade or converter threshold measurements with an independently budgeted limit. |
+| Sampling cap | Structural census (`run_transfer.check_structural_sizing()`, exact values) + untagged `q_vrefp` reference-charge integral -> per-corner `cu_elec` in the record | Structural: plate side exactly `1.9000 um`, per-side weights `1,2,4,...,256` + termination = `512`/side (ratified, DR-003/DR-019; corner-invariant). Electrical `cu_elec` (8.59-9.54 fF over the 9 corners; a 500 ns charge-transfer figure, not a unit capacitance -- the deck's MiM unit is 8.4050 fF at every corner, vs the ratified "≈ 8.66 fF" drawn-area estimate): **no ratified tolerance** -> informational only, no tag, no limits | **Structural graded; electrical gap** -- same DR-026 decision; row stays `ratified-gap` |
+
+The `q_vrefp` -> `cu_elec` derivation (full arithmetic in
+`run_klt_graded.py`'s `SWITCHED_UNITS_EQ`): for one array side with `sw`
+switched unit positions, the ideal charge drawn from VREFP is
+`C_u*vdd*sw*(1 - sw/512)`, where `C_u` is the MiM device capacitance.
+The five-code set's equivalent is `S = 328699/512 = 641.990234375` unit
+positions. `q_vrefp` integrates all VREFP source current from 0 to 500 ns.
+The charge-transfer figure `cu_elec = |q_vrefp| / (vdd * S)` uses that
+integral. The graded request uses a 0.05 ns transient step. The 0.5 ns
+pilot measured top-plate voltages only. DR-026 discusses a timestep spot check
+and the limits of attributing the spread.
+
+Reproduce the indexed results from the committed raw batch with Python alone.
+The command writes a new record and preserves the original report.
+
+```sh
+python3 sim/cdac-array-transfer/run_klt_graded.py --reanalyze 20261122-103440-000e61e7
+```
+
+Submit a fresh batch with the configured simulator and PDK:
+
+```sh
+source sim/env.sh
+python3 sim/cdac-array-transfer/run_klt_graded.py --record
+```
+
+A `--dry-run` first (no simulation, schema/corner-grid validation):
+
+```sh
+uvx --from "klayout-tools==0.9.0" klt sim sim/cdac-array-transfer/testbench/klt/request-graded.json --backend batch --wait-for-capacity 600 --dry-run --format json   # expect unit_count: 9
+```
+
+The record command selects the batch backend by default and passes
+`--wait-for-capacity 600`. It saves the raw report under
+`klt-sim/<record-id>/report.json`. Retrying after an interruption with a new
+record ID submits a new job, even if the previous report was saved.
+The runner refuses to mint a record whose worker PDK/ngspice stamps drift
+from `sim/pdk.json` / `sim/toolchain.json`. A full-grid record requires the
+committed graded request and one result for each ratified process, temperature
+and supply combination in the OAT grid. Run a subset request directly with
+`klt sim` for debugging. The corrected record is
+`records/20261204-045217-87d8e418.md`. It reinterprets the archived batch under
+`klt-sim/20261122-103440-000e61e7/`. The correction preserves the withdrawal of
+V_REF coverage and distinguishes the five array levels from ADC code widths.
+The #811 baseline-agreement probe
+(`compare_klt_envelope.py`) is reported inside that record informationally:
+the 0.5 ns pilot and 0.05 ns graded batch differ from the baseline by up to
+30 µV and 120 µV respectively. Both exceed the 20 µV limit. The comparisons
+leave the cause of the graded discrepancy, including a timestep contribution,
+unresolved.

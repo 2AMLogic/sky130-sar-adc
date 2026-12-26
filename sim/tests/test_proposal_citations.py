@@ -3477,7 +3477,7 @@ class TestAgainstTheRealProposal(unittest.TestCase):
     def test_the_real_tree_really_carries_colliding_decision_record_numbers(self):
         """The collision arm is not defensive programming -- it is this tree.
 
-        Two DR-004s and two DR-007s, which is why check 15 compares the stated
+        Two DR-004s, two DR-007s and two DR-026s, which is why check 15 compares the stated
         number against the file's own and reports a bare reference once a
         colliding pair's statuses diverge.
         """
@@ -3486,7 +3486,7 @@ class TestAgainstTheRealProposal(unittest.TestCase):
             number = checker.DECISION_RECORD_FILE_RE.fullmatch(name).group("number")
             numbers.setdefault(number, []).append(name)
         collisions = {n: names for n, names in numbers.items() if len(names) > 1}
-        self.assertEqual(sorted(collisions), ["004", "007"], collisions)
+        self.assertEqual(sorted(collisions), ["004", "007", "026"], collisions)
 
     def test_the_real_proposal_states_a_parseable_erc_readout(self):
         """Check 16 is opt-in per document, so assert the real document opts in.
