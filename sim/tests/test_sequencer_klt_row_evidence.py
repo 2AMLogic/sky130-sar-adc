@@ -229,6 +229,23 @@ class TestRowRequest(unittest.TestCase):
         self.assertEqual(req["corners"]["process"], ["tt"])
         self.assertEqual(req["corners"]["temperature_c"], [27.0])
 
+    def test_the_request_carries_the_row_timeout(self):
+        self.assertEqual(self.req["options"]["timeout_s"], m.KLT_ROW_TIMEOUT_S)
+
+    def test_the_nine_unit_bound_fits_the_whole_job_ceiling(self):
+        """The fleet warns on, and kills at, a job whose conservative
+        fully-serial bound (`timeout_s * units + 120`) exceeds its whole-job
+        ceiling (issue #811: the 1800 s bound of 16320 s). One job must fit,
+        so no `remote.hosts` sharding is needed."""
+        bound = m.KLT_ROW_TIMEOUT_S * len(self.points) + m.FLEET_JOB_OVERHEAD_S
+        self.assertLessEqual(bound, m.FLEET_MAX_JOB_S, f"{bound}s bound")
+
+    def test_the_timeout_leaves_headroom_over_the_measured_unit(self):
+        """The units of this campaign's last fleet run measured 40-46 s each
+        (`corners/20261121-073156-75b91e85/report.json`, `runtime_s`); keep at
+        least 5x the largest of those."""
+        self.assertGreaterEqual(m.KLT_ROW_TIMEOUT_S, 5 * 46.0)
+
 
 # --------------------------------------------------------------------------
 # Report decoding
@@ -671,10 +688,13 @@ class TestArchivedFragment(unittest.TestCase):
                 m.archived_fragment(OLD_RECORD)
 
 
-def _fake_submit(report: dict):
+def _fake_submit(report: dict, seen: dict | None = None):
     """A `klt_sim.submit` stand-in that stamps the report with the hash of the
-    deck actually submitted, as the real fleet report does."""
-    def submit(request_path, *_args, **_kwargs):
+    deck actually submitted, as the real fleet report does. `seen`, when
+    given, receives the keyword arguments the campaign submitted with."""
+    def submit(request_path, *_args, **kwargs):
+        if seen is not None:
+            seen.update(kwargs)
         deck = (Path(request_path).parent / "tb.spice").read_text()
         report.setdefault("provenance", {}).setdefault(
             "input", {"content_hash": f"sha256:{m.evidence.sha256_text(deck)}"})
@@ -690,12 +710,14 @@ class TestSupersedingRecord(unittest.TestCase):
 
     STUB_DUT = "* stub DUT\nX1 a b cell\nX2 c d cell\n"
 
-    def _record(self, report: dict, supersedes: str = OLD_RECORD) -> tuple[str, int]:
+    def _record(self, report: dict, supersedes: str = OLD_RECORD,
+                capacity_wait_s=None) -> tuple[str, int]:
+        self.submit_kwargs: dict = {}
         with tempfile.TemporaryDirectory() as tmp, \
                 provenance_fixture.fake_provenance(m, tmp), \
                 mock.patch.object(m.toolchain, "preflight", return_value=None), \
                 mock.patch.object(m, "netlist_dut_klt", return_value=self.STUB_DUT), \
-                mock.patch.object(m.klt_sim, "submit", side_effect=_fake_submit(report)), \
+                mock.patch.object(m.klt_sim, "submit", side_effect=_fake_submit(report, self.submit_kwargs)), \
                 mock.patch.object(m, "archived_fragment", return_value=(REPLAY_FRAGMENT, "test-revision:fragment")) as archive, \
                 contextlib.redirect_stdout(io.StringIO()):
             (Path(tmp) / "records").mkdir()
@@ -715,8 +737,9 @@ class TestSupersedingRecord(unittest.TestCase):
                 predecessor = json.loads(archived.read_text())
                 predecessor["environment"]["engine_build"]["binary_sha256"] = FLEET_DIGEST
                 archived.write_text(json.dumps(predecessor))
+            options = {} if capacity_wait_s is None else {"capacity_wait_s": capacity_wait_s}
             rc = m.run_row_evidence_campaign(
-                record=True, quiet=True, supersedes=supersedes
+                record=True, quiet=True, supersedes=supersedes, **options
             )
             inputs = Path(tmp) / "corners" / provenance_fixture.RECORD_ID / "request"
             self.body = (inputs / "tb.spice").read_text()
@@ -743,6 +766,38 @@ class TestSupersedingRecord(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn(f"- **Supersedes**: {link}", record)
         self.assertIn(COMPARISON_HEADING, record)
+
+    def test_the_capacity_wait_is_the_harness_default_and_reaches_the_submit(self):
+        """`--wait-for-capacity` on every batch submit (CLAUDE.md's host rule):
+        the campaign inherits the harness's 600 s, and `--capacity-wait-s`
+        is the one knob a submitter has when a refusal outlasts it."""
+        _record, rc = self._record(_superseding_report())
+        self.assertEqual(rc, 0)
+        self.assertEqual(
+            self.submit_kwargs["capacity_wait_s"], m.klt_sim.DEFAULT_CAPACITY_WAIT_S
+        )
+        self.assertEqual(m.klt_sim.DEFAULT_CAPACITY_WAIT_S, 600.0)
+        _record, rc = self._record(_superseding_report(), capacity_wait_s=3600.0)
+        self.assertEqual(rc, 0)
+        self.assertEqual(self.submit_kwargs["capacity_wait_s"], 3600.0)
+
+    def test_a_short_or_unbounded_capacity_wait_never_reaches_submission(self):
+        """Issue #811 requires the wait: neither the campaign nor the CLI may
+        shorten or drop it, and a refusal allocates no evidence directory."""
+        cli = ["run_testbench.py", "--klt-row-evidence", "--record", "--capacity-wait-s"]
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(m, "EXPERIMENT_DIR", Path(tmp)), \
+                mock.patch.object(m.toolchain, "preflight", return_value=None), \
+                mock.patch.object(m.klt_sim, "submit") as submit, \
+                contextlib.redirect_stderr(io.StringIO()):
+            for wait in (None, 0.0, -1.0, 599.0, float("nan"), float("inf")):
+                with self.subTest(wait=wait):
+                    self.assertEqual(m.run_row_evidence_campaign(
+                        record=True, quiet=True, capacity_wait_s=wait), 1)
+            with mock.patch.object(sys, "argv", [*cli, "0"]):
+                self.assertEqual(m.main(), 1)
+            submit.assert_not_called()
+            self.assertEqual(list(Path(tmp).iterdir()), [])
 
     def test_old_new_and_delta_per_corner_at_the_printed_precision(self):
         record, _rc = self._record(_superseding_report(
