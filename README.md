@@ -71,7 +71,7 @@ roadmap-level view of the same evidence.
 - **Conversion: partial, overall FAIL** — the full-conversion transient
   campaign ([`sim/full-conversion-transient/`](sim/full-conversion-transient/README.md);
   newest corner-campaign record:
-  [`records/20261011-112119-188e94c.md`](sim/full-conversion-transient/records/20261011-112119-188e94c.md),
+  [`records/20261226-163824-9b7df16.md`](sim/full-conversion-transient/records/20261226-163824-9b7df16.md),
   named in `records/LATEST`) resolves the three mid-scale inputs to within
   ±1 LSB at all nine ratified corners. It is still recorded as an overall
   **FAIL**: the two near-full-scale (±0.78·V_REF) inputs do not converge, and

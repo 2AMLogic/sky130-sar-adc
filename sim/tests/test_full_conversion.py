@@ -859,11 +859,18 @@ class TestGainOffsetFit(unittest.TestCase):
             self.assertAlmostEqual(e, 0.0, places=9)
         self.assertEqual(fc_common.corrected_code_errors([(512, None)], g, off), [None])
 
-    def test_resolution_bound_scales_with_span(self):
-        wide = fc_common.fit_gain_offset([(113, 112), (512, 511), (911, 910)])
-        narrow = fc_common.fit_gain_offset([(384, 383), (512, 511), (640, 639)])
-        self.assertAlmostEqual(wide["resolution_lsb"], 2 * 1024 / 798)
-        self.assertAlmostEqual(narrow["resolution_lsb"], 2 * 1024 / 256)
+    def test_midscale_resolution_depends_only_on_endpoint_codes(self):
+        fit = fc_common.fit_gain_offset([(384, 383), (512, 511), (640, 641)])
+        self.assertAlmostEqual(fit["resolution_lsb"], 8.0)
+
+    def test_resolution_bound_includes_interior_codes(self):
+        pairs = [(113, 214), (384, 383), (512, 511), (640, 641)]
+        perturbed = [(113, 213), (384, 382), (512, 512), (640, 642)]
+        fit = fc_common.fit_gain_offset(pairs)
+        shifted_fit = fc_common.fit_gain_offset(perturbed)
+        slope_change_lsb = (shifted_fit["g"] - fit["g"]) * 1024
+        self.assertAlmostEqual(slope_change_lsb, 4.41, places=2)
+        self.assertAlmostEqual(fit["resolution_lsb"], slope_change_lsb)
 
     def test_point_analysis_midscale_subset_ignores_outer_inputs(self):
         codes = {-0.78: 214, -0.25: 383, 0.0: 511, 0.25: 641, 0.78: 1023}
@@ -883,9 +890,13 @@ class TestGainOffsetFit(unittest.TestCase):
             for f, c in codes.items()
         ])
         text = "\n".join(fc_common.gain_record_lines([point]))
-        self.assertIn("not** DR-022's bit-8-pair", text)
+        self.assertIn("an ADC code slope", text)
+        self.assertIn("a CDAC voltage step ratio", text)
         self.assertIn("res_typical__cap_typical", text)
-        self.assertIn("0.99200", text)
+        self.assertIn(
+            "| `tt_27c_1.80v` | 0.99200 | 1.00806 | 0.80240 | 1.00781 | -0.26 |",
+            text,
+        )
         self.assertIn("not in this run", text)  # tt_27c_1.62v absent
 
 
