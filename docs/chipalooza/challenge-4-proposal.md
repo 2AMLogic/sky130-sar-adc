@@ -7017,17 +7017,17 @@ tracker already owns.
    `20261011-112119-188e94c` at the printed precision (recomputed from the
    nine committed corner logs this pass), and no per-input or per-corner
    verdict moved. What the record adds is the issue #757 gain and offset
-   section, and its result is a negative one: five codes are too coarse to
-   measure the gain error. The mid-scale fit returns `g = 1.00781`
-   (`eps = -8.0 LSB`) at all nine corners against DR-022's `0.99200` /
-   `0.99190` — differences of `+0.01581` at `tt_27c_1.80v` and `+0.01591`
-   at `tt_27c_1.62v`, about twice the fit's own `±8.0 LSB` resolution bound
-   — and the all-inputs fit returns `g = 0.75717..0.86140`, ordered corner
-   by corner like the `-0.78·V_REF` error rather than like a gain. Both
-   fits are coarser than the DRAFT `≤ 1.42 LSB` row; nothing here grades
-   that row, and `Gain error, systematic` stays
-   `DRAFT` / `Informational only`. A per-corner gain needs DR-022's
-   decision-margin method at each corner, which this record does not contain.
+   section. The identical mid-scale codes give an ADC code slope of
+   `1.0078125` at all nine corners. The reciprocals of DR-022's CDAC step
+   ratios predict ADC slopes of `1.00806` at `tt_27c_1.80v` and `1.00817`
+   at `tt_27c_1.62v`. The measured-minus-predicted differences are
+   `−0.26` and `−0.36 LSB` span-referred, within the mid-scale fit's
+   `±8.0 LSB` resolution. The four-point fit gives slopes from `0.75717`
+   to `0.86140` that track the `-0.78·V_REF` code error. Its slope
+   resolution is `±4.41 LSB` when each fitted code can move by one count
+   (`±3.9 LSB` in the record is the endpoint-based estimate). Both fits
+   are too coarse to grade the DRAFT `≤ 1.42 LSB` row. Measuring
+   per-corner gain requires DR-022's decision-margin method.
 
 9. **Power delivery is now structurally graded — the two digital rails failed
    it on 2026-09-23 and pass the continuity check as of 2026-09-24, while the

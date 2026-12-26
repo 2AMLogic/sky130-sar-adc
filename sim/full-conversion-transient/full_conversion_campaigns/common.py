@@ -539,7 +539,7 @@ def binding_point(points: list[dict]) -> dict:
 FULL_SCALE_CODE = 2**tb.N_BITS - 1
 GAIN_ERROR_DRAFT_LSB = 1.42  # DRAFT spec row, span-referred; informational only
 MIDSCALE_MAX_FRACTION = 0.25  # |input| subset used by the secondary fit
-DR022_GAIN_REFERENCE = {"tt_27c_1.80v": 0.99200, "tt_27c_1.62v": 0.99190}
+DR022_CDAC_STEP_RATIOS = {"tt_27c_1.80v": 0.99200, "tt_27c_1.62v": 0.99190}
 
 
 def fit_gain_offset(pairs: list[tuple[int, int | None]]) -> dict | None:
@@ -547,10 +547,10 @@ def fit_gain_offset(pairs: list[tuple[int, int | None]]) -> dict | None:
 
     Missing codes and codes saturated at 0 or full scale are excluded (a
     saturated code carries no slope information). Returns None when fewer
-    than two distinct ideal codes remain. `resolution_lsb` is a conservative
-    bound on the span-referred gain error this method can resolve: +-1 LSB of
-    quantization on the two ends of the fitted span, scaled to full scale --
-    it is NOT a fit confidence interval."""
+    than two distinct ideal codes remain. `resolution_lsb` bounds the
+    full-scale-referred change in slope when each included captured code
+    can move independently by up to one count, with the fitted subset fixed.
+    """
     used = [
         (x, y) for x, y in pairs
         if y is not None and 0 < y < FULL_SCALE_CODE
@@ -563,14 +563,15 @@ def fit_gain_offset(pairs: list[tuple[int, int | None]]) -> dict | None:
     sxx = sum((x - mx) ** 2 for x, _ in used)
     g = sum((x - mx) * (y - my) for x, y in used) / sxx
     offset = my - g * mx
-    span = max(x for x, _ in used) - min(x for x, _ in used)
+    # A one-count change in y changes the slope by (x - mx) / sxx.
+    slope_bound = sum(abs(x - mx) for x, _ in used) / sxx
     return dict(
         g=g,
         offset=offset,
         n_used=n,
         eps_pct=(1.0 - g) * 100.0,
         eps_lsb=(1.0 - g) * 2**tb.N_BITS,
-        resolution_lsb=2.0 * 2**tb.N_BITS / span,
+        resolution_lsb=slope_bound * 2**tb.N_BITS,
     )
 
 
@@ -610,38 +611,36 @@ def gain_record_lines(points: list[dict]) -> list[str]:
     a("")
     a(
         "**Method**: least-squares `code = g * ideal_code + offset` over the "
-        "five captured codes of each corner (DR-022 Decision item 3's "
-        "split of the acceptance), excluding codes saturated at 0 or "
-        f"{FULL_SCALE_CODE}. This is **not** DR-022's bit-8-pair or bits-7..4 "
-        "decision-margin extraction: it fits a code-domain slope with 1-LSB "
-        "quantization, so offset, gain and any INL are confounded. "
-        "`resolution` is a conservative bound (+-1 LSB at each end of the "
-        "fitted span, scaled to full scale), not a confidence interval. "
-        "Results are informational; the gain-error row "
-        f"(`<= {GAIN_ERROR_DRAFT_LSB} LSB`) is DRAFT until #1 and this is "
-        "not a pass/fail against it. The `mid-scale` fit uses only "
-        f"|input| <= {MIDSCALE_MAX_FRACTION} V_REF, a post-hoc exclusion of "
-        "the inputs that fail by tens of LSB for a separate mechanism; it is "
-        "reported beside, not instead of, the all-inputs fit."
+        "five captured codes of each corner (DR-022 Decision item 3), "
+        f"excluding codes saturated at 0 or {FULL_SCALE_CODE}. The fitted "
+        "`g` is an ADC code slope from integer codes and can reflect INL. "
+        "`resolution` bounds the change in that slope, scaled by 2^N, "
+        "when each included code can move independently by up to one count "
+        "with the fitted subset fixed. Results are informational. The "
+        f"gain-error row (`<= {GAIN_ERROR_DRAFT_LSB} LSB`) is DRAFT until #1. "
+        "The `mid-scale` fit uses only "
+        f"|input| <= {MIDSCALE_MAX_FRACTION} V_REF to exclude the near-full-scale "
+        "inputs that fail by tens of LSB."
     )
     a("")
     a(
-        "| corner-id | fit | inputs used | g | eps = 1-g (%) | eps x 2^N (LSB) | "
+        "| corner-id | fit | inputs used | ADC slope g | 1-g (%) | (1-g) x 2^N (LSB) | "
         "resolution (+-LSB) | offset (LSB) | corrected-code error per input (LSB) | "
         "worst \\|corrected error\\| (LSB) | within +-1 LSB |"
     )
     a("|---|---|---|---|---|---|---|---|---|---|---|")
-    for p in points:
+    analyses = {p["corner_id"]: point_gain_analysis(p) for p in points}
+    for cid, analysis in analyses.items():
         for tag, label in (("all", "all non-saturated"), ("mid", "mid-scale")):
-            fit = point_gain_analysis(p)[tag]
+            fit = analysis[tag]
             if fit is None:
-                a(f"| `{p['corner_id']}` | {label} | <2 | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |")
+                a(f"| `{cid}` | {label} | <2 | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |")
                 continue
             errs = fit["errors"]
             cells = ", ".join("n/a" if e is None else f"{e:+.1f}" for e in errs)
             worst = max((abs(e) for e in errs if e is not None), default=None)
             a(
-                f"| `{p['corner_id']}` | {label} | {fit['n_used']} | {fit['g']:.5f} | "
+                f"| `{cid}` | {label} | {fit['n_used']} | {fit['g']:.5f} | "
                 f"{fit['eps_pct']:+.2f} | {fit['eps_lsb']:+.1f} | "
                 f"{fit['resolution_lsb']:.1f} | {fit['offset']:+.2f} | {cells} | "
                 f"{'n/a' if worst is None else f'{worst:.1f}'} | "
@@ -654,21 +653,33 @@ def gain_record_lines(points: list[dict]) -> list[str]:
         + ". The absolute-code verdict above is unchanged."
     )
     a("")
-    a("**Cross-check against DR-022** (bit-8-pair `g`, a different method):")
+    a(
+        "**Cross-check against DR-022.** DR-022's decision-margin extraction "
+        "reports a CDAC voltage step ratio from the bit-8 pair. The predicted "
+        "ADC code slope is its reciprocal: a smaller voltage step takes more "
+        "codes to balance the same input."
+    )
     a("")
-    a("| corner-id | DR-022 g | this record, all non-saturated | this record, mid-scale | difference (mid-scale - DR-022) |")
-    a("|---|---|---|---|---|")
-    by_id = {p["corner_id"]: p for p in points}
-    for cid, ref in DR022_GAIN_REFERENCE.items():
-        p = by_id.get(cid)
-        if p is None:
-            a(f"| `{cid}` | {ref:.5f} | not in this run | n/a | n/a |")
+    a(
+        "| corner-id | DR-022 CDAC step ratio | predicted ADC slope | ADC slope, all non-saturated | "
+        "ADC slope, mid-scale | (mid-scale - predicted) x 2^N (LSB) |"
+    )
+    a("|---|---|---|---|---|---|")
+    for cid, step_ratio in DR022_CDAC_STEP_RATIOS.items():
+        predicted_slope = 1.0 / step_ratio
+        analysis = analyses.get(cid)
+        if analysis is None:
+            a(f"| `{cid}` | {step_ratio:.5f} | {predicted_slope:.5f} | not in this run | n/a | n/a |")
             continue
-        an = point_gain_analysis(p)
-        fa = "n/a" if an["all"] is None else f"{an['all']['g']:.5f}"
-        fm = "n/a" if an["mid"] is None else f"{an['mid']['g']:.5f}"
-        diff = "n/a" if an["mid"] is None else f"{an['mid']['g'] - ref:+.5f}"
-        a(f"| `{cid}` | {ref:.5f} | {fa} | {fm} | {diff} |")
+        all_fit = analysis["all"]
+        mid_fit = analysis["mid"]
+        all_slope = "n/a" if all_fit is None else f"{all_fit['g']:.5f}"
+        mid_slope = "n/a" if mid_fit is None else f"{mid_fit['g']:.5f}"
+        diff_lsb = (
+            "n/a" if mid_fit is None
+            else f"{(mid_fit['g'] - predicted_slope) * 2**tb.N_BITS:+.2f}"
+        )
+        a(f"| `{cid}` | {step_ratio:.5f} | {predicted_slope:.5f} | {all_slope} | {mid_slope} | {diff_lsb} |")
     a("")
     a(
         "**r+c coverage**: all five `tt/ss/ff/sf/fs` libraries in this sweep "

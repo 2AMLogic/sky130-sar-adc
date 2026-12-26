@@ -833,61 +833,46 @@ moved no printed figure; neither step is isolated here.
 ## Gain and offset from the captured codes (issue #757, DR-022 Decision item 3)
 
 `--corners --record` adds a "Gain and offset from the captured codes" section
-to the record: per corner, a least-squares `code = g * ideal + offset` over the
-five captured codes (codes saturated at 0 / 1023 excluded), `eps = 1 - g` in %
-and span-referred LSB (`eps * 2^N`), and a corrected-code error
-`(code - offset)/g - ideal` per input against `+-1 LSB`. The absolute-code
-verdict, phase check and power tables are unchanged.
+to the record. Each corner gets a least-squares fit
+`code = g * ideal + offset`, with ADC code slope `g`, excluding codes
+saturated at 0 or 1023. The section reports `1 - g` in percent and
+span-referred LSB (`(1 - g) * 2^N`), and the corrected-code error
+`(code - offset)/g - ideal` per input against `+-1 LSB`.
 
 * **Method and limits.** This is method (i) of the issue: a code-domain slope
-  from 1-LSB-quantized codes. It is not DR-022's bit-8-pair extraction, and
-  offset, gain and INL are confounded. A second, `mid-scale` fit (|input| <=
-  0.25 V_REF) is reported beside the all-inputs fit; it is a post-hoc exclusion
-  of the inputs that fail by tens of LSB for a separate mechanism.
-* **Resolution.** The `resolution` column bounds what the fit can resolve
-  (+-1 LSB at each end of the fitted span scaled to full scale). The mid-scale
-  span is 256 codes, giving +-8.0 LSB span-referred -- about the size of the
-  8.2 / 8.3 LSB DR-022 reports. In the minted record,
-  `records/20261226-163824-9b7df16.md`, the mid-scale fit gives
-  `g = 1.00781` (`eps = -8.0 LSB`) at all nine corners, because the three
-  mid-scale codes (383 / 511 / 641 for ideal 384 / 512 / 640) are identical at
-  every corner. Three points for two parameters: the slope is set by the two
-  endpoint codes alone (`(641 - 383) / (640 - 384) = 258 / 256`), one LSB at
-  either endpoint moves `g` by 4 LSB span-referred, and the fit has no
-  corner sensitivity at all. The all-inputs fit gives
-  `g = 0.75717..0.86140` (`eps = +142..+249 LSB`), and across the nine corners
-  that `g` falls strictly monotonically as the `-0.78 V_REF` error grows
-  (`0.86140` at `tt_125c_1.80v`, 71 LSB off; `0.75717` at `tt_27c_1.62v`,
-  124 LSB off): corner to corner, it tracks that input's non-convergence
-  rather than a gain.
-* **Cross-check against DR-022, as numbers.** DR-022's bit-8-pair method
-  gives `g = 0.99200` at `tt_27c_1.80v` and `0.99190` at `tt_27c_1.62v`
-  (`eps = +8.19 / +8.29 LSB`). The mid-scale fit gives `1.00781` at both, so
-  fit minus DR-022 is `+0.01581` and `+0.01591`: `+16.2` and `+16.3 LSB`
-  span-referred, about twice the fit's own `+-8.0 LSB` resolution bound and of
-  the opposite sign. The all-inputs fit differs by `-0.18960` and `-0.23473`.
-  The two methods do not agree within the fit's resolution, and the fit
-  returns the same `g` for both of DR-022's supply legs, which that method
-  separates by 0.10 LSB. Neither method is graded against the other here:
-  they measure different quantities (a code-domain slope that carries
-  comparator offset and INL, versus the CDAC bit-8 step ratio), and the fit
-  has one degree of freedom.
+  from integer codes that can reflect INL. The `mid-scale` fit uses
+  |input| <= 0.25 V_REF to exclude the inputs that fail by tens of LSB.
+* **Resolution.** With the fitted subset fixed, allowing each captured code
+  to move independently by one count gives a worst-case slope change of
+  `2^N * sum(abs(x - mean(x))) / sum((x - mean(x))^2)` in span-referred
+  LSB, where `x` is the ideal code. In the [approved record](records/20261226-163824-9b7df16.md),
+  the three mid-scale ideal codes (384 / 512 / 640) are evenly spaced, so
+  the slope depends only on the two endpoints. Each endpoint count moves it
+  by 4 LSB, for a bound of +-8.0 LSB. The four-point fit includes ideal
+  codes 113 / 384 / 512 / 640 at all nine corners and has a bound of
+  +-4.41 LSB. The record's +-3.9 LSB figure is an endpoint-based estimate.
+* **Cross-check against DR-022.** DR-022's bit-8-pair CDAC step ratios are
+  0.99200 at `tt_27c_1.80v` and 0.99190 at `tt_27c_1.62v`. A smaller
+  voltage step takes more ADC codes to balance the same input, so the
+  predicted ADC code slopes are the reciprocals, 1.00806 and 1.00817.
+  The mid-scale fit gives `(641 - 383) / (640 - 384) = 1.0078125` at all
+  nine corners. Relative to the predicted slopes it differs by -0.26 and
+  -0.36 span-referred LSB, both inside the +-8.0 LSB bound. The approved
+  record's original cross-check table subtracts the CDAC ratios directly.
+  Future records compare the slopes in ADC code units.
 * **r+c coverage.** The five `tt/ss/ff/sf/fs` libraries all load
   `res_typical__cap_typical`, so this sweep does **not** cover the MiM r+c
   corners the DRAFT row names.
-* **Verdict: five codes are too coarse to measure the gain error.** Both fits
-  are coarser than the DRAFT `<= 1.42 LSB` row they would have to grade
-  (`+-8.0 LSB` and `+-3.9 LSB` span-referred), the mid-scale fit has no corner
-  sensitivity, and the all-inputs fit tracks the `-0.78 V_REF` failure.
-  Removing `g` and offset does not recover the near-full-scale inputs either:
-  with the mid-scale fit's `g` and offset removed they are still off by
-  `+73.9..+126.5 LSB` at `-0.78 V_REF` and by `+108.4 LSB` (saturated at 1023)
-  at `+0.78 V_REF`, at every corner, while the three mid-scale inputs stay
-  within `+-1 LSB` (`+0.3 / -0.7 / +0.3`; they were `-1 / -1 / +1` before
-  the correction). A per-corner gain therefore needs DR-022's
-  decision-margin method run at each corner (method (ii)), which is
-  separate work. These results are informational and are not a pass/fail
-  against the DRAFT row.
+* **Verdict: five codes are too coarse to measure the gain error.** Both
+  resolution bounds exceed the DRAFT `<= 1.42 LSB` limit. The identical
+  mid-scale codes (383 / 511 / 641) give the same slope at every corner.
+  The all-inputs slope falls from 0.86140 to 0.75717 as the
+  `-0.78 V_REF` code error grows from 71 to 124 LSB across the nine corners.
+  After removing the mid-scale fit's slope and offset, the errors are still
+  `+73.9..+126.5 LSB` at `-0.78 V_REF` and `+108.4 LSB` (saturated at 1023)
+  at `+0.78 V_REF`, while the three mid-scale inputs stay within `+-1 LSB`
+  (`+0.3 / -0.7 / +0.3`). Measuring per-corner gain requires DR-022's
+  decision-margin method (method (ii)). This comparison is informational.
 
 ## Findings
 
