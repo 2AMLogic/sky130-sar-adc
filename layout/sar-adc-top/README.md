@@ -2152,9 +2152,11 @@ classification-side effect, and it is not what this section's 6 mismatches
 trace to.
 
 An ablation matrix (`layout/sar-adc-top/bin/probe-abstract-cells.py`,
-committed alongside this update; results in each record's own
-`abstract-probe.<klt-version>.summary.json`) re-measured the collapse
-directly against the fix's own targets and found neither one changes it:
+committed alongside this update and later removed by issue #1324 — it
+hardcoded the pre-#401 macro set, so it survives only in git history;
+results in each record's own `abstract-probe.<klt-version>.summary.json`)
+re-measured the collapse directly against the fix's own targets and found
+neither one changes it:
 
 - Supplying `cdac_array`'s missing 4th port with a drawn tie (so the macro
   now resolves all 24 of its schematic pins, not 23 — the exact condition
@@ -2189,9 +2191,11 @@ claim without a testbench this repo can actually audit), this shape is
 the already-audited 98-mismatch `combine_devices: true` /
 `flatten_reference: true` whole-request compare above as its signoff
 attempt. Once #2142 is resolved upstream, re-run
-`bin/probe-abstract-cells.py` first — if the composite net resolves to
-exactly the 3 pins it should split back into, this is still the shortest
-path to a full LVS match this issue has found so far.
+`run-flow.sh` step 7c (the `--abstract-cells` extraction and
+hollow-reference compare on the current macro set) first — if the
+composite net resolves to exactly the 3 pins it should split back into,
+this is still the shortest path to a full LVS match this issue has found
+so far.
 
 **Update (2026-09-23): re-measured on `klayout-tools==0.6.0`. #2147 does
 not resolve the collapse, and the actual mechanism is now located.**
@@ -2412,8 +2416,11 @@ was built in a throwaway, gitignored `layout/.venv-klt-head` and reached through
   pinned 0.6.0 (#2397's fix is not in a release), so it stays in the flow and
   retires with the pin bump. `capclass.json` still reports `restored: 1034`
   because the extractor still writes bare `C` cards.
-- `probe-abstract-cells.py` is a one-off ablation harness for the pre-fix gap; it
-  is not run by `run-flow.sh` and is not needed for this measurement.
+- `probe-abstract-cells.py` was a one-off ablation harness for the pre-fix gap; it
+  was not run by `run-flow.sh` and was not needed for this measurement. Issue
+  #1324 removed it -- it hardcoded the retired `seln_inverters` macro -- so it
+  is in git history only; its results stay in each record's own
+  `abstract-probe.*.summary.json`.
 
 `20261003-041400-571f036/record.md` reads `repo commit 571f036... (dirty)`: the
 uncommitted tree was the `build_layout.py` grid fix plus this text, committed
@@ -2616,9 +2623,10 @@ nothing was filed at klayout-tools.
       Original text: **Blocked on klayout-tools#2396** (MiM top-plate short inside an
       `--abstract-cells` black box) **and klayout-tools#2398** (well-tap
       erasure cutting off `cdac_array.VDD`) for the `--abstract-cells` path.
-      Once both ship in a release, re-run `bin/probe-abstract-cells.py`
-      and the hollow-reference compare on the unmodified GDS. If that
-      reaches `match`, promote it into `run-flow.sh` as the signoff shape.
+      Once both ship in a release, re-run `run-flow.sh` step 7c — the
+      `--abstract-cells` extraction and hollow-reference compare on the
+      unmodified GDS. If that reaches `match`, promote it into
+      `run-flow.sh` as the signoff shape.
       Separately, klayout-tools#2397 decides when
       `bin/restore-cap-device-class.py` can retire. `capclass.json`'s
       `noop: true` can no longer be the trigger, because #1876 was fixed on
