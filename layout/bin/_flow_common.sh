@@ -1,12 +1,11 @@
 # layout/bin/_flow_common.sh -- shared KLT/PDK/record-id/flow boilerplate for
-# the `layout/**/run-flow*.sh` scripts (11 callers as of issue #915:
+# the `layout/**/run-flow*.sh` scripts (10 callers as of issue #1328:
 # layout/bin/run-trivial-cell-flow.sh,
 # layout/cdac-array/bin/run-flow.sh,
 # layout/comparator/bin/run-flow.sh,
 # layout/halflsb-offset/bin/run-flow.sh,
 # layout/sampling-frontend-wells/bin/run-flow.sh,
 # layout/sampling-frontend/bin/run-flow.sh,
-# layout/sar-adc-top/bin/probe-hierarchical-lvs.sh,
 # layout/sar-adc-top/bin/run-erc.sh,
 # layout/sar-adc-top/bin/run-flow.sh,
 # layout/sar-sequencer/bin/run-flow.sh,
