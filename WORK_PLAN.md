@@ -1,12 +1,12 @@
 # Work Plan
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-25T15:46:50Z (snapshot; compare against live labels)_
+_Generated: 2026-12-26T20:42:14Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
-_None._
+- **#1334**: docs: propose the legacy MiM basis for the DR-003 matching floor *(held: champion ratification hold)*
 
 ## Very Important
 
@@ -18,8 +18,7 @@ _None._
 
 `loom:important`; taken before unlabelled work.
 
-- **#103**: T1 item 2 (layout): top-level SAR ADC layout assembly *(held)*
-- **#121**: [Epic #542] 4B — Chipalooza Challenge #4 (Sky130) brief document + sign-off *(held)*
+- **#103**: T1 item 2 (layout): top-level SAR ADC layout assembly
 - **#729**: Triage klt 0.8.0 DRC violations on top-level streams (blocks layout pin bump) *(held)*
 - **#734**: Bump layout/requirements.txt to klt 0.8.0 and re-run layout flows *(held)*
 - **#743**: T1 item 3 (DRC): repoint manifest items 3/4/11 from the superseded 2026-10-01 stream to reports/LATEST and regrade *(held)*
@@ -33,7 +32,10 @@ _None._
 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-_None._
+- **#103**: T1 item 2 (layout): top-level SAR ADC layout assembly
+- **#121**: [Epic #542] 4B — Chipalooza Challenge #4 (Sky130) brief document + sign-off
+- **#811**: Re-run multi-corner/MC sim records via klt sim under open_pdks f6eeac7 as superseding records (#709 split)
+- **#1022**: T1 item 5: Corners (methodology row) has no machine-gradable evidence path - operator ruling needed
 
 ## Issues with Open PRs (Not Dispatchable)
 
@@ -49,9 +51,9 @@ Issues currently being built (`loom:building`).
 
 - **#680**: layout/sar-sequencer: sar_sequencer.v is stale against design/sar_sequencer.sch (since #263); regenerate and re-run flows
 - **#773**: Restate 53 stale proposal citations after the sar_sequencer regeneration (PR #772)
-- **#811**: Re-run multi-corner/MC sim records via klt sim under open_pdks f6eeac7 as superseding records (#709 split)
 - **#1016**: CDAC linearity: design iteration toward INL/DNL <= +-1 LSB at 0.99 yield (the redesign path DR-007 left as future work)
 - **#1118**: CDAC MC deck: bit weights omit the card's mult parameter; re-derive DR-027 sizing (from PR #1036 EE review)
+- **#1330**: spec: decide the dimension/model basis that grades DR-003's MiM matching floor (sigma_u <= 1.4746 %)
 
 ## PRs Awaiting Review
 
@@ -64,23 +66,25 @@ _None._
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
 - **#798**: sim: re-mint digital-partition campaign for met2 re-routed sar_sequencer
+- **#1334**: docs: propose the legacy MiM basis for the DR-003 matching floor — closes #1330 *(held: champion ratification hold)*
 
 ## Proposed
 
 Issues carrying `loom:curated`.
 
-- **#103**: T1 item 2 (layout): top-level SAR ADC layout assembly *(curated)* *(held)*
-- **#121**: [Epic #542] 4B — Chipalooza Challenge #4 (Sky130) brief document + sign-off *(curated)* *(held)*
+- **#103**: T1 item 2 (layout): top-level SAR ADC layout assembly *(curated)*
+- **#121**: [Epic #542] 4B — Chipalooza Challenge #4 (Sky130) brief document + sign-off *(curated)*
 - **#680**: layout/sar-sequencer: sar_sequencer.v is stale against design/sar_sequencer.sch (since #263); regenerate and re-run flows *(curated)*
 - **#734**: Bump layout/requirements.txt to klt 0.8.0 and re-run layout flows *(curated)* *(held)*
-- **#757**: sim: per-corner gain extraction and corrected-code reporting across all 9 corners *(curated)* *(held)*
 - **#773**: Restate 53 stale proposal citations after the sar_sequencer regeneration (PR #772) *(curated)*
 - **#784**: layout: move sar-sequencer and seln-inverters PnR io.layer_v off li1 (rejected by klt place-and-route) *(curated)*
 - **#790**: Re-mint sim/digital-partition campaign after sar-sequencer re-route (PR #788 check:report) *(curated)*
 - **#811**: Re-run multi-corner/MC sim records via klt sim under open_pdks f6eeac7 as superseding records (#709 split) *(curated)*
 - **#1016**: CDAC linearity: design iteration toward INL/DNL <= +-1 LSB at 0.99 yield (the redesign path DR-007 left as future work) *(curated)*
 - **#1021**: T1 item 5 (analog): grade V_REF, LSB and sampling cap as full ratified claims, not just top-plate voltages *(curated)*
+- **#1022**: T1 item 5: Corners (methodology row) has no machine-gradable evidence path - operator ruling needed *(curated)*
 - **#1118**: CDAC MC deck: bit weights omit the card's mult parameter; re-derive DR-027 sizing (from PR #1036 EE review) *(curated)*
+- **#1330**: spec: decide the dimension/model basis that grades DR-003's MiM matching floor (sigma_u <= 1.4746 %) *(curated)*
 
 ## Proposed (Architect / Hermit)
 
@@ -88,8 +92,6 @@ Issues carrying `loom:curated`.
 - **#924**: Remove dead duplicate import os / SETTLE assignment in the two SDF testbenches (needs an evidence re-mint) *(hermit)* *(held)*
 - **#928**: Collapse the four digital-functional cocotb benches to two: the SDF variants are 296 duplicated lines of the zero-delay originals *(hermit)* *(held)*
 - **#929**: Execute the #820 follow-up: klt 0.9.2 ships `klt evidence claims`, but the swap is vacuous on this repo's records *(hermit)* *(held)*
-- **#1324**: Remove the stale probe-abstract-cells.py ablation harness (hardcodes the retired seln_inverters macro) *(hermit)* *(held)*
-- **#1328**: Remove the answered probe-hierarchical-lvs.sh one-off LVS probe (superseded by DR-031's grading method) *(hermit)* *(held)*
 
 ## Epics
 
@@ -99,15 +101,15 @@ Issues carrying `loom:curated`.
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 0 |
+| Operator merge-risk holds | 1 |
 | Very important | 1 |
-| Important | 10 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
+| Important | 9 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 4 |
 | In Progress (`loom:building`) | 5 |
 | Held, no other bucket | 12 |
 | PRs awaiting review | 0 |
-| Approved PRs awaiting merge | 1 |
-| Curated | 12 |
-| Architect / Hermit proposals | 6 |
+| Approved PRs awaiting merge | 2 |
+| Curated | 13 |
+| Architect / Hermit proposals | 4 |
 | Active epics | 1 |
 <!-- guide:plan-body:end -->
