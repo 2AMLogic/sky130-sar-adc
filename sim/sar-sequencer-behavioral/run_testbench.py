@@ -603,26 +603,6 @@ def row_saved_vectors(meas: list[tuple[str, str, str, str]]) -> list[str]:
     return sorted(f"v({node}{MARGIN_SUFFIX})" for node in nodes)
 
 
-def row_exclude(points: list[tuple[str, float, float]]) -> list[dict]:
-    """The `exclude` rules that reduce the crossed axes' full product to
-    exactly `points` (the nine-point OAT star, or the probe's single point).
-
-    One full-spec rule per crossed point the star does not contain --
-    generated, never hand-listed, so the rule set cannot drift from the
-    grid. Each rule names all three axes, so it drops exactly one point."""
-    procs = sorted({p for p, _, _ in points})
-    temps = sorted({t for _, t, _ in points})
-    vdds = sorted({v for _, _, v in points})
-    want = set(points)
-    return [
-        {"process": p, "temperature_c": t, "params": {VDD_PARAM: v}}
-        for p in procs
-        for t in temps
-        for v in vdds
-        if (p, t, v) not in want
-    ]
-
-
 def build_row_request(
     netlist_name: str,
     tran_args: str,
@@ -631,7 +611,10 @@ def build_row_request(
     *,
     timeout_s: float = KLT_ROW_TIMEOUT_S,
 ) -> dict:
-    """The ONE `klt sim` request covering exactly `points`."""
+    """The ONE `klt sim` request covering exactly `points`.
+
+    The crossed axes' full product is reduced to exactly `points` by
+    `exclude`, the harness's one copy of that expansion (issue #1341)."""
     procs = sorted({p for p, _, _ in points})
     temps = sorted({t for _, t, _ in points})
     vdds = sorted({v for _, _, v in points})
@@ -653,7 +636,7 @@ def build_row_request(
             "ngspice_init": ["set numdgt=10"],
         },
     }
-    exclude = row_exclude(points)
+    _, exclude = klt_sim.oat_corners_from_points(points, VDD_PARAM, axis="params")
     if exclude:
         req["exclude"] = exclude
     return req
