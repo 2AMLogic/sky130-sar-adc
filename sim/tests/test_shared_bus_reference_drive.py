@@ -283,6 +283,26 @@ class TestRequest(unittest.TestCase):
                    for e in self.req["exclude"]}
         self.assertEqual(full - dropped, set(self.points))
 
+    def test_exclude_is_the_harness_expansion_spelled_like_the_corners_block(self):
+        """#1341: `exclude` is the harness's one copy of the expansion, and
+        it spells every axis value exactly as the `corners` block beside it
+        -- the corner-id round trip would have said -40.0 where the block
+        says -40, so the request would not have been the same file. A single
+        point covers its own product, so it carries no rule at all."""
+        c = self.req["corners"]
+        self.assertEqual(
+            {json.dumps(e["temperature_c"]) for e in self.req["exclude"]},
+            {json.dumps(t) for t in c["temperature_c"]},
+        )
+        self.assertEqual(
+            {json.dumps(e["params"][m.VDD_PARAM]) for e in self.req["exclude"]},
+            {json.dumps(v) for v in set(c["params"][m.VDD_PARAM])},
+        )
+        probe = m.build_request("tb.spice", self.points[:1], self.grid, 5.0,
+                                self.meas, self.tran)
+        self.assertNotIn("exclude", probe)
+        self.assertEqual(probe["corners"]["process"], ["tt"])
+
     def test_one_control_plus_the_grid_per_supply_point(self):
         p = self.req["corners"]["params"]
         rows = list(zip(p[m.VDD_PARAM], p[m.R_SW_PARAM], p[m.C_BUS_PARAM],

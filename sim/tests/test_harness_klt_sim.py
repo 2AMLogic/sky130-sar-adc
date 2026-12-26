@@ -95,29 +95,53 @@ def _runner(rc=0, out="", err="", calls=None):
     return run
 
 
+_OAT_SUPPLY_V_TRIPLE = {"process", "temperature_c", "supply_v"}
+_OAT_PARAMS_TRIPLE = {"process", "temperature_c", "params"}
+
+
+def _dict_keys(node):
+    """The constant keys of a dict literal, as a set."""
+    return {k.value for k in node.keys if isinstance(k, ast.Constant)}
+
+
 def _oat_axis_dicts(text):
-    """Dict literals whose keys are exactly the OAT corner-axis triple
-    (`process`, `temperature_c`, `supply_v`) -- the artifacts a private copy
-    of the OAT expansion necessarily carries, in the `corners` block AND in
-    every `exclude` entry alike. Keyed on the parsed AST, like
-    `_reads_sharded_envelope` before it. The deliberately-unconsolidated
-    shapes do not match: reference-drive-budget keys its axes on `params`
-    (zipped VDD x R_ref rows), and the full-conversion input sweep is a
-    single-corner `params` sweep with no `exclude` at all. Prose that does
-    not parse yields no hit; the guard's scan loop asserts real modules
-    parse, so a broken module cannot slip past silently."""
+    """Dict literals whose keys are exactly an OAT corner-axis triple --
+    the artifacts a private copy of the OAT expansion necessarily carries,
+    in the `corners` block AND in every `exclude` entry alike. Keyed on the
+    parsed AST, like `_reads_sharded_envelope` before it.
+
+    The `supply_v` triple matches wherever it appears. A `params` triple
+    matches everywhere EXCEPT as the direct value of a `"corners"` key: a
+    campaign that zips its own `params` rows against the supply keeps its
+    `corners` block (reference-drive-budget, shared-bus-reference-drive,
+    sar-sequencer-behavioral, the full-conversion input sweep) and takes
+    only `exclude` from the harness (issue #1341) -- so a `params`-spelled
+    triple anywhere else is a private `exclude` entry. Prose that does not
+    parse yields no hit; the guard's scan loop asserts real modules parse,
+    so a broken module cannot slip past silently."""
     try:
         tree = ast.parse(text)
     except SyntaxError:
         return []
+    corners_blocks = {
+        id(value)
+        for node in ast.walk(tree) if isinstance(node, ast.Dict)
+        for key, value in zip(node.keys, node.values)
+        if isinstance(key, ast.Constant) and key.value == "corners"
+        and isinstance(value, ast.Dict)
+        and _dict_keys(value) == _OAT_PARAMS_TRIPLE
+    }
     found = []
     for node in ast.walk(tree):
-        if isinstance(node, ast.Dict):
-            keys = {k.value for k in node.keys if isinstance(k, ast.Constant)}
-            if len(keys) == len(node.keys) and keys == {
-                "process", "temperature_c", "supply_v"
-            }:
-                found.append(ast.unparse(node))
+        if not isinstance(node, ast.Dict):
+            continue
+        keys = _dict_keys(node)
+        if len(keys) != len(node.keys):
+            continue
+        if keys == _OAT_SUPPLY_V_TRIPLE or (
+            keys == _OAT_PARAMS_TRIPLE and id(node) not in corners_blocks
+        ):
+            found.append(ast.unparse(node))
     return found
 
 
@@ -1143,6 +1167,49 @@ class TestOatCorners(unittest.TestCase):
             {"process": "ss", "temperature_c": 125.0, "params": {"vdd_val": 1.8}},
         ])
 
+    def test_points_form_is_the_same_expansion_as_the_id_form(self):
+        """`oat_corners()` is `oat_corners_from_points()` over parsed ids:
+        on a grid the id round trip carries exactly, both blocks agree."""
+        points = [("tt", 27.0, 1.8), ("tt", 125.0, 1.8), ("ss", 27.0, 1.8)]
+        self.assertEqual(
+            klt_sim.oat_corners_from_points(points, "vdd_val", axis="params"),
+            klt_sim.oat_corners(
+                ["tt_27c_1.80v", "tt_125c_1.80v", "ss_27c_1.80v"], "vdd_val",
+                axis="params"),
+        )
+
+    def test_points_form_hands_the_callers_own_values_back_verbatim(self):
+        """Why the tuple form exists (#1341). The ratified grid spells its
+        swept temperatures as integers, and the id round trip reads them
+        back as floats -- equal under `==`, but not the same JSON, so a
+        driver whose own `corners` block says -40 would ship an `exclude`
+        saying -40.0. The tuple form spells both halves alike."""
+        points = [("tt", 27.0, 1.8), ("ss", -40, 1.8), ("tt", 125, 1.62)]
+        corners, exclude = klt_sim.oat_corners_from_points(
+            points, "vdd_val", axis="params")
+        self.assertEqual(json.dumps(corners["temperature_c"]), "[-40, 27.0, 125]")
+        self.assertEqual(
+            [(e["process"], json.dumps(e["temperature_c"]), e["params"]["vdd_val"])
+             for e in exclude],
+            [
+                ("ss", "-40", 1.62), ("ss", "27.0", 1.62), ("ss", "27.0", 1.8),
+                ("ss", "125", 1.62), ("ss", "125", 1.8),
+                ("tt", "-40", 1.62), ("tt", "-40", 1.8), ("tt", "27.0", 1.62),
+                ("tt", "125", 1.8),
+            ],
+        )
+        by_id = klt_sim.oat_corners(
+            ["tt_27c_1.80v", "ss_-40c_1.80v", "tt_125c_1.62v"], "vdd_val",
+            axis="params")[1]
+        self.assertEqual(by_id, exclude)
+        self.assertNotEqual(json.dumps(by_id), json.dumps(exclude))
+
+    def test_the_points_form_refuses_any_axis_but_the_two_klt_accepts(self):
+        for axis in ("nominal_v", "options", None):
+            with self.subTest(axis=axis):
+                with self.assertRaises(ValueError):
+                    klt_sim.oat_corners_from_points([("tt", 27.0, 1.8)], "vsup", axis=axis)
+
     def test_any_axis_but_the_two_klt_accepts_is_refused(self):
         for axis in ("nominal_v", "options", None):
             with self.subTest(axis=axis):
@@ -1473,9 +1540,13 @@ class TestNoCampaignModuleKeepsItsOwnOatExpansion(unittest.TestCase):
 
     The marker is the axis-triple dict literal itself (see
     `_oat_axis_dicts`): both the `corners` block and every `exclude` entry
-    of a private copy carry it, and the deliberately-unconsolidated shapes
-    (reference-drive-budget's zipped `params` rows, the input sweep's
-    single-corner `params` sweep) do not.
+    of a private copy carry it. Spelled on `supply_v` it matches wherever
+    it appears; spelled on `params` it matches everywhere but a campaign's
+    own `"corners"` block, so the three drivers that zip extra `params`
+    rows against the supply (reference-drive-budget,
+    shared-bus-reference-drive, sar-sequencer-behavioral) keep that block
+    while their `exclude` delegates like everyone else's (#1341), and the
+    full-conversion input sweep's single-corner `params` sweep stays quiet.
     """
 
     #: The six drivers #1052 and #1054 migrated; they must stay delegated
@@ -1545,21 +1616,29 @@ class TestNoCampaignModuleKeepsItsOwnOatExpansion(unittest.TestCase):
 
     def test_the_axis_triple_matcher_fires_on_both_artifacts_of_a_copy(self):
         """The matcher keys on the dict literal's key set, so both halves of
-        a private copy fire (the `corners` block and the `exclude` entry),
-        while the neighboring legitimate shapes stay quiet."""
+        a `supply_v`-spelled private copy fire (the `corners` block and the
+        `exclude` entry), a `params`-spelled `exclude` entry fires however
+        it is built (#1341), and the neighboring legitimate shapes -- a
+        campaign's own zipped-`params` `corners` block above all -- stay
+        quiet."""
         fires = [
             'exclude = [{"process": p, "temperature_c": t, "supply_v": {k: v}}]',
             'corners = {"process": procs, "supply_v": {k: vdds}, "temperature_c": temps}',
             "{'process': p, 'temperature_c': t, 'supply_v': {k: v}}",
+            'exclude = [{"process": p, "temperature_c": t, "params": {k: v}}]',
+            'return [{"process": p, "temperature_c": t, "params": {k: v}}]',
+            'exclude.append({"process": p, "temperature_c": t, "params": {k: v}})',
+            'corners = {"process": procs, "temperature_c": temps, "params": {k: vdds}}',
         ]
         for sample in fires:
             with self.subTest(sample=sample):
                 self.assertTrue(_oat_axis_dicts(sample), sample)
         for decoy in [
-            'exclude = [{"process": p, "temperature_c": t, "params": {k: v}}]',
             '"corners": {"process": ps, "temperature_c": ts, "params": {}}',
+            'req = {"corners": {"process": procs, "temperature_c": temps, "params": {k: vdds}}}',
             '{"process": p, "temperature_c": t}',
             '{"process": p, "temperature_c": t, "supply_v": sv, "extra": 1}',
+            '{"process": p, "temperature_c": t, "params": {k: v}, "extra": 1}',
             'c.get("supply_v")',
         ]:
             with self.subTest(decoy=decoy):

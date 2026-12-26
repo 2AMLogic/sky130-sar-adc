@@ -182,6 +182,26 @@ class TestRowRequest(unittest.TestCase):
         self.assertEqual(sorted(kept), sorted(self.points))
         self.assertEqual(len(self.req["exclude"]), 36)
 
+    def test_exclude_is_the_harness_expansion_spelled_like_the_corners_block(self):
+        """#1341: `exclude` is the harness's one copy of the expansion, and
+        it spells every axis value exactly as the `corners` block beside it
+        -- the corner-id round trip would have said -40.0 where the block
+        says -40, so the rule set above, compared as JSON, would not have
+        matched. A single point covers its own product, so it carries no
+        rule at all."""
+        c = self.req["corners"]
+        self.assertEqual(
+            {json.dumps(e["temperature_c"]) for e in self.req["exclude"]},
+            {json.dumps(t) for t in c["temperature_c"]},
+        )
+        self.assertEqual(
+            {json.dumps(e["params"][m.VDD_PARAM]) for e in self.req["exclude"]},
+            {json.dumps(v) for v in c["params"][m.VDD_PARAM]},
+        )
+        probe = m.build_row_request("tb.spice", self.tran, self.meas, self.points[:1])
+        self.assertNotIn("exclude", probe)
+        self.assertEqual(probe["corners"]["process"], ["tt"])
+
     def test_supply_is_a_param_axis_not_a_supply_v_axis(self):
         self.assertIn("params", self.req["corners"])
         self.assertNotIn("supply_v", self.req["corners"])

@@ -365,20 +365,15 @@ def build_request(
     `alter` addresses instances, never a `.param` (docs/cli/sim.md, "Corner
     axes"). `R_ref` zips against the supply in the same rows, so the rows are
     the full supply x R_ref product and the expansion is
-    process x temperature x row."""
+    process x temperature x row. The `corners` block stays here because
+    the rows are this campaign's own; `exclude` is the harness's one copy
+    of that expansion (issue #1341)."""
     r_values = normalize_r_values(r_values)
     procs = sorted({p for p, _, _ in points})
     temps = sorted({t for _, t, _ in points})
     vdds = sorted({v for _, _, v in points})
     rows = [(v, r) for v in vdds for r in r_values]
-    want = set(points)
-    exclude = [
-        {"process": p, "temperature_c": t, "params": {VDD_PARAM: v}}
-        for p in procs
-        for t in temps
-        for v in vdds
-        if (p, t, v) not in want
-    ]
+    _, exclude = klt_sim.oat_corners_from_points(points, VDD_PARAM, axis="params")
     req: dict = {
         "netlist": netlist_name,
         "engine": "ngspice",

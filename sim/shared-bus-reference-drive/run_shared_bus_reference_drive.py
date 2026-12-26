@@ -384,7 +384,9 @@ def build_request(
     removed by `exclude`; the supply is a `corners.params` row rather than a
     `corners.supply_v` axis because every source in the committed fragment
     reads `{vdd_val}` and `alter` addresses instances, never a `.param`
-    (docs/cli/sim.md, "Corner axes").
+    (docs/cli/sim.md, "Corner axes"). The `corners` block stays here because
+    the rows are this campaign's own; `exclude` is the harness's one copy of
+    that expansion (issue #1341).
 
     `with_control=False` drops the control rows: the single-unit `--probe`
     compares its codes against the #841 record's own rows and needs no
@@ -397,14 +399,7 @@ def build_request(
         if with_control:
             rows.append((v, CONTROL_R_SW_OHM, CONTROL_C_BUS_F, CONTROL_R_SRC_OHM))
         rows += [(v, r_sw_ohm, c, r) for c, r in grid]
-    want = set(points)
-    exclude = [
-        {"process": p, "temperature_c": t, "params": {VDD_PARAM: v}}
-        for p in procs
-        for t in temps
-        for v in vdds
-        if (p, t, v) not in want
-    ]
+    _, exclude = klt_sim.oat_corners_from_points(points, VDD_PARAM, axis="params")
     req: dict = {
         "netlist": netlist_name,
         "engine": "ngspice",
