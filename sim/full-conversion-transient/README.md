@@ -73,8 +73,9 @@ python3 sim/full-conversion-transient/run_conversion.py --solver-audit --record
 #   transients; set SIM_NGSPICE_TIMEOUT_S=5400). Off-host on the pinned
 #   toolchain: dispatch CI with full_conversion_solver_audit=true.
 python3 sim/full-conversion-transient/run_conversion.py --corners --record --solver-profile reltol-gear
-# ^ the current reference campaign (records/LATEST = 20261011-112119-188e94c,
-#   issue #638), profile named explicitly; set SIM_NGSPICE_TIMEOUT_S=3600.
+# ^ the current reference campaign (records/LATEST = 20261226-163824-9b7df16,
+#   issue #757; before it 20261011-112119-188e94c, issue #638), profile named
+#   explicitly; set SIM_NGSPICE_TIMEOUT_S=3600.
 #   Off-host on the pinned toolchain: dispatch CI with
 #   full_conversion_reference_campaign=true (job
 #   full-conversion-reference-campaign; optional
@@ -112,7 +113,9 @@ stretches it further — the 120 s `sim/harness` default timeout is far too
 small, and `SIM_NGSPICE_TIMEOUT_S` must be raised, as above. Under the
 DR-023 solver policy, re-mint campaign `20261011-112119-188e94c` (CI run
 38134032661, 2026-10-11) measured 124–135 s per point on a GitHub-hosted
-runner. One qualification on the attribution: the cross-era comparison
+runner, and the issue #757 re-mint `20261226-163824-9b7df16` (CI run
+51974098597, 2026-12-26, 4 vCPUs) measured 127–142 s per point on the same
+host class. One qualification on the attribution: the cross-era comparison
 crosses two axes at once — ngspice major (46 -> 47) and solver policy
 (`ngspice-default` -> `reltol-gear`) — and the re-mint is faster even
 though `reltol-gear` costs 1.66x like-for-like, so the gap is not
@@ -784,6 +787,49 @@ does too). Both records stay as minted (append-only). Each record reads
 because the runner writes the netlist snapshot before it reads the
 tree state.
 
+## Reference re-mint on the current PDK pin (issue #757)
+
+The DC reference campaign was re-minted off-host so that the gain section
+below exists inside a record, not only as arithmetic on an older one. It ran
+as CI run
+[51974098597](https://github.com/2AMLogic/sky130-sar-adc/actions/runs/51974098597)
+(`workflow_dispatch` with `full_conversion_reference_campaign=true`, the one
+run the operator approved on 2026-12-26) at `9b7df166` on `main`: pinned
+ngspice-47, sky130A at `sim/pdk.json`'s current pin
+(`f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`), reference profile `reltol-gear`,
+no `--supersedes`, no toolchain-drift override. The record, its nine corner
+logs and its netlist snapshot are imported byte-for-byte from the run
+artifact, and the points took 127-142 s each (sequential, 4 vCPUs).
+
+| record | what | run | commit | runner exit | Supersedes |
+|---|---|---|---|---|---|
+| `records/20261226-163824-9b7df16.md` | 9-corner DC reference campaign (`--corners --record --solver-profile reltol-gear`), the first to carry the gain section; moves `records/LATEST` | [51974098597](https://github.com/2AMLogic/sky130-sar-adc/actions/runs/51974098597) (`full-conversion-reference-campaign`) | `9b7df166` | 1, classified `complete-informational-fail`: all 9 corners measured, OVERALL FAIL against the informational code criterion | (none) |
+
+**`Supersedes` reads `(none)`, because that is how the run was dispatched.**
+The dispatch passed no `full_conversion_reference_supersedes`, and a record
+is never edited once minted, so the field stands as written.
+`records/LATEST` names the record because it is the newest corner-campaign
+record under the reference solver policy, which is the rule the pointer
+follows. The consequence is a gap a reader should know about:
+`20261011-112119-188e94c` is still the terminal record of the written
+**Supersedes** chain (nothing names it as replaced), while the pointer has
+moved past it. Follow `records/LATEST` for the current campaign; follow the
+chain for the history.
+
+**Against `20261011-112119-188e94c`, the previous `records/LATEST`.** Same
+DUT netlist (sha256 `3a519b41...` in both, equal to `design/sar_adc_top.spice`
+on `main`), same testbench fragment (sha256 `d819f870...`), same `tran` step,
+simulated span and solver options, same ngspice-47. Every captured code,
+per-rail current and power figure is identical at every corner at the printed
+precision (integer codes; 3-decimal uA and uW), and so are the binding corner
+(`tt_27c_1.62v`, 124 LSB), the 3/5-within-+-1-LSB count, the 5/5 phase count
+and the FAIL verdict. The two records differ in five places only: the record
+id, the PDK commit (`c6d73a35` -> `f6eeac7`), the git line, the **Supersedes**
+field and the added gain section. This comparison crosses two axes at once --
+the `open_pdks` commit and the repo commit (the harness changed between
+`188e94c` and `9b7df166`) -- so what it shows is that the two steps together
+moved no printed figure; neither step is isolated here.
+
 ## Gain and offset from the captured codes (issue #757, DR-022 Decision item 3)
 
 `--corners --record` adds a "Gain and offset from the captured codes" section
@@ -801,22 +847,47 @@ verdict, phase check and power tables are unchanged.
 * **Resolution.** The `resolution` column bounds what the fit can resolve
   (+-1 LSB at each end of the fitted span scaled to full scale). The mid-scale
   span is 256 codes, giving +-8.0 LSB span-referred -- about the size of the
-  8.2 / 8.3 LSB DR-022 reports. Arithmetic on the codes already in
-  `records/20261011-112119-188e94c.md` (not a new record): the mid-scale fit
-  gives `g = 1.00781` (`eps = -8.0 LSB`) at every corner, the opposite sign of
-  DR-022's `0.99200` / `0.99190`, because the three mid-scale codes
-  (383 / 511 / 641 for ideal 384 / 512 / 640) are identical across corners. The
-  all-inputs fit is dominated by the `-0.78 V_REF` failure (`g` about 0.76-0.80).
-  So method (i) is **too coarse to measure the gain error** here; per-corner
-  decision-margin traces (method (ii)) would be needed. The results are
-  informational and are not a pass/fail against the DRAFT `<= 1.42 LSB` row.
+  8.2 / 8.3 LSB DR-022 reports. In the minted record,
+  `records/20261226-163824-9b7df16.md`, the mid-scale fit gives
+  `g = 1.00781` (`eps = -8.0 LSB`) at all nine corners, because the three
+  mid-scale codes (383 / 511 / 641 for ideal 384 / 512 / 640) are identical at
+  every corner. Three points for two parameters: the slope is set by the two
+  endpoint codes alone (`(641 - 383) / (640 - 384) = 258 / 256`), one LSB at
+  either endpoint moves `g` by 4 LSB span-referred, and the fit has no
+  corner sensitivity at all. The all-inputs fit gives
+  `g = 0.75717..0.86140` (`eps = +142..+249 LSB`), and across the nine corners
+  that `g` falls strictly monotonically as the `-0.78 V_REF` error grows
+  (`0.86140` at `tt_125c_1.80v`, 71 LSB off; `0.75717` at `tt_27c_1.62v`,
+  124 LSB off): corner to corner, it tracks that input's non-convergence
+  rather than a gain.
+* **Cross-check against DR-022, as numbers.** DR-022's bit-8-pair method
+  gives `g = 0.99200` at `tt_27c_1.80v` and `0.99190` at `tt_27c_1.62v`
+  (`eps = +8.19 / +8.29 LSB`). The mid-scale fit gives `1.00781` at both, so
+  fit minus DR-022 is `+0.01581` and `+0.01591`: `+16.2` and `+16.3 LSB`
+  span-referred, about twice the fit's own `+-8.0 LSB` resolution bound and of
+  the opposite sign. The all-inputs fit differs by `-0.18960` and `-0.23473`.
+  The two methods do not agree within the fit's resolution, and the fit
+  returns the same `g` for both of DR-022's supply legs, which that method
+  separates by 0.10 LSB. Neither method is graded against the other here:
+  they measure different quantities (a code-domain slope that carries
+  comparator offset and INL, versus the CDAC bit-8 step ratio), and the fit
+  has one degree of freedom.
 * **r+c coverage.** The five `tt/ss/ff/sf/fs` libraries all load
   `res_typical__cap_typical`, so this sweep does **not** cover the MiM r+c
   corners the DRAFT row names.
-* **Record mint pending.** The new record needs the off-host reference
-  campaign (`full_conversion_reference_campaign=true`); it was not run from
-  the shared worker host. Until it is minted, the DR-022 cross-check table in
-  the record is unpopulated by this PR.
+* **Verdict: five codes are too coarse to measure the gain error.** Both fits
+  are coarser than the DRAFT `<= 1.42 LSB` row they would have to grade
+  (`+-8.0 LSB` and `+-3.9 LSB` span-referred), the mid-scale fit has no corner
+  sensitivity, and the all-inputs fit tracks the `-0.78 V_REF` failure.
+  Removing `g` and offset does not recover the near-full-scale inputs either:
+  with the mid-scale fit's `g` and offset removed they are still off by
+  `+73.9..+126.5 LSB` at `-0.78 V_REF` and by `+108.4 LSB` (saturated at 1023)
+  at `+0.78 V_REF`, at every corner, while the three mid-scale inputs stay
+  within `+-1 LSB` (`+0.3 / -0.7 / +0.3`; they were `-1 / -1 / +1` before
+  the correction). A per-corner gain therefore needs DR-022's
+  decision-margin method run at each corner (method (ii)), which is
+  separate work. These results are informational and are not a pass/fail
+  against the DRAFT row.
 
 ## Findings
 
