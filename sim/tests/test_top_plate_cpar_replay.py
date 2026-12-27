@@ -449,10 +449,14 @@ class TestReportChecks(unittest.TestCase):
         r["no-choff"]["environment"]["remote"]["worker_environment"]["simulator"]["version_banner"] = ""
         cases.append((r, ["no-choff: no single executing-worker ngspice version",
                           "no single executing-worker ngspice version across the six variants"]))
+        r = copy.deepcopy(base)
+        remote = r["no-choff"]["environment"]["remote"]
+        r["no-choff"]["environment"]["remote"] = {"fleet": [remote, {**remote, "job_id": None}]}
+        cases.append((r, ["no-choff: expected one unsharded batch job with a job_id"]))
         for field in ("job_id", "client_klt_version", "runner_klt_version"):
             r = copy.deepcopy(base)
             del r["no-csamp"]["environment"]["remote"][field]
-            message = "expected one batch job with a job_id" if field == "job_id" else f"missing {field}"
+            message = "expected one unsharded batch job with a job_id" if field == "job_id" else f"missing {field}"
             cases.append((r, [f"no-csamp: {message}"]))
         r = copy.deepcopy(base)
         r["no-msw"]["environment"]["remote"]["exit_code"] = "1"

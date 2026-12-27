@@ -753,8 +753,9 @@ def replay_shortfalls(reports: dict[str, dict], decks: dict[str, bytes], cids: l
     problems = []
     for v in VARIANTS:
         info = infos[v]
-        if len(info["jobs"]) != 1 or (info["sharded"] and len(info["remote"]["fleet"]) != 1):
-            problems.append(f"{v}: expected one batch job with a job_id")
+        # The archived single-job requests produce one job row per variant.
+        if info["sharded"] or len(info["jobs"]) != 1:
+            problems.append(f"{v}: expected one unsharded batch job with a job_id")
         else:
             job = info["jobs"][0]
             for field in ("job_id", "runner_klt_version", "client_klt_version"):
