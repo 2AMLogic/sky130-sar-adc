@@ -17,6 +17,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -470,6 +471,10 @@ class TestReplayWriter(unittest.TestCase):
                 "submissions": submitted.call_count,
                 "records": sorted(p.name for p in (root / "records").glob("*.md")),
                 "corner_dirs": sorted(p.name for p in (root / "corners").iterdir()),
+                "archived_logs": {
+                    p.name: p.read_bytes()
+                    for p in (root / "corners" / provenance_fixture.RECORD_ID).glob("*.ngspice.log")
+                },
             }
             return self.state["record"], rc
 
@@ -503,6 +508,48 @@ class TestReplayWriter(unittest.TestCase):
                          f"VAL={rt.THRESHOLD_EXPR} CROSS=1")
         self.assertTrue(seen["body"].endswith(rt.load_corners_predecessor(OLD_RECORD).body))
         self.assertTrue(self.state["snapshot_exists"] and self.state["report_exists"])
+
+    def test_scratch_logs_are_archived_raw_and_listed_in_the_record(self):
+        """Issue #1345: each unit's ngspice log lives in the scratch artifacts
+        dir, gone when the campaign returns. The real `--klt-corners` writer
+        must copy it into the evidence directory through
+        `harness.klt_sim.copy_corner_logs()` -- raw bytes, slug-named -- and
+        list exactly what it copied. One corner's log has vanished and one
+        carries none; neither may be archived or listed."""
+        corners = _nine_corners()
+        payloads = {}
+        with tempfile.TemporaryDirectory() as scratch:
+            for index, corner in enumerate(corners):
+                corner["slug"] = f"unit-{index}"
+                unit = Path(scratch) / "out" / f"unit-{index}"
+                if index == 0:
+                    continue  # no log artifact at all
+                if index != 1:  # unit-1's log is named but has vanished
+                    unit.mkdir(parents=True)
+                    payloads[corner["corner_id"]] = (
+                        b"\xff\xfe** ngspice-47\r\n\x00" + bytes([index]) + b"\n"
+                    )
+                    (unit / "ngspice.log").write_bytes(payloads[corner["corner_id"]])
+                corner["artifacts"] = {"log": str(unit / "ngspice.log")}
+            record, rc = self._run(_fake_report(corners))
+        self.assertEqual(rc, 0)
+        archived = self.state["archived_logs"]
+        self.assertEqual(sorted(archived), [f"unit-{i}.ngspice.log" for i in range(2, 9)])
+        for name, data in archived.items():
+            cid = next(c["corner_id"] for c in corners
+                       if c["slug"] == name[:-len(".ngspice.log")])
+            self.assertEqual(data, payloads[cid], name)
+        listed = re.findall(r"^- `corners/[^`]+/([^`/]+\.ngspice\.log)`$", record, re.M)
+        self.assertEqual(listed, sorted(archived))
+        self.assertEqual(record.count("## Raw per-corner ngspice logs"), 1)
+
+    def test_a_report_with_no_logs_renders_no_inventory_section(self):
+        """The section is conditional on the helper's return: the fixtures
+        before this issue carry no log artifact and must not grow a heading."""
+        record, rc = self._run(_fake_report(_nine_corners()))
+        self.assertEqual(rc, 0)
+        self.assertEqual(self.state["archived_logs"], {})
+        self.assertNotIn("## Raw per-corner ngspice logs", record)
 
     def test_a_retry_after_publication_submits_nothing(self):
         _record, rc = self._run(_fake_report(_nine_corners()), successor_before=True)
