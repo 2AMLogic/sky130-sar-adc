@@ -7,7 +7,8 @@ per MiM r+c corner. It replaces DR-022's *estimated* contributor table
 item 1). It asserts no spec value and changes no spec row (the table stays DRAFT
 until #1); it does not choose a closure path (that is #755).
 
-Latest record: `records/20261101-183325-60421e38.md`.
+Latest record: `records/20261227-190923-ace0b254.md` (replay of `20261101-183325-60421e38`
+under the current PDK pin, issue #811; every one of the 1,560 readings reproduced bit-for-bit).
 
 ## Run
 
@@ -16,12 +17,47 @@ source sim/env.sh
 python3 sim/top-plate-cpar/run_top_plate_cpar.py --check-env
 python3 sim/top-plate-cpar/run_top_plate_cpar.py --probe     # ONE corner, local, as-committed only
 python3 sim/top-plate-cpar/run_top_plate_cpar.py --record    # 6 decks x 13 corners, via klt sim
+python3 sim/top-plate-cpar/run_top_plate_cpar.py --replay --supersedes <record-id>
+                                                              # re-run a record's OWN archived decks and
+                                                              # requests, byte for byte, on batch under the
+                                                              # current PDK pin and mint its successor
 ```
+
+`--replay` uses the selected record's six archived deck and request pairs as batch inputs
+for requalification (issue #811). Pass the ID of the current chain head, including a record
+written by an earlier replay. Both `--record --supersedes` and `--replay --supersedes`
+check for an existing successor before submitting and again under the publication lock.
+Both modes reserve the record ID across the Markdown, snapshot and corner artifacts.
+Use one mode per invocation. To inspect the decks generated from the current checkout, use `--dry-run --workdir <dir>`.
+
+Before allocating evidence or submitting a job, the runner reads each archived input once.
+It checks the as-committed deck against the record's snapshot, the ablation decks against
+the named instance deletions, and the shared request against the 13-corner campaign.
+The request can omit the backend or specify `batch`. Each archived report must identify
+its own deck by SHA-256. Together the reports must reproduce the printed total, pointwise
+C(V), composition and DR-022 tables. The runner stages and saves the validated input bytes for each job.
+
+Publication requires six completed jobs with distinct IDs and klt client and runner versions.
+Each job ID must be new relative to all six jobs in the selected predecessor.
+Each report must identify its submitted deck and contain each requested process, temperature
+and supply tuple exactly once, with a matching klt corner ID on the same row.
+Before decoding either set of reports, the runner checks that each corner has one reading
+for every requested AC step and measurement pair, with the step matching the qualified name.
+The comparison uses each run's reported serial bound and whole-job ceiling.
+Each engine digest must match the simulator digest captured on
+the executing worker. All six workers must agree on the `sim/pdk.json` pin, ngspice version
+and binary SHA-256. Earlier reports without a worker digest keep an unknown digest. The comparison uses
+both records' committed reports at the printed resolution (0.001 fF, 0.001 C_u).
 
 `--record` submits six `klt sim` requests (one per deck variant, 13 corners each).
 It sets no backend itself: `klt sim` follows `KLT_SIM_BACKEND` / the request, so on
 the dispatch workers the grid goes to the batch fleet. A failed submit raises; it
 never falls back to a local loop. Pass `--backend` to override.
+
+With `--workdir`, an interrupted run can reuse a variant's report when its deck and
+request match the saved fingerprint. A changed input or a missing fingerprint moves
+the old report to `report.stale-*.json` before resubmission. Record, probe and dry-run
+invocations that share a work directory take turns using its cache.
 
 Submission goes through `sim/harness/klt_sim.py` (issue #865), shared with every
 other batch campaign, so each request carries `--wait-for-capacity 600` unless
@@ -132,6 +168,10 @@ under 0.001 fF in every corner and at every bias).
   local `--probe` at `tt_27c_1.80v` (submitting-host PDK / ngspice-42) gave
   33.299 fF / 3.962 `C_u`, matching the fleet's 33.299 fF to the printed digits, so
   no PDK/simulator sensitivity was seen at that one point; the other corners were
-  not cross-checked.
-- Tests: `python3 -m unittest sim.tests.test_top_plate_cpar` (deck edits, request
-  shape, arithmetic, and a known-capacitance AC check).
+  not cross-checked. **Resolved for the current pin by the replay record
+  `20261227-190923-ace0b254`** (issue #811): the same six requests on workers at
+  `f6eeac7` / ngspice-47 reproduced all 1,560 readings bit-for-bit at every corner,
+  so the figures above hold under the current `sim/pdk.json` pin as well.
+- Tests: `python3 -m unittest sim.tests.test_top_plate_cpar sim.tests.test_top_plate_cpar_replay`
+  (deck edits, request shape, arithmetic, a known-capacitance AC check, and the replay's
+  input validation, report gates, comparison and record).

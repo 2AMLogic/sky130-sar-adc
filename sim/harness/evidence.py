@@ -142,7 +142,9 @@ class ProvenanceInfo:
     ng_version: str
 
 
-def resolve_provenance(experiment_dir: Path, netlist_text: str) -> ProvenanceInfo:
+def resolve_provenance(
+    experiment_dir: Path, netlist_text: str, *, record_id: str | None = None
+) -> ProvenanceInfo:
     """Mint a record-id, snapshot `netlist_text` under `experiment_dir`, and
     resolve the PDK/ngspice provenance line -- the ~6-line preamble every
     per-block `sim/*/run_*.py` write_record() repeated identically before
@@ -150,8 +152,10 @@ def resolve_provenance(experiment_dir: Path, netlist_text: str) -> ProvenanceInf
     write_evidence() boilerplate dedup and #217's ratified_oat_grid()).
     Callers snapshotting a netlist fragment already on disk should pass
     `fragment.read_text()` -- byte-identical to the older
-    write_netlist_snapshot() + sha256_file() pairing this replaces."""
-    record_id = new_record_id()
+    write_netlist_snapshot() + sha256_file() pairing this replaces.
+    A writer that already reserved an ID can stage its snapshot under that ID."""
+    if record_id is None:
+        record_id = new_record_id()
     record_path = write_netlist_snapshot_text(experiment_dir, record_id, netlist_text)
     netlist_sha = sha256_text(netlist_text)
     info = pdk.resolve()
