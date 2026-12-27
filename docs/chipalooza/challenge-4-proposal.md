@@ -5714,9 +5714,12 @@ tracker already owns.
    snapshot, sha256 `699c60e1…`, and the ideal CLK/RST_B/COMP_OUT stimulus),
    and the same 11 TRIG/TARG `.meas` cards run at the same nine points as
    ONE `klt sim` request (job `klt-sim-939ce000b580`, nine units, 9/9
-   complete, 99 phase measurements). The only deck difference is that the
-   literal `vdd/2` threshold on each card is spelled `{0.5*vdd_val}` so one
-   shared set follows the supply axis — the same 0.81/0.9/0.99 V. Executing
+   complete, 99 phase measurements). The only change to the measurement
+   cards is that the literal `vdd/2` threshold on each is spelled
+   `{0.5*vdd_val}` so one shared set follows the supply axis — the same
+   0.81/0.9/0.99 V. The deck around them also differs: a
+   `$PDK_ROOT`-relative standard-cell include path, one solver thread per
+   unit, and the analysis wrapper owned by `klt sim`. Executing
    worker: `open_pdks` `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`, ngspice-47
    (binary sha256 `b53a1e33…784c9e`), against the September run's
    `c6d73a3` on ngspice-46. Seven of the nine corners read the September

@@ -416,20 +416,38 @@ def _fake_submit(report: dict, seen: dict):
     return submit
 
 
+SUCCESSOR = "20261227-160801-b37a77b5"
+
+
 class TestReplayWriter(unittest.TestCase):
     """The real `--klt-corners --supersedes <id>` path with preflight and the
     `klt sim` submit stubbed, against a copy of the committed September set."""
 
-    def _run(self, report: dict, capacity_wait_s=None, backend=None):
+    def _run(self, report: dict, capacity_wait_s=None, backend=None,
+             successor_before=False, successor_during=False):
         seen: dict = {}
         kwargs = {} if capacity_wait_s is None else {"capacity_wait_s": capacity_wait_s}
         if backend is not None:
             kwargs["backend"] = backend
+        fake = _fake_submit(report, seen)
+
+        def add_successor(root: Path):
+            (root / "records" / f"{SUCCESSOR}.md").write_text(
+                f"- **Record ID**: {SUCCESSOR}\n- **Supersedes**: {OLD_RECORD}\n"
+            )
+            (root / "records" / "LATEST").write_text(f"{SUCCESSOR}.md\n")
+
+        def submit(request_path, outdir, **kwargs):
+            result = fake(request_path, outdir, **kwargs)
+            if successor_during:
+                add_successor(Path(tmp))
+            return result
+
         with tempfile.TemporaryDirectory() as tmp, \
                 provenance_fixture.fake_provenance(rt, tmp), \
                 mock.patch.object(rt.toolchain, "preflight", return_value=None), \
                 mock.patch.object(rt.pdk, "resolve") as resolve, \
-                mock.patch.object(rt.klt_sim, "submit", side_effect=_fake_submit(report, seen)), \
+                mock.patch.object(rt.klt_sim, "submit", side_effect=submit) as submitted, \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             resolve.return_value.open_pdks_commit_expected = TARGET_PDK.partition(" @ ")[2]
             root = Path(tmp)
@@ -438,6 +456,8 @@ class TestReplayWriter(unittest.TestCase):
             shutil.copyfile(OLD_RECORD_PATH, root / "records" / f"{OLD_RECORD}.md")
             shutil.copyfile(OLD_SNAPSHOT_PATH, root / "netlist-snapshots" / f"{OLD_RECORD}.spice")
             shutil.copytree(OLD_DECKS_DIR, root / "corners" / OLD_RECORD)
+            if successor_before:
+                add_successor(root)
             rc = rt.run_klt_corners_replay(OLD_RECORD, **kwargs)
             record_path = root / "records" / f"{provenance_fixture.RECORD_ID}.md"
             self.state = {
@@ -447,6 +467,9 @@ class TestReplayWriter(unittest.TestCase):
                 "snapshot_exists": (root / "netlist-snapshots" / f"{provenance_fixture.RECORD_ID}.spice").is_file(),
                 "report_exists": (root / "corners" / provenance_fixture.RECORD_ID / "report.json").is_file(),
                 "seen": seen,
+                "submissions": submitted.call_count,
+                "records": sorted(p.name for p in (root / "records").glob("*.md")),
+                "corner_dirs": sorted(p.name for p in (root / "corners").iterdir()),
             }
             return self.state["record"], rc
 
@@ -480,6 +503,23 @@ class TestReplayWriter(unittest.TestCase):
                          f"VAL={rt.THRESHOLD_EXPR} CROSS=1")
         self.assertTrue(seen["body"].endswith(rt.load_corners_predecessor(OLD_RECORD).body))
         self.assertTrue(self.state["snapshot_exists"] and self.state["report_exists"])
+
+    def test_a_retry_after_publication_submits_nothing(self):
+        _record, rc = self._run(_fake_report(_nine_corners()), successor_before=True)
+        self.assertEqual(rc, 1)
+        self.assertEqual(self.state["submissions"], 0)
+        self.assertEqual(self.state["records"], sorted([f"{OLD_RECORD}.md", f"{SUCCESSOR}.md"]))
+        self.assertEqual(self.state["corner_dirs"], [OLD_RECORD])
+        self.assertFalse(self.state["snapshot_exists"])
+        self.assertEqual(self.state["latest"], f"{SUCCESSOR}.md\n")
+
+    def test_a_successor_published_during_the_job_wins(self):
+        record, rc = self._run(_fake_report(_nine_corners()), successor_during=True)
+        self.assertEqual(rc, 1)
+        self.assertEqual(self.state["submissions"], 1)
+        self.assertEqual(record, "")
+        self.assertFalse(self.state["snapshot_exists"])
+        self.assertEqual(self.state["latest"], f"{SUCCESSOR}.md\n")
 
     def test_a_longer_capacity_wait_is_passed_through(self):
         _record, rc = self._run(_fake_report(_nine_corners()), capacity_wait_s=3000)
