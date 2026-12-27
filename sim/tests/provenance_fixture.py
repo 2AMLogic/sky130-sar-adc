@@ -99,7 +99,9 @@ def make_fake_resolve(
     `resolve_corners_provenance()` chose to snapshot.
     """
 
-    def fake_resolve(experiment_dir: Path, netlist_text: str) -> evidence.ProvenanceInfo:
+    def fake_resolve(
+        experiment_dir: Path, netlist_text: str, *, record_id: str = record_id
+    ) -> evidence.ProvenanceInfo:
         if seen is not None:
             seen.append(netlist_text)
         record_path = evidence.write_netlist_snapshot_text(

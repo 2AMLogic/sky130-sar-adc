@@ -50,6 +50,7 @@ import re
 import sys
 import tempfile
 from collections import Counter
+from itertools import product
 from pathlib import Path
 from typing import NamedTuple
 
@@ -336,6 +337,11 @@ def submit_variant(variant: str, cids: list[str], workdir: Path, backend: str | 
     (d / "request.json").write_text(json.dumps(req, indent=1) + "\n")
     report = klt_sim.submit(d / "request.json", d / "out", backend=backend,
                             capacity_wait_s=capacity_wait_s, label=variant)
+    # Fresh characterizations may record a missing unit as INCOMPLETE. Every
+    # unit they do report must still belong to the request before it is indexed.
+    mismatch = check_corner_identities(report, req, allow_missing=True)
+    if mismatch:
+        raise ValueError(f"{variant}: {mismatch}")
     results, info = read_report(report)
     return results, info, req
 
@@ -521,16 +527,21 @@ def _runs_lines(data: dict) -> list[str]:
 def write_record(analysis: dict, data: dict, cids: list[str], supersedes: str,
                  workdir: Path) -> Path:
     netlist_text = build_body(DUT_NETLIST.read_text(), "as-committed")
-    prov, lines = evidence.open_record(
-        EXPERIMENT_DIR, netlist_text, "corners",
-        {f"{v}.report.json": (workdir / v / "report.json").read_text() for v in VARIANTS})
-    (EXPERIMENT_DIR / "corners" / prov.record_id / "requests").mkdir(exist_ok=True)
-    for v in VARIANTS:
-        (EXPERIMENT_DIR / "corners" / prov.record_id / "requests" / f"{v}.request.json"
-         ).write_text((workdir / v / "request.json").read_text())
-        (EXPERIMENT_DIR / "corners" / prov.record_id / "requests" / f"{v}.tb.spice"
-         ).write_text((workdir / v / "tb.spice").read_text())
+    with _new_record(netlist_text) as (prov, corners_dir):
+        requests = corners_dir / "requests"
+        requests.mkdir()
+        for v in VARIANTS:
+            source = workdir / v
+            (corners_dir / f"{v}.report.json").write_bytes((source / "report.json").read_bytes())
+            for filename in ("request.json", "tb.spice"):
+                (requests / f"{v}.{filename}").write_bytes((source / filename).read_bytes())
+        lines = _record_lines(analysis, data, cids, supersedes, prov)
+        return _publish_record(prov, lines, supersedes)
 
+
+def _record_lines(analysis: dict, data: dict, cids: list[str], supersedes: str,
+                  prov: evidence.ProvenanceInfo) -> list[str]:
+    lines = [f"# Record {prov.record_id}", "", f"- **Record ID**: {prov.record_id}"]
     complete = [c for c in cids if analysis[c]["complete"]]
     lines += _headline_lines(complete, cids)
     lines += _result_tables(analysis, cids)
@@ -548,8 +559,7 @@ def write_record(analysis: dict, data: dict, cids: list[str], supersedes: str,
          **env["attribution_extra"]})
     lines += [""]
     lines += evidence.footer_lines("sim/top-plate-cpar/run_top_plate_cpar.py", supersedes)
-    evidence.write_latest_pointer(EXPERIMENT_DIR, prov.record_id)
-    return evidence.close_record(prov, lines, "Record")
+    return lines
 
 
 # --------------------------------------------------------------------------
@@ -685,31 +695,46 @@ def load_replay_predecessor(supersedes: str) -> ReplayPredecessor:
         expected = _deck_title(v) + "\n" + remove_instances(snapshot, names).partition("\n")[2]
         if decks[v] != expected.encode("utf-8"):
             raise ValueError(f"archived deck {v}.tb.spice is not the as-committed deck minus its named instances")
+    for v, report in reports.items():
+        mismatch = check_corner_identities(report, request)
+        if mismatch:
+            raise ValueError(f"{v}: {mismatch}")
     data = assemble({v: read_report(reports[v]) for v in VARIANTS}, cids, "batch", echo=False)
     analysis = analyze(data, cids)
     check_printed_figures(text, analysis, cids)
     return ReplayPredecessor(record_id, text, snapshot, decks, request_bytes, request, reports, analysis)
 
 
-def check_corner_identities(report: dict, cids: list[str]) -> str | None:
-    """None when the report holds exactly one unit per corner of `cids`;
-    otherwise a one-line reason (a count-only check would pass a report that
-    duplicates one corner and omits another)."""
-    got: list[str] = []
+def _requested_points(request: dict) -> set[tuple[str, float, float]]:
+    axes = request["corners"]
+    points = product(axes["process"], axes["temperature_c"], axes["supply_v"][SUPPLY_KEY])
+    excluded = {(c["process"], c["temperature_c"], c["supply_v"][SUPPLY_KEY]) for c in request.get("exclude", [])}
+    return set(points) - excluded
+
+
+def check_corner_identities(report: dict, cids: list[str] | dict, *,
+                            allow_missing: bool = False) -> str | None:
+    """Match exact coordinates from a klt request or its campaign corner IDs."""
+    expected = (_requested_points(cids) if isinstance(cids, dict)
+                else {corners_mod.parse_corner_id(cid) for cid in cids})
+    counts: Counter[tuple[str, float, float]] = Counter()
     for c in klt_sim.report_corners(report):
-        sv = (c.get("supply_v") or {}).get(SUPPLY_KEY)
-        if sv is None:
-            sv = (c.get("params") or {}).get(SUPPLY_KEY)
-        if sv is None:
+        supply = (c.get("supply_v") or {}).get(SUPPLY_KEY)
+        if supply is None:
+            supply = (c.get("params") or {}).get(SUPPLY_KEY)
+        if supply is None:
             return f"corner {c.get('corner_id')!r} reports neither supply_v[{SUPPLY_KEY!r}] nor params[{SUPPLY_KEY!r}]"
-        got.append(corners_mod.corner_id(c["process"], float(c["temperature_c"]), float(sv)))
-    if sorted(got) == sorted(cids):
-        return None
-    dupes = sorted({c for c in got if got.count(c) > 1})
-    missing = sorted(set(cids) - set(got))
-    extra = sorted(set(got) - set(cids))
-    return (f"report corners do not match the request (duplicated: {dupes or 'none'}; "
-            f"missing: {missing or 'none'}; unrequested: {extra or 'none'})")
+        process, temp = c.get("process"), c.get("temperature_c")
+        if not isinstance(process, str) or not klt_sim.finite(temp) or not klt_sim.finite(supply):
+            return f"invalid corner coordinates: {(process, temp, supply)!r}"
+        counts[(process, temp, supply)] += 1
+    duplicates = sorted(point for point, count in counts.items() if count > 1)
+    missing = [] if allow_missing else sorted(expected - counts.keys())
+    extra = sorted(counts.keys() - expected)
+    if duplicates or missing or extra:
+        return (f"report corners do not match the request (duplicated: {duplicates or 'none'}; "
+                f"missing: {missing or 'none'}; unrequested: {extra or 'none'})")
+    return None
 
 
 def check_input_hash(report: dict, deck: bytes) -> str | None:
@@ -733,22 +758,27 @@ def _replay_infos(reports: dict[str, dict]) -> dict[str, dict]:
         info = klt_sim.run_info(report)
         build = (report.get("environment") or {}).get("engine_build") or {}
         banner = klt_sim.ngspice_from_banner(build.get("version_banner")) if isinstance(build, dict) else None
+        capture = ((info["remote"] or {}).get("worker_environment") or {}).get("simulator") or {}
+        captured_digest = capture.get("binary_sha256")
         worker = info["worker_ngspice"]
+        digest = info["worker_ngspice_binary_sha256"]
         if banner and worker and banner != worker:
             info["worker_ngspice_binary_sha256"] = None
             info["worker_ngspice_binary_sha256_reason"] = f"engine_build identifies {banner}, worker reports {worker}"
+        elif digest is not None and digest != captured_digest:
+            info["worker_ngspice_binary_sha256"] = None
+            info["worker_ngspice_binary_sha256_reason"] = (
+                "worker capture has no binary_sha256" if captured_digest is None else
+                "engine_build digest differs from the worker capture"
+            )
         infos[v] = info
     return infos
 
 
 def replay_shortfalls(reports: dict[str, dict], decks: dict[str, bytes], cids: list[str],
-                      analysis: dict, target: str) -> list[str]:
-    """Why this run may NOT be published as a successor record (issue #811):
-    every variant's worker must report `target` (the full target PDK pin); the
-    six workers must agree on one ngspice version and one binary digest; each
-    report must be of the deck that was submitted and cover exactly the 13
-    corners; and every corner must be complete. A capacitance that moved
-    between the two PDK pins is a result to report, not a shortfall."""
+                      analysis: dict | None, target: str, *, request: dict | None = None) -> list[str]:
+    """Check job provenance and exact corner coordinates before decoding.
+    Callers with a decoded analysis can check measurement completeness here too."""
     infos = _replay_infos(reports)
     problems = []
     for v in VARIANTS:
@@ -768,12 +798,12 @@ def replay_shortfalls(reports: dict[str, dict], decks: dict[str, bytes], cids: l
             problems.append(f"{v}: executing-worker PDK is not `{target}` (seen: {info['worker_pdks_seen'] or 'none'})")
         if not info["worker_ngspice"]:
             problems.append(f"{v}: no single executing-worker ngspice version")
+        mismatch = check_corner_identities(reports[v], request if request is not None else cids)
+        if mismatch:
+            problems.append(f"{v}: {mismatch}")
         bad_hash = check_input_hash(reports[v], decks[v])
         if bad_hash:
             problems.append(f"{v}: {bad_hash}")
-        mismatch = check_corner_identities(reports[v], cids)
-        if mismatch:
-            problems.append(f"{v}: {mismatch}")
     ngs = {infos[v]["worker_ngspice"] for v in VARIANTS}
     if len(ngs) != 1 or None in ngs:
         problems.append(f"no single executing-worker ngspice version across the six variants (seen: {sorted(str(x) for x in ngs)})")
@@ -786,10 +816,18 @@ def replay_shortfalls(reports: dict[str, dict], decks: dict[str, bytes], cids: l
             seen.add(repr(d) if d is not None else (f"null ({reason})" if reason else "null"))
         problems.append("no single executing-worker ngspice binary sha256 across the six variants (seen: "
                         + ", ".join(sorted(seen)) + ")")
+    if analysis is not None:
+        incomplete = _measurement_shortfall(analysis, cids)
+        if incomplete:
+            problems.append(incomplete)
+    return problems
+
+
+def _measurement_shortfall(analysis: dict, cids: list[str]) -> str | None:
     incomplete = [c for c in cids if not analysis[c]["complete"]]
     if incomplete:
-        problems.append("corners incomplete in at least one variant: " + ", ".join(incomplete))
-    return problems
+        return "corners incomplete in at least one variant: " + ", ".join(incomplete)
+    return None
 
 
 def campaign_digest(infos: dict[str, dict]) -> str | None:
@@ -1017,8 +1055,8 @@ def difference_lines(old: ReplayPredecessor, infos: dict[str, dict], record_id: 
     ]
 
 
-def write_replay_record(old: ReplayPredecessor, analysis: dict, data: dict, cids: list[str],
-                        reports: dict[str, dict], prov: evidence.ProvenanceInfo) -> Path:
+def _replay_record_lines(old: ReplayPredecessor, analysis: dict, data: dict, cids: list[str],
+                         reports: dict[str, dict], prov: evidence.ProvenanceInfo) -> list[str]:
     """The superseding record, from the replayed batch reports."""
     record_id = prov.record_id
     complete = [c for c in cids if analysis[c]["complete"]]
@@ -1060,23 +1098,25 @@ def write_replay_record(old: ReplayPredecessor, analysis: dict, data: dict, cids
          **env["attribution_extra"]})
     a("")
     lines += evidence.footer_lines(WRITER + " --replay", old.record_id)
-    return evidence.close_record(prov, lines, "Record")
+    return lines
 
 
-def _refuse_second_successor(record_id: str) -> bool:
-    """Whether `record_id` already has a successor, saying so on stderr."""
+def _require_chain_head(supersedes: str) -> None:
+    if supersedes in ("", "(none)"):
+        return
+    record_id = parse_record_id(supersedes)
     successor = find_superseding_sibling(EXPERIMENT_DIR / "records" / f"{record_id}.md")
-    if successor is None:
-        return False
-    print(f"Refusing to supersede {record_id}: {successor.name} already does.", file=sys.stderr)
-    return True
+    if successor is not None:
+        raise ValueError(f"Refusing to supersede {record_id}: {successor.name} already does.")
 
 
 @contextlib.contextmanager
 def _publication_lock():
     """Exclusive advisory lock on `records/` itself, so no lock file is left
     in the evidence tree."""
-    fd = os.open(EXPERIMENT_DIR / "records", os.O_RDONLY)
+    records_dir = EXPERIMENT_DIR / "records"
+    records_dir.mkdir(exist_ok=True)
+    fd = os.open(records_dir, os.O_RDONLY)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
         yield
@@ -1084,9 +1124,46 @@ def _publication_lock():
         os.close(fd)
 
 
-def _abandon_snapshot(record_id: str) -> None:
-    """No record is written, so the id's snapshot is not evidence either."""
-    (EXPERIMENT_DIR / "netlist-snapshots" / f"{record_id}.spice").unlink(missing_ok=True)
+@contextlib.contextmanager
+def _new_record(netlist_text: str):
+    """Reserve the shared ID by exclusive mkdir. Keep the snapshot private until publication."""
+    record_id = evidence.new_record_id()
+    for path in (EXPERIMENT_DIR / "records" / f"{record_id}.md",
+                 EXPERIMENT_DIR / "netlist-snapshots" / f"{record_id}.spice"):
+        if os.path.lexists(path):
+            raise FileExistsError(f"Evidence already exists: {path}")
+    # Both writers must own this directory before writing any evidence for the ID.
+    # A failed submission leaves the directory reserved with its diagnostic artifacts.
+    corners_dir = EXPERIMENT_DIR / "corners" / record_id
+    corners_dir.mkdir(parents=True, exist_ok=False)
+    with tempfile.TemporaryDirectory(prefix=".top-plate-", dir=EXPERIMENT_DIR) as staging:
+        prov = evidence.resolve_provenance(Path(staging), netlist_text, record_id=record_id)
+        try:
+            yield prov, corners_dir
+        except (OSError, ValueError, klt_sim.SubmitError):
+            print(f"Run artifacts are kept in {corners_dir}.", file=sys.stderr)
+            raise
+
+
+def _publish_record(prov: evidence.ProvenanceInfo, lines: list[str], supersedes: str) -> Path:
+    """Install completed files under the chain lock, then atomically advance LATEST."""
+    staging = prov.record_path.parent.parent
+    prov.record_path.write_text("\n".join(lines) + "\n")
+    latest = evidence.write_latest_pointer(staging, prov.record_id)
+    snapshot = Path("netlist-snapshots") / f"{prov.record_id}.spice"
+    record = Path("records") / prov.record_path.name
+    with _publication_lock(), contextlib.ExitStack() as rollback:
+        _require_chain_head(supersedes)
+        (EXPERIMENT_DIR / snapshot.parent).mkdir(exist_ok=True)
+        for relative in (snapshot, record):
+            destination = EXPERIMENT_DIR / relative
+            os.link(staging / relative, destination)
+            rollback.callback(destination.unlink)
+        latest.replace(EXPERIMENT_DIR / "records" / "LATEST")
+        rollback.pop_all()
+    path = EXPERIMENT_DIR / record
+    print(f"\nRecord written: {os.path.relpath(path, REPO_ROOT)}")
+    return path
 
 
 def run_replay(supersedes: str, backend: str | None = None,
@@ -1114,25 +1191,23 @@ def run_replay(supersedes: str, backend: str | None = None,
         return gate
     try:
         old = load_replay_predecessor(supersedes)
+        _require_chain_head(old.record_id)
     except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
         print(f"Cannot replay predecessor {supersedes!r}: {exc}", file=sys.stderr)
         return 1
-    # Checked before anything is allocated or submitted (and again at
-    # publication): a record gets one direct successor.
-    if _refuse_second_successor(old.record_id):
-        return 1
-    cids = corner_ids()
 
-    prov = evidence.resolve_provenance(EXPERIMENT_DIR, old.snapshot)
-    record_id = prov.record_id
-    corners_dir = EXPERIMENT_DIR / "corners" / record_id
-    # `klt_sim.submit()` reuses a report.json by path alone, so an existing
-    # directory could attach old results to these inputs.
     try:
-        corners_dir.mkdir(parents=True)
-    except FileExistsError:
-        print(f"Refusing to reuse evidence directory {corners_dir}.", file=sys.stderr)
+        with _new_record(old.snapshot) as (prov, corners_dir):
+            _replay_jobs(old, prov, corners_dir, capacity_wait_s)
+    except (OSError, ValueError, klt_sim.SubmitError) as exc:
+        print(f"Cannot publish a successor to {old.record_id}: {exc}", file=sys.stderr)
         return 1
+    return 0
+
+
+def _replay_jobs(old: ReplayPredecessor, prov: evidence.ProvenanceInfo, corners_dir: Path,
+                 capacity_wait_s: float) -> None:
+    cids = corner_ids()
     requests_dir = corners_dir / "requests"
     requests_dir.mkdir()
     for v in VARIANTS:
@@ -1146,43 +1221,28 @@ def run_replay(supersedes: str, backend: str | None = None,
             stage.mkdir()
             (stage / "tb.spice").write_bytes(old.decks[v])
             (stage / "request.json").write_bytes(old.request_bytes)
-            try:
-                reports[v] = klt_sim.submit(
-                    stage / "request.json", stage / "out", backend="batch",
-                    capacity_wait_s=capacity_wait_s, label=f"top-plate-cpar replay {v}",
-                    report_path=corners_dir / f"{v}.report.json",
-                )
-            except klt_sim.SubmitError as exc:
-                _abandon_snapshot(record_id)
-                print(f"Submission failed for variant {v} (record to supersede: {old.record_id}): {exc}\n"
-                      f"Run artifacts are kept in {corners_dir}.", file=sys.stderr)
-                return 1
+            reports[v] = klt_sim.submit(
+                stage / "request.json", stage / "out", backend="batch",
+                capacity_wait_s=capacity_wait_s, label=f"top-plate-cpar replay {v}",
+                report_path=corners_dir / f"{v}.report.json",
+            )
 
+    shortfalls = replay_shortfalls(reports, old.decks, cids, None, target_pdk_line(old.request),
+                                   request=old.request)
+    if shortfalls:
+        raise ValueError("; ".join(shortfalls))
     data = assemble({v: read_report(reports[v]) for v in VARIANTS}, cids, "batch")
     analysis = analyze(data, cids)
     for cid in cids:
         s = _summary(analysis, cid)
         print(f"  {cid}: " + ("INCOMPLETE" if s is None else
                                f"C_par mean {_ff(s['mean_f'])} fF ({s['mean_cu']:.3f} C_u), C_u {_ff(s['c_u_mean_f'])} fF"))
-    shortfalls = replay_shortfalls(reports, old.decks, cids, analysis,
-                                   target_pdk_line(old.request))
-    if shortfalls:
-        _abandon_snapshot(record_id)
-        print(f"Not publishing a successor to {old.record_id}: " + "; ".join(shortfalls)
-              + f". Run artifacts are kept in {corners_dir}.", file=sys.stderr)
-        return 1
-    # The jobs can take long enough for another run to publish meanwhile; the
-    # lock makes the re-check and the publication one step on this checkout.
-    with _publication_lock():
-        if _refuse_second_successor(old.record_id):
-            _abandon_snapshot(record_id)
-            print(f"Run artifacts are kept in {corners_dir}.", file=sys.stderr)
-            return 1
-        write_replay_record(old, analysis, data, cids, reports, prov)
-        evidence.write_latest_pointer(EXPERIMENT_DIR, record_id)
-    complete = [c for c in cids if analysis[c]["complete"]]
-    print(f"\nOVERALL: {'COMPLETE' if len(complete) == len(cids) else 'INCOMPLETE'} ({len(complete)}/{len(cids)})")
-    return 0 if len(complete) == len(cids) else 1
+    incomplete = _measurement_shortfall(analysis, cids)
+    if incomplete:
+        raise ValueError(incomplete)
+    lines = _replay_record_lines(old, analysis, data, cids, reports, prov)
+    _publish_record(prov, lines, old.record_id)
+    print(f"\nOVERALL: COMPLETE ({len(cids)}/{len(cids)})")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1249,9 +1309,14 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.record:
-        data = collect(cids, workdir, args.backend, args.timeout_s,
-                       capacity_wait_s=args.wait_for_capacity)
-        write_record(analyze(data, cids), data, cids, args.supersedes, workdir)
+        try:
+            _require_chain_head(args.supersedes)
+            data = collect(cids, workdir, args.backend, args.timeout_s,
+                           capacity_wait_s=args.wait_for_capacity)
+            write_record(analyze(data, cids), data, cids, args.supersedes, workdir)
+        except (OSError, ValueError, klt_sim.SubmitError) as exc:
+            print(f"Cannot publish record: {exc}", file=sys.stderr)
+            return 1
         return 0
 
     ap.print_help()

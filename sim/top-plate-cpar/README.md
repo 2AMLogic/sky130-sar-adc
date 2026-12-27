@@ -25,8 +25,10 @@ python3 sim/top-plate-cpar/run_top_plate_cpar.py --replay --supersedes <record-i
 
 `--replay` uses the selected record's six archived deck and request pairs as batch inputs
 for requalification (issue #811). Pass the ID of the current chain head, including a record
-written by an earlier replay. Each record can have one direct successor. Use one mode per
-invocation. To inspect the decks generated from the current checkout, use `--dry-run --workdir <dir>`.
+written by an earlier replay. Both `--record --supersedes` and `--replay --supersedes`
+check for an existing successor before submitting and again under the publication lock.
+Both modes reserve the record ID across the Markdown, snapshot and corner artifacts.
+Use one mode per invocation. To inspect the decks generated from the current checkout, use `--dry-run --workdir <dir>`.
 
 Before allocating evidence or submitting a job, the runner reads each archived input once.
 It checks the as-committed deck against the record's snapshot, the ablation decks against
@@ -35,8 +37,10 @@ The archived reports must reproduce the printed total, pointwise C(V), compositi
 DR-022 tables. The runner stages and saves the validated input bytes for each job.
 
 Publication requires six completed jobs with job IDs and klt client and runner versions.
-Each report must identify its submitted deck and cover all 13 corners. All six workers must
-agree on the `sim/pdk.json` pin, ngspice version and binary SHA-256. The comparison uses
+Each report must identify its submitted deck and contain each requested process, temperature
+and supply tuple exactly once. Each engine digest must match the simulator digest captured on
+the executing worker. All six workers must agree on the `sim/pdk.json` pin, ngspice version
+and binary SHA-256. Earlier reports without a worker digest keep an unknown digest. The comparison uses
 both records' committed reports at the printed resolution (0.001 fF, 0.001 C_u).
 
 `--record` submits six `klt sim` requests (one per deck variant, 13 corners each).
