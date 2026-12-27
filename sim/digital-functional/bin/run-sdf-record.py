@@ -9,6 +9,10 @@ controls per macro that show the annotation is doing something:
     <macro>.control-short-settle.json   same SDF, outputs sampled 0.1 ns after the edge   (must FAIL)
     <macro>.control-no-sdf.json         same timing models, no SDF, 0.1 ns settle          (must PASS)
 
+The corners are the STA run's own, not declared here (issue #1348): the ordered
+`pdk.corners` of its two saved `executed-requests/<macro>.sdf.json`, which must
+agree and name the control corner.
+
 Writes sim/digital-functional/runs/<id>/ (+ inputs.sha256) and
 sim/digital-functional/records/<id>-sdf.md. `options.sdf.file` is absolute (a
 klt requirement); the committed copies name `<repo>/...` instead, so the
@@ -27,7 +31,6 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent.parent
 REPO = HERE.parent.parent
 KLT = os.environ.get("KLT", "klt")
-CORNERS = ("tt_025C_1v80", "tt_100C_1v80", "ss_100C_1v60", "ff_n40C_1v95")
 HALF_NS, SETTLE_NS, SHORT_NS = "42", "40", "0.1"  # period 84 ns >= the 12 MHz STA request's 83.33 ns
 CONTROL_CORNER = "ss_100C_1v60"
 MACROS = {
@@ -54,6 +57,20 @@ def scrub(doc):
     return json.dumps(doc, indent=2).replace(str(REPO), "<repo>") + "\n"
 
 
+def sta_corners(sta):
+    saved = []
+    for m in MACROS:
+        p = sta / "executed-requests" / f"{m}.sdf.json"
+        if not p.is_file():
+            sys.exit(f"{p}: not a sim/digital-sta/bin/run-sdf.py run (no saved executed request)")
+        saved.append(json.loads(p.read_text())["pdk"]["corners"])
+    if saved[0] != saved[1]:
+        sys.exit(f"{sta.name}: the saved executed requests name different pdk.corners: {dict(zip(MACROS, saved))}")
+    if CONTROL_CORNER not in saved[0]:
+        sys.exit(f"{sta.name}: saved pdk.corners {saved[0]} lack the short-settle control corner {CONTROL_CORNER}")
+    return saved[0]
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit("usage: run-sdf-record.py <sim/digital-sta run id holding sdf/>")
@@ -64,6 +81,7 @@ def main():
     run, rec = HERE / "runs" / rid, HERE / "records" / f"{rid}-sdf.md"
     if run.exists() or rec.exists():
         sys.exit(f"{rid} already exists; records are append-only")
+    corners = sta_corners(sta)
     (run / "executed-requests").mkdir(parents=True)
     scratch = Path(tempfile.mkdtemp(prefix="klt-fv-sdf-"))
     models = HERE / "models/sky130_fd_sc_hd_subset_timing.v"
@@ -85,7 +103,7 @@ def main():
             (run / "executed-requests" / f"{m}.{name}.json").write_text(scrub(d))
             return p
 
-        for c in CORNERS:
+        for c in corners:
             rows[m, c] = klt_fv(request(c, c), SETTLE_NS)
             (run / f"{m}.{c}.json").write_text(scrub(rows[m, c]))
             inputs.append(sta / "sdf" / f"{m}.{c}.sdf")
@@ -107,7 +125,7 @@ def main():
     inputs += [sta / "inputs.sha256"]
     (run / "inputs.sha256").write_text("".join(f"{sha(p)}  {p.relative_to(REPO)}\n" for p in inputs))
     ver = lambda c: subprocess.run(c, capture_output=True, text=True).stdout.strip().splitlines()[0]
-    env = rows["sar-sequencer", CORNERS[0]]["environment"]
+    env = rows["sar-sequencer", corners[0]]["environment"]
     L = [f"# Post-route SDF-annotated functional verification record: {rid}", "", "## Provenance",
          f"- `klt` version: {ver([KLT, '--version'])}; engine {env['engine']} {env['engine_version']}; cocotb {env['cocotb_version']}",
          f"- SDF source run: `sim/digital-sta/runs/{sta_id}/sdf/` (record `sim/digital-sta/records/{sta_id}-sdf.md`; corners are the item 5 Liberty corners)",
