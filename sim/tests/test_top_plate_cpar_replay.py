@@ -40,10 +40,11 @@ TARGET_PDK = f"sky130A @ {TARGET_PIN}"
 NG47_BANNER = "******\n** ngspice-47 : Circuit level simulation program\n******\n"
 DIGEST = "a" * 64
 OTHER_DIGEST = "b" * 64
+JOB_IDS = {v: f"klt-sim-{i:012x}" for i, v in enumerate(m.VARIANTS)}
 
 
 def _report(pdk_stamp: str = f"open_pdks {TARGET_PIN}", banner: str = NG47_BANNER,
-            digest: str | None = DIGEST, deck_sha: str | None = None) -> dict:
+            digest: str | None = DIGEST, deck_sha: str | None = None, variant: str = "as-committed") -> dict:
     """A `klt sim` batch report for the 13-corner as-committed request: every
     measurement finite, every worker fact filled in unless a test blanks it."""
     w = 2 * 3.141592653589793 * m.FREQ_HZ
@@ -69,7 +70,7 @@ def _report(pdk_stamp: str = f"open_pdks {TARGET_PIN}", banner: str = NG47_BANNE
                              "reason": None if digest else "not_collected"},
             "backend": {"resolved": "batch", "source": "request"},
             "remote": {
-                "provider": "aws-batch-fleet", "job_id": "klt-sim-000000000000", "state": "done",
+                "provider": "aws-batch-fleet", "job_id": JOB_IDS[variant], "state": "done",
                 "exit_code": "0", "instance_type": "m6i.4xlarge", "lifecycle": "spot",
                 "elapsed_seconds": 95, "runner_klt_version": "0.10.0",
                 "client_klt_version": "0.10.14.dev890+g7f510ae0cc2a", "runner_compatibility": "match",
@@ -80,10 +81,6 @@ def _report(pdk_stamp: str = f"open_pdks {TARGET_PIN}", banner: str = NG47_BANNE
         "provenance": {"input": {"content_hash": f"sha256:{deck_sha}"} if deck_sha else {}},
         "corners": corners,
     }
-
-
-def _reports(**kw) -> dict[str, dict]:
-    return {v: _report(**kw) for v in m.VARIANTS}
 
 
 def _analysis(reports: dict[str, dict]) -> dict:
@@ -175,6 +172,16 @@ class TestRealPredecessor(unittest.TestCase):
             self.assertEqual(info["worker_ngspice_binary_sha256_reason"],
                              "worker capture has no binary_sha256")
 
+    def test_each_run_uses_its_own_reported_ceiling(self):
+        reports = copy.deepcopy(self.old.reports)
+        for report in reports.values():
+            report["environment"]["remote"]["job_ceiling"]["max_job_seconds"] = 23520
+        del reports["no-msw"]["environment"]["remote"]["job_ceiling"]
+        text = "\n".join(m.difference_lines(self.old, m._replay_infos(reports), "NEXT"))
+        self.assertIn("23520 s exceeds the fleet's whole-job ceiling of 3600 s", text)
+        self.assertIn("23520 s fits within the fleet's whole-job ceiling of 23520 s", text)
+        self.assertIn("no-msw: the report lacks a numeric job bound or ceiling", text)
+
     def test_compares_generated_decks_to_archived_decks(self):
         source = m.DUT_NETLIST.read_text()
         decks = {v: m.build_body(source, v).encode() for v in m.VARIANTS}
@@ -199,14 +206,7 @@ class TestTamperedInputs(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.dir = Path(self.tmp.name) / "top-plate-cpar"
         # Copy only the predecessor so the test controls which successors exist.
-        for archive_file in (Path("records") / f"{PREDECESSOR}.md",
-                             Path("netlist-snapshots") / f"{PREDECESSOR}.spice"):
-            target = self.dir / archive_file
-            target.parent.mkdir(parents=True)
-            shutil.copyfile(m.EXPERIMENT_DIR / archive_file, target)
-        archive_dir = Path("corners") / PREDECESSOR
-        shutil.copytree(m.EXPERIMENT_DIR / archive_dir, self.dir / archive_dir)
-        (self.dir / "records" / "LATEST").write_text(f"{PREDECESSOR}.md\n")
+        self._copy_record(PREDECESSOR)
         experiment_dir = mock.patch.object(m, "EXPERIMENT_DIR", self.dir)
         experiment_dir.start()
         self.addCleanup(experiment_dir.stop)
@@ -220,7 +220,17 @@ class TestTamperedInputs(unittest.TestCase):
     def _path(self, *parts: str) -> Path:
         return self.dir.joinpath(*parts)
 
-    def _cached_workdir(self, backend=None) -> Path:
+    def _copy_record(self, record_id):
+        for archive_file in (Path("records") / f"{record_id}.md",
+                             Path("netlist-snapshots") / f"{record_id}.spice"):
+            target = self.dir / archive_file
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(FAMILY_DIR / archive_file, target)
+        archive_dir = Path("corners") / record_id
+        shutil.copytree(FAMILY_DIR / archive_dir, self.dir / archive_dir)
+        self._path("records", "LATEST").write_text(f"{record_id}.md\n")
+
+    def _cached_workdir(self, backend=None, timeout_s=None) -> Path:
         workdir = Path(self.tmp.name) / "workdir"
         archive = FAMILY_DIR / "corners" / SUCCESSOR
         for v in m.VARIANTS:
@@ -229,11 +239,24 @@ class TestTamperedInputs(unittest.TestCase):
             request = json.loads((inputs / f"{v}.request.json").read_bytes())
             if backend:
                 request["backend"] = backend
+            if timeout_s is not None:
+                request["options"]["timeout_s"] = float(timeout_s)
             m.klt_sim.write_inputs(dest, {
                 "tb.spice": (inputs / f"{v}.tb.spice").read_text(),
                 "request.json": json.dumps(request, indent=1) + "\n",
             })
-            shutil.copyfile(archive / f"{v}.report.json", dest / "report.json")
+            source = archive / f"{v}.report.json"
+            if timeout_s is None:
+                shutil.copyfile(source, dest / "report.json")
+                continue
+            report = json.loads(source.read_bytes())
+            ceiling = report["environment"]["remote"]["job_ceiling"]
+            bound = timeout_s * ceiling["job_unit_count"] + ceiling["overhead_s"]
+            ceiling.update(per_unit_timeout_s=timeout_s, job_bound_s=bound,
+                           exceeds_ceiling=bound > ceiling["max_job_seconds"])
+            if not ceiling["exceeds_ceiling"]:
+                ceiling.pop("warning", None)
+            (dest / "report.json").write_text(json.dumps(report))
         return workdir
 
     def _archive_bytes(self) -> dict:
@@ -392,7 +415,7 @@ class TestTamperedInputs(unittest.TestCase):
         self.assertEqual(successor.request_bytes, expected["as-committed.request.json"])
 
     def test_explicit_batch_record_can_be_replayed_byte_for_byte(self):
-        workdir = self._cached_workdir(backend="batch")
+        workdir = self._cached_workdir(backend="batch", timeout_s=120)
         record_id, replay_id = "20261228-010000-abcdef01", "20261228-020000-abcdef01"
         expected = (workdir / "as-committed" / "request.json").read_bytes()
         self.assertEqual(json.loads(expected)["backend"], "batch")
@@ -401,15 +424,18 @@ class TestTamperedInputs(unittest.TestCase):
             mock.patch.object(m.klt_sim, "client_version", return_value="test"),
             contextlib.redirect_stdout(io.StringIO()),
         ):
-            self.assertEqual(m.main(["--record", "--backend", "batch", "--workdir", str(workdir),
+            self.assertEqual(m.main(["--record", "--backend", "batch", "--timeout-s", "120", "--workdir", str(workdir),
                                      "--supersedes", PREDECESSOR]), 0)
         self.fleet.assert_not_called()
 
         def replay_submit(request, outdir, *, backend, report_path, **kwargs):
             self.assertEqual(backend, "batch")
             self.assertEqual(request.read_bytes(), expected)
-            shutil.copyfile(workdir / request.parent.name / "report.json", report_path)
-            return json.loads(report_path.read_bytes())
+            variant = request.parent.name
+            report = json.loads((workdir / variant / "report.json").read_bytes())
+            report["environment"]["remote"]["job_id"] = JOB_IDS[variant]
+            report_path.write_text(json.dumps(report))
+            return report
 
         with (
             mock.patch.object(m.toolchain, "preflight", return_value=None),
@@ -419,17 +445,22 @@ class TestTamperedInputs(unittest.TestCase):
         ):
             self.assertEqual(m.main(["--replay", "--supersedes", record_id]), 0)
         self.assertEqual(submit.call_count, len(m.VARIANTS))
-        self.assertEqual(m.load_replay_predecessor(replay_id).request_bytes, expected)
+        replay = m.load_replay_predecessor(replay_id)
+        self.assertEqual(replay.request_bytes, expected)
+        self.assertIn("1680 s fits within the fleet's whole-job ceiling of 3600 s", replay.text)
+        self.assertNotIn("exceeds the fleet's whole-job ceiling", replay.text)
         self.assertEqual(self._path("records", "LATEST").read_text(), f"{replay_id}.md\n")
 
-    def _assert_replay_refuses_report(self, alter_report, reason):
+    def _assert_replay_refuses_report(self, alter_report, reason, *, predecessor=PREDECESSOR):
         record_id = "20261228-123456-abcdef01"
 
         def submit(request, outdir, *, report_path, **kwargs):
             variant = request.parent.name
-            report = json.loads((FAMILY_DIR / "corners" / SUCCESSOR / f"{variant}.report.json").read_bytes())
-            alter_report(variant, report)
-            report_path.write_text(json.dumps(report))
+            shutil.copyfile(FAMILY_DIR / "corners" / SUCCESSOR / f"{variant}.report.json", report_path)
+            report = json.loads(report_path.read_bytes())
+            if alter_report is not None:
+                alter_report(variant, report)
+                report_path.write_text(json.dumps(report))
             return report
 
         with (
@@ -439,11 +470,52 @@ class TestTamperedInputs(unittest.TestCase):
             contextlib.redirect_stdout(io.StringIO()),
             contextlib.redirect_stderr(io.StringIO()) as err,
         ):
-            self.assertEqual(m.run_replay(PREDECESSOR), 1)
+            self.assertEqual(m.main(["--replay", "--supersedes", predecessor]), 1)
         self.assertIn(reason, err.getvalue())
-        self.assertEqual(self._path("records", "LATEST").read_text(), f"{PREDECESSOR}.md\n")
+        self.assertEqual(self._path("records", "LATEST").read_text(), f"{predecessor}.md\n")
         self.assertFalse(self._path("records", f"{record_id}.md").exists())
         self.assertFalse(self._path("netlist-snapshots", f"{record_id}.spice").exists())
+
+    def test_replay_refuses_unmodified_reports_from_the_selected_predecessor(self):
+        self._copy_record(SUCCESSOR)
+        self._assert_replay_refuses_report(None, "already used by the predecessor", predecessor=SUCCESSOR)
+
+    def test_replay_refuses_duplicate_job_ids_across_variants(self):
+        other = FAMILY_DIR / "corners" / SUCCESSOR / "as-committed.report.json"
+        job_id = json.loads(other.read_bytes())["environment"]["remote"]["job_id"]
+
+        def duplicate_job(variant, report):
+            if variant == "no-msw":
+                report["environment"]["remote"]["job_id"] = job_id
+
+        self._assert_replay_refuses_report(duplicate_job, f"no-msw: job {job_id} already used by as-committed")
+
+    def test_replay_refuses_one_predecessor_job_from_another_variant(self):
+        other = self._path("corners", PREDECESSOR, "no-choff.report.json")
+        job_id = json.loads(other.read_bytes())["environment"]["remote"]["job_id"]
+
+        def reuse_job(variant, report):
+            if variant == "all-removed":
+                report["environment"]["remote"]["job_id"] = job_id
+
+        self._assert_replay_refuses_report(reuse_job, f"all-removed: job {job_id} already used by the predecessor")
+
+    def test_replay_refuses_swapped_names_even_when_the_step_values_are_unchanged(self):
+        def swap_names(variant, report):
+            if variant == "as-committed":
+                tt = next(c for c in report["corners"] if c["corner_id"] == "tt/1.800V/27C")
+                measures = {row["name"]: row for row in tt["measurements"]}
+                for side in ("p", "n"):
+                    low, high = measures[f"{side}565.ctop"], measures[f"{side}871.ctop"]
+                    low["name"], high["name"] = high["name"], low["name"]
+
+        self._assert_replay_refuses_report(swap_names, "tt/1.800V/27C: unexpected measurement 'p871.ctop' for step 'p565'")
+        path = self._path("corners", PREDECESSOR, "as-committed.report.json")
+        archived = json.loads(path.read_bytes())
+        swap_names("as-committed", archived)
+        path.write_text(json.dumps(archived))
+        with self.assertRaisesRegex(ValueError, "unexpected measurement"):
+            m.load_replay_predecessor(PREDECESSOR)
 
     def test_missing_job_provenance_preserves_the_previous_latest(self):
         def remove_version(variant, report):
@@ -708,6 +780,21 @@ class TestReportChecks(unittest.TestCase):
         nosupply["corners"][0].pop("supply_v")
         self.assertIn("reports neither supply_v", m.check_corner_identities(nosupply, self.cids))
 
+    def test_measurement_pairs_are_unique_and_complete_per_corner(self):
+        report = _report()
+        steps = m.build_request("tb.spice", self.cids)["analysis_steps"]
+        rows = report["corners"][0]["measurements"]
+        rows.reverse()
+        self.assertIsNone(m.check_measurement_steps(report, steps))
+        rows.append(rows[0].copy())
+        self.assertIn("duplicate measurement", m.check_measurement_steps(report, steps))
+        rows.pop()
+        rows.pop()
+        self.assertIn("missing measurements", m.check_measurement_steps(report, steps))
+        self.assertIsNone(m.check_measurement_steps(report, steps, allow_missing=True))
+        del rows[0]["step"]
+        self.assertIn("unexpected measurement", m.check_measurement_steps(report, steps, allow_missing=True))
+
     def test_input_hash(self):
         deck = b"V1 a 0 1\n"
         rep = _report(deck_sha=hashlib.sha256(deck).hexdigest())
@@ -721,16 +808,16 @@ class TestReportChecks(unittest.TestCase):
 
     def test_clean_reports_have_no_shortfalls(self):
         decks = {v: f"deck {v}\n".encode() for v in m.VARIANTS}
-        reports = {v: _report(deck_sha=hashlib.sha256(decks[v]).hexdigest()) for v in m.VARIANTS}
+        reports = {v: _report(variant=v, deck_sha=hashlib.sha256(decks[v]).hexdigest()) for v in m.VARIANTS}
         self.assertEqual(m.replay_shortfalls(reports, decks, self.cids, _analysis(reports), TARGET_PDK), [])
         self.assertEqual(m.campaign_digest(m._replay_infos(reports)), DIGEST)
 
     def test_shortfalls_name_each_unmet_condition(self):
         decks = {v: f"deck {v}\n".encode() for v in m.VARIANTS}
-        base = {v: _report(deck_sha=hashlib.sha256(decks[v]).hexdigest()) for v in m.VARIANTS}
+        base = {v: _report(variant=v, deck_sha=hashlib.sha256(decks[v]).hexdigest()) for v in m.VARIANTS}
         cases = []
         r = copy.deepcopy(base)
-        r["no-msw"] = _report(pdk_stamp="open_pdks c6d73a35f524070e85faff4a6a9eef49553ebc2b",
+        r["no-msw"] = _report(variant="no-msw", pdk_stamp="open_pdks c6d73a35f524070e85faff4a6a9eef49553ebc2b",
                               deck_sha=hashlib.sha256(decks["no-msw"]).hexdigest())
         cases.append((r, [f"no-msw: executing-worker PDK is not `{TARGET_PDK}` (seen: ['sky130A @ c6d73a35f524070e85faff4a6a9eef49553ebc2b'])"]))
         r = copy.deepcopy(base)
@@ -778,7 +865,7 @@ class TestReportChecks(unittest.TestCase):
             cases.append((r, [f"no-csamp: {message}"]))
         r = copy.deepcopy(base)
         r["no-msw"]["environment"]["remote"]["exit_code"] = "1"
-        cases.append((r, ["no-msw: job klt-sim-000000000000 reported state done, exit 1"]))
+        cases.append((r, [f"no-msw: job {JOB_IDS['no-msw']} reported state done, exit 1"]))
         for i, (reports, expected) in enumerate(cases):
             with self.subTest(case=i):
                 problems = m.replay_shortfalls(reports, decks, self.cids, _analysis(reports), TARGET_PDK)
@@ -897,7 +984,8 @@ class TestReplayWriter(unittest.TestCase):
         self.assertIn("- **PDK**: sky130A @ c6d73a35f524070e85faff4a6a9eef49553ebc2b there", text)
         self.assertIn("no common worker SHA-256 established", text)
         self.assertIn("engine_build identifies ngspice-42, worker reports ngspice-46", text)
-        self.assertRegex(text, r"the slowest of the six jobs here finished in \d+ s \(there: \d+ s\)")
+        self.assertIn("23520 s exceeds the fleet's whole-job ceiling of 3600 s", text)
+        self.assertRegex(text, r"The slowest of the six jobs here finished in \d+ s \(there: \d+ s\)")
         self.assertIn("No request field was changed to make the replay fit.", text)
         self.assertIn("## Environment", text)
         self.assertIn(f"- klt (client): {reports['as-committed']['environment']['remote']['client_klt_version']}", text)

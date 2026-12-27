@@ -759,11 +759,35 @@ def check_input_hash(report: dict, deck: bytes) -> str | None:
     return None if measured == submitted else f"the report's input hash ({measured}) is not the submitted deck's ({submitted})"
 
 
-def _report_input_shortfalls(variant: str, report: dict, deck: bytes, grid: dict | list[str],
+def check_measurement_steps(report: dict, steps: list[dict], *, allow_missing: bool = False) -> str | None:
+    """Bind each qualified measurement name to its AC step before indexing by name."""
+    expected = {
+        f"{step['name']}.{measurement['name']}": step["name"]
+        for step in steps for measurement in step["measurements"]
+    }
+    for corner in klt_sim.report_corners(report):
+        cid = corner.get("corner_id")
+        remaining = expected.copy()
+        for row in corner.get("measurements") or []:
+            if not isinstance(row, dict):
+                return f"{cid}: invalid measurement row {row!r}"
+            name, step = row.get("name"), row.get("step")
+            if not isinstance(name, str) or name not in expected or step != expected[name]:
+                return f"{cid}: unexpected measurement {name!r} for step {step!r}"
+            if name not in remaining:
+                return f"{cid}: duplicate measurement {name!r} for step {step!r}"
+            del remaining[name]
+        if remaining and not allow_missing:
+            return f"{cid}: missing measurements: {', '.join(sorted(remaining))}"
+    return None
+
+
+def _report_input_shortfalls(variant: str, report: dict, deck: bytes, request: dict,
                              *, allow_missing: bool = False) -> list[str]:
     checks = (
         check_input_hash(report, deck),
-        check_corner_identities(report, grid, allow_missing=allow_missing),
+        check_corner_identities(report, request, allow_missing=allow_missing),
+        check_measurement_steps(report, request["analysis_steps"], allow_missing=allow_missing),
     )
     return [f"{variant}: {problem}" for problem in checks if problem]
 
@@ -799,10 +823,14 @@ def _replay_infos(reports: dict[str, dict]) -> dict[str, dict]:
 
 
 def replay_shortfalls(reports: dict[str, dict], decks: dict[str, bytes], cids: list[str],
-                      analysis: dict | None, target: str, *, request: dict | None = None) -> list[str]:
-    """Check job provenance and exact corner coordinates before decoding.
+                      analysis: dict | None, target: str, *, request: dict | None = None,
+                      predecessor_jobs: set[str] | None = None) -> list[str]:
+    """Check job provenance, corner coordinates and AC steps before decoding.
     Callers with a decoded analysis can check measurement completeness here too."""
+    if request is None:
+        request = build_request("tb.spice", cids)
     infos = _replay_infos(reports)
+    job_owners = dict.fromkeys(predecessor_jobs or (), "the predecessor")
     problems = []
     for v in VARIANTS:
         info = infos[v]
@@ -815,13 +843,19 @@ def replay_shortfalls(reports: dict[str, dict], decks: dict[str, bytes], cids: l
                 value = job[field]
                 if not isinstance(value, str) or value.strip().lower() in ("", "unknown", "none"):
                     problems.append(f"{v}: missing {field}")
+                elif field == "job_id":
+                    job_id = value.strip()
+                    if job_id in job_owners:
+                        problems.append(f"{v}: job {job_id} already used by {job_owners[job_id]}")
+                    else:
+                        job_owners[job_id] = v
             if job["state"] != "done" or str(job["exit_code"]) != "0":
                 problems.append(f"{v}: job {job['job_id']} reported state {job['state']}, exit {job['exit_code']}")
         if info["worker_pdk"] != target:
             problems.append(f"{v}: executing-worker PDK is not `{target}` (seen: {info['worker_pdks_seen'] or 'none'})")
         if not info["worker_ngspice"]:
             problems.append(f"{v}: no single executing-worker ngspice version")
-        problems.extend(_report_input_shortfalls(v, reports[v], decks[v], request if request is not None else cids))
+        problems.extend(_report_input_shortfalls(v, reports[v], decks[v], request))
     ngs = {infos[v]["worker_ngspice"] for v in VARIANTS}
     if len(ngs) != 1 or None in ngs:
         problems.append(f"no single executing-worker ngspice version across the six variants (seen: {sorted(str(x) for x in ngs)})")
@@ -1026,6 +1060,26 @@ def _current_deck_comparison(old: ReplayPredecessor) -> str:
             "reproduces all six archived bodies byte for byte.")
 
 
+def _job_ceiling_summary(infos: dict[str, dict]) -> str:
+    """Describe each reported bound against its own ceiling, grouping identical results."""
+    summaries: dict[str, list[str]] = {}
+    for variant, info in infos.items():
+        ceiling = (info["remote"] or {}).get("job_ceiling") or {}
+        bound, limit = ceiling.get("job_bound_s"), ceiling.get("max_job_seconds")
+        if klt_sim.finite(bound) and klt_sim.finite(limit):
+            relation = "exceeds" if bound > limit else "fits within"
+            summary = (f"the conservative serial bound of {bound:g} s {relation} "
+                       f"the fleet's whole-job ceiling of {limit:g} s")
+            if ceiling.get("check"):
+                summary += f" (`job_ceiling_check` set to `{ceiling['check']}`)"
+        else:
+            summary = "the report lacks a numeric job bound or ceiling"
+        summaries.setdefault(summary, []).append(variant)
+    if len(summaries) == 1:
+        return next(iter(summaries))
+    return "; ".join(f"{', '.join(variants)}: {summary}" for summary, variants in summaries.items())
+
+
 def difference_lines(old: ReplayPredecessor, infos: dict[str, dict], record_id: str) -> list[str]:
     """Compare the selected predecessor's environment and batch reports with this run."""
     old_env = _section(old.text, "Environment")
@@ -1037,8 +1091,10 @@ def difference_lines(old: ReplayPredecessor, infos: dict[str, dict], record_id: 
         reasons = {i["worker_ngspice_binary_sha256_reason"] for i in old_info.values()}
         detail = ", ".join(sorted(r for r in reasons if r))
         old_binary = "no common worker SHA-256 established" + (f": {detail}" if detail else "")
-    old_ceiling = (old_info["as-committed"]["remote"] or {}).get("job_ceiling") or {}
-    new_ceiling = (infos["as-committed"]["remote"] or {}).get("job_ceiling") or {}
+    old_ceiling = _job_ceiling_summary(old_info)
+    new_ceiling = _job_ceiling_summary(infos)
+    ceilings = (f"In both runs, {new_ceiling}." if old_ceiling == new_ceiling else
+                f"For the predecessor, {old_ceiling}. For the replay, {new_ceiling}.")
     timeout_s = old.request["options"]["timeout_s"]
 
     def slowest(infos: dict[str, dict]) -> int:
@@ -1063,11 +1119,8 @@ def difference_lines(old: ReplayPredecessor, infos: dict[str, dict], record_id: 
         "deck is that deck minus exactly its named instance lines.",
         f"- **Request**: the archived `corners/{old.record_id}/requests/<variant>.request.json`, byte for byte and "
         "identical for all six variants (checked): the 13 corners as a 9x3x3 cross product less its excludes, the "
-        f"ten AC steps, `options.timeout_s` {timeout_s:g}. Its conservative serial bound "
-        f"({timeout_s:g} s x 13 units + 120 s = {old_ceiling.get('job_bound_s') or timeout_s * 13 + 120:g} s) exceeds "
-        f"the fleet's whole-job ceiling of {new_ceiling.get('max_job_seconds') or 3600:g} s, as it did for the "
-        "predecessor; the client's default `job_ceiling_check` is `warn`, so it submits. The kill is the fleet's, "
-        f"and the slowest of the six jobs here finished in {slowest(infos)} s (there: {slowest(old_info)} s). "
+        f"ten AC steps, `options.timeout_s` {timeout_s:g}. {ceilings} "
+        f"The slowest of the six jobs here finished in {slowest(infos)} s (there: {slowest(old_info)} s). "
         "No request field was changed to make the replay fit.",
         "",
     ]
@@ -1190,9 +1243,9 @@ def run_replay(supersedes: str, backend: str | None = None,
     under the current PDK pin and mint its superseding record (issue #811).
 
     Every archived input is validated before anything is allocated or
-    submitted; the record is published only when each report is of the deck
-    that was submitted, covers exactly the predecessor's 13 corners, and the
-    six workers agree on the target PDK pin, one ngspice version and one
+    submitted. Publication requires six fresh jobs, each reporting the
+    submitted deck and every requested measurement at all 13 corners.
+    The six workers must agree on the target PDK pin, one ngspice version and one
     binary digest. `capacity_wait_s` may lengthen the harness's
     `--wait-for-capacity` but never shorten or drop it: a superseding grid
     requires the batch backend."""
@@ -1245,8 +1298,12 @@ def _replay_jobs(old: ReplayPredecessor, prov: evidence.ProvenanceInfo, corners_
                 report_path=corners_dir / f"{v}.report.json",
             )
 
+    predecessor_jobs = {
+        job["job_id"].strip() for report in old.reports.values()
+        for job in klt_sim.run_info(report)["jobs"] if isinstance(job["job_id"], str)
+    }
     shortfalls = replay_shortfalls(reports, old.decks, cids, None, target_pdk_line(old.request),
-                                   request=old.request)
+                                   request=old.request, predecessor_jobs=predecessor_jobs)
     if shortfalls:
         raise ValueError("; ".join(shortfalls))
     data = assemble({v: read_report(reports[v]) for v in VARIANTS}, cids, "batch")

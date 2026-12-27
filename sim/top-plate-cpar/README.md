@@ -37,9 +37,13 @@ The request can omit the backend or specify `batch`. Each archived report must i
 its own deck by SHA-256. Together the reports must reproduce the printed total, pointwise
 C(V), composition and DR-022 tables. The runner stages and saves the validated input bytes for each job.
 
-Publication requires six completed jobs with job IDs and klt client and runner versions.
+Publication requires six completed jobs with distinct IDs and klt client and runner versions.
+Each job ID must be new relative to all six jobs in the selected predecessor.
 Each report must identify its submitted deck and contain each requested process, temperature
 and supply tuple exactly once, with a matching klt corner ID on the same row.
+Before decoding either set of reports, the runner checks that each corner has one reading
+for every requested AC step and measurement pair, with the step matching the qualified name.
+The comparison uses each run's reported serial bound and whole-job ceiling.
 Each engine digest must match the simulator digest captured on
 the executing worker. All six workers must agree on the `sim/pdk.json` pin, ngspice version
 and binary SHA-256. Earlier reports without a worker digest keep an unknown digest. The comparison uses
