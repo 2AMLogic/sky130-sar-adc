@@ -95,7 +95,8 @@ Usage (from the repo root, after ``source sim/env.sh``)::
     python3 sim/sequencer-logic-delay/run_sequencer_logic_delay.py --corners --record
     # Replay of a --corners record's committed DUT, stimulus and .meas cards
     # as ONE `klt sim` request on the batch fleet, written as its superseding
-    # record (issue #811) -- see run_klt_corners_replay():
+    # record (issue #811) -- see run_klt_corners_replay(). Refused, with
+    # nothing submitted, once the named record already has a successor:
     python3 sim/sequencer-logic-delay/run_sequencer_logic_delay.py --klt-corners --supersedes 20260906-230516-0904419
 
 A slower-but-progressing host may need a larger toolchain timeout budget
@@ -110,8 +111,11 @@ against this cell library pays -- see
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
 import json
 import math
+import os
 import re
 import sys
 import tempfile
@@ -124,6 +128,7 @@ EXPERIMENT_DIR = Path(__file__).resolve().parent
 
 sys.path.insert(0, str(SIM_DIR))
 from harness import corners as corners_mod, evidence, klt_sim, measure, pdk, toolchain  # noqa: E402
+from report.supersession import find_superseding_sibling  # noqa: E402
 
 DESIGN_SCH = REPO_ROOT / "design" / "sar_sequencer.sch"
 XSCHEMRC = REPO_ROOT / "sim" / "xschemrc"
@@ -716,20 +721,21 @@ def worst_phase_result_lines(points: list[dict]) -> list[str]:
                 "single-corner (tt/27C/1.8V) margin did NOT hold across the "
                 "ratified PVT grid; see the per-corner table above."
             )
+    # The status of the other three mechanisms is not this campaign's
+    # observation, so it is not restated here (the predecessor's September
+    # wording described them as they stood then); the proposal's Section 7
+    # Item 2 tracks each by its own record.
     notes.append(
-        "This campaign re-runs the SAME single mechanism (the sequencer's "
-        "own CLK-to-phase-output logic delay, `design/sar_sequencer.sch`) "
+        "This campaign measures ONE mechanism (the sequencer's own "
+        "CLK-to-phase-output logic delay, `design/sar_sequencer.sch`) "
         "across the full ratified PVT grid -- it does NOT combine with the "
         "other three named mechanisms (CDAC array switch settling, "
         "comparator decision delay, sampling front-end acquisition) into an "
-        "end-to-end sample-rate figure. Of those three, the comparator's "
-        "own decision delay and the sampling front end's own acquisition "
-        "are already PVT-complete (the latter does NOT clear this same "
-        "budget at any ratified corner); CDAC array switch settling remains "
-        "single-corner only. A full sample-rate re-derivation "
-        "(`docs/chipalooza/challenge-4-proposal.md` Section 7 Item 2) still "
-        "needs all four combined, over the full PVT grid, which remains "
-        "open."
+        "end-to-end sample-rate figure, and it does not re-measure them: "
+        "each of those is recorded by its own campaign "
+        "(`docs/chipalooza/challenge-4-proposal.md` Section 7 Item 2). A "
+        "full sample-rate re-derivation still needs all four combined, "
+        "over the full PVT grid, which remains open."
     )
 
     a("## Result")
@@ -1183,11 +1189,12 @@ REPLAY_PORT_NOTES = [
     ),
     (
         "Deck mechanics owned by the request",
-        "`.options num_threads=1` (one solver thread per unit), the `.tran "
+        "`.options num_threads=1` (one solver thread per unit), the `.tran` "
         "arguments, the `.temp` and the `.meas` cards moved from the deck "
         "into the request's `corners`/`analysis`/`measurements` fields -- "
-        "`klt sim` owns the `.control` wrapper. `set numdgt=10` prints the "
-        "results at ten digits where the local run printed six."
+        "`klt sim` owns the `.control` wrapper. The request also asks for "
+        "`set numdgt=10`, but that did not widen the `.meas` results: the "
+        "worker logs and report carry each delay at six significant digits."
     ),
 ]
 
@@ -1205,7 +1212,12 @@ def comparison_lines(old: CornersPredecessor, points: list[dict]) -> list[str]:
         "whether every phase at every corner produced a crossing, and the "
         "delays are informational readings. Deltas use the "
         f"{_DELAY_DP} decimal places printed by the predecessor; a worst-phase "
-        "change names which phase was slowest, not a pass or fail.",
+        "change names which phase was slowest, not a pass or fail. New "
+        "delays are each reported value in seconds times 1e9 as a binary "
+        f"(binary64) float, rounded to {_DELAY_DP} decimal places from that "
+        "float's exact value (Python `round`), so a reading that is a decimal "
+        "midpoint can differ in the last digit from decimal half-even "
+        "rounding (`4.23475e-10` s prints as 0.42347 ns, not 0.42348).",
         "",
         "| corner-id | old worst phase | new worst phase | old worst delay (ns) | new worst delay (ns) | delta (ns) | old clears DR-006 budget | new clears DR-006 budget |",
         "|---|---|---|---|---|---|---|---|",
@@ -1389,8 +1401,7 @@ def write_klt_corners_record(
         a(f"- **{title}.** {note}")
     lines.extend(comparison_lines(old, points))
     lines.extend(difference_lines(old, report, body))
-    a("## Environment")
-    a("")
+    # `environment_block` opens its own `## Environment` header.
     lines.extend(
         evidence.environment_block(
             f"{info['worker_pdk']} (executing worker)" if info["worker_pdk"] else prov.pdk_line,
@@ -1411,6 +1422,30 @@ def write_klt_corners_record(
         "sim/sequencer-logic-delay/run_sequencer_logic_delay.py --klt-corners", old.record_id
     ))
     return evidence.close_record(prov, lines, "Record")
+
+
+def _refuse_second_successor(record_id: str) -> bool:
+    """Whether `record_id` already has a successor, saying so on stderr."""
+    successor = find_superseding_sibling(EXPERIMENT_DIR / "records" / f"{record_id}.md")
+    if successor is None:
+        return False
+    print(
+        f"Refusing to supersede {record_id}: {successor.name} already does.",
+        file=sys.stderr,
+    )
+    return True
+
+
+@contextlib.contextmanager
+def _publication_lock():
+    """Exclusive advisory lock on `records/` itself, so no lock file is left
+    in the evidence tree."""
+    fd = os.open(EXPERIMENT_DIR / "records", os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
 
 
 def run_klt_corners_replay(
@@ -1446,6 +1481,10 @@ def run_klt_corners_replay(
         old = load_corners_predecessor(supersedes)
     except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
         print(f"Cannot replay predecessor {supersedes!r}: {exc}", file=sys.stderr)
+        return 1
+    # Checked before anything is allocated or submitted (and again at
+    # publication): a record gets one direct successor.
+    if _refuse_second_successor(old.record_id):
         return 1
     grid = corners_mod.ratified_oat_grid(VDD, SUPPLY_TOLERANCE, PROCESS_CORNERS, TEMPS_C)
     body = build_replay_body(old.body)
@@ -1523,11 +1562,18 @@ def run_klt_corners_replay(
             file=sys.stderr,
         )
         return 1
-    write_klt_corners_record(
-        old, points, report, body, prov, f"corners/{record_id}/request",
-        f"corners/{record_id}/report.json", logs,
-    )
-    evidence.write_latest_pointer(EXPERIMENT_DIR, record_id)
+    # The job can take long enough for another run to publish meanwhile; the
+    # lock makes the re-check and the publication one step on this checkout.
+    with _publication_lock():
+        if _refuse_second_successor(old.record_id):
+            (EXPERIMENT_DIR / "netlist-snapshots" / f"{record_id}.spice").unlink(missing_ok=True)
+            print(f"Run artifacts are kept in {corners_dir}.", file=sys.stderr)
+            return 1
+        write_klt_corners_record(
+            old, points, report, body, prov, f"corners/{record_id}/request",
+            f"corners/{record_id}/report.json", logs,
+        )
+        evidence.write_latest_pointer(EXPERIMENT_DIR, record_id)
     print(
         f"\nOVERALL: {'PASS' if not incomplete else 'FAIL'} ({len(points) - len(incomplete)}/{len(points)} "
         f"corner points produced all {len(MEASURE_NAMES)} phase delays)"

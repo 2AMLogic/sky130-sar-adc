@@ -1,0 +1,364 @@
+{
+ "netlist": "tb.spice",
+ "engine": "ngspice",
+ "models": {
+  "pdk": "sky130A",
+  "lib": "libs.tech/combined/sky130.lib.spice"
+ },
+ "corners": {
+  "process": [
+   "ff",
+   "fs",
+   "sf",
+   "ss",
+   "tt"
+  ],
+  "params": {
+   "vdd_val": [
+    1.62,
+    1.8,
+    1.98
+   ]
+  },
+  "temperature_c": [
+   -40.0,
+   27.0,
+   125.0
+  ]
+ },
+ "analysis": {
+  "kind": "tran",
+  "args": "0.1n 1280.5n"
+ },
+ "measurements": [
+  {
+   "name": "delay_b9",
+   "spice": ".meas tran delay_b9 TRIG AT=250.5n TARG V(ph_b9) VAL={0.5*vdd_val} CROSS=1",
+   "unit": "s"
+  },
+  {
+   "name": "delay_b8",
+   "spice": ".meas tran delay_b8 TRIG AT=350.5n TARG V(ph_b8) VAL={0.5*vdd_val} CROSS=1",
+   "unit": "s"
+  },
+  {
+   "name": "delay_b7",
+   "spice": ".meas tran delay_b7 TRIG AT=450.5n TARG V(ph_b7) VAL={0.5*vdd_val} CROSS=1",
+   "unit": "s"
+  },
+  {
+   "name": "delay_b6",
+   "spice": ".meas tran delay_b6 TRIG AT=550.5n TARG V(ph_b6) VAL={0.5*vdd_val} CROSS=1",
+   "unit": "s"
+  },
+  {
+   "name": "delay_b5",
+   "spice": ".meas tran delay_b5 TRIG AT=650.5n TARG V(ph_b5) VAL={0.5*vdd_val} CROSS=1",
+   "unit": "s"
+  },
+  {
+   "name": "delay_b4",
+   "spice": ".meas tran delay_b4 TRIG AT=750.5n TARG V(ph_b4) VAL={0.5*vdd_val} CROSS=1",
+   "unit": "s"
+  },
+  {
+   "name": "delay_b3",
+   "spice": ".meas tran delay_b3 TRIG AT=850.5n TARG V(ph_b3) VAL={0.5*vdd_val} CROSS=1",
+   "unit": "s"
+  },
+  {
+   "name": "delay_b2",
+   "spice": ".meas tran delay_b2 TRIG AT=950.5n TARG V(ph_b2) VAL={0.5*vdd_val} CROSS=1",
+   "unit": "s"
+  },
+  {
+   "name": "delay_b1",
+   "spice": ".meas tran delay_b1 TRIG AT=1050.5n TARG V(ph_b1) VAL={0.5*vdd_val} CROSS=1",
+   "unit": "s"
+  },
+  {
+   "name": "delay_b0",
+   "spice": ".meas tran delay_b0 TRIG AT=1150.5n TARG V(ph_b0) VAL={0.5*vdd_val} CROSS=1",
+   "unit": "s"
+  },
+  {
+   "name": "delay_eoc",
+   "spice": ".meas tran delay_eoc TRIG AT=1250.5n TARG V(ph_eoc) VAL={0.5*vdd_val} CROSS=1",
+   "unit": "s"
+  }
+ ],
+ "options": {
+  "timeout_s": 300.0,
+  "keep_artifacts": true,
+  "save_vectors": [
+   "v(ph_b0)",
+   "v(ph_b1)",
+   "v(ph_b2)",
+   "v(ph_b3)",
+   "v(ph_b4)",
+   "v(ph_b5)",
+   "v(ph_b6)",
+   "v(ph_b7)",
+   "v(ph_b8)",
+   "v(ph_b9)",
+   "v(ph_eoc)"
+  ],
+  "ngspice_init": [
+   "set numdgt=10"
+  ]
+ },
+ "exclude": [
+  {
+   "process": "ff",
+   "temperature_c": -40.0,
+   "params": {
+    "vdd_val": 1.62
+   }
+  },
+  {
+   "process": "ff",
+   "temperature_c": -40.0,
+   "params": {
+    "vdd_val": 1.8
+   }
+  },
+  {
+   "process": "ff",
+   "temperature_c": -40.0,
+   "params": {
+    "vdd_val": 1.98
+   }
+  },
+  {
+   "process": "ff",
+   "temperature_c": 27.0,
+   "params": {
+    "vdd_val": 1.62
+   }
+  },
+  {
+   "process": "ff",
+   "temperature_c": 27.0,
+   "params": {
+    "vdd_val": 1.98
+   }
+  },
+  {
+   "process": "ff",
+   "temperature_c": 125.0,
+   "params": {
+    "vdd_val": 1.62
+   }
+  },
+  {
+   "process": "ff",
+   "temperature_c": 125.0,
+   "params": {
+    "vdd_val": 1.8
+   }
+  },
+  {
+   "process": "ff",
+   "temperature_c": 125.0,
+   "params": {
+    "vdd_val": 1.98
+   }
+  },
+  {
+   "process": "fs",
+   "temperature_c": -40.0,
+   "params": {
+    "vdd_val": 1.62
+   }
+  },
+  {
+   "process": "fs",
+   "temperature_c": -40.0,
+   "params": {
+    "vdd_val": 1.8
+   }
+  },
+  {
+   "process": "fs",
+   "temperature_c": -40.0,
+   "params": {
+    "vdd_val": 1.98
+   }
+  },
+  {
+   "process": "fs",
+   "temperature_c": 27.0,
+   "params": {
+    "vdd_val": 1.62
+   }
+  },
+  {
+   "process": "fs",
+   "temperature_c": 27.0,
+   "params": {
+    "vdd_val": 1.98
+   }
+  },
+  {
+   "process": "fs",
+   "temperature_c": 125.0,
+   "params": {
+    "vdd_val": 1.62
+   }
+  },
+  {
+   "process": "fs",
+   "temperature_c": 125.0,
+   "params": {
+    "vdd_val": 1.8
+   }
+  },
+  {
+   "process": "fs",
+   "temperature_c": 125.0,
+   "params": {
+    "vdd_val": 1.98
+   }
+  },
+  {
+   "process": "sf",
+   "temperature_c": -40.0,
+   "params": {
+    "vdd_val": 1.62
+   }
+  },
+  {
+   "process": "sf",
+   "temperature_c": -40.0,
+   "params": {
+    "vdd_val": 1.8
+   }
+  },
+  {
+   "process": "sf",
+   "temperature_c": -40.0,
+   "params": {
+    "vdd_val": 1.98
+   }
+  },
+  {
+   "process": "sf",
+   "temperature_c": 27.0,
+   "params": {
+    "vdd_val": 1.62
+   }
+  },
+  {
+   "process": "sf",
+   "temperature_c": 27.0,
+   "params": {
+    "vdd_val": 1.98
+   }
+  },
+  {
+   "process": "sf",
+   "temperature_c": 125.0,
+   "params": {
+    "vdd_val": 1.62
+   }
+  },
+  {
+   "process": "sf",
+   "temperature_c": 125.0,
+   "params": {
+    "vdd_val": 1.8
+   }
+  },
+  {
+   "process": "sf",
+   "temperature_c": 125.0,
+   "params": {
+    "vdd_val": 1.98
+   }
+  },
+  {
+   "process": "ss",
+   "temperature_c": -40.0,
+   "params": {
+    "vdd_val": 1.62
+   }
+  },
+  {
+   "process": "ss",
+   "temperature_c": -40.0,
+   "params": {
+    "vdd_val": 1.8
+   }
+  },
+  {
+   "process": "ss",
+   "temperature_c": -40.0,
+   "params": {
+    "vdd_val": 1.98
+   }
+  },
+  {
+   "process": "ss",
+   "temperature_c": 27.0,
+   "params": {
+    "vdd_val": 1.62
+   }
+  },
+  {
+   "process": "ss",
+   "temperature_c": 27.0,
+   "params": {
+    "vdd_val": 1.98
+   }
+  },
+  {
+   "process": "ss",
+   "temperature_c": 125.0,
+   "params": {
+    "vdd_val": 1.62
+   }
+  },
+  {
+   "process": "ss",
+   "temperature_c": 125.0,
+   "params": {
+    "vdd_val": 1.8
+   }
+  },
+  {
+   "process": "ss",
+   "temperature_c": 125.0,
+   "params": {
+    "vdd_val": 1.98
+   }
+  },
+  {
+   "process": "tt",
+   "temperature_c": -40.0,
+   "params": {
+    "vdd_val": 1.62
+   }
+  },
+  {
+   "process": "tt",
+   "temperature_c": -40.0,
+   "params": {
+    "vdd_val": 1.98
+   }
+  },
+  {
+   "process": "tt",
+   "temperature_c": 125.0,
+   "params": {
+    "vdd_val": 1.62
+   }
+  },
+  {
+   "process": "tt",
+   "temperature_c": 125.0,
+   "params": {
+    "vdd_val": 1.98
+   }
+  }
+ ]
+}
