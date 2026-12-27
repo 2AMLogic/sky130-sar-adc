@@ -9,6 +9,11 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 
 ## Entries
 
+### 2026-12-27
+
+- **PR #1346**: sim: supersede the sequencer-logic-delay corners record with a batch replay under f6eeac7 (#811, family 2/11)
+- **PR #1344**: chore(loom): resync installed Loom to v0.20.192
+
 ### 2026-12-26
 
 - **PR #1342**: refactor(sim): delegate the params-axis OAT exclude expansions to the harness
@@ -603,16 +608,4 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 - **PR #683**: feat: digital partition STA and functional-verification evidence for T1 item 5
 - **Issue #678** (closed): Digital partition, item 5: multi-corner klt sta plus a bit-exact klt functional-verification suite
 - **Issue #351** (closed): README: embed the fleet burndown chart (one line)
-
-### 2026-10-27
-
-- **PR #728**: chore(deps): bump klayout-tools signoff/ERC/yield pins to 0.8.0
-- **Issue #727** (closed): Bump klayout-tools pin 0.6.0, 0.7.0 → 0.8.0
-- **PR #739**: fix: widen met2 pads at via2 cuts to clear via2.5 enclosure
-- **Issue #738** (closed): Fix or disposition met2.enclosing_adjacent.via2.1 drawn geometry (klt 0.8.0 via2.5)
-- **PR #736**: fix(layout): widen via1 landing pads to clear klt 0.8.0 via.5a/m2.5
-- **Issue #733** (closed): klt 0.8.0 triage: fix or record drawn-geometry DRC families (via.5a, m2.5, poly.8, via3.width)
-- **PR #735**: docs: record via2.5 as a met2 rule and the drawn-geometry disposition
-- **Issue #732** (closed): klt 0.8.0 triage: resolve met2.enclosing_adjacent.via2.1 rule target (DRM vs deck)
-- **PR #730**: docs: triage klt 0.8.0 DRC families on top-level streams; hold pin at 0.6.0
 
