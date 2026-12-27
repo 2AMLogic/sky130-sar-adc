@@ -18,6 +18,7 @@ import sys
 import tempfile
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -209,17 +210,30 @@ class TestTamperedInputs(unittest.TestCase):
         experiment_dir = mock.patch.object(m, "EXPERIMENT_DIR", self.dir)
         experiment_dir.start()
         self.addCleanup(experiment_dir.stop)
+        # Exercise the real cache reader. A cache miss must never launch klt
+        # from a unit test, including when the behavior under test regresses.
+        self.fleet = mock.Mock(side_effect=AssertionError("unexpected fleet submission"))
+        offline = mock.patch.object(m.klt_sim, "submit", partial(m.klt_sim.submit, runner=self.fleet))
+        offline.start()
+        self.addCleanup(offline.stop)
 
     def _path(self, *parts: str) -> Path:
         return self.dir.joinpath(*parts)
 
-    def _cached_workdir(self) -> Path:
+    def _cached_workdir(self, backend=None) -> Path:
         workdir = Path(self.tmp.name) / "workdir"
+        archive = FAMILY_DIR / "corners" / SUCCESSOR
         for v in m.VARIANTS:
             dest = workdir / v
-            dest.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(FAMILY_DIR / "corners" / SUCCESSOR / f"{v}.report.json",
-                            dest / "report.json")
+            inputs = archive / "requests"
+            request = json.loads((inputs / f"{v}.request.json").read_bytes())
+            if backend:
+                request["backend"] = backend
+            m.klt_sim.write_inputs(dest, {
+                "tb.spice": (inputs / f"{v}.tb.spice").read_text(),
+                "request.json": json.dumps(request, indent=1) + "\n",
+            })
+            shutil.copyfile(archive / f"{v}.report.json", dest / "report.json")
         return workdir
 
     def _archive_bytes(self) -> dict:
@@ -276,6 +290,25 @@ class TestTamperedInputs(unittest.TestCase):
         p.write_text(kept.replace("variant as-committed", "variant no-choff", 1))
         with self.assertRaisesRegex(ValueError, "no-choff.tb.spice is not the as-committed deck"):
             m.load_replay_predecessor(PREDECESSOR)
+
+    def test_predecessor_report_must_identify_its_own_deck_before_dispatch(self):
+        path = self._path("corners", PREDECESSOR, "all-removed.report.json")
+        report = json.loads(path.read_bytes())
+        other = self._path("corners", PREDECESSOR, "as-committed.report.json")
+        report["provenance"]["input"] = json.loads(other.read_bytes())["provenance"]["input"]
+        path.write_text(json.dumps(report))
+        before = self._archive_bytes()
+        with (
+            mock.patch.object(m.toolchain, "preflight", return_value=None),
+            mock.patch.object(m.evidence, "new_record_id", side_effect=AssertionError("allocated")) as allocate,
+            mock.patch.object(m.klt_sim, "submit", side_effect=AssertionError("submitted")) as submit,
+            contextlib.redirect_stderr(io.StringIO()) as err,
+        ):
+            self.assertEqual(m.run_replay(PREDECESSOR), 1)
+        self.assertIn("all-removed: the report's input hash", err.getvalue())
+        allocate.assert_not_called()
+        submit.assert_not_called()
+        self.assertEqual(self._archive_bytes(), before)
 
     def test_request_loses_a_corner(self):
         p = self._path("corners", PREDECESSOR, "requests", "as-committed.request.json")
@@ -358,6 +391,37 @@ class TestTamperedInputs(unittest.TestCase):
         successor = m.load_replay_predecessor(record_id)
         self.assertEqual(successor.request_bytes, expected["as-committed.request.json"])
 
+    def test_explicit_batch_record_can_be_replayed_byte_for_byte(self):
+        workdir = self._cached_workdir(backend="batch")
+        record_id, replay_id = "20261228-010000-abcdef01", "20261228-020000-abcdef01"
+        expected = (workdir / "as-committed" / "request.json").read_bytes()
+        self.assertEqual(json.loads(expected)["backend"], "batch")
+        with (
+            mock.patch.object(m.evidence, "new_record_id", return_value=record_id),
+            mock.patch.object(m.klt_sim, "client_version", return_value="test"),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(m.main(["--record", "--backend", "batch", "--workdir", str(workdir),
+                                     "--supersedes", PREDECESSOR]), 0)
+        self.fleet.assert_not_called()
+
+        def replay_submit(request, outdir, *, backend, report_path, **kwargs):
+            self.assertEqual(backend, "batch")
+            self.assertEqual(request.read_bytes(), expected)
+            shutil.copyfile(workdir / request.parent.name / "report.json", report_path)
+            return json.loads(report_path.read_bytes())
+
+        with (
+            mock.patch.object(m.toolchain, "preflight", return_value=None),
+            mock.patch.object(m.evidence, "new_record_id", return_value=replay_id),
+            mock.patch.object(m.klt_sim, "submit", side_effect=replay_submit) as submit,
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(m.main(["--replay", "--supersedes", record_id]), 0)
+        self.assertEqual(submit.call_count, len(m.VARIANTS))
+        self.assertEqual(m.load_replay_predecessor(replay_id).request_bytes, expected)
+        self.assertEqual(self._path("records", "LATEST").read_text(), f"{replay_id}.md\n")
+
     def _assert_replay_refuses_report(self, alter_report, reason):
         record_id = "20261228-123456-abcdef01"
 
@@ -425,6 +489,81 @@ class TestTamperedInputs(unittest.TestCase):
             self.assertEqual(m.main(["--record", "--supersedes", PREDECESSOR, "--workdir", str(workdir)]), 1)
         self.assertIn("unrequested: [('tt', 27.0, 1.804)]", err.getvalue())
         self.assertEqual(self._archive_bytes(), before)
+
+    def test_in_grid_voltage_swap_is_refused_before_decoding(self):
+        def swap_supplies(variant, report):
+            if variant == "as-committed":
+                rows = {row["corner_id"]: row for row in report["corners"]}
+                lo, hi = rows["tt/1.620V/27C"], rows["tt/1.980V/27C"]
+                lo["supply_v"], hi["supply_v"] = hi["supply_v"], lo["supply_v"]
+
+        reason = "as-committed: corner ID 'tt/1.620V/27C'"
+        self._assert_replay_refuses_report(swap_supplies, reason)
+        workdir = self._cached_workdir()
+        for path in (self._path("corners", PREDECESSOR, "as-committed.report.json"),
+                     workdir / "as-committed" / "report.json"):
+            report = json.loads(path.read_bytes())
+            swap_supplies("as-committed", report)
+            path.write_text(json.dumps(report))
+        with self.assertRaisesRegex(ValueError, re.escape(reason)):
+            m.load_replay_predecessor(PREDECESSOR)
+        before = self._archive_bytes()
+        with contextlib.redirect_stderr(io.StringIO()) as err, contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(m.main(["--record", "--supersedes", PREDECESSOR, "--workdir", str(workdir)]), 1)
+        self.assertIn(reason, err.getvalue())
+        self.assertEqual(self._archive_bytes(), before)
+
+    def test_record_resubmits_after_either_input_changes(self):
+        for change in ("deck", "request", "unfingerprinted"):
+            with self.subTest(change=change):
+                workdir = self._cached_workdir()
+                cached = workdir / "as-committed"
+                old_report = (cached / "report.json").read_bytes()
+                dut = Path(self.tmp.name) / "dut.spice"
+                dut.write_text(m.DUT_NETLIST.read_text() + ("* changed deck\n" if change == "deck" else ""))
+                args = ["--record", "--supersedes", PREDECESSOR, "--workdir", str(workdir)]
+                if change == "request":
+                    args += ["--timeout-s", "1200"]
+                if change == "unfingerprinted":
+                    (cached / "inputs.sha256").unlink()
+                # Stop at the first real cache miss, before invoking the fleet.
+                run = mock.Mock(side_effect=m.klt_sim.SubmitError("offline cache miss"))
+                before = self._archive_bytes()
+                with (
+                    mock.patch.object(m, "DUT_NETLIST", dut),
+                    mock.patch.object(m.klt_sim, "submit", partial(m.klt_sim.submit, runner=run)),
+                    contextlib.redirect_stderr(io.StringIO()) as err,
+                    contextlib.redirect_stdout(io.StringIO()),
+                ):
+                    self.assertEqual(m.main(args), 1)
+                run.assert_called_once()
+                self.assertIn("offline cache miss", err.getvalue())
+                self.assertFalse((cached / "report.json").exists())
+                self.assertIn(old_report, [p.read_bytes() for p in cached.glob("report.stale-*.json")])
+                self.assertEqual(self._archive_bytes(), before)
+
+    def test_record_uses_one_dut_read_for_all_jobs_and_the_snapshot(self):
+        workdir = self._cached_workdir()
+        dut = Path(self.tmp.name) / "dut.spice"
+        shutil.copyfile(m.DUT_NETLIST, dut)
+        submit = m.klt_sim.submit
+
+        def change_checkout(request, outdir, **kwargs):
+            if request.parent.name == "as-committed":
+                dut.write_text("* checkout changed after the first deck was staged\n")
+            return submit(request, outdir, **kwargs)
+
+        record_id = "20261228-000000-abcdef01"
+        with (
+            mock.patch.object(m, "DUT_NETLIST", dut),
+            mock.patch.object(m.evidence, "new_record_id", return_value=record_id),
+            mock.patch.object(m.klt_sim, "submit", side_effect=change_checkout),
+            mock.patch.object(m.klt_sim, "client_version", return_value="test"),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(m.main(["--record", "--workdir", str(workdir), "--supersedes", PREDECESSOR]), 0)
+        record = m.load_replay_predecessor(record_id)
+        self.assertEqual(record.decks, m.load_replay_predecessor(PREDECESSOR).decks)
 
     def test_publication_collision_rolls_back_only_the_new_snapshot(self):
         record_id = "20261228-123456-abcdef01"
@@ -542,6 +681,16 @@ class TestReportChecks(unittest.TestCase):
     def setUp(self):
         self.cids = m.corner_ids()
 
+    def test_explicit_backend_preserves_stimulus_and_grid_checks(self):
+        request = m.build_request("tb.spice", self.cids, backend="batch")
+        wrong_stimulus = copy.deepcopy(request)
+        wrong_stimulus["analysis_steps"][0]["alter"]["vtp"] = 0.5
+        wrong_grid = copy.deepcopy(request)
+        wrong_grid["exclude"].pop()
+        for invalid in (wrong_stimulus, wrong_grid, {**request, "backend": "local"}, {**request, "backend": None}):
+            with self.assertRaisesRegex(ValueError, "is not the request this campaign builds"):
+                m.check_archived_request(invalid, self.cids, "archived request")
+
     def test_corner_identities(self):
         rep = _report()
         self.assertIsNone(m.check_corner_identities(rep, self.cids))
@@ -553,7 +702,7 @@ class TestReportChecks(unittest.TestCase):
         dup["corners"][1] = copy.deepcopy(dup["corners"][0])
         self.assertIn(f"duplicated: [{m.corners_mod.parse_corner_id(self.cids[0])!r}]", m.check_corner_identities(dup, self.cids))
         extra = copy.deepcopy(rep)
-        extra["corners"].append({**copy.deepcopy(extra["corners"][0]), "supply_v": {"vsup": 1.7}})
+        extra["corners"].append({**extra["corners"][0], "supply_v": {"vsup": 1.7}, "corner_id": "tt/1.700V/27C"})
         self.assertIn("unrequested: [('tt', 27.0, 1.7)]", m.check_corner_identities(extra, self.cids))
         nosupply = copy.deepcopy(rep)
         nosupply["corners"][0].pop("supply_v")

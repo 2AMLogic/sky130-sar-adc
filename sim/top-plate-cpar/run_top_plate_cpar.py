@@ -325,23 +325,32 @@ def composition(per_variant: dict[str, list[dict]]) -> dict:
 SubmitError = klt_sim.SubmitError
 
 
+def _write_variant_inputs(directory: Path, dut_text: str, variant: str, request: dict) -> bytes:
+    deck = build_body(dut_text, variant)
+    klt_sim.write_inputs(directory, {
+        "tb.spice": deck,
+        "request.json": json.dumps(request, indent=1) + "\n",
+    })
+    return deck.encode("utf-8")
+
+
 def submit_variant(variant: str, cids: list[str], workdir: Path, backend: str | None,
                    timeout_s: float, *,
                    capacity_wait_s: float | None = klt_sim.DEFAULT_CAPACITY_WAIT_S,
+                   dut_text: str | None = None,
                    ) -> tuple[dict, dict, dict]:
     d = workdir / variant
-    d.mkdir(parents=True, exist_ok=True)
-    dut = DUT_NETLIST.read_text()
-    (d / "tb.spice").write_text(build_body(dut, variant))
     req = build_request("tb.spice", cids, timeout_s=timeout_s, backend=backend)
-    (d / "request.json").write_text(json.dumps(req, indent=1) + "\n")
+    if dut_text is None:
+        dut_text = DUT_NETLIST.read_text()
+    deck = _write_variant_inputs(d, dut_text, variant, req)
     report = klt_sim.submit(d / "request.json", d / "out", backend=backend,
                             capacity_wait_s=capacity_wait_s, label=variant)
     # Fresh characterizations may record a missing unit as INCOMPLETE. Every
     # unit they do report must still belong to the request before it is indexed.
-    mismatch = check_corner_identities(report, req, allow_missing=True)
-    if mismatch:
-        raise ValueError(f"{variant}: {mismatch}")
+    problems = _report_input_shortfalls(variant, report, deck, req, allow_missing=True)
+    if problems:
+        raise ValueError("; ".join(problems))
     results, info = read_report(report)
     return results, info, req
 
@@ -380,9 +389,10 @@ def collect(cids: list[str], workdir: Path, backend: str | None, timeout_s: floa
             *, capacity_wait_s: float | None = klt_sim.DEFAULT_CAPACITY_WAIT_S) -> dict:
     """{variant: {cid: {"p": pts|None, "n": pts|None}}} + run info per variant."""
     data: dict = {"curves": {}, "runs": {}}
+    dut_text = DUT_NETLIST.read_text()
     for variant in VARIANTS:
         results, info, _req = submit_variant(variant, cids, workdir, backend, timeout_s,
-                                             capacity_wait_s=capacity_wait_s)
+                                             capacity_wait_s=capacity_wait_s, dut_text=dut_text)
         info = dict(info, backend=backend or "(klt default / KLT_SIM_BACKEND)")
         data["runs"][variant] = info
         per = decode_variant(results, cids)
@@ -526,7 +536,7 @@ def _runs_lines(data: dict) -> list[str]:
 
 def write_record(analysis: dict, data: dict, cids: list[str], supersedes: str,
                  workdir: Path) -> Path:
-    netlist_text = build_body(DUT_NETLIST.read_text(), "as-committed")
+    netlist_text = (workdir / "as-committed" / "tb.spice").read_bytes().decode("utf-8")
     with _new_record(netlist_text) as (prov, corners_dir):
         requests = corners_dir / "requests"
         requests.mkdir()
@@ -625,7 +635,8 @@ def check_archived_request(request: dict, cids: list[str], name: str) -> None:
     timeout_s = (request.get("options") or {}).get("timeout_s")
     if not klt_sim.finite(timeout_s) or timeout_s <= 0:
         raise ValueError(f"{name}: no positive options.timeout_s")
-    if request != build_request("tb.spice", cids, timeout_s=float(timeout_s)):
+    expected = build_request("tb.spice", cids, timeout_s=float(timeout_s))
+    if request not in (expected, {**expected, "backend": "batch"}):
         raise ValueError(f"{name}: is not the request this campaign builds for its 13 corners")
 
 
@@ -696,9 +707,9 @@ def load_replay_predecessor(supersedes: str) -> ReplayPredecessor:
         if decks[v] != expected.encode("utf-8"):
             raise ValueError(f"archived deck {v}.tb.spice is not the as-committed deck minus its named instances")
     for v, report in reports.items():
-        mismatch = check_corner_identities(report, request)
-        if mismatch:
-            raise ValueError(f"{v}: {mismatch}")
+        problems = _report_input_shortfalls(v, report, decks[v], request)
+        if problems:
+            raise ValueError("; ".join(problems))
     data = assemble({v: read_report(reports[v]) for v in VARIANTS}, cids, "batch", echo=False)
     analysis = analyze(data, cids)
     check_printed_figures(text, analysis, cids)
@@ -714,7 +725,7 @@ def _requested_points(request: dict) -> set[tuple[str, float, float]]:
 
 def check_corner_identities(report: dict, cids: list[str] | dict, *,
                             allow_missing: bool = False) -> str | None:
-    """Match exact coordinates from a klt request or its campaign corner IDs."""
+    """Match each klt row's single-supply ID to its coordinates and the exact requested grid."""
     expected = (_requested_points(cids) if isinstance(cids, dict)
                 else {corners_mod.parse_corner_id(cid) for cid in cids})
     counts: Counter[tuple[str, float, float]] = Counter()
@@ -727,6 +738,9 @@ def check_corner_identities(report: dict, cids: list[str] | dict, *,
         process, temp = c.get("process"), c.get("temperature_c")
         if not isinstance(process, str) or not klt_sim.finite(temp) or not klt_sim.finite(supply):
             return f"invalid corner coordinates: {(process, temp, supply)!r}"
+        expected_id = f"{process}/{supply:.3f}V/{temp:g}C"
+        if c.get("corner_id") != expected_id:
+            return f"corner ID {c.get('corner_id')!r} disagrees with its coordinates (expected {expected_id!r})"
         counts[(process, temp, supply)] += 1
     duplicates = sorted(point for point, count in counts.items() if count > 1)
     missing = [] if allow_missing else sorted(expected - counts.keys())
@@ -743,6 +757,15 @@ def check_input_hash(report: dict, deck: bytes) -> str | None:
     submitted = f"sha256:{hashlib.sha256(deck).hexdigest()}"
     measured = ((report.get("provenance") or {}).get("input") or {}).get("content_hash")
     return None if measured == submitted else f"the report's input hash ({measured}) is not the submitted deck's ({submitted})"
+
+
+def _report_input_shortfalls(variant: str, report: dict, deck: bytes, grid: dict | list[str],
+                             *, allow_missing: bool = False) -> list[str]:
+    checks = (
+        check_input_hash(report, deck),
+        check_corner_identities(report, grid, allow_missing=allow_missing),
+    )
+    return [f"{variant}: {problem}" for problem in checks if problem]
 
 
 def target_pdk_line(request: dict) -> str:
@@ -798,12 +821,7 @@ def replay_shortfalls(reports: dict[str, dict], decks: dict[str, bytes], cids: l
             problems.append(f"{v}: executing-worker PDK is not `{target}` (seen: {info['worker_pdks_seen'] or 'none'})")
         if not info["worker_ngspice"]:
             problems.append(f"{v}: no single executing-worker ngspice version")
-        mismatch = check_corner_identities(reports[v], request if request is not None else cids)
-        if mismatch:
-            problems.append(f"{v}: {mismatch}")
-        bad_hash = check_input_hash(reports[v], decks[v])
-        if bad_hash:
-            problems.append(f"{v}: {bad_hash}")
+        problems.extend(_report_input_shortfalls(v, reports[v], decks[v], request if request is not None else cids))
     ngs = {infos[v]["worker_ngspice"] for v in VARIANTS}
     if len(ngs) != 1 or None in ngs:
         problems.append(f"no single executing-worker ngspice version across the six variants (seen: {sorted(str(x) for x in ngs)})")
@@ -1281,16 +1299,30 @@ def main(argv: list[str] | None = None) -> int:
     if args.check_env:
         print(f"PDK: {info.variant if info.found else info.error}")
         return 0 if info.found else 1
+    if not (args.dry_run or args.probe or args.record):
+        ap.print_help()
+        return 2
     workdir = args.workdir or Path(tempfile.mkdtemp(prefix="sim-top-plate-cpar-"))
+    try:
+        workdir.mkdir(parents=True, exist_ok=True)
+        # write_inputs and submit share one mutable cache. Keep ownership
+        # until the validated inputs and reports have been copied to evidence.
+        with (workdir / ".top-plate-cpar.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            return _run_from_checkout(args, workdir)
+    except (OSError, ValueError, klt_sim.SubmitError) as exc:
+        print(f"Cannot complete top-plate run: {exc}", file=sys.stderr)
+        return 1
+
+
+def _run_from_checkout(args: argparse.Namespace, workdir: Path) -> int:
     cids = corner_ids()
 
     if args.dry_run:
+        dut_text = DUT_NETLIST.read_text()
+        req = build_request("tb.spice", cids, timeout_s=args.timeout_s, backend=args.backend)
         for v in VARIANTS:
-            d = workdir / v
-            d.mkdir(parents=True, exist_ok=True)
-            (d / "tb.spice").write_text(build_body(DUT_NETLIST.read_text(), v))
-            (d / "request.json").write_text(
-                json.dumps(build_request("tb.spice", cids, timeout_s=args.timeout_s), indent=1))
+            _write_variant_inputs(workdir / v, dut_text, v, req)
         print(f"wrote {len(VARIANTS)} decks + requests under {workdir}")
         return 0
 
@@ -1308,19 +1340,11 @@ def main(argv: list[str] | None = None) -> int:
                   f"({s['mean_cu']:.3f} C_u), C_u {_ff(s['c_u_mean_f'])} fF")
         return 0
 
-    if args.record:
-        try:
-            _require_chain_head(args.supersedes)
-            data = collect(cids, workdir, args.backend, args.timeout_s,
-                           capacity_wait_s=args.wait_for_capacity)
-            write_record(analyze(data, cids), data, cids, args.supersedes, workdir)
-        except (OSError, ValueError, klt_sim.SubmitError) as exc:
-            print(f"Cannot publish record: {exc}", file=sys.stderr)
-            return 1
-        return 0
-
-    ap.print_help()
-    return 2
+    _require_chain_head(args.supersedes)
+    data = collect(cids, workdir, args.backend, args.timeout_s,
+                   capacity_wait_s=args.wait_for_capacity)
+    write_record(analyze(data, cids), data, cids, args.supersedes, workdir)
+    return 0
 
 
 if __name__ == "__main__":

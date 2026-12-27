@@ -33,12 +33,14 @@ Use one mode per invocation. To inspect the decks generated from the current che
 Before allocating evidence or submitting a job, the runner reads each archived input once.
 It checks the as-committed deck against the record's snapshot, the ablation decks against
 the named instance deletions, and the shared request against the 13-corner campaign.
-The archived reports must reproduce the printed total, pointwise C(V), composition and
-DR-022 tables. The runner stages and saves the validated input bytes for each job.
+The request can omit the backend or specify `batch`. Each archived report must identify
+its own deck by SHA-256. Together the reports must reproduce the printed total, pointwise
+C(V), composition and DR-022 tables. The runner stages and saves the validated input bytes for each job.
 
 Publication requires six completed jobs with job IDs and klt client and runner versions.
 Each report must identify its submitted deck and contain each requested process, temperature
-and supply tuple exactly once. Each engine digest must match the simulator digest captured on
+and supply tuple exactly once, with a matching klt corner ID on the same row.
+Each engine digest must match the simulator digest captured on
 the executing worker. All six workers must agree on the `sim/pdk.json` pin, ngspice version
 and binary SHA-256. Earlier reports without a worker digest keep an unknown digest. The comparison uses
 both records' committed reports at the printed resolution (0.001 fF, 0.001 C_u).
@@ -47,6 +49,11 @@ both records' committed reports at the printed resolution (0.001 fF, 0.001 C_u).
 It sets no backend itself: `klt sim` follows `KLT_SIM_BACKEND` / the request, so on
 the dispatch workers the grid goes to the batch fleet. A failed submit raises; it
 never falls back to a local loop. Pass `--backend` to override.
+
+With `--workdir`, an interrupted run can reuse a variant's report when its deck and
+request match the saved fingerprint. A changed input or a missing fingerprint moves
+the old report to `report.stale-*.json` before resubmission. Record, probe and dry-run
+invocations that share a work directory take turns using its cache.
 
 Submission goes through `sim/harness/klt_sim.py` (issue #865), shared with every
 other batch campaign, so each request carries `--wait-for-capacity 600` unless
