@@ -83,7 +83,11 @@ it writes.
 (`options.sdf`), using `tb/test_*_sdf.py` (timing from `SAR_TB_HALF_NS` /
 `SAR_TB_SETTLE_NS`; the zero-delay benches are untouched because the zero-delay
 record hashes them) and `models/sky130_fd_sc_hd_subset_timing.v` (the PDK's
-`specify`-bearing models, `bin/extract-cell-models.py --timing`). It refuses to
+`specify`-bearing models, `bin/extract-cell-models.py --timing`). The corners
+are the selected run's own, not a list of the driver's: the ordered
+`pdk.corners` of its two saved `executed-requests/<macro>.sdf.json`, which must
+agree and name the control corner `ss_100C_1v60` (checked before anything is
+written), so a replay covers that run's matrix (issue #1348). It refuses to
 write a record unless a short-settle control fails and a no-SDF control passes.
 Results: `records/*-sdf.md`. Icarus drops SDF TIMINGCHECK, so setup/hold are not
 checked here.

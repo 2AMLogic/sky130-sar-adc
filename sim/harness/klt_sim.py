@@ -59,6 +59,15 @@ SUBMITTING host while it stamped the worker's values, six re-parsed and
 re-hardcoded `"sky130A @ ..."` over a string `run_info()` had already
 formatted, and two compared the host's ngspice version by different rules.
 
+The raw-log archival a campaign does right after its submit is shared here
+for the same reason (issue #1345): `copy_corner_logs()` copies each unit's
+ngspice log out of the (scratch) artifacts dir into the evidence directory
+before the scratch context closes, never overwrites a log already archived
+there, and returns the sorted basenames a record's log inventory lists. The
+two sequencer campaigns that had each carried a private copy were still
+identical, including the docstring -- a correction to artifact handling,
+filename fallback, or overwrite behavior would have had to reach both.
+
 Stdlib plus one pure harness sibling (`corners.corner_id` -- string
 formatting, still no PDK), and the subprocess runner is injectable
 (`runner=`), so these paths are unit-testable without `klt`, the PDK or
@@ -691,6 +700,33 @@ def budget_row(
     candidates = rows[1:] if skip_control else rows
     ok = [r for r in candidates if abs(r[err_key]) <= threshold_lsb]
     return ok[-1] if ok else None
+
+
+def copy_corner_logs(report: dict, corners_dir: Path) -> list[str]:
+    """Copy each unit's ngspice log out of the (scratch) artifacts dir into
+    `corners_dir` as committed raw evidence, returning the basenames.
+
+    The basename is the corner's `slug`, falling back to the source log's
+    parent directory name; bytes are copied raw. A corner with no log
+    artifact, or one whose log path is not a file by the time this runs, is
+    skipped; a log already at the target is kept as it is (the evidence
+    directory is append-only). Call it inside the scratch context, before
+    the artifacts dir goes away. The return is sorted, so the inventory a
+    record renders from it does not depend on the report's corner order.
+    """
+    copied = []
+    for corner in report.get("corners") or []:
+        log = ((corner.get("artifacts") or {}).get("log")) or ""
+        if not log:
+            continue
+        source = Path(log)
+        if not source.is_file():
+            continue
+        target = corners_dir / f"{corner.get('slug') or source.parent.name}.ngspice.log"
+        if not target.exists():
+            target.write_bytes(source.read_bytes())
+        copied.append(target.name)
+    return sorted(copied)
 
 
 #: A `.meas` card's measured-signal reference (`v(node)` / `I(vsrc)`), which

@@ -14,6 +14,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -556,6 +557,75 @@ class TestRecordEnvironmentAttribution(unittest.TestCase):
                 self.assertEqual(
                     _headlines(self._record(_batch_report(pdk, sim))), expected
                 )
+
+
+class TestRawCornerLogArchive(unittest.TestCase):
+    """Issue #1345: each unit's ngspice log lives in the scratch artifacts
+    dir, which is gone when the campaign returns. The real
+    `--klt-row-evidence --record` writer must copy it into the evidence
+    directory -- raw bytes, slug-named, through
+    `harness.klt_sim.copy_corner_logs()` -- and list exactly what it
+    copied. Asserted on the files and the record the real writer produces,
+    with only preflight, netlisting and the submit stubbed."""
+
+    def _run_writer(self, report: dict):
+        """Run the real writer over `report` -- toolchain preflight, DUT
+        netlisting and the `klt sim` submit stubbed, provenance under the
+        shared fixture -- and return the archived logs by name (read before
+        the fixture directory goes away) and the record it wrote."""
+        with tempfile.TemporaryDirectory() as tmp, \
+                provenance_fixture.fake_provenance(m, tmp), \
+                mock.patch.object(m.toolchain, "preflight", return_value=None), \
+                mock.patch.object(m, "netlist_dut_klt", return_value="* stub DUT\n"), \
+                mock.patch.object(m.klt_sim, "submit", side_effect=_fake_submit(report)), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(m.run_row_evidence_campaign(record=True, quiet=True), 0)
+            root = Path(tmp)
+            return ({p.name: p.read_bytes() for p in
+                     (root / "corners" / provenance_fixture.RECORD_ID).glob("*.ngspice.log")},
+                    (root / "records" / f"{provenance_fixture.RECORD_ID}.md").read_text())
+
+    def test_archive_bytes_and_rendered_inventory_match_the_scratch_logs(self):
+        report = _batch_report("c6d73a3", "ngspice-46")
+        self.assertEqual(len(report["corners"]), 9)
+        payloads = {}
+        with tempfile.TemporaryDirectory() as scratch:
+            for index, corner in enumerate(report["corners"]):
+                corner["slug"] = f"unit-{index}"
+                unit = Path(scratch) / "out" / f"unit-{index}"
+                if index == 0:
+                    continue  # no artifacts key at all
+                if index != 1:  # unit-1's log is named but has vanished
+                    unit.mkdir(parents=True)
+                    payloads[corner["corner_id"]] = (
+                        b"\xff\xfe** ngspice-47\r\n\x00" + bytes([index]) + b"\n"
+                    )
+                    (unit / "ngspice.log").write_bytes(payloads[corner["corner_id"]])
+                corner["artifacts"] = {"log": str(unit / "ngspice.log")}
+            archived, record = self._run_writer(report)
+        # unit-0 (no artifacts key) and unit-1 (vanished) are skipped; the
+        # other seven are archived under their slug, raw.
+        self.assertEqual(sorted(archived), [f"unit-{i}.ngspice.log" for i in range(2, 9)])
+        for name, data in archived.items():
+            cid = next(c["corner_id"] for c in report["corners"]
+                       if c["slug"] == name[:-len(".ngspice.log")])
+            self.assertEqual(data, payloads[cid], name)
+        # The inventory lists exactly the archived files at the path a
+        # reader can open, sorted, and nothing for the two skipped corners.
+        listed = re.findall(r"^- `corners/[^`]+/([^`/]+\.ngspice\.log)`$", record, re.M)
+        self.assertEqual(listed, sorted(archived))
+        self.assertEqual(record.count("## Raw per-corner ngspice logs"), 1)
+
+    def test_a_report_with_no_logs_renders_no_inventory_section(self):
+        """The section is conditional on the helper's return: a report whose
+        corners carry no log artifact (every fixture before this issue)
+        must not grow an empty heading."""
+        report = _batch_report("c6d73a3", "ngspice-46")
+        for corner in report["corners"]:
+            corner["artifacts"] = {}
+        archived, record = self._run_writer(report)
+        self.assertEqual(archived, {})
+        self.assertNotIn("## Raw per-corner ngspice logs", record)
 
 
 # --------------------------------------------------------------------------

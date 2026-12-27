@@ -86,6 +86,14 @@ between is **`sim/harness/klt_sim.py`**, not a per-campaign copy:
   per variant run. Block and prose are rendered from one dict, so a record
   cannot say the block names the SUBMITTING host while it stamps the
   worker's values, nor stamp one of the two from each.
+- `copy_corner_logs(report, corners_dir)` (issue #1345) archives each
+  unit's raw ngspice log out of the scratch artifacts dir into the
+  evidence directory before the scratch context closes, and returns the
+  sorted basenames a record's log inventory lists. The basename is the
+  corner's `slug`, falling back to the source log's parent directory; a
+  corner with no log artifact, or whose log is no longer a file, is
+  skipped, and a log already archived at the target is kept as it is. The
+  two sequencer campaigns had each carried a private copy.
 
 The subprocess runner is injectable, so `sim/tests/test_harness_klt_sim.py`
 exercises all of it without `klt`, the PDK or the fleet. That file's last test

@@ -13,7 +13,9 @@ instances `design/sar_adc_top.sch` adds directly (DR-008 readout recode and
 CDAC drive, DR-009 balance/half-LSB enable) -- the exact partition
 `signoff/block-manifest.json` calls digital. The netlist is taken verbatim
 from the committed `design/sar_adc_top.spice`, so no schematic is re-netlisted
-and the deck cannot drift from the design the rest of the repo verifies.
+and the deck cannot drift from the design the rest of the repo verifies. That
+file is read once at campaign start: every deck and both netlist pins come
+from the one read (issue #1350).
 
 EVERY SIMULATION UNIT GOES THROUGH `klt sim` (this script never invokes
 ngspice itself, and never loops it). The frequency search is adaptive per
@@ -49,7 +51,6 @@ sys.path.insert(0, str(HERE))
 
 import digital_area  # noqa: E402
 import digital_char as dc  # noqa: E402
-import digital_report  # noqa: E402
 from harness import corners as corners_mod, evidence, klt_sim, pdk  # noqa: E402
 
 EXPERIMENT_DIR = HERE
@@ -308,10 +309,21 @@ def render_record(rec_id: str, camp: dict, supersedes: str, written_by: str) -> 
     return L
 
 
-def pins(pdk_line: str) -> dict:
+def read_top_netlist() -> tuple[bytes, dict]:
+    """`design/sar_adc_top.spice`, read ONCE per campaign: its raw bytes and
+    the digital partition extracted from them. Every deck and both netlist
+    pins derive from this one read, so a checkout or regeneration that
+    replaces the file during a fleet wait cannot make the pins describe a
+    different DUT from the one measured (issue #1350)."""
+    data = TOP_NETLIST.read_bytes()
+    return data, dc.extract_dut(data.decode("utf-8"))
+
+
+def pins(pdk_line: str, dut: dict, top_netlist: bytes) -> dict:
     return {
-        "digital partition netlist sha256": digital_report.partition_netlist_sha(TOP_NETLIST.read_text()),
-        "design/sar_adc_top.spice sha256 (informational; whole file incl. analog)": digital_area.sha256_prefixed(TOP_NETLIST),
+        "digital partition netlist sha256": dc.partition_netlist_sha(dut),
+        "design/sar_adc_top.spice sha256 (informational; whole file incl. analog)":
+            "sha256:" + hashlib.sha256(top_netlist).hexdigest(),
         "design/sar_sequencer.sch sha256": digital_area.sha256_prefixed(REPO_ROOT / "design/sar_sequencer.sch"),
         "design/sar_adc_top.sch sha256": digital_area.sha256_prefixed(REPO_ROOT / "design/sar_adc_top.sch"),
         "digital deck generator sha256 (informational)": digital_area.sha256_prefixed(HERE / "digital_char.py"),
@@ -386,7 +398,7 @@ def mint_record(camp: dict, supersedes: str, probe_dir: Path) -> Path:
 
 def run_campaign(backend: str, probe_dir: Path, max_workers: int, runner=klt_sim.default_runner,
                  batch: dict | None = None) -> dict:
-    dut = dc.extract_dut(TOP_NETLIST.read_text())
+    top_netlist, dut = read_top_netlist()
     if len(dut["glue"]) != dc.GLUE_EXPECTED_INSTANCES:
         raise SystemExit(f"expected {dc.GLUE_EXPECTED_INSTANCES} glue instances, found {len(dut['glue'])}")
     cids = ratified_corner_ids()
@@ -416,7 +428,7 @@ def run_campaign(backend: str, probe_dir: Path, max_workers: int, runner=klt_sim
         "summary": summary,
         "probe_log": log,
         "negative_control_run": nc_info,
-        "pins": pins(pdk_line),
+        "pins": pins(pdk_line, dut, top_netlist),
         "environment": {
             "backend": backend,
             "klt": klt_sim.client_version(runner=runner),
