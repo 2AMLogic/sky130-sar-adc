@@ -19,8 +19,10 @@ PARTITION's netlist text (the `sar_sequencer` subcircuit plus the top-level
 standard-cell glue instances extracted from `design/sar_adc_top.spice` -- an
 analog-only edit to that file does not stale it), and (b) the routed DEF / GDS
 hashes and composed placement origins the area was derived from. Any change to
-those without a regenerated campaign is reported. The routed-layout records
-are found through `digital_area`'s one macro table and `reports/LATEST`
+those without a regenerated campaign is reported. The partition digest is
+`digital_char.partition_netlist_sha` (#1350), the helper the campaign writer
+pinned with, so both sides digest a partition the same way. The routed-layout
+records are found through `digital_area`'s one macro table and `reports/LATEST`
 resolver (`MACRO_LAYOUTS`, `latest_report_dir`, `compose_request_path`), the
 same ones the campaign writer recorded them with (#1255); each artifact is read
 under the basename the campaign stored, in the record the pointer names now.
@@ -28,7 +30,6 @@ under the basename the campaign stored, in the record the pointer names now.
 
 from __future__ import annotations
 
-import hashlib
 import json
 from pathlib import Path
 
@@ -36,12 +37,6 @@ import digital_area
 import digital_char as dc
 
 DOC_REL = "docs/characterization-report-digital.md"
-
-
-def partition_netlist_sha(top_netlist_text: str) -> str:
-    dut = dc.extract_dut(top_netlist_text)
-    body = "\n".join(dut["sequencer"] + dut["glue"]) + "\n"
-    return "sha256:" + hashlib.sha256(body.encode()).hexdigest()
 
 
 def latest_record(repo: Path) -> tuple[str, dict] | None:
@@ -61,7 +56,7 @@ def latest_record(repo: Path) -> tuple[str, dict] | None:
 def freshness_problems(camp: dict, repo: Path) -> list[str]:
     problems: list[str] = []
     pinned = camp["pins"].get("digital partition netlist sha256")
-    cur = partition_netlist_sha((repo / "design/sar_adc_top.spice").read_text())
+    cur = dc.partition_netlist_sha(dc.extract_dut((repo / "design/sar_adc_top.spice").read_text()))
     if pinned != cur:
         problems.append(
             f"digital partition netlist changed since the campaign ({pinned} -> {cur}); "

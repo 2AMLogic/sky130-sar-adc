@@ -33,6 +33,7 @@ end, the CDAC and the comparator).
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 from dataclasses import dataclass, field
@@ -463,6 +464,18 @@ def extract_dut(top_netlist_text: str) -> dict:
     glue = [ln for ln in lines[:first_sub]
             if ln.startswith("x") and "sky130_fd_sc_hd__" in ln]
     return {"sequencer": sequencer, "sequencer_pins": pins, "glue": glue}
+
+
+def partition_netlist_sha(dut: dict) -> str:
+    """`sha256:`-prefixed digest of the digital partition an `extract_dut`
+    call returned: its sequencer lines then glue lines in extraction order,
+    newline-joined with one terminating newline. Taken from the DUT itself,
+    never from a fresh read of the file, so the campaign writer pins the
+    partition its decks were built from (issue #1350) and the report
+    freshness check digests the current file the same way. Committed
+    campaigns carry this exact byte format; changing it stales them all."""
+    body = "\n".join(dut["sequencer"] + dut["glue"]) + "\n"
+    return "sha256:" + hashlib.sha256(body.encode()).hexdigest()
 
 
 GLUE_EXPECTED_INSTANCES = 33
