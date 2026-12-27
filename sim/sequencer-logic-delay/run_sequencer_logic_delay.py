@@ -716,20 +716,21 @@ def worst_phase_result_lines(points: list[dict]) -> list[str]:
                 "single-corner (tt/27C/1.8V) margin did NOT hold across the "
                 "ratified PVT grid; see the per-corner table above."
             )
+    # The status of the other three mechanisms is not this campaign's
+    # observation, so it is not restated here (the predecessor's September
+    # wording described them as they stood then); the proposal's Section 7
+    # Item 2 tracks each by its own record.
     notes.append(
-        "This campaign re-runs the SAME single mechanism (the sequencer's "
-        "own CLK-to-phase-output logic delay, `design/sar_sequencer.sch`) "
+        "This campaign measures ONE mechanism (the sequencer's own "
+        "CLK-to-phase-output logic delay, `design/sar_sequencer.sch`) "
         "across the full ratified PVT grid -- it does NOT combine with the "
         "other three named mechanisms (CDAC array switch settling, "
         "comparator decision delay, sampling front-end acquisition) into an "
-        "end-to-end sample-rate figure. Of those three, the comparator's "
-        "own decision delay and the sampling front end's own acquisition "
-        "are already PVT-complete (the latter does NOT clear this same "
-        "budget at any ratified corner); CDAC array switch settling remains "
-        "single-corner only. A full sample-rate re-derivation "
-        "(`docs/chipalooza/challenge-4-proposal.md` Section 7 Item 2) still "
-        "needs all four combined, over the full PVT grid, which remains "
-        "open."
+        "end-to-end sample-rate figure, and it does not re-measure them: "
+        "each of those is recorded by its own campaign "
+        "(`docs/chipalooza/challenge-4-proposal.md` Section 7 Item 2). A "
+        "full sample-rate re-derivation still needs all four combined, "
+        "over the full PVT grid, which remains open."
     )
 
     a("## Result")
@@ -1389,8 +1390,7 @@ def write_klt_corners_record(
         a(f"- **{title}.** {note}")
     lines.extend(comparison_lines(old, points))
     lines.extend(difference_lines(old, report, body))
-    a("## Environment")
-    a("")
+    # `environment_block` opens its own `## Environment` header.
     lines.extend(
         evidence.environment_block(
             f"{info['worker_pdk']} (executing worker)" if info["worker_pdk"] else prov.pdk_line,

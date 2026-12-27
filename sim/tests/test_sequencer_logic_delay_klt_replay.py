@@ -464,6 +464,14 @@ class TestReplayWriter(unittest.TestCase):
         self.assertIn(f"DUT netlist sha256: `{provenance_fixture.NETLIST_SHA}`", record)
         self.assertIn("## Comparison with the superseded record", record)
         self.assertIn("### Differences from the superseded record", record)
+        # `environment_block` opens the header itself; the writer must not
+        # add a second one above it.
+        self.assertEqual(record.count("\n## Environment\n"), 1)
+        # The other three mechanisms' status is not this campaign's
+        # observation; the predecessor's September wording is not replayed.
+        self.assertNotIn("remains single-corner only", record)
+        self.assertNotIn("does NOT clear this same budget", record)
+        self.assertIn("it does not re-measure them", record)
         self.assertEqual(self.state["latest"], f"{provenance_fixture.RECORD_ID}.md\n")
         seen = self.state["seen"]
         self.assertEqual(seen["kwargs"]["backend"], "batch")
