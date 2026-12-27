@@ -40,16 +40,23 @@ committed one; every edit is asserted to hit exactly the named line):
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
 import json
+import math
+import os
+import re
 import sys
 import tempfile
 from pathlib import Path
+from typing import NamedTuple
 
 SIM_DIR = Path(__file__).resolve().parent.parent
 REPO_ROOT = SIM_DIR.parent
 sys.path.insert(0, str(SIM_DIR))
 
-from harness import corners as corners_mod, klt_sim  # noqa: E402
+from harness import corners as corners_mod, evidence, klt_sim, pdk, toolchain  # noqa: E402
+from report.supersession import find_superseding_sibling  # noqa: E402
 
 EXPERIMENT_DIR = Path(__file__).resolve().parent
 DUT_NETLIST = REPO_ROOT / "design" / "sar_adc_top.spice"
@@ -141,6 +148,10 @@ def variant_netlist(netlist_text: str, variant: str) -> str:
     raise ValueError(f"unknown variant {variant!r}")
 
 
+def _deck_title(variant: str) -> str:
+    return f"* sim/top-plate-cpar deck body -- variant {variant} (issue #754)"
+
+
 def build_body(dut_text: str, variant: str, stdcell_include: str = STDCELL_INCLUDE) -> str:
     """Circuit BODY for `klt sim` (no `.lib`/`.temp`/`.end`/`.control`)."""
     lines = [ln for ln in dut_text.splitlines() if ln.strip().lower() != ".end"]
@@ -148,7 +159,7 @@ def build_body(dut_text: str, variant: str, stdcell_include: str = STDCELL_INCLU
     dut = variant_netlist(dut, variant)
     b0 = f"{BIASES_V[0]:g}"
     out = [
-        f"* sim/top-plate-cpar deck body -- variant {variant} (issue #754)",
+        _deck_title(variant),
         "* hold state: SAMPLE_HOLD=0, RST_B asserted, CLK high (comparator tail off).",
         ".options num_threads=1",
         ".global VPWR VGND",
@@ -327,6 +338,36 @@ def submit_variant(variant: str, cids: list[str], workdir: Path, backend: str | 
     return results, info, req
 
 
+def decode_variant(results: dict, cids: list[str]) -> dict:
+    """`{cid: {"p": pts|None, "n": pts|None}}` from one variant's
+    `{corner_id: {"<step>.<name>": value}}`; a corner the report omits, or
+    one with a missing point, is None on both sides, never a partial curve."""
+    per = {}
+    for cid in cids:
+        vals = results.get(cid)
+        per[cid] = ({"p": curve(vals, "p"), "n": curve(vals, "n")} if vals is not None
+                    else {"p": None, "n": None})
+    return per
+
+
+def assemble(results_by_variant: dict[str, tuple[dict, dict]], cids: list[str],
+             backend_label: str, *, echo: bool = True) -> dict:
+    """The `data` shape `analyze()` reads -- `{variant: {cid: {...}}}` plus
+    each variant's run info -- from already-decoded reports, so a replay
+    decodes its archived and its fresh reports by this one function."""
+    data: dict = {"curves": {}, "runs": {}}
+    for variant in VARIANTS:
+        results, info = results_by_variant[variant]
+        info = dict(info, backend=backend_label)
+        data["runs"][variant] = info
+        data["curves"][variant] = decode_variant(results, cids)
+        if echo:
+            done = sum(1 for c in data["curves"][variant].values() if c["p"] and c["n"])
+            print(f"[{variant}] {done}/{len(cids)} corners complete "
+                  f"(job={info.get('job_id')})", flush=True)
+    return data
+
+
 def collect(cids: list[str], workdir: Path, backend: str | None, timeout_s: float,
             *, capacity_wait_s: float | None = klt_sim.DEFAULT_CAPACITY_WAIT_S) -> dict:
     """{variant: {cid: {"p": pts|None, "n": pts|None}}} + run info per variant."""
@@ -336,11 +377,7 @@ def collect(cids: list[str], workdir: Path, backend: str | None, timeout_s: floa
                                              capacity_wait_s=capacity_wait_s)
         info = dict(info, backend=backend or "(klt default / KLT_SIM_BACKEND)")
         data["runs"][variant] = info
-        per = {}
-        for cid in cids:
-            vals = results.get(cid)
-            per[cid] = ({"p": curve(vals, "p"), "n": curve(vals, "n")} if vals is not None
-                        else {"p": None, "n": None})
+        per = decode_variant(results, cids)
         data["curves"][variant] = per
         print(f"[{variant}] {sum(1 for c in per.values() if c['p'] and c['n'])}/{len(cids)} "
               f"corners complete (job={info.get('job_id')})", flush=True)
@@ -382,32 +419,28 @@ def _ff(x: float) -> str:
     return f"{x * 1e15:.3f}"
 
 
-def write_record(analysis: dict, data: dict, cids: list[str], supersedes: str,
-                 workdir: Path) -> Path:
-    from harness import evidence
-
-    netlist_text = build_body(DUT_NETLIST.read_text(), "as-committed")
-    prov, lines = evidence.open_record(
-        EXPERIMENT_DIR, netlist_text, "corners",
-        {f"{v}.report.json": (workdir / v / "report.json").read_text() for v in VARIANTS})
-    (EXPERIMENT_DIR / "corners" / prov.record_id / "requests").mkdir(exist_ok=True)
-    for v in VARIANTS:
-        (EXPERIMENT_DIR / "corners" / prov.record_id / "requests" / f"{v}.request.json"
-         ).write_text((workdir / v / "request.json").read_text())
-        (EXPERIMENT_DIR / "corners" / prov.record_id / "requests" / f"{v}.tb.spice"
-         ).write_text((workdir / v / "tb.spice").read_text())
-
-    complete = [c for c in cids if analysis[c]["complete"]]
-    lines += [
+def _headline_lines(complete: list[str], cids: list[str], dut_note: str = "") -> list[str]:
+    """The Claim / Method / Corners / Overall lines both record writers open
+    with -- the same claim, whether the grid was netlisted fresh or replayed.
+    `dut_note` is appended to the Method line's DUT (the replay's says the
+    netlist is the predecessor's, not a fresh one)."""
+    return [
         "- **Claim**: none -- characterization. Replaces DR-022's *estimated* split of `C_par` "
         "with a measured one; `spec/target-spec.md` is untouched (DRAFT until #1).",
         "- **Issue**: #754 (follow-on from DR-022 Open item 1)",
         f"- **Method**: AC analysis at {FREQ_HZ:g} Hz on `TOP_P`/`TOP_N` of the as-committed "
-        "`design/sar_adc_top.spice` in hold (`C = -Im(I)/(2 pi f)`); "
+        "`design/sar_adc_top.spice`" + f"{dut_note} in hold (`C = -Im(I)/(2 pi f)`); "
         f"`C_par = C_node - 512*C_u`, `C_u` from the same deck's isolated `XCuref` (MF=512). "
         f"Bias points {', '.join(f'{b * 1000:g}' for b in BIASES_V)} mV.",
         f"- **Corners**: {len(complete)}/{len(cids)} complete: {', '.join(cids)}",
         "- **Overall**: " + ("COMPLETE" if len(complete) == len(cids) else "INCOMPLETE"),
+    ]
+
+
+def _result_tables(analysis: dict, cids: list[str]) -> list[str]:
+    """The four per-corner tables: total C_par, the C(V) curves, the
+    leave-one-out composition and the DR-022 cross-check."""
+    lines = [
         "",
         "## Total `C_par` per corner (as-committed; mean of TOP_P/TOP_N, over the traced range)",
         "",
@@ -469,12 +502,37 @@ def write_record(analysis: dict, data: dict, cids: list[str], supersedes: str,
         s = summarize(two_side_mean(a["p"], a["n"]))
         lines.append(f"| `{cid}` | {s['mean_cu']:.3f} (range {s['min_cu']:.3f}..{s['max_cu']:.3f}) "
                      f"| {ref} | {s['mean_cu'] - ref:+.3f} |")
-    lines += ["", "## Runs", ""]
+    return lines
+
+
+def _runs_lines(data: dict) -> list[str]:
+    """The `## Runs` block: one line per variant's `klt sim` job."""
+    lines = ["", "## Runs", ""]
     for v in VARIANTS:
         r = data["runs"][v]
         lines.append(f"- `{v}`: job `{r.get('job_id')}`, status `{r.get('status')}`, backend "
                      f"`{r.get('backend')}`, executing PDK `{r.get('worker_pdk')}`, "
                      f"executing simulator `{r.get('worker_ngspice')}`")
+    return lines
+
+
+def write_record(analysis: dict, data: dict, cids: list[str], supersedes: str,
+                 workdir: Path) -> Path:
+    netlist_text = build_body(DUT_NETLIST.read_text(), "as-committed")
+    prov, lines = evidence.open_record(
+        EXPERIMENT_DIR, netlist_text, "corners",
+        {f"{v}.report.json": (workdir / v / "report.json").read_text() for v in VARIANTS})
+    (EXPERIMENT_DIR / "corners" / prov.record_id / "requests").mkdir(exist_ok=True)
+    for v in VARIANTS:
+        (EXPERIMENT_DIR / "corners" / prov.record_id / "requests" / f"{v}.request.json"
+         ).write_text((workdir / v / "request.json").read_text())
+        (EXPERIMENT_DIR / "corners" / prov.record_id / "requests" / f"{v}.tb.spice"
+         ).write_text((workdir / v / "tb.spice").read_text())
+
+    complete = [c for c in cids if analysis[c]["complete"]]
+    lines += _headline_lines(complete, cids)
+    lines += _result_tables(analysis, cids)
+    lines += _runs_lines(data)
     # The numbers come from the EXECUTING workers, so the PDK / simulator lines
     # name theirs only when every variant's run reports the same pair; the
     # submitting host's own are listed as extras.
@@ -492,11 +550,646 @@ def write_record(analysis: dict, data: dict, cids: list[str], supersedes: str,
     return evidence.close_record(prov, lines, "Record")
 
 
+# --------------------------------------------------------------------------
+# Replay (issue #811): resubmit a record's archived requests, byte for byte,
+# on the batch fleet under the current PDK pin and mint its successor
+# --------------------------------------------------------------------------
+#: What a record of this campaign names as its writer.
+WRITER = "sim/top-plate-cpar/run_top_plate_cpar.py"
+
+#: Comparison tolerance of the old-vs-new table: the predecessor's printed
+#: resolution. Its README records that a local probe under THIS run's PDK pin
+#: reproduced its `tt_27c_1.80v` C_par to 0.001 fF, so a larger delta at a
+#: corner is a resolved difference between the two records, not a rounding
+#: artifact. It compares informational readings and grades nothing.
+REPLAY_TOLERANCE_F = 1e-18
+REPLAY_TOLERANCE_CU = 1e-3
+
+#: Closure tolerance: the predecessor states its four contributors sum to
+#: C_par "within 0.001 fF" and its two sides agree "to under 0.001 fF". At
+#: its printed resolution that is a residual, remainder or P-N split that
+#: prints as +-0.001 fF or less (a raw -0.0011 fF prints as -0.001 fF).
+CLOSURE_TOLERANCE_F = 1.5e-18
+
+_RECORD_ID_RE = re.compile(r"\d{8}-\d{6}-[0-9a-f]{7,}")
+_CORNER_CELL = r"`(?P<corner>[a-z]+_-?\d+c_\d+(?:\.\d+)?v)`"
+_NUM = r"-?\d+(?:\.\d+)?"
+_TOTAL_ROW_RE = re.compile(
+    rf"^\| {_CORNER_CELL} \| (?P<cu>{_NUM}) \| (?P<mean>{_NUM}) \| "
+    rf"(?P<min>{_NUM})\.\.(?P<max>{_NUM}) \| (?P<mean_cu>{_NUM}) \| "
+    rf"(?P<min_cu>{_NUM})\.\.(?P<max_cu>{_NUM}) \| (?P<pn>{_NUM}) \|$", re.M)
+_COMP_ROW_RE = re.compile(
+    rf"^\| {_CORNER_CELL} \| "
+    + r" \| ".join(rf"(?P<c{i}>{_NUM}) / (?P<c{i}_cu>{_NUM})" for i in range(len(LEAVE_ONE_OUT)))
+    + rf" \| (?P<sum>{_NUM}) \| (?P<par>{_NUM}) / (?P<par_cu>{_NUM}) \| "
+    rf"(?P<res>{_NUM}) / (?P<res_cu>{_NUM}) \| (?P<rem>{_NUM}) / (?P<rem_cu>{_NUM}) \|$", re.M)
+
+
+def _record_field(record_text: str, label: str) -> str | None:
+    """A record's `- **<label>**: <value>` or Environment `- <label>: <value>`
+    line, or None."""
+    match = re.search(
+        rf"^- (?:\*\*{re.escape(label)}\*\*|{re.escape(label)}): (.+)$", record_text, re.M
+    )
+    return match.group(1).strip() if match else None
+
+
+def _writer_command(record_text: str) -> str | None:
+    """The command a record's own ``Written by `...` `` footer names, or None."""
+    match = re.search(r"^Written by `([^`]+)`", record_text, re.M)
+    return match.group(1) if match else None
+
+
+def _section(record_text: str, title_prefix: str) -> str:
+    """The body of the `## <title_prefix>...` section, up to the next `## `."""
+    return record_text.partition(f"\n## {title_prefix}")[2].partition("\n## ")[0]
+
+
+def parse_record_id(supersedes: str) -> str:
+    """The record ID out of `--supersedes`: a bare ID, a `records/<id>.md`
+    path, or the Markdown link a record's own text carries."""
+    reference = supersedes.partition(" -- ")[0].strip()
+    link = re.fullmatch(r"\[`?records/([^/]+)\.md`?\]\((?:records/)?\1\.md\)", reference)
+    value = link.group(1) if link else reference.strip("`")
+    record_id = value.removeprefix("records/").removesuffix(".md")
+    if not _RECORD_ID_RE.fullmatch(record_id) or value not in (record_id, f"records/{record_id}.md"):
+        raise ValueError("expected a record ID or a records/<id>.md reference")
+    return record_id
+
+
+def check_archived_request(request: dict, cids: list[str], name: str) -> None:
+    """The archived request must be the one this campaign builds today for
+    `cids` at its own per-unit timeout, so the replay measures the same
+    corners through the same ten AC steps."""
+    timeout_s = (request.get("options") or {}).get("timeout_s")
+    if not klt_sim.finite(timeout_s) or timeout_s <= 0:
+        raise ValueError(f"{name}: no positive options.timeout_s")
+    if request != build_request("tb.spice", cids, timeout_s=float(timeout_s)):
+        raise ValueError(f"{name}: is not the request this campaign builds for its 13 corners")
+
+
+def check_printed_figures(record_text: str, analysis: dict, cids: list[str]) -> None:
+    """Refuse unless `analysis` -- the archived reports decoded by today's
+    code -- reproduces every figure of the record's per-corner tables at the
+    printed precision: it is what proves those reports are the record's own
+    source and that the arithmetic between them has not moved."""
+    total = {m.group("corner"): m for m in _TOTAL_ROW_RE.finditer(
+        _section(record_text, "Total `C_par` per corner"))}
+    comp = {m.group("corner"): m for m in _COMP_ROW_RE.finditer(
+        _section(record_text, "Composition (testbench-only leave-one-out"))}
+    if sorted(total) != sorted(cids) or sorted(comp) != sorted(cids):
+        raise ValueError("the predecessor's per-corner tables do not cover exactly this campaign's corners")
+    keys = list(LEAVE_ONE_OUT)
+    for cid in cids:
+        a = analysis[cid]
+        if not a["complete"]:
+            raise ValueError(f"the archived reports leave {cid} incomplete; the record printed it complete")
+        s = summarize(two_side_mean(a["p"], a["n"]))
+        pn = max(abs(p["c_par_f"] - n["c_par_f"]) for p, n in zip(a["p"], a["n"], strict=True))
+        row = total[cid]
+        got = (_ff(s["c_u_mean_f"]), _ff(s["mean_f"]), f"{_ff(s['min_f'])}..{_ff(s['max_f'])}",
+               f"{s['mean_cu']:.3f}", f"{s['min_cu']:.3f}..{s['max_cu']:.3f}", _ff(pn))
+        want = (row["cu"], row["mean"], f"{row['min']}..{row['max']}", row["mean_cu"],
+                f"{row['min_cu']}..{row['max_cu']}", row["pn"])
+        if got != want:
+            raise ValueError(f"the archived reports do not reproduce the record's total row at {cid}: {got} vs {want}")
+        c = a["composition"]
+        crow = comp[cid]
+        got_c = tuple(f"{_ff(c['contrib_f'][k])} / {c['contrib_cu'][k]:.3f}" for k in keys) + (
+            _ff(c["sum_delta_f"]), f"{_ff(c['par_f'])} / {c['par_cu']:.3f}",
+            f"{_ff(c['residual_f'])} / {c['residual_cu']:.3f}",
+            f"{_ff(c['remainder_f'])} / {c['remainder_cu']:.3f}")
+        want_c = tuple(f"{crow[f'c{i}']} / {crow[f'c{i}_cu']}" for i in range(len(keys))) + (
+            crow["sum"], f"{crow['par']} / {crow['par_cu']}",
+            f"{crow['res']} / {crow['res_cu']}", f"{crow['rem']} / {crow['rem_cu']}")
+        if got_c != want_c:
+            raise ValueError(f"the archived reports do not reproduce the record's composition row at {cid}: {got_c} vs {want_c}")
+
+
+class ReplayPredecessor(NamedTuple):
+    record_id: str
+    text: str
+    snapshot: str
+    decks: dict[str, str]
+    requests: dict[str, dict]
+    reports: dict[str, dict]
+    data: dict
+    analysis: dict
+
+
+def load_replay_predecessor(supersedes: str) -> ReplayPredecessor:
+    """Resolve and validate every replay input before allocating an evidence
+    id or submitting: the record, its netlist snapshot, the six archived
+    deck + request pairs under `corners/<id>/requests/`, and the six archived
+    reports beside them."""
+    record_id = parse_record_id(supersedes)
+    text = (EXPERIMENT_DIR / "records" / f"{record_id}.md").read_text()
+    if f"- **Record ID**: {record_id}" not in text.splitlines():
+        raise ValueError("record ID differs from the requested predecessor")
+    if not all(_record_field(text, field) for field in ("PDK", "ngspice")):
+        raise ValueError("missing PDK or ngspice in the predecessor's Environment block")
+    if _writer_command(text) != WRITER:
+        raise ValueError("the predecessor was not written by this campaign's runner")
+    snapshot = (EXPERIMENT_DIR / "netlist-snapshots" / f"{record_id}.spice").read_text()
+    if _record_field(text, "DUT netlist sha256") != f"`{evidence.sha256_text(snapshot)}`":
+        raise ValueError(f"DUT snapshot {record_id}.spice differs from its recorded SHA-256")
+    archived = EXPERIMENT_DIR / "corners" / record_id
+    cids = corner_ids()
+    decks = {v: (archived / "requests" / f"{v}.tb.spice").read_text() for v in VARIANTS}
+    request_texts = {v: (archived / "requests" / f"{v}.request.json").read_text() for v in VARIANTS}
+    requests = {v: json.loads(t) for v, t in request_texts.items()}
+    reports = {v: json.loads((archived / f"{v}.report.json").read_text()) for v in VARIANTS}
+    # One DUT and one stimulus: the as-committed deck IS the snapshot (its
+    # first line is the deck title), and every other deck is that deck minus
+    # exactly its named instance lines, behind the title naming the variant.
+    if decks["as-committed"] != snapshot or snapshot.partition("\n")[0] != _deck_title("as-committed"):
+        raise ValueError("the archived as-committed deck is not this campaign's record snapshot")
+    expected = {"as-committed": snapshot}
+    for v, names in {**LEAVE_ONE_OUT, "all-removed": ALL_REMOVED}.items():
+        expected[v] = _deck_title(v) + "\n" + remove_instances(snapshot, names).partition("\n")[2]
+    for v in VARIANTS:
+        if decks[v] != expected[v]:
+            raise ValueError(f"archived deck {v}.tb.spice is not the as-committed deck minus its named instances")
+    # One request for all six variants, and this campaign's own.
+    if len(set(request_texts.values())) != 1:
+        raise ValueError("the archived requests are not identical across the six variants")
+    for v in VARIANTS:
+        check_archived_request(requests[v], cids, f"archived request {v}.request.json")
+    data = assemble({v: read_report(reports[v]) for v in VARIANTS}, cids, "batch", echo=False)
+    analysis = analyze(data, cids)
+    check_printed_figures(text, analysis, cids)
+    return ReplayPredecessor(record_id, text, snapshot, decks, requests, reports, data, analysis)
+
+
+def check_corner_identities(report: dict, cids: list[str]) -> str | None:
+    """None when the report holds exactly one unit per corner of `cids`;
+    otherwise a one-line reason (a count-only check would pass a report that
+    duplicates one corner and omits another)."""
+    got: list[str] = []
+    for c in klt_sim.report_corners(report):
+        sv = (c.get("supply_v") or {}).get(SUPPLY_KEY)
+        if sv is None:
+            sv = (c.get("params") or {}).get(SUPPLY_KEY)
+        if sv is None:
+            return f"corner {c.get('corner_id')!r} reports neither supply_v[{SUPPLY_KEY!r}] nor params[{SUPPLY_KEY!r}]"
+        got.append(corners_mod.corner_id(c["process"], float(c["temperature_c"]), float(sv)))
+    if sorted(got) == sorted(cids):
+        return None
+    dupes = sorted({c for c in got if got.count(c) > 1})
+    missing = sorted(set(cids) - set(got))
+    extra = sorted(set(got) - set(cids))
+    return (f"report corners do not match the request (duplicated: {dupes or 'none'}; "
+            f"missing: {missing or 'none'}; unrequested: {extra or 'none'})")
+
+
+def check_input_hash(report: dict, deck: str) -> str | None:
+    """None when the report's input hash is the submitted deck's; otherwise
+    the mismatch. A report of some other deck never becomes evidence."""
+    submitted = f"sha256:{evidence.sha256_text(deck)}"
+    measured = ((report.get("provenance") or {}).get("input") or {}).get("content_hash")
+    return None if measured == submitted else f"the report's input hash ({measured}) is not the submitted deck's ({submitted})"
+
+
+def target_pdk_line(request: dict) -> str:
+    """The PDK line every executing worker must report for a replay of
+    `request`: the PDK the request itself names, at the `sim/pdk.json` pin."""
+    return f"{request['models']['pdk']} @ {pdk.resolve().open_pdks_commit_expected}"
+
+
+def replay_shortfalls(reports: dict[str, dict], decks: dict[str, str], cids: list[str],
+                      analysis: dict, target: str) -> list[str]:
+    """Why this run may NOT be published as a successor record (issue #811):
+    every variant's worker must report `target` (the full target PDK pin); the
+    six workers must agree on one ngspice version and one binary digest; each
+    report must be of the deck that was submitted and cover exactly the 13
+    corners; and every corner must be complete. A capacitance that moved
+    between the two PDK pins is a result to report, not a shortfall."""
+    infos = {v: klt_sim.run_info(reports[v]) for v in VARIANTS}
+    problems = []
+    for v in VARIANTS:
+        info = infos[v]
+        if info["worker_pdk"] != target:
+            problems.append(f"{v}: executing-worker PDK is not `{target}` (seen: {info['worker_pdks_seen'] or 'none'})")
+        if not info["worker_ngspice"]:
+            problems.append(f"{v}: no single executing-worker ngspice version")
+        bad_hash = check_input_hash(reports[v], decks[v])
+        if bad_hash:
+            problems.append(f"{v}: {bad_hash}")
+        mismatch = check_corner_identities(reports[v], cids)
+        if mismatch:
+            problems.append(f"{v}: {mismatch}")
+    ngs = {infos[v]["worker_ngspice"] for v in VARIANTS}
+    if len(ngs) != 1 or None in ngs:
+        problems.append(f"no single executing-worker ngspice version across the six variants (seen: {sorted(str(x) for x in ngs)})")
+    digests = {infos[v]["worker_ngspice_binary_sha256"] for v in VARIANTS}
+    if len(digests) != 1 or None in digests:
+        seen: set[str] = set()
+        for v in VARIANTS:
+            d = infos[v]["worker_ngspice_binary_sha256"]
+            reason = infos[v]["worker_ngspice_binary_sha256_reason"]
+            seen.add(repr(d) if d is not None else (f"null ({reason})" if reason else "null"))
+        problems.append("no single executing-worker ngspice binary sha256 across the six variants (seen: "
+                        + ", ".join(sorted(seen)) + ")")
+    incomplete = [c for c in cids if not analysis[c]["complete"]]
+    if incomplete:
+        problems.append("corners incomplete in at least one variant: " + ", ".join(incomplete))
+    return problems
+
+
+def campaign_digest(reports: dict[str, dict]) -> str:
+    """The one executing-worker ngspice binary sha256 the six jobs reported
+    (`replay_shortfalls` has already refused anything else)."""
+    return next(iter({klt_sim.run_info(r)["worker_ngspice_binary_sha256"] for r in reports.values()}))
+
+
+def _klt_run_lines(reports: dict[str, dict], record_id: str) -> list[str]:
+    """The record's `## klt sim runs` block: per variant, the batch job, the
+    executing PDK/simulator, the tool versions and the worker digest."""
+    lines = [
+        "## `klt sim` runs", "",
+        "| variant | job | state | exit | elapsed (s) | runner klt | client klt | executing PDK | executing simulator | worker ngspice sha256 |",
+        "|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    for v in VARIANTS:
+        info = klt_sim.run_info(reports[v])
+        job = (info["jobs"] or [{}])[0]
+        lines.append(
+            f"| `{v}` | `{job.get('job_id')}` | `{job.get('state')}` | `{job.get('exit_code')}` | "
+            f"{job.get('elapsed_seconds')} | `{job.get('runner_klt_version')}` | "
+            f"`{job.get('client_klt_version')}` (`{job.get('runner_compatibility')}`) | "
+            f"`{info['worker_pdk']}` | `{info['worker_ngspice']}` | `{info['worker_ngspice_binary_sha256']}` |")
+    lines += [
+        "",
+        f"- request and deck per variant: `corners/{record_id}/requests/<variant>.request.json` "
+        f"and `<variant>.tb.spice`; raw report per variant: `corners/{record_id}/<variant>.report.json`",
+        f"- executing ngspice binary sha256 (worker, one digest across all six jobs): `{campaign_digest(reports)}`, "
+        "sourced from each report's `environment.engine_build.binary_sha256`",
+        "",
+    ]
+    return lines
+
+
+def _summary(analysis: dict, cid: str) -> dict | None:
+    a = analysis[cid]
+    return summarize(two_side_mean(a["p"], a["n"])) if a["complete"] else None
+
+
+def _max_pn(analysis: dict, cid: str) -> float | None:
+    a = analysis[cid]
+    if not a["complete"]:
+        return None
+    return max(abs(p["c_par_f"] - n["c_par_f"]) for p, n in zip(a["p"], a["n"], strict=True))
+
+
+def _within(values: list[tuple[float, str]], tolerance: float) -> tuple[list[str], list[str]]:
+    within = [cid for d, cid in values if abs(d) <= tolerance]
+    moved = [(d, cid) for d, cid in values if abs(d) > tolerance]
+    return within, [cid for _, cid in moved]
+
+
+def comparison_lines(old: ReplayPredecessor, new_analysis: dict, cids: list[str],
+                     record_id: str) -> list[str]:
+    """Old vs new per corner at the predecessor's printed precision, every
+    figure computed by this runner's `analyze()` from the two records' own
+    committed reports. The campaign has no pass/fail threshold; the verdict
+    of interest is completeness, and what the deltas show is how much the
+    PDK pin (and simulator) change moved each reading."""
+    tol_f, tol_cu = REPLAY_TOLERANCE_F, REPLAY_TOLERANCE_CU
+    tol_f_ff, tol_cu_txt = tol_f * 1e15, f"{tol_cu:g}"
+    lines = [
+        f"## Comparison with the superseded record (`{old.record_id}`, issue #811)", "",
+        "Both sides are computed by this runner's own `analyze()` from the two records' "
+        "committed batch reports -- the predecessor's six under "
+        f"`corners/{old.record_id}/`, this run's six under `corners/{record_id}/` -- so the "
+        "old figures are the archived measurements at full precision, not a re-reading "
+        "of its printed tables (which they reproduce at the printed three decimals; the "
+        "replay refuses to proceed otherwise). This campaign has no ratified pass/fail "
+        "threshold: its verdict is whether all 13 corners are complete, and every "
+        "capacitance is an informational reading. Deltas are new minus old. The "
+        f"comparison tolerance is {tol_f_ff:g} fF ({tol_cu_txt} C_u), the predecessor's "
+        "printed resolution -- the resolution at which its README records a local probe "
+        "under THIS run's PDK pin reproducing its `tt_27c_1.80v` figure. A delta beyond it "
+        "is a resolved difference between the two records and is listed; it is not a pass "
+        "or fail, and no spec line is read against it.", "",
+        "| corner-id | C_u old (fF) | C_u new (fF) | C_par old (fF) | C_par new (fF) | delta (fF) | "
+        f"C_par old (C_u) | C_par new (C_u) | delta (C_u) | C_par within {tol_f_ff:g} fF | C_par within {tol_cu_txt} C_u |",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    d_par_f: list[tuple[float, str]] = []
+    d_par_cu: list[tuple[float, str]] = []
+    d_cu: list[tuple[float, str]] = []
+    incomplete: list[str] = []
+    for cid in cids:
+        o, n = _summary(old.analysis, cid), _summary(new_analysis, cid)
+        if o is None or n is None:
+            incomplete.append(cid)
+            lines.append(f"| `{cid}` | -- | -- | -- | -- | -- | -- | -- | -- | -- | INCOMPLETE ({'there' if o is None else 'here'}) |")
+            continue
+        f_delta, cu_delta, cap_delta = n["mean_f"] - o["mean_f"], n["mean_cu"] - o["mean_cu"], n["c_u_mean_f"] - o["c_u_mean_f"]
+        d_par_f.append((f_delta, cid)); d_par_cu.append((cu_delta, cid)); d_cu.append((cap_delta, cid))
+        ok_f, ok_cu = abs(f_delta) <= tol_f, abs(cu_delta) <= tol_cu
+        lines.append(
+            f"| `{cid}` | {_ff(o['c_u_mean_f'])} | {_ff(n['c_u_mean_f'])} | {_ff(o['mean_f'])} | {_ff(n['mean_f'])} | "
+            f"{f_delta * 1e15:+.3f} | {o['mean_cu']:.3f} | {n['mean_cu']:.3f} | {cu_delta:+.3f} | {'yes' if ok_f else 'MOVED'} | {'yes' if ok_cu else 'MOVED'} |")
+    n_ok = len(cids) - len(incomplete)
+    lines.append("")
+    lines.append(f"- **Measurement completeness**: {n_ok}/{len(cids)} corners complete in all six variants here; "
+                 f"{sum(1 for c in cids if old.analysis[c]['complete'])}/{len(cids)} there."
+                 + (" Incomplete here: " + ", ".join(f"`{c}`" for c in incomplete) + "." if incomplete else ""))
+    for label, values, unit, tol in (("C_u, the array's unit cap", d_cu, "fF", tol_f),
+                                     ("C_par mean", d_par_f, "fF", tol_f),
+                                     ("C_par mean", d_par_cu, "C_u", tol_cu)):
+        if values:
+            largest, where = max(values, key=lambda x: abs(x[0]))
+            within, moved = _within(values, tol)
+            tol_txt = tol * 1e15 if unit == "fF" else tol
+            lines.append(f"- **{label} ({unit})**: largest |delta| {abs(largest) * (1e15 if unit == 'fF' else 1.0):.3f} at `{where}`; "
+                         f"{len(within)}/{len(values)} corners within the {tol_txt:g} {unit} tolerance"
+                         + (" (moved at " + ", ".join(f"`{c}`" for c in moved) + ")." if moved else "."))
+    # Contributor deltas and ranking, per corner.
+    lines += [
+        "",
+        "| corner-id | " + " | ".join(f"delta {CONTRIBUTORS[k]} (fF)" for k in LEAVE_ONE_OUT)
+        + " | contributor ranking | residual old -> new (fF) | remainder old -> new (fF) | max abs P-N old -> new (fF) |",
+        "|---|" + "---|" * (len(LEAVE_ONE_OUT) + 4),
+    ]
+    ranking_changed: list[str] = []
+    closure_bad: list[str] = []
+    for cid in cids:
+        if cid in incomplete or not old.analysis[cid]["complete"]:
+            lines.append(f"| `{cid}` | -- | -- | -- | -- | -- | -- | -- | -- |")
+            continue
+        oc, nc = old.analysis[cid]["composition"], new_analysis[cid]["composition"]
+        order = sorted(LEAVE_ONE_OUT, key=lambda k: -oc["contrib_f"][k])
+        if sorted(LEAVE_ONE_OUT, key=lambda k: -nc["contrib_f"][k]) != order:
+            ranking_changed.append(cid)
+        closure_ok = (abs(nc["residual_f"]) <= CLOSURE_TOLERANCE_F
+                      and abs(nc["remainder_f"]) <= CLOSURE_TOLERANCE_F
+                      and (_max_pn(new_analysis, cid) or 0.0) <= CLOSURE_TOLERANCE_F)
+        if not closure_ok:
+            closure_bad.append(cid)
+        cells = " | ".join(f"{(nc['contrib_f'][k] - oc['contrib_f'][k]) * 1e15:+.3f}" for k in LEAVE_ONE_OUT)
+        lines.append(
+            f"| `{cid}` | {cells} | {'same' if cid not in ranking_changed else 'CHANGED'} | "
+            f"{_ff(oc['residual_f'])} -> {_ff(nc['residual_f'])} | {_ff(oc['remainder_f'])} -> {_ff(nc['remainder_f'])} | "
+            f"{_ff(_max_pn(old.analysis, cid))} -> {_ff(_max_pn(new_analysis, cid))} |")
+    compared = [c for c in cids if c not in incomplete and old.analysis[c]["complete"]]
+    lines += [
+        "",
+        f"- **Contributor ranking**: {len(compared) - len(ranking_changed)}/{len(compared)} corners rank the four "
+        "contributors in the same order in both records"
+        + (" (changed at " + ", ".join(f"`{c}`" for c in ranking_changed) + ")." if ranking_changed else "."),
+        f"- **Closure (the campaign's own checks, 0.001 fF as printed)**: {len(compared) - len(closure_bad)}/{len(compared)} "
+        "corners keep the four contributors summing to C_par within the residual, the all-removed remainder "
+        "inside tolerance, and the two sides agreeing"
+        + (" (outside at " + ", ".join(f"`{c}`" for c in closure_bad) + ")." if closure_bad else "."),
+    ]
+    dr_changed = []
+    for cid, ref in DR022.items():
+        o, n = _summary(old.analysis, cid), _summary(new_analysis, cid)
+        if o is None or n is None:
+            continue
+        if (o["mean_cu"] - ref > 0) != (n["mean_cu"] - ref > 0):
+            dr_changed.append(cid)
+    lines.append(
+        f"- **DR-022 cross-check**: the sign of (measured - DR-022) in C_u is the same in both records at "
+        f"{len(DR022) - len(dr_changed)}/{len(DR022)} corners" + (" (changed at " + ", ".join(f"`{c}`" for c in dr_changed) + ")." if dr_changed else "."))
+    return lines
+
+
+def difference_lines(old: ReplayPredecessor, reports: dict[str, dict], record_id: str) -> list[str]:
+    """What the two runs share and what differs between them, every `old`
+    value read out of the superseded record and its own archived reports."""
+    old_info = {v: klt_sim.run_info(old.reports[v]) for v in VARIANTS}
+    new_info = {v: klt_sim.run_info(reports[v]) for v in VARIANTS}
+    old_remote = (old.reports["as-committed"].get("environment") or {}).get("remote") or {}
+    new_remote = (reports["as-committed"].get("environment") or {}).get("remote") or {}
+    old_build = ((old.reports["as-committed"].get("environment") or {}).get("engine_build") or {})
+    old_banner = klt_sim.ngspice_from_banner(old_build.get("version_banner") or "")
+    old_worker_ng = sorted({str(info["worker_ngspice"]) for info in old_info.values()})
+    old_ceiling = old_remote.get("job_ceiling") or {}
+    new_ceiling = new_remote.get("job_ceiling") or {}
+    timeout_s = old.requests["as-committed"]["options"]["timeout_s"]
+    current_dut = evidence.sha256_text(DUT_NETLIST.read_text())
+
+    def slowest(infos: dict[str, dict]) -> int:
+        return max((j.get("elapsed_seconds") or 0) for i in infos.values() for j in (i["jobs"] or [{}]))
+
+    return [
+        "",
+        "### Differences from the superseded record that bear on the comparison", "",
+        f"- **PDK**: {_record_field(old.text, 'PDK')} there (the superseded volare-era pin, per sim/pdk.json); "
+        f"`{new_info['as-committed']['worker_pdk']}` here, the current sim/pdk.json pin, on all six workers.",
+        f"- **Simulator**: {_record_field(old.text, 'ngspice')} there; `{new_info['as-committed']['worker_ngspice']}` here "
+        f"with executing ngspice binary sha256 (worker) `{campaign_digest(reports)}`. The predecessor recorded no "
+        "worker binary digest, and none is claimed for it: its archived reports' `environment.engine_build` block "
+        f"carries an `{old_banner}` banner (the submitting host's binary, hashed by the then-client) beside workers "
+        f"whose own `worker_environment.simulator` banner reads {', '.join(old_worker_ng)}, so that "
+        "digest is not the executing worker's.",
+        f"- **Execution**: the predecessor submitted the six requests from client klt "
+        f"`{old_remote.get('client_klt_version')}` to runner klt `{old_remote.get('runner_klt_version')}`; here the "
+        f"same six requests, byte for byte, from client klt `{new_remote.get('client_klt_version')}` to runner klt "
+        f"`{new_remote.get('runner_klt_version')}`, one batch job each.",
+        f"- **DUT**: replay of `netlist-snapshots/{old.record_id}.spice` (SHA-256 "
+        f"`{evidence.sha256_text(old.snapshot)}`), the archived as-committed deck body; this record's snapshot "
+        f"`netlist-snapshots/{record_id}.spice` is the same bytes. `design/sar_adc_top.spice` on disk has changed "
+        f"since (SHA-256 `{current_dut}`), so a fresh `--record` would measure a revised DUT; nothing here was "
+        "re-netlisted.",
+        f"- **Stimulus and ablation decks**: the six archived `corners/{old.record_id}/requests/<variant>.tb.spice`, "
+        "byte for byte. Checked before submission: the as-committed deck is the snapshot, and each leave-one-out "
+        "deck is that deck minus exactly its named instance lines.",
+        f"- **Request**: the archived `corners/{old.record_id}/requests/<variant>.request.json`, byte for byte and "
+        "identical for all six variants (checked): the 13 corners as a 9x3x3 cross product less its excludes, the "
+        f"ten AC steps, `options.timeout_s` {timeout_s:g}. Its conservative serial bound "
+        f"({timeout_s:g} s x 13 units + 120 s = {old_ceiling.get('job_bound_s') or timeout_s * 13 + 120:g} s) exceeds "
+        f"the fleet's whole-job ceiling of {new_ceiling.get('max_job_seconds') or 3600:g} s, as it did for the "
+        "predecessor; the client's default `job_ceiling_check` is `warn`, so it submits. The kill is the fleet's, "
+        f"and the slowest of the six jobs here finished in {slowest(new_info)} s (there: {slowest(old_info)} s). "
+        "No request field was changed to make the replay fit.",
+        "",
+    ]
+
+
+def write_replay_record(old: ReplayPredecessor, analysis: dict, data: dict, cids: list[str],
+                        reports: dict[str, dict], prov: evidence.ProvenanceInfo) -> Path:
+    """The superseding record, from the replayed batch reports."""
+    record_id = prov.record_id
+    complete = [c for c in cids if analysis[c]["complete"]]
+    infos = [klt_sim.run_info(reports[v]) for v in VARIANTS]
+    new_remote = (reports["as-committed"].get("environment") or {}).get("remote") or {}
+
+    lines: list[str] = []
+    a = lines.append
+    a("# CDAC top-plate parasitic capacitance C_par -- replay on the batch fleet -- " + record_id)
+    a("")
+    a(f"- **Record ID**: {record_id}")
+    lines += _headline_lines(complete, cids, dut_note=" as netlisted for the predecessor (archived; not re-netlisted here)")
+    a(
+        f"- **Supersession**: issue #811's requalification under the current `open_pdks` pin: this record "
+        f"supersedes [`records/{old.record_id}.md`]({old.record_id}.md) for the same claim. It replays that "
+        "record's own DUT and stimulus -- its six archived deck + request pairs, byte for byte, six `klt sim` "
+        "jobs on the batch fleet -- and the section \"Comparison with the superseded record\" below states what "
+        "the two runs share and what differs between them."
+    )
+    a(
+        f"- **Netlist provenance**: archived DUT `netlist-snapshots/{old.record_id}.spice` (the predecessor's "
+        "own snapshot of the as-committed `design/sar_adc_top.spice` deck body, byte-identical here as "
+        f"`netlist-snapshots/{record_id}.spice`) -- no re-netlisting. The six replayed decks and requests are "
+        f"committed under `corners/{record_id}/requests/`."
+    )
+    lines += _result_tables(analysis, cids)
+    lines += _runs_lines(data)
+    a("")
+    lines += _klt_run_lines(reports, record_id)
+    lines += comparison_lines(old, analysis, cids, record_id)
+    lines += difference_lines(old, reports, record_id)
+    env = klt_sim.executing_environment(prov, infos)
+    lines.append("**Uncontrolled difference.** " + env["note"])
+    a("")
+    lines += evidence.environment_block(
+        env["pdk"], env["ngspice"], prov.netlist_sha,
+        {"klt (client)": new_remote.get("client_klt_version") or "unknown",
+         "klt (fleet runner)": (infos[0]["jobs"] or [{}])[0].get("runner_klt_version") or "unknown",
+         "AC frequency": f"{FREQ_HZ:g} Hz", "BPREF bias resistor": R_BIAS,
+         **env["attribution_extra"]})
+    a("")
+    lines += evidence.footer_lines(WRITER + " --replay", old.record_id)
+    return evidence.close_record(prov, lines, "Record")
+
+
+def _refuse_second_successor(record_id: str) -> bool:
+    """Whether `record_id` already has a successor, saying so on stderr."""
+    successor = find_superseding_sibling(EXPERIMENT_DIR / "records" / f"{record_id}.md")
+    if successor is None:
+        return False
+    print(f"Refusing to supersede {record_id}: {successor.name} already does.", file=sys.stderr)
+    return True
+
+
+@contextlib.contextmanager
+def _publication_lock():
+    """Exclusive advisory lock on `records/` itself, so no lock file is left
+    in the evidence tree."""
+    fd = os.open(EXPERIMENT_DIR / "records", os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
+def _abandon_snapshot(record_id: str) -> None:
+    """No record is written, so the id's snapshot is not evidence either."""
+    (EXPERIMENT_DIR / "netlist-snapshots" / f"{record_id}.spice").unlink(missing_ok=True)
+
+
+def run_replay(supersedes: str, backend: str | None = None,
+               capacity_wait_s: float = klt_sim.DEFAULT_CAPACITY_WAIT_S) -> int:
+    """Replay a record's six archived deck + request pairs on the batch fleet
+    under the current PDK pin and mint its superseding record (issue #811).
+
+    Every archived input is validated before anything is allocated or
+    submitted; the record is published only when each report is of the deck
+    that was submitted, covers exactly the predecessor's 13 corners, and the
+    six workers agree on the target PDK pin, one ngspice version and one
+    binary digest. `capacity_wait_s` may lengthen the harness's
+    `--wait-for-capacity` but never shorten or drop it: a superseding grid
+    requires the batch backend."""
+    floor = klt_sim.DEFAULT_CAPACITY_WAIT_S
+    if capacity_wait_s is None or not math.isfinite(capacity_wait_s) or capacity_wait_s < floor:
+        print(f"Refusing capacity wait {capacity_wait_s!r}: it must be a finite number of seconds, at least {floor:g}.",
+              file=sys.stderr)
+        return 1
+    if backend not in (None, "batch"):
+        print("A superseding grid requires the batch backend.", file=sys.stderr)
+        return 1
+    gate = toolchain.preflight()
+    if gate is not None:
+        return gate
+    try:
+        old = load_replay_predecessor(supersedes)
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
+        print(f"Cannot replay predecessor {supersedes!r}: {exc}", file=sys.stderr)
+        return 1
+    # Checked before anything is allocated or submitted (and again at
+    # publication): a record gets one direct successor.
+    if _refuse_second_successor(old.record_id):
+        return 1
+    cids = corner_ids()
+
+    prov = evidence.resolve_provenance(EXPERIMENT_DIR, old.snapshot)
+    record_id = prov.record_id
+    corners_dir = EXPERIMENT_DIR / "corners" / record_id
+    # `klt_sim.submit()` reuses a report.json by path alone, so an existing
+    # directory could attach old results to these inputs.
+    try:
+        corners_dir.mkdir(parents=True)
+    except FileExistsError:
+        print(f"Refusing to reuse evidence directory {corners_dir}.", file=sys.stderr)
+        return 1
+    requests_dir = corners_dir / "requests"
+    requests_dir.mkdir()
+    archived = EXPERIMENT_DIR / "corners" / old.record_id / "requests"
+    for v in VARIANTS:
+        # The committed bytes, not a re-serialization: the replay IS the archive.
+        for name in (f"{v}.tb.spice", f"{v}.request.json"):
+            (requests_dir / name).write_bytes((archived / name).read_bytes())
+
+    reports: dict[str, dict] = {}
+    with tempfile.TemporaryDirectory(prefix="top-plate-cpar-replay-") as scratch:
+        for v in VARIANTS:
+            stage = Path(scratch) / v
+            stage.mkdir()
+            (stage / "tb.spice").write_bytes((archived / f"{v}.tb.spice").read_bytes())
+            (stage / "request.json").write_bytes((archived / f"{v}.request.json").read_bytes())
+            try:
+                reports[v] = klt_sim.submit(
+                    stage / "request.json", stage / "out", backend="batch",
+                    capacity_wait_s=capacity_wait_s, label=f"top-plate-cpar replay {v}",
+                    report_path=corners_dir / f"{v}.report.json",
+                )
+            except klt_sim.SubmitError as exc:
+                _abandon_snapshot(record_id)
+                print(f"Submission failed for variant {v} (record to supersede: {old.record_id}): {exc}\n"
+                      f"Run artifacts are kept in {corners_dir}.", file=sys.stderr)
+                return 1
+
+    data = assemble({v: read_report(reports[v]) for v in VARIANTS}, cids, "batch")
+    analysis = analyze(data, cids)
+    for cid in cids:
+        s = _summary(analysis, cid)
+        print(f"  {cid}: " + ("INCOMPLETE" if s is None else
+                               f"C_par mean {_ff(s['mean_f'])} fF ({s['mean_cu']:.3f} C_u), C_u {_ff(s['c_u_mean_f'])} fF"))
+    shortfalls = replay_shortfalls(reports, old.decks, cids, analysis,
+                                   target_pdk_line(old.requests["as-committed"]))
+    if shortfalls:
+        _abandon_snapshot(record_id)
+        print(f"Not publishing a successor to {old.record_id}: " + "; ".join(shortfalls)
+              + f". Run artifacts are kept in {corners_dir}.", file=sys.stderr)
+        return 1
+    # The jobs can take long enough for another run to publish meanwhile; the
+    # lock makes the re-check and the publication one step on this checkout.
+    with _publication_lock():
+        if _refuse_second_successor(old.record_id):
+            _abandon_snapshot(record_id)
+            print(f"Run artifacts are kept in {corners_dir}.", file=sys.stderr)
+            return 1
+        write_replay_record(old, analysis, data, cids, reports, prov)
+        evidence.write_latest_pointer(EXPERIMENT_DIR, record_id)
+    complete = [c for c in cids if analysis[c]["complete"]]
+    print(f"\nOVERALL: {'COMPLETE' if len(complete) == len(cids) else 'INCOMPLETE'} ({len(complete)}/{len(cids)})")
+    return 0 if len(complete) == len(cids) else 1
+
+
 def main(argv: list[str] | None = None) -> int:
-    from harness import evidence, pdk
+    from harness import pdk
 
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--check-env", action="store_true")
+    ap.add_argument("--replay", action="store_true",
+                    help="resubmit a record's six archived deck + request pairs, byte for byte, on the "
+                         "batch fleet under the current PDK pin and write its superseding record "
+                         "(issue #811); requires --supersedes <record-id>")
     ap.add_argument("--dry-run", action="store_true",
                     help="write the decks + requests to --workdir and stop (no simulation)")
     ap.add_argument("--probe", action="store_true",
@@ -513,6 +1206,11 @@ def main(argv: list[str] | None = None) -> int:
                          "in CLAUDE.md). Not passed on --backend local.")
     evidence.add_supersedes_argument(ap)
     args = ap.parse_args(argv)
+
+    if args.replay:
+        if not args.supersedes:
+            ap.error("--replay replays a record's archived requests: pass --supersedes <record-id>")
+        return run_replay(args.supersedes, backend=args.backend, capacity_wait_s=args.wait_for_capacity)
 
     info = pdk.resolve()
     if args.check_env:

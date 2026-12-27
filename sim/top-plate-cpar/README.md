@@ -7,7 +7,8 @@ per MiM r+c corner. It replaces DR-022's *estimated* contributor table
 item 1). It asserts no spec value and changes no spec row (the table stays DRAFT
 until #1); it does not choose a closure path (that is #755).
 
-Latest record: `records/20261101-183325-60421e38.md`.
+Latest record: `records/20261227-190923-ace0b254.md` (replay of `20261101-183325-60421e38`
+under the current PDK pin, issue #811; every one of the 1,560 readings reproduced bit-for-bit).
 
 ## Run
 
@@ -16,7 +17,23 @@ source sim/env.sh
 python3 sim/top-plate-cpar/run_top_plate_cpar.py --check-env
 python3 sim/top-plate-cpar/run_top_plate_cpar.py --probe     # ONE corner, local, as-committed only
 python3 sim/top-plate-cpar/run_top_plate_cpar.py --record    # 6 decks x 13 corners, via klt sim
+python3 sim/top-plate-cpar/run_top_plate_cpar.py --replay --supersedes <record-id>
+                                                              # re-run a record's OWN archived decks and
+                                                              # requests, byte for byte, on batch under the
+                                                              # current PDK pin and mint its successor
 ```
+
+`--replay` (issue #811's requalification) is the path to use when `design/sar_adc_top.spice`
+has moved on since a record was minted: `--record` would netlist the revised DUT, which is a
+new measurement, not a successor. The replay resubmits the six `corners/<record-id>/requests/`
+deck + request pairs unchanged, and before anything is allocated or submitted it checks that
+the as-committed deck is the record's netlist snapshot, that each ablation deck is that deck
+minus exactly its named instances, that the request is the one this runner builds for the 13
+corners, and that the archived reports decoded by today's `analyze()` reproduce every figure
+the record printed. It publishes a successor only when every report is of the deck that was
+submitted, covers exactly the 13 corners, and the six workers agree on the `sim/pdk.json` pin,
+one ngspice version and one binary sha256; one record gets one direct successor. The old-vs-new
+table compares both records' committed reports at the printed resolution (0.001 fF, 0.001 C_u).
 
 `--record` submits six `klt sim` requests (one per deck variant, 13 corners each).
 It sets no backend itself: `klt sim` follows `KLT_SIM_BACKEND` / the request, so on
@@ -132,6 +149,10 @@ under 0.001 fF in every corner and at every bias).
   local `--probe` at `tt_27c_1.80v` (submitting-host PDK / ngspice-42) gave
   33.299 fF / 3.962 `C_u`, matching the fleet's 33.299 fF to the printed digits, so
   no PDK/simulator sensitivity was seen at that one point; the other corners were
-  not cross-checked.
-- Tests: `python3 -m unittest sim.tests.test_top_plate_cpar` (deck edits, request
-  shape, arithmetic, and a known-capacitance AC check).
+  not cross-checked. **Resolved for the current pin by the replay record
+  `20261227-190923-ace0b254`** (issue #811): the same six requests on workers at
+  `f6eeac7` / ngspice-47 reproduced all 1,560 readings bit-for-bit at every corner,
+  so the figures above hold under the current `sim/pdk.json` pin as well.
+- Tests: `python3 -m unittest sim.tests.test_top_plate_cpar sim.tests.test_top_plate_cpar_replay`
+  (deck edits, request shape, arithmetic, a known-capacitance AC check, and the replay's
+  input validation, report gates, comparison and record).
