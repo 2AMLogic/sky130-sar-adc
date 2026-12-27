@@ -2,6 +2,18 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-27
+
+- **PR #728**: chore(deps): bump klayout-tools signoff/ERC/yield pins to 0.8.0
+- **Issue #727** (closed): Bump klayout-tools pin 0.6.0, 0.7.0 → 0.8.0
+- **PR #739**: fix: widen met2 pads at via2 cuts to clear via2.5 enclosure
+- **Issue #738** (closed): Fix or disposition met2.enclosing_adjacent.via2.1 drawn geometry (klt 0.8.0 via2.5)
+- **PR #736**: fix(layout): widen via1 landing pads to clear klt 0.8.0 via.5a/m2.5
+- **Issue #733** (closed): klt 0.8.0 triage: fix or record drawn-geometry DRC families (via.5a, m2.5, poly.8, via3.width)
+- **PR #735**: docs: record via2.5 as a met2 rule and the drawn-geometry disposition
+- **Issue #732** (closed): klt 0.8.0 triage: resolve met2.enclosing_adjacent.via2.1 rule target (DRM vs deck)
+- **PR #730**: docs: triage klt 0.8.0 DRC families on top-level streams; hold pin at 0.6.0
+
 ### 2026-10-23
 
 - **PR #718**: feat: store new corner-run evidence via klt artifact, commit only manifests
