@@ -150,10 +150,17 @@ class TestTamperedInputs(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.dir = Path(self.tmp.name) / "top-plate-cpar"
-        shutil.copytree(m.EXPERIMENT_DIR, self.dir)
-        self.patch = mock.patch.object(m, "EXPERIMENT_DIR", self.dir)
-        self.patch.start()
-        self.addCleanup(self.patch.stop)
+        # Copy only the predecessor so the test controls which successors exist.
+        for archive_file in (Path("records") / f"{PREDECESSOR}.md",
+                             Path("netlist-snapshots") / f"{PREDECESSOR}.spice"):
+            target = self.dir / archive_file
+            target.parent.mkdir(parents=True)
+            shutil.copyfile(m.EXPERIMENT_DIR / archive_file, target)
+        archive_dir = Path("corners") / PREDECESSOR
+        shutil.copytree(m.EXPERIMENT_DIR / archive_dir, self.dir / archive_dir)
+        experiment_dir = mock.patch.object(m, "EXPERIMENT_DIR", self.dir)
+        experiment_dir.start()
+        self.addCleanup(experiment_dir.stop)
 
     def _path(self, *parts: str) -> Path:
         return self.dir.joinpath(*parts)
@@ -203,24 +210,45 @@ class TestTamperedInputs(unittest.TestCase):
         p = self._path("netlist-snapshots", f"{PREDECESSOR}.spice")
         p.write_text(p.read_text() + "* stray\n")
         before = sorted(str(q) for q in self.dir.rglob("*"))
-        submit = mock.patch.object(m.klt_sim, "submit", side_effect=AssertionError("submitted"))
-        with submit as spy, contextlib.redirect_stderr(io.StringIO()) as err:
+        with (
+            mock.patch.object(m.toolchain, "preflight", return_value=None),
+            mock.patch.object(m.klt_sim, "submit", side_effect=AssertionError("submitted")) as submit,
+            contextlib.redirect_stderr(io.StringIO()) as err,
+        ):
             self.assertEqual(m.run_replay(PREDECESSOR), 1)
-        spy.assert_not_called()
-        self.assertIn("Cannot replay predecessor", err.getvalue())
+        submit.assert_not_called()
+        self.assertIn("differs from its recorded SHA-256", err.getvalue())
         self.assertEqual(sorted(str(q) for q in self.dir.rglob("*")), before)
 
     def test_a_second_successor_is_refused(self):
-        (self._path("records", "20261227-000000-abcdef1.md")).write_text(
-            f"# Record 20261227-000000-abcdef1\n\n- **Record ID**: 20261227-000000-abcdef1\n"
-            f"- **Supersedes**: {PREDECESSOR}\n")
-        with contextlib.redirect_stderr(io.StringIO()) as err:
-            self.assertTrue(m._refuse_second_successor(PREDECESSOR))
-        self.assertIn("20261227-000000-abcdef1.md already does", err.getvalue())
-        submit = mock.patch.object(m.klt_sim, "submit", side_effect=AssertionError("submitted"))
-        with submit as spy, contextlib.redirect_stderr(io.StringIO()):
+        successor = "20261227-000000-abcdef1"
+        self._path("records", f"{successor}.md").write_text(
+            f"# Record {successor}\n\n- **Record ID**: {successor}\n"
+            f"- **Supersedes**: {PREDECESSOR}\n"
+        )
+        with (
+            mock.patch.object(m.toolchain, "preflight", return_value=None),
+            mock.patch.object(m.evidence, "resolve_provenance") as allocate,
+            mock.patch.object(m.klt_sim, "submit", side_effect=AssertionError("submitted")) as submit,
+            contextlib.redirect_stderr(io.StringIO()) as err,
+        ):
             self.assertEqual(m.run_replay(PREDECESSOR), 1)
-        spy.assert_not_called()
+        self.assertIn(f"{successor}.md already does", err.getvalue())
+        allocate.assert_not_called()
+        submit.assert_not_called()
+
+    def test_missing_toolchain_skips_before_loading_archive(self):
+        missing = m.toolchain.CheckResult(status=3, messages=["ngspice not found on PATH"])
+        with (
+            mock.patch.object(m.toolchain, "check_env", return_value=missing),
+            mock.patch.object(m, "load_replay_predecessor") as load,
+            mock.patch.object(m.klt_sim, "submit") as submit,
+            contextlib.redirect_stdout(io.StringIO()) as out,
+        ):
+            self.assertEqual(m.run_replay(PREDECESSOR), 0)
+        self.assertIn("SKIP: ngspice or the pinned PDK is not installed", out.getvalue())
+        load.assert_not_called()
+        submit.assert_not_called()
 
     def test_capacity_wait_and_backend_are_pinned(self):
         submit = mock.patch.object(m.klt_sim, "submit", side_effect=AssertionError("submitted"))
