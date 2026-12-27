@@ -6,7 +6,12 @@ No circuit or product failure is involved.
 
 ## Decision
 
-The denial is **intended behavior**. No guard change, no exemption.
+The denial is **intended behavior**. A raw checkpoint directory creation in
+the main checkout is subject to the same confinement rule as other writes.
+
+Loom v0.20.192 defaults to a Rust guard that only logs this rule. The
+repository selects the Bash engine in `.loom-project/project.json` to keep
+enforcing the denial.
 
 ## Evidence
 
@@ -51,13 +56,13 @@ improvised addition. That file is Loom-managed, so no local edit was made.
 
 ## Dispatcher / implementation notes
 
-- In this repo the installed Repo Skills guard
-  (`.claude/skills/repo/hooks/guard-destructive.sh`) fails the dispatcher
-  probes (no `--comment|--search`, `--arg|--argjson`, or
-  `gh-comment-body-literal-at` markers), so the **vendored**
-  `guard-destructive-generic.sh` handled the reproduction.
-- Drift: run directly, the Repo Skills guard does **not** treat `mkdir` as a
-  confined write (it allows it) while it does deny `>`, `tee`, `sed -i`, `cp`,
-  `mv`. If a Repo Skills bump ever makes the dispatcher select it, `mkdir`
-  confinement silently disappears. The suite reports this as a `NOTE`. Tool gap
-  to raise generically at the Loom/Repo Skills trackers; not fixed here.
+- Run the suite with the release `loom-daemon` on `PATH`. The fixture checks
+  that the daemon can decide a read-only hook event. It then exercises the
+  dispatcher with copies of the repository configuration and a clean environment.
+- The vendored Bash guard handled the original reproduction. The installed
+  Repo Skills guard lacked the `--comment|--search`, `--arg|--argjson`, and
+  `gh-comment-body-literal-at` markers required by the dispatcher.
+- Invoked directly, that Repo Skills guard allowed `mkdir` while denying
+  writes via `>`, `tee`, `sed -i`, `cp`, and `mv`. The optional standalone
+  test reports this as a `NOTE`. The dispatcher test requires the denial
+  with whichever guard it selects.
