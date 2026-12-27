@@ -1,15 +1,15 @@
 """PDK-free unit tests for the --replay path of
 sim/top-plate-cpar/run_top_plate_cpar.py (issue #811): the archived inputs a
 replay accepts, the report checks that gate a successor, the old-vs-new
-comparison, and the superseding record -- all against the committed record
-`20261101-183325-60421e38` and its archived requests and reports, which are
-deterministic evidence. Nothing under sim/top-plate-cpar/ is written and no
-`klt sim` is run."""
+comparison, and the superseding record. The fixtures are the November record
+and its December successor. Tests write into temporary directories and use
+mocked batch submissions."""
 
 from __future__ import annotations
 
 import contextlib
 import copy
+import hashlib
 import io
 import json
 import re
@@ -27,9 +27,11 @@ sys.path.insert(0, str(SIM_DIR / "top-plate-cpar"))
 
 import provenance_fixture  # noqa: E402
 import run_top_plate_cpar as m  # noqa: E402
-from harness import evidence, klt_sim, pdk  # noqa: E402
+from harness import pdk  # noqa: E402
 
 PREDECESSOR = "20261101-183325-60421e38"
+SUCCESSOR = "20261227-190923-ace0b254"
+FAMILY_DIR = m.EXPERIMENT_DIR
 TARGET_PIN = pdk.resolve().open_pdks_commit_expected
 TARGET_PDK = f"sky130A @ {TARGET_PIN}"
 NG47_BANNER = "******\n** ngspice-47 : Circuit level simulation program\n******\n"
@@ -103,6 +105,17 @@ class TestReferenceForms(unittest.TestCase):
                     m.parse_record_id(form)
 
 
+class TestReplayCLI(unittest.TestCase):
+    def test_conflicting_modes_are_refused_at_parse_time(self):
+        for mode in ("--dry-run", "--check-env", "--probe", "--record"):
+            with self.subTest(mode=mode), mock.patch.object(m, "run_replay") as replay:
+                with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as stop:
+                    m.main([mode, "--replay", "--supersedes", PREDECESSOR])
+                self.assertEqual(stop.exception.code, 2)
+                self.assertIn("not allowed with argument", err.getvalue())
+                replay.assert_not_called()
+
+
 class TestRealPredecessor(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -114,7 +127,7 @@ class TestRealPredecessor(unittest.TestCase):
         self.assertEqual(m.evidence.sha256_text(old.snapshot),
                          m._record_field(old.text, "DUT netlist sha256").strip("`"))
         self.assertEqual(sorted(old.decks), sorted(m.VARIANTS))
-        self.assertEqual(old.decks["as-committed"], old.snapshot)
+        self.assertEqual(old.decks["as-committed"], old.snapshot.encode())
         self.assertEqual(m._record_field(old.text, "PDK"),
                          "sky130A @ c6d73a35f524070e85faff4a6a9eef49553ebc2b")
         self.assertEqual(m._record_field(old.text, "ngspice"), "ngspice-46")
@@ -134,6 +147,24 @@ class TestRealPredecessor(unittest.TestCase):
         self.assertNotEqual(text, self.old.text)
         with self.assertRaisesRegex(ValueError, "total row at `tt_27c_1.80v`|tt_27c_1.80v"):
             m.check_printed_figures(text, self.old.analysis, m.corner_ids())
+
+    def test_selected_replay_has_its_own_environment_and_worker_digest(self):
+        prior = m.load_replay_predecessor(SUCCESSOR)
+        infos = m._replay_infos(prior.reports)
+        text = "\n".join(m.difference_lines(prior, infos, "NEXT"))
+        self.assertIn("- **PDK**: sky130A @ f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7 there", text)
+        digest = prior.reports["as-committed"]["environment"]["engine_build"]["binary_sha256"]
+        self.assertIn(f"- **Simulator**: ngspice-47 there (worker SHA-256 `{digest}`)", text)
+        self.assertNotIn("c6d73a3", text)
+        self.assertNotIn("ngspice-46", text)
+
+    def test_compares_generated_decks_to_archived_decks(self):
+        source = m.DUT_NETLIST.read_text()
+        decks = {v: m.build_body(source, v).encode() for v in m.VARIANTS}
+        old = self.old._replace(decks=decks)
+        self.assertIn("reproduces all six archived bodies", m._current_deck_comparison(old))
+        decks["no-msw"] += b"* different deck\n"
+        self.assertIn("differ for no-msw.", m._current_deck_comparison(old))
 
     def test_an_incomplete_corner_is_refused(self):
         analysis = copy.deepcopy(self.old.analysis)
@@ -186,6 +217,12 @@ class TestTamperedInputs(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "not identical across the six variants"):
             m.load_replay_predecessor(PREDECESSOR)
 
+    def test_one_request_with_different_line_endings_is_refused(self):
+        path = self._path("corners", PREDECESSOR, "requests", "no-msw.request.json")
+        path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
+        with self.assertRaisesRegex(ValueError, "not identical across the six variants"):
+            m.load_replay_predecessor(PREDECESSOR)
+
     def test_all_six_requests_changed_alike(self):
         req_dir = self._path("corners", PREDECESSOR, "requests")
         for v in m.VARIANTS:
@@ -203,6 +240,81 @@ class TestTamperedInputs(unittest.TestCase):
         p.write_text(json.dumps(rep))
         with self.assertRaisesRegex(ValueError, "do not reproduce the record's"):
             m.load_replay_predecessor(PREDECESSOR)
+
+    def test_swapped_bias_readings_are_refused_even_when_averages_match(self):
+        path = self._path("corners", PREDECESSOR, "as-committed.report.json")
+        report = json.loads(path.read_bytes())
+        tt = next(c for c in report["corners"] if c["corner_id"] == "tt/1.800V/27C")
+        measures = {row["name"]: row for row in tt["measurements"]}
+        for side in ("p", "n"):
+            low, high = measures[f"{side}565.ctop"], measures[f"{side}871.ctop"]
+            low["value"], high["value"] = high["value"], low["value"]
+        path.write_text(json.dumps(report))
+        with self.assertRaisesRegex(ValueError, r"C\(V\) curves.*tt_27c_1.80v"):
+            m.load_replay_predecessor(PREDECESSOR)
+
+    def test_validated_bytes_are_submitted_and_saved_after_archive_changes(self):
+        inputs = self._path("corners", PREDECESSOR, "requests")
+        # Whitespace is part of the input. A JSON re-serialization or newline
+        # conversion would still parse correctly but would lose these bytes.
+        for request in inputs.glob("*.request.json"):
+            request.write_bytes(request.read_bytes().replace(b"\n", b"\r\n"))
+        expected = {path.name: path.read_bytes() for path in inputs.iterdir()}
+        captured = {}
+        record_id = "20261228-123456-abcdef01"
+
+        def allocate():
+            # run_replay has finished validation but has not staged any jobs.
+            (inputs / "no-choff.request.json").write_bytes(b"{}")
+            (inputs / "no-choff.tb.spice").write_bytes(b"* changed\n")
+            return record_id
+
+        def submit(request, outdir, *, report_path, **kwargs):
+            variant = request.parent.name
+            captured[f"{variant}.request.json"] = request.read_bytes()
+            captured[f"{variant}.tb.spice"] = (request.parent / "tb.spice").read_bytes()
+            shutil.copyfile(FAMILY_DIR / "corners" / SUCCESSOR / f"{variant}.report.json", report_path)
+            return json.loads(report_path.read_bytes())
+
+        with (
+            mock.patch.object(m.toolchain, "preflight", return_value=None),
+            mock.patch.object(m.evidence, "new_record_id", side_effect=allocate),
+            mock.patch.object(m.klt_sim, "submit", side_effect=submit),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(m.main(["--replay", "--supersedes", PREDECESSOR]), 0)
+        saved = self._path("corners", record_id, "requests")
+        self.assertEqual(captured, expected)
+        self.assertEqual({p.name: p.read_bytes() for p in saved.iterdir()}, expected)
+        self.assertEqual(self._path("records", "LATEST").read_text().strip(), f"{record_id}.md")
+        successor = m.load_replay_predecessor(record_id)
+        self.assertEqual(successor.request_bytes, expected["as-committed.request.json"])
+
+    def test_missing_job_provenance_preserves_the_previous_latest(self):
+        latest = self._path("records", "LATEST")
+        latest.write_text(f"{PREDECESSOR}.md\n")
+        record_id = "20261228-123456-abcdef01"
+
+        def submit(request, outdir, *, report_path, **kwargs):
+            variant = request.parent.name
+            report = json.loads((FAMILY_DIR / "corners" / SUCCESSOR / f"{variant}.report.json").read_bytes())
+            if variant == "all-removed":
+                del report["environment"]["remote"]["runner_klt_version"]
+            report_path.write_text(json.dumps(report))
+            return report
+
+        with (
+            mock.patch.object(m.toolchain, "preflight", return_value=None),
+            mock.patch.object(m.evidence, "new_record_id", return_value=record_id),
+            mock.patch.object(m.klt_sim, "submit", side_effect=submit),
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(io.StringIO()) as err,
+        ):
+            self.assertEqual(m.run_replay(PREDECESSOR), 1)
+        self.assertIn("all-removed: missing runner_klt_version", err.getvalue())
+        self.assertEqual(latest.read_text(), f"{PREDECESSOR}.md\n")
+        self.assertFalse(self._path("records", f"{record_id}.md").exists())
+        self.assertFalse(self._path("netlist-snapshots", f"{record_id}.spice").exists())
 
     def test_run_replay_refuses_before_any_submission(self):
         """The end-to-end guard: a tampered snapshot makes `run_replay` exit 1
@@ -281,29 +393,29 @@ class TestReportChecks(unittest.TestCase):
         self.assertIn("reports neither supply_v", m.check_corner_identities(nosupply, self.cids))
 
     def test_input_hash(self):
-        deck = "V1 a 0 1\n"
-        rep = _report(deck_sha=evidence.sha256_text(deck))
+        deck = b"V1 a 0 1\n"
+        rep = _report(deck_sha=hashlib.sha256(deck).hexdigest())
         self.assertIsNone(m.check_input_hash(rep, deck))
         rep = _report(deck_sha="0" * 64)
-        self.assertRegex(m.check_input_hash(rep, deck), re.escape(f"sha256:{evidence.sha256_text(deck)}"))
+        self.assertRegex(m.check_input_hash(rep, deck), re.escape(f"sha256:{hashlib.sha256(deck).hexdigest()}"))
 
     def test_target_pdk_line_names_the_requests_pdk_at_the_pin(self):
         self.assertEqual(m.target_pdk_line({"models": {"pdk": "sky130A"}}), TARGET_PDK)
         self.assertEqual(m.target_pdk_line({"models": {"pdk": "other"}}), f"other @ {TARGET_PIN}")
 
     def test_clean_reports_have_no_shortfalls(self):
-        decks = {v: f"deck {v}\n" for v in m.VARIANTS}
-        reports = {v: _report(deck_sha=evidence.sha256_text(decks[v])) for v in m.VARIANTS}
+        decks = {v: f"deck {v}\n".encode() for v in m.VARIANTS}
+        reports = {v: _report(deck_sha=hashlib.sha256(decks[v]).hexdigest()) for v in m.VARIANTS}
         self.assertEqual(m.replay_shortfalls(reports, decks, self.cids, _analysis(reports), TARGET_PDK), [])
-        self.assertEqual(m.campaign_digest(reports), DIGEST)
+        self.assertEqual(m.campaign_digest(m._replay_infos(reports)), DIGEST)
 
     def test_shortfalls_name_each_unmet_condition(self):
-        decks = {v: f"deck {v}\n" for v in m.VARIANTS}
-        base = {v: _report(deck_sha=evidence.sha256_text(decks[v])) for v in m.VARIANTS}
+        decks = {v: f"deck {v}\n".encode() for v in m.VARIANTS}
+        base = {v: _report(deck_sha=hashlib.sha256(decks[v]).hexdigest()) for v in m.VARIANTS}
         cases = []
         r = copy.deepcopy(base)
         r["no-msw"] = _report(pdk_stamp="open_pdks c6d73a35f524070e85faff4a6a9eef49553ebc2b",
-                              deck_sha=evidence.sha256_text(decks["no-msw"]))
+                              deck_sha=hashlib.sha256(decks["no-msw"]).hexdigest())
         cases.append((r, [f"no-msw: executing-worker PDK is not `{TARGET_PDK}` (seen: ['sky130A @ c6d73a35f524070e85faff4a6a9eef49553ebc2b'])"]))
         r = copy.deepcopy(base)
         r["all-removed"]["provenance"]["input"]["content_hash"] = "sha256:" + "0" * 64
@@ -337,6 +449,14 @@ class TestReportChecks(unittest.TestCase):
         r["no-choff"]["environment"]["remote"]["worker_environment"]["simulator"]["version_banner"] = ""
         cases.append((r, ["no-choff: no single executing-worker ngspice version",
                           "no single executing-worker ngspice version across the six variants"]))
+        for field in ("job_id", "client_klt_version", "runner_klt_version"):
+            r = copy.deepcopy(base)
+            del r["no-csamp"]["environment"]["remote"][field]
+            message = "expected one batch job with a job_id" if field == "job_id" else f"missing {field}"
+            cases.append((r, [f"no-csamp: {message}"]))
+        r = copy.deepcopy(base)
+        r["no-msw"]["environment"]["remote"]["exit_code"] = "1"
+        cases.append((r, ["no-msw: job klt-sim-000000000000 reported state done, exit 1"]))
         for i, (reports, expected) in enumerate(cases):
             with self.subTest(case=i):
                 problems = m.replay_shortfalls(reports, decks, self.cids, _analysis(reports), TARGET_PDK)
@@ -426,7 +546,7 @@ class TestReplayWriter(unittest.TestCase):
     def test_successor_record_names_the_predecessor_and_the_worker(self):
         old = m.load_replay_predecessor(PREDECESSOR)
         cids = m.corner_ids()
-        reports = old.reports
+        reports = m.load_replay_predecessor(SUCCESSOR).reports
         data = m.assemble({v: m.read_report(r) for v, r in reports.items()}, cids, "batch", echo=False)
         analysis = m.analyze(data, cids)
         with tempfile.TemporaryDirectory() as tmp:
@@ -444,7 +564,7 @@ class TestReplayWriter(unittest.TestCase):
         self.assertIn(f"- **Supersedes**: {PREDECESSOR}", text)
         self.assertIn(f"Written by `{m.WRITER} --replay`.", text)
         self.assertIn("- **Overall**: COMPLETE", text)
-        self.assertIn("as netlisted for the predecessor (archived; not re-netlisted here) in hold", text)
+        self.assertIn("from the predecessor's archived decks in hold", text)
         # The predecessor's own four tables, rendered from the replayed reports.
         for title in ("## Total `C_par` per corner", "## C(V) curves", "## Composition (testbench-only leave-one-out",
                       "## Cross-check against DR-022"):
@@ -459,13 +579,12 @@ class TestReplayWriter(unittest.TestCase):
         self.assertIn(f"## Comparison with the superseded record (`{PREDECESSOR}`, issue #811)", text)
         self.assertIn("### Differences from the superseded record that bear on the comparison", text)
         self.assertIn("- **PDK**: sky130A @ c6d73a35f524070e85faff4a6a9eef49553ebc2b there", text)
-        self.assertIn("The predecessor recorded no worker binary digest, and none is claimed for it", text)
-        self.assertIn("whose own `worker_environment.simulator` banner reads ngspice-46, so that digest is not the executing worker's", text)
-        self.assertIn("re-netlisted", text)
+        self.assertIn("no common worker SHA-256 established", text)
+        self.assertIn("engine_build identifies ngspice-42, worker reports ngspice-46", text)
         self.assertRegex(text, r"the slowest of the six jobs here finished in \d+ s \(there: \d+ s\)")
         self.assertIn("No request field was changed to make the replay fit.", text)
         self.assertIn("## Environment", text)
-        self.assertIn(f"- klt (client): {old.reports['as-committed']['environment']['remote']['client_klt_version']}", text)
+        self.assertIn(f"- klt (client): {reports['as-committed']['environment']['remote']['client_klt_version']}", text)
 
 
 if __name__ == "__main__":

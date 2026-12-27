@@ -23,17 +23,21 @@ python3 sim/top-plate-cpar/run_top_plate_cpar.py --replay --supersedes <record-i
                                                               # current PDK pin and mint its successor
 ```
 
-`--replay` (issue #811's requalification) is the path to use when `design/sar_adc_top.spice`
-has moved on since a record was minted: `--record` would netlist the revised DUT, which is a
-new measurement, not a successor. The replay resubmits the six `corners/<record-id>/requests/`
-deck + request pairs unchanged, and before anything is allocated or submitted it checks that
-the as-committed deck is the record's netlist snapshot, that each ablation deck is that deck
-minus exactly its named instances, that the request is the one this runner builds for the 13
-corners, and that the archived reports decoded by today's `analyze()` reproduce every figure
-the record printed. It publishes a successor only when every report is of the deck that was
-submitted, covers exactly the 13 corners, and the six workers agree on the `sim/pdk.json` pin,
-one ngspice version and one binary sha256; one record gets one direct successor. The old-vs-new
-table compares both records' committed reports at the printed resolution (0.001 fF, 0.001 C_u).
+`--replay` uses the selected record's six archived deck and request pairs as batch inputs
+for requalification (issue #811). Pass the ID of the current chain head, including a record
+written by an earlier replay. Each record can have one direct successor. Use one mode per
+invocation. To inspect the decks generated from the current checkout, use `--dry-run --workdir <dir>`.
+
+Before allocating evidence or submitting a job, the runner reads each archived input once.
+It checks the as-committed deck against the record's snapshot, the ablation decks against
+the named instance deletions, and the shared request against the 13-corner campaign.
+The archived reports must reproduce the printed total, pointwise C(V), composition and
+DR-022 tables. The runner stages and saves the validated input bytes for each job.
+
+Publication requires six completed jobs with job IDs and klt client and runner versions.
+Each report must identify its submitted deck and cover all 13 corners. All six workers must
+agree on the `sim/pdk.json` pin, ngspice version and binary SHA-256. The comparison uses
+both records' committed reports at the printed resolution (0.001 fF, 0.001 C_u).
 
 `--record` submits six `klt sim` requests (one per deck variant, 13 corners each).
 It sets no backend itself: `klt sim` follows `KLT_SIM_BACKEND` / the request, so on
