@@ -757,6 +757,25 @@ def copy_corner_artifacts(
     return {kind: sorted(target.name for _, target in entries) for kind, entries in plans.items()}
 
 
+def require_unit_artifacts(corner: dict, out_dir: Path, kinds: tuple[str, ...], tag: str) -> dict[str, Path]:
+    """One report corner's artifacts of the given kinds, each required to be
+    a file inside this submission's output directory. `copy_corner_artifacts`
+    skips what is missing; a caller that may not publish an incomplete archive
+    calls this first."""
+    artifacts = corner.get("artifacts") or {}
+    sources: dict[str, Path] = {}
+    for kind in kinds:
+        if not artifacts.get(kind):
+            raise ValueError(f"{tag}: the report names no {kind}")
+        source = Path(artifacts[kind]).resolve()
+        if not source.is_relative_to(out_dir.resolve()):
+            raise ValueError(f"{tag}: the {kind} is outside the submission's output directory")
+        if not source.is_file():
+            raise ValueError(f"{tag}: the {kind} is missing")
+        sources[kind] = source
+    return sources
+
+
 def copy_corner_logs(report: dict, corners_dir: Path) -> list[str]:
     """Archive slug-named logs flat, retaining a basename per available log row."""
     return copy_corner_artifacts(report, {"log": corners_dir}, reject_duplicates=False)["log"]

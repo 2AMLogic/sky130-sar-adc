@@ -1336,8 +1336,8 @@ def publish_record(prov: evidence.ProvenanceInfo, lines: list[str], supersedes: 
             destination = EXPERIMENT_DIR / relative
             os.link(staging / relative, destination)
             rollback.callback(destination.unlink)
-        rollback.pop_all()
         latest.replace(EXPERIMENT_DIR / "records" / "LATEST")
+        rollback.pop_all()
     path = EXPERIMENT_DIR / record
     print(f"\nRecord written: {os.path.relpath(path, evidence.REPO_ROOT)}")
     return path
