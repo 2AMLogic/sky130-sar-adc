@@ -455,15 +455,23 @@ def decode_report(report: dict, req: Request) -> dict[str, float | None]:
     """One single-unit request's readings, matched to the requested corner
     before being returned."""
     unit = req.units[0]
-    corners = [c for c in klt_sim.report_corners(report) if isinstance(c, dict)]
+    corners = klt_sim.report_corners(report)
     if len(corners) != 1:
         raise ValueError(f"{req.name}: expected one corner unit, found {len(corners)}")
     corner = corners[0]
+    if not isinstance(corner, dict):
+        raise ValueError(f"{req.name}: invalid corner unit {corner!r}")
     process, temp = corner.get("process"), corner.get("temperature_c")
     if process != unit.process or not klt_sim.finite(temp) or float(temp) != TEMP_C:
         raise ValueError(f"{req.name}: ran corner coordinates {(process, temp)!r}, not the deck's")
-    if corner.get("params"):
-        raise ValueError(f"{req.name}: ran parameter row {corner.get('params')!r}; the deck has no parameter")
+    supply, params = corner.get("supply_v"), corner.get("params")
+    if supply != {}:
+        raise ValueError(f"{req.name}: expected an empty supply override map, got {supply!r}")
+    if params not in (None, {}):
+        raise ValueError(f"{req.name}: ran parameter row {params!r}; the deck has no parameter")
+    expected_id = f"{unit.process}/novdd/{TEMP_C:g}C"
+    if corner.get("corner_id") != expected_id:
+        raise ValueError(f"{req.name}: ran corner ID {corner.get('corner_id')!r}, expected {expected_id!r}")
     if str(corner.get("engine_exit_code")) != "0":
         raise ValueError(f"{req.name}: transient engine exit {corner.get('engine_exit_code')!r}")
     return _unit_measurements(corner, req.name)
@@ -547,6 +555,17 @@ def replay_shortfalls(report: dict, req: Request, target: str, point: dict) -> l
         problems.append(f"{tag}: expected the batch backend, got {info['resolved_backend']!r}")
     if info["worker_pdk"] != target:
         problems.append(f"{tag}: executing-worker PDK is not `{target}` (seen: {info['worker_pdks_seen'] or 'none'})")
+    else:
+        # This request selects the installed PDK. When models are staged, the
+        # image stamp describes a different source from the models that ran.
+        worker = (info["remote"] or {}).get("worker_environment") or {}
+        pdk = worker.get("pdk") or {}
+        stamp_scope, models_staged = pdk.get("stamp_scope"), pdk.get("models_staged")
+        if stamp_scope != "executed" or models_staged is not False:
+            problems.append(
+                f"{tag}: worker PDK stamp does not establish the executed PDK pin "
+                f"(stamp_scope={stamp_scope!r}, models_staged={models_staged!r})"
+            )
     if not info["worker_ngspice"]:
         problems.append(f"{tag}: no single executing-worker ngspice version (seen: {info['worker_ngspice_seen'] or 'none'})")
     if info["worker_ngspice_binary_sha256"] is None:
@@ -697,7 +716,7 @@ def comparison_lines(old: Predecessor, points: list[dict], record_id: str) -> li
     spreads_new = [code_state_spread_mv(points, name) for name in TEST_POINTS]
     spread_new_max = max(s for s in spreads_new if s is not None) if any(s is not None for s in spreads_new) else float("nan")
     lines.append(
-        f"| {ids} | code-state spread: largest |Err| range across the three states at any tt test point | mV | "
+        f"| {ids} | code-state spread: largest range of absolute error across the three states at any tt test point | mV | "
         f"{max(spreads_old):.{PRINTED_DP}f} | {spread_new_max:.{PRINTED_DP}f} | "
         f"{spread_new_max - max(spreads_old):+.{PRINTED_DP}f} | {res} mV, the predecessor's printed resolution |"
     )
@@ -826,9 +845,10 @@ def difference_lines(old: Predecessor, infos: list[dict], record_id: str, reques
         f"{init_scope_sentence(reports)} The requests drop none of the predecessor's lines, but this run does "
         "not by itself rule out the #1361 effect (`set ng_nomodcheck` moves a settled reading at the `ff` "
         "corner) as a difference between the two records.",
-        f"- **Per-unit provenance**: each report's `provenance.input.content_hash` is the SHA-256 of its "
-        "submitted body, and each corner row is checked to have run its deck's own process corner at "
-        f"{TEMP_C:g} C with no parameter row (all checked before grading).",
+        "- **Per-unit provenance**: each report names the submitted body's SHA-256 in "
+        "`provenance.input.content_hash` and the requested corner ID, "
+        f"process and temperature ({TEMP_C:g} C), with no supply or parameter overrides. "
+        "Every worker's PDK stamp has `stamp_scope=executed` and `models_staged=false`.",
         "",
     ]
 
@@ -972,18 +992,12 @@ def record_lines(old: Predecessor, points: list[dict], requests: list[Request], 
     measured = [r for r in ranges.values() if r is not None]
     bound = max(measured) if len(measured) == len(TEST_POINTS) else None
     if bound is None:
-        independence = "The code-state range is incomplete, so this record draws no conclusion about it."
-    elif bound < HALF_LSB_MV:
-        independence = (
-            f"The largest of these, {bound:.{PRINTED_DP}f} mV, is under that draft half-LSB: at the tested "
-            "inputs, BPREF_P/BPREF_N's floating/dead-ended state and the code the CDAC array was left at move "
-            "the sampled value by no more than that. This is a measured bound, not exact independence."
-        )
+        range_summary = "The code-state range is incomplete."
     else:
-        independence = (
-            f"The largest of these, {bound:.{PRINTED_DP}f} mV, is NOT under that draft half-LSB: the previous "
-            "code state moves the sampled value by more than the draft budget, and this run does not support "
-            "calling the sample independent of it."
+        relation = "below" if bound < HALF_LSB_MV else "at or above"
+        range_summary = (
+            "With BPREF wired as in the archived DUT, the largest observed change across previous codes "
+            f"was {bound:.{PRINTED_DP}f} mV, {relation} the draft half-LSB."
         )
     old_points = [dict(r, complete=True, err_p_mv=r["err_p"], err_n_mv=r["err_n"]) for r in old.rows]
     old_bound = max(code_state_range_mv(old_points, name) for name in TEST_POINTS)
@@ -994,7 +1008,7 @@ def record_lines(old: Predecessor, points: list[dict], requests: list[Request], 
         f"draft half-LSB ({HALF_LSB_MV:.4f} mV, DR-003 Item 2). At fixed input the sampled value ranges "
         "across the three previous-code states by "
         + ", ".join(f"`{n}` {'--' if r is None else f'{r:.{PRINTED_DP}f} mV'}" for n, r in ranges.items())
-        + f". {independence} The predecessor's Result sentence calls the error identical across the states; "
+        + f". {range_summary} The predecessor's Result sentence calls the error identical across the states; "
         f"its own table ranges by up to {old_bound:.{PRINTED_DP}f} mV."
     )
     if new_other:
@@ -1075,9 +1089,9 @@ def run_replay(
     The predecessor, its snapshot at its recorded hash and its own table are
     validated before anything is allocated or submitted; the record is
     published only when every report's input hash is its submitted body's,
-    every unit ran its deck's corner with no parameter and completed its
-    transient, every worker reported the target PDK pin, one ngspice version
-    and one binary digest, and the ten jobs agree on all three.
+    every unit ran its deck's corner without supply or parameter overrides and
+    completed its transient, and all ten jobs establish the same executing
+    PDK pin, ngspice version and binary digest.
     `capacity_wait_s` may lengthen the harness's `--wait-for-capacity` but
     never shorten or drop it: a superseding replay requires the batch
     backend. `dry_run` stages the requests under `workdir` and stops."""

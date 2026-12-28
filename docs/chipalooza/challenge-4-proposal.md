@@ -5690,12 +5690,12 @@ tracker already owns.
    the predecessor's own `sim/spiceinit` settings. The workers report the
    five requested setting lines and every log names KLU, but all ten reports
    carry `batch_ngspice_init_unverified`: that ngspice applied each setting,
-   `set ng_nomodcheck` included, is not verified. All ten settled volts
+   `set ng_nomodcheck` included, is not verified. All twenty settled voltages
    and all twenty errors equal the August table at its printed digits
    (`0.7300 mV` largest tt error, PASS under the predecessor's own
-   half-LSB rule; `5.3300 mV` at the directional `ss` point), and the
-   previous-code state moves the error by at most `0.0100 mV` at any tt
-   input point, as the August table itself reads. Executing workers:
+   half-LSB rule; `5.3300 mV` at the directional `ss` point). With BPREF
+   wired as in the archived DUT, the largest observed change across previous
+   codes at a fixed tt input was `0.0100 mV`. Executing workers:
    `open_pdks` `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`, ngspice-47
    (binary sha256 `b53a1e33…784c9e`, one digest across the ten jobs),
    against the August run's `c6d73a3` on ngspice-46. The figure is still

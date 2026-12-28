@@ -132,7 +132,10 @@ def _fake_report(req: er.Request, *, scratch: Path | None = None, pdk: str | Non
     worker_env: dict = {}
     if pdk:
         variant, _at, stamp = pdk.partition(" @ ")
-        worker_env["pdk"] = {"variant": variant, "stamp_text": f"open_pdks {stamp}"}
+        worker_env["pdk"] = {
+            "variant": variant, "stamp_text": f"open_pdks {stamp}",
+            "stamp_scope": "executed", "models_staged": False,
+        }
     worker_env["simulator"] = {
         "version_banner": "** ngspice-47 : Circuit level simulation program",
         "binary_sha256": digest,
@@ -428,6 +431,14 @@ class TestDecodeAndShortfalls(unittest.TestCase):
     def test_unmet_provenance_conditions_are_named(self):
         problems = self._shortfalls(pdk="sky130A @ " + "c" * 40)
         self.assertTrue(any("executing-worker PDK is not" in p for p in problems))
+        for field in ("stamp_scope", "models_staged"):
+            with self.subTest(missing=field):
+                report = _fake_report(self.req)
+                report["environment"]["remote"]["worker_environment"]["pdk"].pop(field)
+                point = er.decode_point(self.req, er.decode_report(report, self.req))
+                problems = er.replay_shortfalls(report, self.req, TARGET_PDK, point)
+                self.assertEqual(len(problems), 1)
+                self.assertIn("does not establish the executed PDK pin", problems[0])
         problems = self._shortfalls(digest=None)
         self.assertEqual(len(problems), 1)
         self.assertTrue(problems[0].startswith("worst_case_pp_prev_code_one_ss: no executing-worker ngspice binary sha256"))
@@ -497,7 +508,10 @@ class TestComparison(unittest.TestCase):
         text = self._lines()
         self.assertIn(f"`{OLD_RECORD}` -> `{SUCCESSOR}` | largest tt single-ended error (the predecessor's tt figure) | mV | 0.7300 | 0.7300 | +0.0000 |", text)
         self.assertIn("ss directional point: largest single-ended error (`worst_case_pp_prev_code_one_ss`) | mV | 5.3300 | 5.3300 | +0.0000 |", text)
-        self.assertIn("| mV | 0.0100 | 0.0100 | +0.0000 |", text)
+        spread = next(line for line in text.splitlines() if "| code-state spread:" in line)
+        cells = [cell.strip() for cell in spread.strip("|").split("|")]
+        self.assertEqual(len(cells), 7)
+        self.assertEqual(cells[2:6], ["mV", "0.0100", "0.0100", "+0.0000"])
         self.assertIn("| PASS/FAIL | PASS | PASS | 0 |", text)
         self.assertIn("| count of 10 | 10 | 10 | +0 |", text)
         self.assertIn("| `worst_case_pp_prev_code_one_ss` | 1.594670 | 1.594670 | 0.199857 | 0.199857 | -5.3300 | -5.3300 | +0.0000 | -0.1430 | -0.1430 | +0.0000 | yes |", text)
@@ -637,8 +651,9 @@ class TestReplayWriter(unittest.TestCase):
         self.assertIn("| common_mode | prev_code_zero | tt | 0.9 | 0.9 | 0.899968 | 0.899968 | -0.0320 | -0.0320 |", record)
         self.assertIn("| worst_case_pp | prev_code_one | ss | 1.6 | 0.2 | 1.594670 | 0.199857 | -5.3300 | -0.1430 |", record)
         self.assertIn("'previous code' state, is 0.7300 mV, under the draft half-LSB (1.7578 mV", record)
-        self.assertIn("`common_mode` 0.0000 mV, `worst_case_pp` 0.0100 mV, `worst_case_np` 0.0100 mV. The largest of these, "
-                      "0.0100 mV, is under that draft half-LSB", record)
+        self.assertIn("`common_mode` 0.0000 mV, `worst_case_pp` 0.0100 mV, `worst_case_np` 0.0100 mV.", record)
+        self.assertIn("With BPREF wired as in the archived DUT, the largest observed change across previous codes "
+                      "was 0.0100 mV, below the draft half-LSB.", record)
         self.assertIn("**Non-tt corner(s) (directional check only, NOT a pass/fail gate): 5.3300 mV.** This EXCEEDS", record)
         self.assertIn("**Uncontrolled difference.**", record)
         self.assertIn("the worker's report shows its `.spiceinit` (`source: request`) as those 5 lines.", record)
@@ -723,6 +738,48 @@ class TestReplayWriter(unittest.TestCase):
         self.assertEqual((record, rc), ("", 1))
         self.assertIn(f"{KEYS[3]}: the report's input hash", self.state["stderr"])
 
+    def test_unverified_pdk_or_unrequested_corner_leaves_the_predecessor_replayable(self):
+        def staged_models(report):
+            worker = report["environment"]["remote"]["worker_environment"]
+            worker["pdk"].update(models_staged=True, stamp_scope="image")
+            worker["pdk_stamp_comparison"] = {"status": "mismatch", "basis": "staged_model_inputs"}
+
+        def supply_override(report):
+            corner = report["corners"][0]
+            corner.update(corner_id="tt/1.620V/27C", supply_v={"Vdd": 1.62})
+            wrapper = Path(corner["artifacts"]["deck"])
+            with wrapper.open("a") as deck:
+                deck.write("alter Vdd=1.62\n")
+
+        cases = (
+            ("staged models", staged_models, "does not establish the executed PDK pin"),
+            ("override in both fields", supply_override, "supply override"),
+            ("override in ID only", lambda r: r["corners"][0].update(corner_id="tt/1.620V/27C"), "corner ID"),
+            ("override in axes only", lambda r: r["corners"][0].update(supply_v={"Vdd": 1.8}), "supply override"),
+        )
+        for name, tamper, diagnostic in cases:
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                self._tmp = tmp
+                pointer = Path(tmp) / "records" / "LATEST"
+                pointer.parent.mkdir()
+                pointer.write_text(f"{OLD_RECORD}.md\n")
+
+                def after_fresh(req, report):
+                    if req.name == KEYS[0]:
+                        tamper(report)
+
+                record, rc = self._run(after_fresh=after_fresh)
+                self.assertEqual((record, rc), ("", 1))
+                self.assertIn(KEYS[0], self.state["stderr"])
+                self.assertIn(diagnostic, self.state["stderr"])
+                self.assertEqual(self.state["latest"], f"{OLD_RECORD}.md\n")
+                self.assertEqual(self.state["records"], [f"{OLD_RECORD}.md"])
+                self.assertIsNone(self.state["snapshot"])
+
+                _, rc = self._run(record_id=SUCCESSOR)
+                self.assertEqual(rc, 0, self.state["stderr"])
+                self.assertEqual(self.state["latest"], f"{SUCCESSOR}.md\n")
+
     def test_capacity_wait_and_backend_guards(self):
         record, rc = self._run(capacity_wait_s=599)
         self.assertEqual((record, rc), ("", 1))
@@ -766,7 +823,7 @@ class TestReplayWriter(unittest.TestCase):
         record, _rc = self._run(readings_for=readings, after_fresh=after_fresh)
         self.assertIn("**tt/27C: FAIL.**", record)
         self.assertIn("`worst_case_pp` 99.2800 mV", record)
-        self.assertIn("The largest of these, 99.2800 mV, is NOT under that draft half-LSB", record)
+        self.assertIn("was 99.2800 mV, at or above the draft half-LSB.", record)
         self.assertNotIn("at most 0.0100 mV", record)
 
     def test_the_verdict_is_graded_from_the_unrounded_error(self):
