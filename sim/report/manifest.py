@@ -69,7 +69,7 @@ ROWS: tuple[Row, ...] = (
             "'UNITS / scope note' -- not independently re-verified by this row's "
             "own citation."
         ),
-        sim_citations=("sim/sar-sequencer-behavioral/records/20260827-211956-e13bc1e.md",),
+        sim_citations=("sim/sar-sequencer-behavioral/records/20261226-100508-a6cd11f5.md",),
     ),
     Row(
         id="sample-rate",
@@ -178,13 +178,18 @@ ROWS: tuple[Row, ...] = (
             "(c) The SAR sequencer's own CLK-to-phase-output logic delay is "
             "now PVT-complete across all 11 of its own ring-sequencer phase "
             "transitions at all 9 ratified corner points (99 phase "
-            "measurements, all producing a valid crossing): binding "
-            "(slowest) corner `ss_27c_1.80v`, phase b1 at 0.4237 ns, 196.7x "
+            "measurements, all producing a valid crossing), re-qualified "
+            "under the current `open_pdks` pin by issue #811's batch "
+            "replay of the same decks: binding "
+            "(slowest) corner `ss_27c_1.80v`, phase b1 at 0.4235 ns, 196.8x "
             "inside the DR-006-derived 83.333 ns worst-case phase budget; "
-            "fastest corner `ff_27c_1.80v` at 0.2480 ns (336.1x); "
-            "worst-to-best spread across the whole grid only 1.71x, and the "
+            "fastest corner `tt_27c_1.98v` at 0.2486 ns (335.2x); "
+            "worst-to-best spread across the whole grid only 1.70x, and the "
             "tt/27C/1.8V point reproduces the single-corner record's own "
-            "0.3123 ns exactly. Slow process and low supply are the two "
+            "0.3123 ns exactly. Seven of the nine corners read the "
+            "predecessor's delay at its five decimals; the other two moved "
+            "by +0.00145 ns (`ff_27c_1.80v`) and -0.00022 ns "
+            "(`ss_27c_1.80v`). Slow process and low supply are the two "
             "slow directions; temperature is nearly inert (0.3211 ns at "
             "-40 C vs. 0.3038 ns at 125 C). All 9/9 corners clear the "
             "budget by more than two orders of magnitude -- by far the "
@@ -409,7 +414,7 @@ ROWS: tuple[Row, ...] = (
             "sim/cdac-bit-trial-settling/records/20261001-140017-7487784.md",
             "sim/comparator-decision/records/20260906-074451-7724af3.md",
             "sim/sequencer-logic-delay/records/20260906-192230-1b5c996.md",
-            "sim/sequencer-logic-delay/records/20260906-230516-0904419.md",
+            "sim/sequencer-logic-delay/records/20261227-160801-b37a77b5.md",
             "sim/sampling-acquisition-settling/records/20260906-202424-cb7e7aa.md",
             "sim/sampling-acquisition-settling/records/20260908-051436-6ccd72d.md",
             "sim/sampling-cdac-handoff/records/20261001-135431-7487784.md",
@@ -891,7 +896,7 @@ ROWS: tuple[Row, ...] = (
             "sim/harness-corner-smoke/records/20260814-020959-98d9186.md",
             "sim/cdac-array-transfer/records/20261001-120402-d24f700.md",
             "sim/comparator-decision/records/20260906-065109-eedd532.md",
-            "sim/sar-sequencer-behavioral/records/20260827-211956-e13bc1e.md",
+            "sim/sar-sequencer-behavioral/records/20261226-100508-a6cd11f5.md",
         ),
     ),
 )

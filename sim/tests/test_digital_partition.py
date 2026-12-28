@@ -802,7 +802,7 @@ class TestLayoutPointers(unittest.TestCase):
         pin and either `sources` or the ones the writer records right now."""
         return {"summary": {"area": {"sources": sources if sources is not None else da.derive(self.repo)["sources"]}},
                 "pins": {"digital partition netlist sha256":
-                         dr.partition_netlist_sha((REPO / "design/sar_adc_top.spice").read_text())}}
+                         dc.partition_netlist_sha(dc.extract_dut((REPO / "design/sar_adc_top.spice").read_text()))}}
 
     def test_the_resolver_returns_the_record_a_pointer_names(self):
         layout_record(self.repo, "R1")
@@ -1091,6 +1091,48 @@ class TestRecordRendering(unittest.TestCase):
                 camp = rdp.run_campaign("local", Path(td), max_workers=1, runner=runner)
                 self.assertEqual(camp["environment"]["klt"], expected)
 
+    def test_campaign_pins_describe_the_netlist_the_decks_were_built_from(self):
+        """Issue #1350: the top netlist is read once, before the first probe
+        is submitted. A checkout or regeneration that replaces the file
+        during the (fleet) wait must leave both netlist pins describing the
+        bytes the campaign started from -- the DUT every deck was built
+        from -- never the replacement."""
+        original = (REPO / "design/sar_adc_top.spice").read_bytes()
+        edit = original.decode().replace("xringb9 CLK", "xringb9 CLKX", 1)
+        self.assertNotEqual(edit, original.decode())
+        whole_file = "design/sar_adc_top.spice sha256 (informational; whole file incl. analog)"
+        report = klt_report({cid: ("pass", {"dout_c0": 0.0}, []) for cid in CORNERS})
+        with tempfile.TemporaryDirectory() as td:
+            top = Path(td) / "sar_adc_top.spice"
+            top.write_bytes(original)
+            work = Path(td) / "work"
+            submits = []
+
+            def runner(argv):
+                if argv[:2] == ["klt", "sim"]:
+                    submits.append(argv)
+                    if len(submits) == 1:
+                        top.write_text(edit)
+                    return 0, json.dumps(report), ""
+                return 0, "klt 0.9.3\n", ""
+
+            with mock.patch.object(rdp, "TOP_NETLIST", top):
+                camp = rdp.run_campaign("local", work, max_workers=1, runner=runner)
+            self.assertGreater(len(submits), 1)
+            decks = [p.read_text() for p in sorted(work.glob("*/tb.spice"))]
+            self.assertEqual(len(decks), len(submits))
+            for deck in decks:
+                self.assertIn("xringb9 CLK ", deck)
+                self.assertNotIn("xringb9 CLKX", deck)
+            self.assertEqual(top.read_text(), edit)
+            pins = camp["pins"]
+            self.assertEqual(pins["digital partition netlist sha256"],
+                             dc.partition_netlist_sha(dc.extract_dut(original.decode())))
+            self.assertEqual(pins[whole_file], "sha256:" + hashlib.sha256(original).hexdigest())
+            self.assertNotEqual(pins["digital partition netlist sha256"],
+                                dc.partition_netlist_sha(dc.extract_dut(edit)))
+            self.assertNotEqual(pins[whole_file], "sha256:" + hashlib.sha256(edit.encode()).hexdigest())
+
     def test_record_has_required_fields_and_disclosures(self):
         summ = synthetic_campaign()
         summ["area"] = dict(da.derive(REPO))
@@ -1286,21 +1328,27 @@ class TestReportAndEnvelope(unittest.TestCase):
         self.assertIn("sim/digital-partition/records/R1.md", "\n".join(env["_comment"]))
 
     def test_partition_hash_ignores_analog_only_edits(self):
+        def pin(text):
+            return dc.partition_netlist_sha(dc.extract_dut(text))
+
         text = (REPO / "design/sar_adc_top.spice").read_text()
-        base = dr.partition_netlist_sha(text)
+        dut = dc.extract_dut(text)
+        body = "\n".join(dut["sequencer"] + dut["glue"]) + "\n"
+        self.assertEqual(dc.partition_netlist_sha(dut), "sha256:" + hashlib.sha256(body.encode()).hexdigest())
+        base = pin(text)
         analog_edit = text.replace(".subckt comparator", ".subckt comparator_renamed", 1)
         self.assertNotEqual(analog_edit, text)
-        self.assertEqual(dr.partition_netlist_sha(analog_edit), base)
+        self.assertEqual(pin(analog_edit), base)
         glue_edit = text.replace("sky130_fd_sc_hd__and2_1", "sky130_fd_sc_hd__and2_2", 1)
-        self.assertNotEqual(dr.partition_netlist_sha(glue_edit), base)
+        self.assertNotEqual(pin(glue_edit), base)
         seq_edit = text.replace("xringb9 CLK", "xringb9 CLKX", 1)
-        self.assertNotEqual(dr.partition_netlist_sha(seq_edit), base)
+        self.assertNotEqual(pin(seq_edit), base)
 
     def test_freshness_rejects_changed_netlist_and_layout(self):
         area = da.derive(REPO)
         camp = {"summary": {"area": area},
                 "pins": {"digital partition netlist sha256":
-                         dr.partition_netlist_sha((REPO / "design/sar_adc_top.spice").read_text())}}
+                         dc.partition_netlist_sha(dc.extract_dut((REPO / "design/sar_adc_top.spice").read_text()))}}
         self.assertEqual(dr.freshness_problems(camp, REPO), [])
         stale = json.loads(json.dumps(camp))
         stale["pins"]["digital partition netlist sha256"] = "sha256:deadbeef"
@@ -1328,7 +1376,7 @@ class TestCliSelection(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.area = dict(da.derive(REPO))
-        cls.pin = dr.partition_netlist_sha((REPO / "design/sar_adc_top.spice").read_text())
+        cls.pin = dc.partition_netlist_sha(dc.extract_dut((REPO / "design/sar_adc_top.spice").read_text()))
 
     def setUp(self):
         td = tempfile.TemporaryDirectory()

@@ -95,29 +95,53 @@ def _runner(rc=0, out="", err="", calls=None):
     return run
 
 
+_OAT_SUPPLY_V_TRIPLE = {"process", "temperature_c", "supply_v"}
+_OAT_PARAMS_TRIPLE = {"process", "temperature_c", "params"}
+
+
+def _dict_keys(node):
+    """The constant keys of a dict literal, as a set."""
+    return {k.value for k in node.keys if isinstance(k, ast.Constant)}
+
+
 def _oat_axis_dicts(text):
-    """Dict literals whose keys are exactly the OAT corner-axis triple
-    (`process`, `temperature_c`, `supply_v`) -- the artifacts a private copy
-    of the OAT expansion necessarily carries, in the `corners` block AND in
-    every `exclude` entry alike. Keyed on the parsed AST, like
-    `_reads_sharded_envelope` before it. The deliberately-unconsolidated
-    shapes do not match: reference-drive-budget keys its axes on `params`
-    (zipped VDD x R_ref rows), and the full-conversion input sweep is a
-    single-corner `params` sweep with no `exclude` at all. Prose that does
-    not parse yields no hit; the guard's scan loop asserts real modules
-    parse, so a broken module cannot slip past silently."""
+    """Dict literals whose keys are exactly an OAT corner-axis triple --
+    the artifacts a private copy of the OAT expansion necessarily carries,
+    in the `corners` block AND in every `exclude` entry alike. Keyed on the
+    parsed AST, like `_reads_sharded_envelope` before it.
+
+    The `supply_v` triple matches wherever it appears. A `params` triple
+    matches everywhere EXCEPT as the direct value of a `"corners"` key: a
+    campaign that zips its own `params` rows against the supply keeps its
+    `corners` block (reference-drive-budget, shared-bus-reference-drive,
+    sar-sequencer-behavioral, the full-conversion input sweep) and takes
+    only `exclude` from the harness (issue #1341) -- so a `params`-spelled
+    triple anywhere else is a private `exclude` entry. Prose that does not
+    parse yields no hit; the guard's scan loop asserts real modules parse,
+    so a broken module cannot slip past silently."""
     try:
         tree = ast.parse(text)
     except SyntaxError:
         return []
+    corners_blocks = {
+        id(value)
+        for node in ast.walk(tree) if isinstance(node, ast.Dict)
+        for key, value in zip(node.keys, node.values)
+        if isinstance(key, ast.Constant) and key.value == "corners"
+        and isinstance(value, ast.Dict)
+        and _dict_keys(value) == _OAT_PARAMS_TRIPLE
+    }
     found = []
     for node in ast.walk(tree):
-        if isinstance(node, ast.Dict):
-            keys = {k.value for k in node.keys if isinstance(k, ast.Constant)}
-            if len(keys) == len(node.keys) and keys == {
-                "process", "temperature_c", "supply_v"
-            }:
-                found.append(ast.unparse(node))
+        if not isinstance(node, ast.Dict):
+            continue
+        keys = _dict_keys(node)
+        if len(keys) != len(node.keys):
+            continue
+        if keys == _OAT_SUPPLY_V_TRIPLE or (
+            keys == _OAT_PARAMS_TRIPLE and id(node) not in corners_blocks
+        ):
+            found.append(ast.unparse(node))
     return found
 
 
@@ -606,6 +630,66 @@ class TestRunInfo(unittest.TestCase):
         self.assertIsNone(klt_sim.ngspice_from_banner(""))
         self.assertIsNone(klt_sim.ngspice_from_banner("no version here"))
 
+    # -- the executing worker's ngspice binary digest (issue #811) -----------
+    # `klt sim`'s collector reports ONE digest for the workers that executed
+    # the run, and only when every worker supplied the same 64-hex value; a
+    # missing or disagreeing capture is a null digest plus a reason.
+
+    WORKER_DIGEST = "39ca1adb826660324c3626f72bd946ec40704f0f3fc8e243c623f76e24b3eee2"
+
+    def _engine_report(self, digest, host="worker", reason=None):
+        report = {"status": "pass", "corners": [], "environment": {
+            "engine_host": host,
+            "engine_build": {"probe": "ok", "binary_sha256": digest,
+                             "reason": reason},
+            "remote": self._shard("solo"),
+            "backend": {"resolved": "batch"},
+        }}
+        return klt_sim.run_info(report)
+
+    def test_a_single_worker_digest_is_reported_whole(self):
+        info = self._engine_report(self.WORKER_DIGEST)
+        self.assertEqual(info["engine_host"], "worker")
+        self.assertEqual(info["worker_ngspice_binary_sha256"], self.WORKER_DIGEST)
+        self.assertIsNone(info["worker_ngspice_binary_sha256_reason"])
+
+    def test_a_null_digest_is_none_and_keeps_the_collectors_reason(self):
+        """A missing or mixed worker digest leaves the record's worker-hash
+        condition unmet: None, never the host's own binary standing in."""
+        for reason in ("worker_digest_disagreement", None):
+            with self.subTest(reason=reason):
+                info = self._engine_report(None, reason=reason)
+                self.assertIsNone(info["worker_ngspice_binary_sha256"])
+                self.assertEqual(info["worker_ngspice_binary_sha256_reason"], reason)
+
+    def test_anything_but_a_lowercase_64_hex_string_is_not_a_digest(self):
+        for bad in (self.WORKER_DIGEST[:32], self.WORKER_DIGEST.upper(),
+                    f"sha256:{self.WORKER_DIGEST}", 39, True, ""):
+            with self.subTest(bad=bad):
+                info = self._engine_report(bad)
+                self.assertIsNone(info["worker_ngspice_binary_sha256"])
+
+    def test_an_engine_that_ran_on_the_submitting_host_is_not_a_worker(self):
+        info = self._engine_report(self.WORKER_DIGEST, host="local")
+        self.assertIsNone(info["worker_ngspice_binary_sha256"])
+
+    def test_the_clients_own_digest_is_never_read_as_the_workers(self):
+        """klayout-tools#7356 preserves the submitting build beside the
+        workers' (same banner, possibly a different executable)."""
+        info = klt_sim.run_info({"status": "pass", "environment": {
+            "engine_host": "worker",
+            "engine_build": {"binary_sha256": None},
+            "client_engine_build": {"binary_sha256": self.WORKER_DIGEST},
+            "remote": self._shard("solo"),
+        }})
+        self.assertIsNone(info["worker_ngspice_binary_sha256"])
+
+    def test_a_report_without_an_engine_build_reports_no_digest(self):
+        info = klt_sim.run_info({"status": "pass", "environment": {}})
+        self.assertIsNone(info["engine_host"])
+        self.assertIsNone(info["worker_ngspice_binary_sha256"])
+        self.assertIsNone(info["worker_ngspice_binary_sha256_reason"])
+
 
 class TestExecutingEnvironment(unittest.TestCase):
     """Issue #1094: ONE worker-vs-submitting-host resolution for every batch
@@ -1083,6 +1167,49 @@ class TestOatCorners(unittest.TestCase):
             {"process": "ss", "temperature_c": 125.0, "params": {"vdd_val": 1.8}},
         ])
 
+    def test_points_form_is_the_same_expansion_as_the_id_form(self):
+        """`oat_corners()` is `oat_corners_from_points()` over parsed ids:
+        on a grid the id round trip carries exactly, both blocks agree."""
+        points = [("tt", 27.0, 1.8), ("tt", 125.0, 1.8), ("ss", 27.0, 1.8)]
+        self.assertEqual(
+            klt_sim.oat_corners_from_points(points, "vdd_val", axis="params"),
+            klt_sim.oat_corners(
+                ["tt_27c_1.80v", "tt_125c_1.80v", "ss_27c_1.80v"], "vdd_val",
+                axis="params"),
+        )
+
+    def test_points_form_hands_the_callers_own_values_back_verbatim(self):
+        """Why the tuple form exists (#1341). The ratified grid spells its
+        swept temperatures as integers, and the id round trip reads them
+        back as floats -- equal under `==`, but not the same JSON, so a
+        driver whose own `corners` block says -40 would ship an `exclude`
+        saying -40.0. The tuple form spells both halves alike."""
+        points = [("tt", 27.0, 1.8), ("ss", -40, 1.8), ("tt", 125, 1.62)]
+        corners, exclude = klt_sim.oat_corners_from_points(
+            points, "vdd_val", axis="params")
+        self.assertEqual(json.dumps(corners["temperature_c"]), "[-40, 27.0, 125]")
+        self.assertEqual(
+            [(e["process"], json.dumps(e["temperature_c"]), e["params"]["vdd_val"])
+             for e in exclude],
+            [
+                ("ss", "-40", 1.62), ("ss", "27.0", 1.62), ("ss", "27.0", 1.8),
+                ("ss", "125", 1.62), ("ss", "125", 1.8),
+                ("tt", "-40", 1.62), ("tt", "-40", 1.8), ("tt", "27.0", 1.62),
+                ("tt", "125", 1.8),
+            ],
+        )
+        by_id = klt_sim.oat_corners(
+            ["tt_27c_1.80v", "ss_-40c_1.80v", "tt_125c_1.62v"], "vdd_val",
+            axis="params")[1]
+        self.assertEqual(by_id, exclude)
+        self.assertNotEqual(json.dumps(by_id), json.dumps(exclude))
+
+    def test_the_points_form_refuses_any_axis_but_the_two_klt_accepts(self):
+        for axis in ("nominal_v", "options", None):
+            with self.subTest(axis=axis):
+                with self.assertRaises(ValueError):
+                    klt_sim.oat_corners_from_points([("tt", 27.0, 1.8)], "vsup", axis=axis)
+
     def test_any_axis_but_the_two_klt_accepts_is_refused(self):
         for axis in ("nominal_v", "options", None):
             with self.subTest(axis=axis):
@@ -1413,9 +1540,13 @@ class TestNoCampaignModuleKeepsItsOwnOatExpansion(unittest.TestCase):
 
     The marker is the axis-triple dict literal itself (see
     `_oat_axis_dicts`): both the `corners` block and every `exclude` entry
-    of a private copy carry it, and the deliberately-unconsolidated shapes
-    (reference-drive-budget's zipped `params` rows, the input sweep's
-    single-corner `params` sweep) do not.
+    of a private copy carry it. Spelled on `supply_v` it matches wherever
+    it appears; spelled on `params` it matches everywhere but a campaign's
+    own `"corners"` block, so the three drivers that zip extra `params`
+    rows against the supply (reference-drive-budget,
+    shared-bus-reference-drive, sar-sequencer-behavioral) keep that block
+    while their `exclude` delegates like everyone else's (#1341), and the
+    full-conversion input sweep's single-corner `params` sweep stays quiet.
     """
 
     #: The six drivers #1052 and #1054 migrated; they must stay delegated
@@ -1485,21 +1616,29 @@ class TestNoCampaignModuleKeepsItsOwnOatExpansion(unittest.TestCase):
 
     def test_the_axis_triple_matcher_fires_on_both_artifacts_of_a_copy(self):
         """The matcher keys on the dict literal's key set, so both halves of
-        a private copy fire (the `corners` block and the `exclude` entry),
-        while the neighboring legitimate shapes stay quiet."""
+        a `supply_v`-spelled private copy fire (the `corners` block and the
+        `exclude` entry), a `params`-spelled `exclude` entry fires however
+        it is built (#1341), and the neighboring legitimate shapes -- a
+        campaign's own zipped-`params` `corners` block above all -- stay
+        quiet."""
         fires = [
             'exclude = [{"process": p, "temperature_c": t, "supply_v": {k: v}}]',
             'corners = {"process": procs, "supply_v": {k: vdds}, "temperature_c": temps}',
             "{'process': p, 'temperature_c': t, 'supply_v': {k: v}}",
+            'exclude = [{"process": p, "temperature_c": t, "params": {k: v}}]',
+            'return [{"process": p, "temperature_c": t, "params": {k: v}}]',
+            'exclude.append({"process": p, "temperature_c": t, "params": {k: v}})',
+            'corners = {"process": procs, "temperature_c": temps, "params": {k: vdds}}',
         ]
         for sample in fires:
             with self.subTest(sample=sample):
                 self.assertTrue(_oat_axis_dicts(sample), sample)
         for decoy in [
-            'exclude = [{"process": p, "temperature_c": t, "params": {k: v}}]',
             '"corners": {"process": ps, "temperature_c": ts, "params": {}}',
+            'req = {"corners": {"process": procs, "temperature_c": temps, "params": {k: vdds}}}',
             '{"process": p, "temperature_c": t}',
             '{"process": p, "temperature_c": t, "supply_v": sv, "extra": 1}',
+            '{"process": p, "temperature_c": t, "params": {k: v}, "extra": 1}',
             'c.get("supply_v")',
         ]:
             with self.subTest(decoy=decoy):
@@ -1677,6 +1816,212 @@ class TestNoConsolidatedWriterResolvesTheExecutingEnvironmentItself(unittest.Tes
                         f"{p.parent.name}/{p.name} renders the executing-worker "
                         "attribution itself -- use harness.klt_sim."
                         "executing_environment() (issue #1094)")
+
+
+class TestCopyCornerLogs(unittest.TestCase):
+    """Issue #1345: the raw corner-log copier the two sequencer campaigns had
+    each carried a private (and still identical) copy of, now one helper.
+
+    A `klt sim` report names each unit's log under `corners[i].artifacts.log`
+    as a path inside the campaign's scratch artifacts dir, which is gone
+    once the scratch context closes -- so the copy is the only place the raw
+    log survives, and what it returns is what the record's inventory lists.
+    """
+
+    @staticmethod
+    def _report(*corners: dict) -> dict:
+        return {"status": "pass", "corners": list(corners)}
+
+    def _unit_log(self, root: Path, unit: str, payload: bytes) -> Path:
+        """A worker's artifacts dir for one unit, shaped like `klt sim`'s:
+        `<out>/<unit>/ngspice.log`."""
+        unit_dir = root / "scratch" / "out" / unit
+        unit_dir.mkdir(parents=True)
+        log = unit_dir / "ngspice.log"
+        log.write_bytes(payload)
+        return log
+
+    def test_the_slug_names_the_file_and_the_bytes_are_raw(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Not valid UTF-8 and not newline-normalised: a text-mode copy
+            # would raise or silently rewrite it.
+            payload = b"** ngspice-47\n\xc3(\xff\xfe\r\nbinary tail\x00\n"
+            log = self._unit_log(root, "unit-0", payload)
+            dest = root / "evidence"
+            dest.mkdir()
+            names = klt_sim.copy_corner_logs(
+                self._report({"slug": "tt_27C_1v80", "artifacts": {"log": str(log)}}),
+                dest,
+            )
+            self.assertEqual(names, ["tt_27C_1v80.ngspice.log"])
+            self.assertEqual((dest / "tt_27C_1v80.ngspice.log").read_bytes(), payload)
+
+    def test_a_corner_without_a_slug_falls_back_to_the_source_parent_dir(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            log = self._unit_log(root, "unit-7", b"x\n")
+            dest = root / "evidence"
+            dest.mkdir()
+            # A missing, null or empty slug all fall back the same way.
+            for slug_case in ({}, {"slug": None}, {"slug": ""}):
+                with self.subTest(corner=slug_case):
+                    corner = {"artifacts": {"log": str(log)}, **slug_case}
+                    self.assertEqual(
+                        klt_sim.copy_corner_logs(self._report(corner), dest),
+                        ["unit-7.ngspice.log"],
+                    )
+                    self.assertEqual((dest / "unit-7.ngspice.log").read_bytes(), b"x\n")
+
+    def test_the_return_is_sorted_not_in_report_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            dest = root / "evidence"
+            dest.mkdir()
+            corners = []
+            for slug in ("ss_125C", "tt_27C", "ff_m40C"):
+                log = self._unit_log(root, slug, slug.encode() + b"\n")
+                corners.append({"slug": slug, "artifacts": {"log": str(log)}})
+            self.assertEqual(
+                klt_sim.copy_corner_logs(self._report(*corners), dest),
+                ["ff_m40C.ngspice.log", "ss_125C.ngspice.log", "tt_27C.ngspice.log"],
+            )
+
+    def test_a_missing_or_non_file_log_is_skipped_not_copied(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            dest = root / "evidence"
+            dest.mkdir()
+            (root / "a-dir-not-a-log").mkdir()
+            report = self._report(
+                {"slug": "no-artifacts-key", "status": "error"},
+                {"slug": "empty-artifacts", "artifacts": {}},
+                {"slug": "null-log", "artifacts": {"log": None}},
+                {"slug": "blank-log", "artifacts": {"log": ""}},
+                {"slug": "vanished", "artifacts": {"log": str(root / "scratch" / "gone" / "ngspice.log")}},
+                {"slug": "a-dir-not-a-log", "artifacts": {"log": str(root / "a-dir-not-a-log")}},
+            )
+            self.assertEqual(klt_sim.copy_corner_logs(report, dest), [])
+            self.assertEqual(sorted(p.name for p in dest.iterdir()), [])
+
+    def test_a_log_already_archived_at_the_target_is_kept_as_it_is(self):
+        """The evidence directory is append-only (CLAUDE.md): a log that is
+        already there is neither replaced nor dropped from the inventory."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            log = self._unit_log(root, "unit-0", b"a later run's bytes\n")
+            dest = root / "evidence"
+            dest.mkdir()
+            (dest / "tt_27C.ngspice.log").write_bytes(b"archived earlier\n")
+            names = klt_sim.copy_corner_logs(
+                self._report({"slug": "tt_27C", "artifacts": {"log": str(log)}}), dest
+            )
+            self.assertEqual(names, ["tt_27C.ngspice.log"])
+            self.assertEqual((dest / "tt_27C.ngspice.log").read_bytes(), b"archived earlier\n")
+
+    def test_a_report_with_no_corners_list_copies_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp)
+            for report in ({}, {"corners": None}, {"corners": []}):
+                with self.subTest(report=report):
+                    self.assertEqual(klt_sim.copy_corner_logs(report, dest), [])
+            self.assertEqual(list(dest.iterdir()), [])
+
+
+class TestNoCampaignModuleKeepsItsOwnCornerLogCopier(unittest.TestCase):
+    """Issue #1345: the raw corner-log copier lives in `harness.klt_sim.
+    copy_corner_logs()`; a campaign module re-copies it at its own risk.
+
+    The two private copies this replaced were still identical, down to the
+    docstring -- which is exactly the hazard: a correction to artifact
+    handling, filename fallback, or overwrite behaviour is one edit in the
+    harness and two edits across drivers, and the second is the one that
+    gets forgotten. This is the archival-side counterpart of the submit
+    guard (#865), the fragment-scan guard (#1030) and the OAT guard
+    (#1052).
+
+    Keyed on the artifacts lookup a private copy necessarily carries: the
+    helper is the only thing that reads a corner's `artifacts.log` path off
+    the report. `digital-partition`'s log copy reads the output TREE
+    (`glob("*/ngspice.log")`) rather than the report, so it is not a match
+    and not this helper's business.
+    """
+
+    #: The two campaigns #1345 consolidated; they must stay delegated forever.
+    CONSOLIDATED = ("sar-sequencer-behavioral", "sequencer-logic-delay")
+
+    #: What a private copy of the helper carries: a function named for it,
+    #: or the report's per-corner artifacts lookup.
+    DEFINITION_SUFFIX = "copy_corner_logs"
+    CONTENT_MARKERS = ('get("artifacts")', "get('artifacts')",
+                       '["artifacts"]', "['artifacts']")
+
+    @staticmethod
+    def _campaign_modules() -> list[Path]:
+        return [p for p in sorted(SIM_DIR.glob("*/*.py")) + sorted(SIM_DIR.glob("*/*/*.py"))
+                if p.parent.name not in ("harness", "tests")
+                and "harness/" not in p.as_posix()]
+
+    def test_every_consolidated_driver_delegates(self):
+        for name in self.CONSOLIDATED:
+            mods = [p for p in self._campaign_modules() if p.parent.name == name]
+            self.assertTrue(mods, f"no campaign modules found under {name}/")
+            for p in mods:
+                with self.subTest(module=f"{name}/{p.name}"):
+                    self.assertIn(
+                        "klt_sim.copy_corner_logs(", p.read_text(),
+                        f"{name}/{p.name} must call harness.klt_sim.copy_corner_logs() "
+                        "inside its scratch context (issue #1345)",
+                    )
+
+    def test_no_campaign_module_defines_a_corner_log_copier(self):
+        for p in self._campaign_modules():
+            names = [n.name for n in ast.parse(p.read_text()).body if isinstance(n, ast.FunctionDef)]
+            for name in names:
+                if name.endswith(self.DEFINITION_SUFFIX):
+                    self.fail(f"{p.parent.name}/{p.name} defines {name}() -- call harness.klt_sim."
+                              "copy_corner_logs() instead (issue #1345)")
+
+    def test_no_campaign_module_reads_the_log_artifact_off_the_report_itself(self):
+        for p in self._campaign_modules():
+            text = p.read_text()
+            for marker in self.CONTENT_MARKERS:
+                with self.subTest(module=f"{p.parent.name}/{p.name}", marker=marker):
+                    self.assertNotIn(
+                        marker, text,
+                        f"{p.parent.name}/{p.name} reads a corner's artifacts itself -- "
+                        "call harness.klt_sim.copy_corner_logs() instead (issue #1345)",
+                    )
+
+    def test_the_markers_are_what_a_private_copy_actually_carries(self):
+        """The content guard keys on text, so assert the markers against a
+        sketch of the two copies it was written for -- a marker that matched
+        neither would make the test above pass vacuously."""
+        private_copy = (
+            'def _copy_corner_logs(report: dict, corners_dir: Path) -> list[str]:\n'
+            '    copied = []\n'
+            '    for corner in report.get("corners") or []:\n'
+            '        log = ((corner.get("artifacts") or {}).get("log")) or ""\n'
+            '        if not log:\n'
+            '            continue\n'
+            '        source = Path(log)\n'
+            '        if not source.is_file():\n'
+            '            continue\n'
+            "        target = corners_dir / f\"{corner.get('slug') or source.parent.name}.ngspice.log\"\n"
+            '        if not target.exists():\n'
+            '            target.write_bytes(source.read_bytes())\n'
+            '        copied.append(target.name)\n'
+            '    return sorted(copied)\n'
+        )
+        self.assertIn(self.CONTENT_MARKERS[0], private_copy)
+        self.assertTrue(any(n.endswith(self.DEFINITION_SUFFIX)
+                            for n in [x.name for x in ast.parse(private_copy).body
+                                      if isinstance(x, ast.FunctionDef)]))
+        # ...and the glob-based copy digital-partition legitimately keeps
+        # is not a match, so it is not swept into this guard.
+        tree_copy = 'for log in sorted((d / "out").glob("*/ngspice.log")):\n    shutil.copy2(log, dest / f"{log.parent.name}.ngspice.log")\n'
+        for marker in self.CONTENT_MARKERS:
+            self.assertNotIn(marker, tree_copy)
 
 
 if __name__ == "__main__":

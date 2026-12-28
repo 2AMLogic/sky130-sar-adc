@@ -18,9 +18,9 @@
 # nothing touches production state. The documented helper path is also
 # EXECUTED in the fixture (real check-main-clean.sh / sweep-checkpoint.sh;
 # the latter needs a resolvable loom-daemon) and its output files asserted.
-# Both implementations are exercised: the vendored guard via the real
-# dispatcher on every run, and the Repo Skills canonical guard invoked
-# directly when the standalone file is installed (one SKIP line otherwise).
+# Put the release loom-daemon on PATH so the Rust decision path is available.
+# The suite exercises the repository's guard configuration via the real
+# dispatcher. It also tests the Repo Skills guard directly when installed.
 
 set -uo pipefail
 VERBOSE=0; [[ "${1:-}" == "-v" ]] && VERBOSE=1
@@ -41,18 +41,22 @@ cleanup() { [[ -n "${TMP_ROOT:-}" && -d "$TMP_ROOT" ]] && rm -rf "$TMP_ROOT"; }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
-# make_fixture <vendored|canonical> -> sets FIXTURE_ROOT (call in the parent
+# make_fixture -> sets FIXTURE_ROOT (call in the parent
 # shell, never inside `$(...)`). Main checkout with tracked files, the real
 # guard + checkpoint helpers, plus one .loom-managed worktree (activates
 # worktree isolation).
 make_fixture() {
-    local mode="$1" root
+    local root
     root="$(mktemp -d "$TMP_ROOT/fixture.XXXXXX")"
     FIXTURE_ROOT="$root"
     git init -q -b main "$root"
     git -C "$root" config user.email t@example.invalid
     git -C "$root" config user.name t
-    mkdir -p "$root/.loom/hooks" "$root/.loom/scripts/lib" "$root/design" "$root/spec"
+    mkdir -p "$root/.loom-project" "$root/.loom/hooks" "$root/.loom/scripts/lib" "$root/design" "$root/spec"
+    cp "$REPO_ROOT/.loom-project/project.json" "$root/.loom-project/" || exit 1
+    if [[ -f "$REPO_ROOT/.loom/config.json" ]]; then
+        cp "$REPO_ROOT/.loom/config.json" "$root/.loom/" || exit 1
+    fi
     cp "$REPO_ROOT/.loom/hooks/guard-destructive.sh" \
        "$REPO_ROOT/.loom/hooks/guard-destructive-generic.sh" "$root/.loom/hooks/"
     cp "$REPO_ROOT"/.loom/scripts/lib/*.sh "$root/.loom/scripts/lib/"
@@ -65,41 +69,28 @@ make_fixture() {
     printf '.loom/worktrees/\n.loom/sweep-checkpoint/\n' > "$root/.gitignore"
     printf 'tracked\n' > "$root/design/notes.md"
     printf 'tracked\n' > "$root/spec/target-spec.md"
-    if [[ "$mode" == "canonical" ]]; then
+    if [[ -f "$STANDALONE_GUARD" ]]; then
         mkdir -p "$root/.claude/skills/repo/hooks"
-        cp "$REPO_ROOT/.claude/skills/repo/hooks/guard-destructive.sh" \
-           "$root/.claude/skills/repo/hooks/"
+        cp "$STANDALONE_GUARD" "$root/.claude/skills/repo/hooks/" || exit 1
     fi
     git -C "$root" add -A && git -C "$root" commit -qm init
     git -C "$root" worktree add -q "$root/.loom/worktrees/issue-1" -b feature/issue-1
     : > "$root/.loom/worktrees/issue-1/.loom-managed"
 }
 
-# Dispatcher selection: the dispatcher execs the Repo Skills guard only if it
-# passes ALL dispatcher probes (repo#29, write-confinement, search/jq masking,
-# gh-comment body-literal). In this repo the installed canonical guard lacks the
-# last three, so the VENDORED guard is what production runs; "vendored" mode
-# goes through the real dispatcher (proving the fallback). "canonical" mode
-# runs the Repo Skills guard DIRECTLY so the same invariants are pinned for it
-# too, in case a future Repo Skills bump makes the dispatcher select it.
-dispatcher_selection() {
-    local root="$1" g="$1/.claude/skills/repo/hooks/guard-destructive.sh" m
-    [[ -r "$g" ]] || { echo vendored; return; }
-    for m in 'repo#29' 'worktree-write-confinement' '--comment|--search' '--arg|--argjson' 'gh-comment-body-literal-at'; do
-        grep -qF -- "$m" "$g" || { echo vendored; return; }
-    done
-    echo canonical
+guard_payload() {
+    jq -nc --arg cwd "$1" --arg c "$2" \
+        '{hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:$c},cwd:$cwd}'
 }
 
-# run_guard <root> <cwd> <command> [ENV=VAL...] -> prints "<exit>|<stdout>"
+# run_guard <root> <cwd> <command> [ENV=VAL...] -> sets RESULT and LAST_TAG
 run_guard() {
     local root="$1" cwd="$2" command="$3"; shift 3
     local payload out code=0 log GUARD_UNDER_TEST="$root/.loom/hooks/guard-destructive.sh"
     [[ "$MODE" == canonical ]] && GUARD_UNDER_TEST="$root/.claude/skills/repo/hooks/guard-destructive.sh"
     log="$(mktemp "$TMP_ROOT/decision-log.XXXXXX")"; LAST_TAG=""
-    payload=$(jq -n --arg c "$command" --arg cwd "$cwd" \
-        '{hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:$c},cwd:$cwd}')
-    out=$(cd "$cwd" && env -u LOOM_ROLE -u LOOM_WORKTREE_PATH -u LOOM_GUARD_WORKTREE_ISOLATION \
+    payload=$(guard_payload "$cwd" "$command")
+    out=$(cd "$cwd" && env -i HOME="$TMP_ROOT" PATH="$PATH" TMPDIR="$TMP_ROOT" \
             LOOM_PROJECT_ROOT="$root" LOOM_CONFIG_DEFAULTS_FILE= \
             LOOM_GUARD_DECISION_LOG=1 LOOM_GUARD_DECISION_LOG_FILE="$log" "$@" \
             bash "$GUARD_UNDER_TEST" <<<"$payload" 2>/dev/null) || code=$?
@@ -151,7 +142,7 @@ tracked_fingerprint() {
 run_helper() {
     local cwd="$1" command="$2"; shift 2
     HELPER_RC=0
-    HELPER_OUT=$(cd "$cwd" && env -i HOME="$HOME" PATH="$PATH" TMPDIR="$TMP_ROOT" "$@" \
+    HELPER_OUT=$(cd "$cwd" && env -i HOME="$TMP_ROOT" PATH="$PATH" TMPDIR="$TMP_ROOT" "$@" \
         bash -c "$command" 2>&1) || HELPER_RC=$?
     [[ $VERBOSE -eq 1 ]] && printf '  exec: %s\n  rc: %s\n  output: %s\n' "$command" "$HELPER_RC" "$HELPER_OUT" >&2
     return 0
@@ -219,9 +210,21 @@ exercise_documented_path() {
 run_suite() {
     local mode="$1" root main wt
     MODE="$mode"
-    make_fixture "$mode"; root="$FIXTURE_ROOT"; main="$root"; wt="$root/.loom/worktrees/issue-1"
+    make_fixture; root="$FIXTURE_ROOT"; main="$root"; wt="$root/.loom/worktrees/issue-1"
     local T="[$mode]"
     local SNAP='.loom/sweep-checkpoint/main-clean-baseline-RUN.txt'
+
+    if [[ "$mode" == dispatcher ]]; then
+        # An older daemon silently falls back to Bash even without the project
+        # setting. Require a daemon that can decide a harmless Bash event.
+        local rc=0
+        (cd "$root" && guard_payload "$root" pwd | env -i HOME="$TMP_ROOT" PATH="$PATH" TMPDIR="$TMP_ROOT" \
+            loom-daemon guard bash >/dev/null) || rc=$?
+        if [[ "$rc" != 10 ]]; then
+            fail "loom-daemon guard bash must decide the probe (expected exit 10, got $rc). Put the release daemon on PATH."
+            return
+        fi
+    fi
 
     # --- Diagnosis: which extracted target of the compound payload is denied?
     expect "$T compound mkdir+snapshot from main is denied (original report)" deny "$root" "$main" \
@@ -286,11 +289,9 @@ run_suite() {
 }
 
 echo "=== sweep checkpoint vs worktree-write-confinement (#615) ==="
-run_suite vendored
+run_suite dispatcher
 if [[ -f "$STANDALONE_GUARD" ]]; then
     run_suite canonical
-    make_fixture canonical
-    echo "dispatcher selection with the installed Repo Skills guard: $(dispatcher_selection "$FIXTURE_ROOT")"
 else
     echo "SKIP canonical suite: standalone Repo Skills guard not installed at $STANDALONE_GUARD"
 fi

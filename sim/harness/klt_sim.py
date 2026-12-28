@@ -29,12 +29,16 @@ carried a private copy of both, so a correction to card handling had to
 reach two campaigns at once.
 
 The request side of an OAT corners campaign is shared here for the same
-reason (issues #1052, #1054): `oat_corners()` expands a list of corner-id
-strings into the `corners` axis block plus the Cartesian-complement
-`exclude` list (`klt sim` has no one-at-a-time axis form), and
-`build_oat_request()` assembles the `klt sim` request dict around them.
-The six drivers that had each carried a private copy of that assembly are
-thin wrappers over it now, so a request-schema change is one edit, not six.
+reason (issues #1052, #1054): `oat_corners_from_points()` expands a grid of
+`(process, temperature_c, supply_v)` tuples into the `corners` axis block
+plus the Cartesian-complement `exclude` list (`klt sim` has no
+one-at-a-time axis form), `oat_corners()` is the same expansion over
+corner-id strings, and `build_oat_request()` assembles the `klt sim`
+request dict around them. The six drivers that had each carried a private
+copy of that assembly are thin wrappers over it now, so a request-schema
+change is one edit, not six; the three that zip extra `params` rows against
+the supply keep their own `corners` block and take only `exclude` from the
+helper (issue #1341).
 
 The local `klt --version` metadata probe used during record rendering is
 shared here for the same reason (issue #1086): `client_version()` returns
@@ -54,6 +58,15 @@ run by the wrong host, four said in prose that the block named the
 SUBMITTING host while it stamped the worker's values, six re-parsed and
 re-hardcoded `"sky130A @ ..."` over a string `run_info()` had already
 formatted, and two compared the host's ngspice version by different rules.
+
+The raw-log archival a campaign does right after its submit is shared here
+for the same reason (issue #1345): `copy_corner_logs()` copies each unit's
+ngspice log out of the (scratch) artifacts dir into the evidence directory
+before the scratch context closes, never overwrites a log already archived
+there, and returns the sorted basenames a record's log inventory lists. The
+two sequencer campaigns that had each carried a private copy were still
+identical, including the docstring -- a correction to artifact handling,
+filename fallback, or overwrite behavior would have had to reach both.
 
 Stdlib plus one pure harness sibling (`corners.corner_id` -- string
 formatting, still no PDK), and the subprocess runner is injectable
@@ -88,6 +101,11 @@ DEFAULT_CAPACITY_WAIT_S = 600.0
 #: warnings and per-job progress, so the head of a long stderr is the part
 #: that says least about the failure.
 ERROR_TEXT_CHARS = 1200
+
+#: A full SHA-256 digest as `klt sim` reports one: 64 lowercase hex
+#: characters and nothing else. Anything shorter, upper-case or prefixed is
+#: not a digest a record may cite as the executing worker's binary.
+SHA256_HEX = re.compile(r"[0-9a-f]{64}")
 
 #: A shared fleet refuses a launch while it is at its concurrency cap, and
 #: `klt sim` does not wait that refusal out itself in every pairing of client
@@ -401,6 +419,11 @@ def run_info(report: dict) -> dict:
     backend = (report.get("environment") or {}).get("backend")
     if isinstance(backend, dict):
         backend = backend.get("resolved") or backend.get("requested")
+    engine_host = (report.get("environment") or {}).get("engine_host")
+    build = (report.get("environment") or {}).get("engine_build")
+    build = build if isinstance(build, dict) else {}
+    digest = build.get("binary_sha256")
+    digest = digest if isinstance(digest, str) and SHA256_HEX.fullmatch(digest) else None
     return {
         "status": report.get("status"),
         "jobs": jobs,
@@ -415,6 +438,21 @@ def run_info(report: dict) -> dict:
         "worker_pdks_seen": sorted(pdks - {None}),
         "worker_ngspice_seen": sorted(ngs - {None}),
         "request_feature_status": next(iter(features)) if len(features) == 1 else None,
+        # The engine that executed the run (`worker` on a batch job, `local`
+        # for a one-unit local run) and the sha256 of ITS ngspice executable.
+        # `klt sim`'s collector reports a single digest only when every
+        # worker hashed the binary it selected and all agreed (klayout-tools
+        # #7356); an older or incomplete capture, or two distinct digests,
+        # is a null plus a `reason`. So None here means "no single worker
+        # digest was reported" -- which a record must say, never fill in
+        # from the submitting host's own ngspice (issue #811).
+        "engine_host": engine_host,
+        "worker_ngspice_binary_sha256": (
+            digest if digest is not None and engine_host == "worker" else None
+        ),
+        "worker_ngspice_binary_sha256_reason": (
+            build.get("reason") if digest is None else None
+        ),
     }
 
 
@@ -664,6 +702,33 @@ def budget_row(
     return ok[-1] if ok else None
 
 
+def copy_corner_logs(report: dict, corners_dir: Path) -> list[str]:
+    """Copy each unit's ngspice log out of the (scratch) artifacts dir into
+    `corners_dir` as committed raw evidence, returning the basenames.
+
+    The basename is the corner's `slug`, falling back to the source log's
+    parent directory name; bytes are copied raw. A corner with no log
+    artifact, or one whose log path is not a file by the time this runs, is
+    skipped; a log already at the target is kept as it is (the evidence
+    directory is append-only). Call it inside the scratch context, before
+    the artifacts dir goes away. The return is sorted, so the inventory a
+    record renders from it does not depend on the report's corner order.
+    """
+    copied = []
+    for corner in report.get("corners") or []:
+        log = ((corner.get("artifacts") or {}).get("log")) or ""
+        if not log:
+            continue
+        source = Path(log)
+        if not source.is_file():
+            continue
+        target = corners_dir / f"{corner.get('slug') or source.parent.name}.ngspice.log"
+        if not target.exists():
+            target.write_bytes(source.read_bytes())
+        copied.append(target.name)
+    return sorted(copied)
+
+
 #: A `.meas` card's measured-signal reference (`v(node)` / `I(vsrc)`), which
 #: saved_vectors() scans the committed cards for.
 _VECTOR_RE = re.compile(r"\b([vi])\(([^)]+)\)", re.IGNORECASE)
@@ -755,30 +820,48 @@ OAT_SUPPLY_AXES = ("supply_v", "params")
 def oat_corners(
     corner_ids: Sequence[str], supply_key: str, *, axis: str = "supply_v"
 ) -> tuple[dict, list[dict]]:
+    """`oat_corners_from_points()` over corner-id strings.
+
+    The id's third component is `supply_key`'s value on either axis; the
+    expansion itself is the same grid. Every axis value comes back as a
+    `parse_corner_id()` float, so a grid whose own values are spelled
+    differently (an integer temperature) and whose `corners` block is built
+    from those values takes `exclude` from `oat_corners_from_points()`
+    instead, and gets its own spelling back (issue #1341).
+    """
+    return oat_corners_from_points(
+        [parse_corner_id(c) for c in corner_ids], supply_key, axis=axis
+    )
+
+
+def oat_corners_from_points(
+    points: Sequence[tuple[str, float, float]], supply_key: str, *, axis: str = "supply_v"
+) -> tuple[dict, list[dict]]:
     """The `corners` axis block and `exclude` list for a one-at-a-time PVT
-    grid given as corner-id strings.
+    grid given as `(process, temperature_c, supply_v)` tuples.
 
     `klt sim` has no OAT axis form, so a campaign declares the full cross
     product of its distinct process / temperature / supply values and lists
-    the points the grid omits under `exclude`. Six drivers carried
-    byte-identical private copies of this expansion (issues #1052, #1054);
-    this is the one copy. `exclude` is empty when the ids already cover the
-    full product (a single corner, or a complete grid).
+    the points the grid omits under `exclude`. Nine drivers carried
+    private copies of this expansion (issues #1052, #1054, #1341); this is
+    the one copy. `exclude` is empty when the points already cover the full
+    product (a single corner, or a complete grid).
 
     `axis` is the corner axis the swept point is spelled on (issue #1213):
     the default `supply_v`, or `params` for a deck that reads its supply
-    through a `.param`. The id's third component is `supply_key`'s value on
-    either axis; the expansion itself is the same grid.
+    through a `.param`. The points' own values are used verbatim, so a
+    driver that keeps a private `corners` block (one zipping extra
+    `params` rows against the supply) and takes only `exclude` here spells
+    both halves of its request alike.
     """
     if axis not in OAT_SUPPLY_AXES:
         raise ValueError(
             f"unknown OAT supply axis {axis!r}; expected one of {OAT_SUPPLY_AXES}"
         )
-    pts = [parse_corner_id(c) for c in corner_ids]
-    procs = sorted({p for p, _, _ in pts})
-    temps = sorted({t for _, t, _ in pts})
-    vdds = sorted({v for _, _, v in pts})
-    want = set(pts)
+    procs = sorted({p for p, _, _ in points})
+    temps = sorted({t for _, t, _ in points})
+    vdds = sorted({v for _, _, v in points})
+    want = set(points)
     exclude = [
         {"process": p, "temperature_c": t, axis: {supply_key: v}}
         for p in procs

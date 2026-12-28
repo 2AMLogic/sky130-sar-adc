@@ -216,9 +216,9 @@ echo "UNREACHABLE: finish_record returned instead of exiting"
 EOF
 chmod +x "$BLOCK/bin/run-flow.sh"
 
-# A second caller that only calls require_klt DIRECTLY, the shape the three
-# flow scripts #915 left unconverted (run-trivial-cell-flow.sh, run-erc.sh,
-# probe-hierarchical-lvs.sh) still use.
+# A second caller that only calls require_klt DIRECTLY, the shape the two
+# flow scripts #915 left unconverted (run-trivial-cell-flow.sh, run-erc.sh)
+# still use.
 cat > "$BLOCK/bin/run-direct.sh" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail

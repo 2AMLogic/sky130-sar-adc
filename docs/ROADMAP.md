@@ -53,7 +53,7 @@ not evidence: the verdict of record is `signoff/t1-report.json`, explained in
   [DR-026 ruling](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7569175579)
 - **Conversion: overall FAIL.** The newest full-conversion **corner-campaign**
   record (`sim/full-conversion-transient/records/LATEST`, pointing at
-  `20261011-112119-188e94c.md`) resolves 3 of 5 inputs within ±1 LSB at each
+  `20261226-163824-9b7df16.md`) resolves 3 of 5 inputs within ±1 LSB at each
   of the nine ratified corners; the two near-full-scale inputs do not
   converge. An informational boundary sweep
   (`sim/full-conversion-transient/records/20261115-084232-ad7393c6.md`,

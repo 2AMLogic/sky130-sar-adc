@@ -9,10 +9,34 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 
 ## Entries
 
+### 2026-12-27
+
+- **PR #1346**: sim: supersede the sequencer-logic-delay corners record with a batch replay under f6eeac7 (#811, family 2/11)
+- **PR #1344**: chore(loom): resync installed Loom to v0.20.192
+
+### 2026-12-26
+
+- **PR #1342**: refactor(sim): delegate the params-axis OAT exclude expansions to the harness
+- **PR #1340**: sim: import the #757 DC reference campaign re-mint and record the gain verdict (#757)
+- **PR #1339**: chore(layout): remove the answered probe-hierarchical-lvs.sh one-off LVS probe (#1328)
+- **PR #1338**: layout: remove the stale probe-abstract-cells.py ablation harness (#1324)
+- **PR #1337**: chore(loom): resync installed Loom to v0.20.187
+- **PR #1336**: sim: add a batch replay mode for the sequencer-logic-delay corners record (#811, family tooling; replay unmeasured)
+- **PR #1335**: sim: supersede the August sequencer corner record with a batch replay under f6eeac7 (#811, family 1/11)
+- **PR #1332**: sim: size the sequencer row request to the fleet's whole-job ceiling (#811)
+- **PR #1333**: chore(loom): resync installed Loom to v0.20.186
+- **Issue #1341** (closed): Delegate the three remaining private params-axis PVT exclude expansions to harness.klt_sim.oat_corners()
+- **Issue #757** (closed): sim: per-corner gain extraction and corrected-code reporting across all 9 corners
+- **Issue #1328** (closed): Remove the answered probe-hierarchical-lvs.sh one-off LVS probe (superseded by DR-031's grading method)
+- **Issue #1324** (closed): Remove the stale probe-abstract-cells.py ablation harness (hardcodes the retired seln_inverters macro)
+
 ### 2026-12-25
 
 - **PR #1326**: layout: declare the p-substrate ties in the top-level ERC supply spec
 - **Issue #1323** (closed): Declare the p-substrate ties in the top-level ERC supply spec now that klt supports them
+- **Issue #1014** (closed): T1 item 5 (analog): cite spec_row-tagged klt sim envelopes for the ratified analog rows as a 5.analog manifest entry
+- **PR #1101**: sim: re-run sequencer corner sweep on batch as superseding record
+- **PR #1331**: chore(loom): resync installed Loom to v0.20.184
 
 ### 2026-12-24
 
@@ -584,16 +608,4 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 - **PR #683**: feat: digital partition STA and functional-verification evidence for T1 item 5
 - **Issue #678** (closed): Digital partition, item 5: multi-corner klt sta plus a bit-exact klt functional-verification suite
 - **Issue #351** (closed): README: embed the fleet burndown chart (one line)
-
-### 2026-10-27
-
-- **PR #728**: chore(deps): bump klayout-tools signoff/ERC/yield pins to 0.8.0
-- **Issue #727** (closed): Bump klayout-tools pin 0.6.0, 0.7.0 → 0.8.0
-- **PR #739**: fix: widen met2 pads at via2 cuts to clear via2.5 enclosure
-- **Issue #738** (closed): Fix or disposition met2.enclosing_adjacent.via2.1 drawn geometry (klt 0.8.0 via2.5)
-- **PR #736**: fix(layout): widen via1 landing pads to clear klt 0.8.0 via.5a/m2.5
-- **Issue #733** (closed): klt 0.8.0 triage: fix or record drawn-geometry DRC families (via.5a, m2.5, poly.8, via3.width)
-- **PR #735**: docs: record via2.5 as a met2 rule and the drawn-geometry disposition
-- **Issue #732** (closed): klt 0.8.0 triage: resolve met2.enclosing_adjacent.via2.1 rule target (DRM vs deck)
-- **PR #730**: docs: triage klt 0.8.0 DRC families on top-level streams; hold pin at 0.6.0
 
