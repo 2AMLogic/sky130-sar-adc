@@ -80,10 +80,10 @@ Aggregated, generated artifact tying every `spec/target-spec.md` Target-table ro
   - Overall: PASS (9/9 corner points produced all four crossings and both fixed-time reads). Informational: no ratified spec row is graded.
   - Corner matrix run: process=['ff', 'fs', 'sf', 'ss', 'tt'], temperature_c=[-40, 27.0, 125], supply_v=[1.62, 1.8, 1.98] (9 points, one-at-a-time per sim/README.md)
   - Claim: the same claim as [`records/20260908-051436-6ccd72d.md`](20260908-051436-6ccd72d.md) -- re-measures, at the FULL ratified PVT corner set (spec/target-spec.md's "Numeric rows -- RATIFIED 2026-08-19" section: -40/27/125C,…
-- `sim/sampling-cdac-handoff/records/20261001-135431-7487784.md` (Record ID `20261001-135431-7487784`, Supersedes: (none))
-  - Result: (no Overall/Statistical convention/Measured value(s) field found)
+- `sim/sampling-cdac-handoff/records/20261228-090332-48830138.md` (Record ID `20261228-090332-48830138`, Supersedes: 20261001-135431-7487784)
+  - Overall: PASS (11/11 transient runs produced both fixed-time reads on both sides: 9/9 grid points, 2/2 code-state controls). Informational: no ratified spec row is graded.
   - Corner matrix run: process=['ff', 'fs', 'sf', 'ss', 'tt'], temperature_c=[-40, 27.0, 125], supply_v=[1.62, 1.8, 1.98] (9 points, one-at-a-time per sim/README.md)
-  - Claim: measures, for the first time in this repo, `docs/chipalooza/challenge-4-proposal.md` Section 7 Item 2's fourth named sample-rate mechanism -- (d) the sampling front end's own acquisition of a NEW, worst-case (rail-to-ra…
+  - Claim: the same claim as [`records/20261001-135431-7487784.md`](20261001-135431-7487784.md) -- measures `docs/chipalooza/challenge-4-proposal.md` Section 7 Item 2's fourth named sample-rate mechanism -- (d) the sampling front…
 - `sim/full-conversion-transient/records/20260910-190240-2d1d196.md` (Record ID `20260910-190240-2d1d196`, Supersedes: (none))
   - Overall: FAIL (0/9 corners resolve every input to its ideal code +-1 LSB with a correct 12-period phase structure). This verdict is against this experiment's own informational criterion, NOT against a ratified spec row.
   - Corner matrix run: process=['ff', 'fs', 'sf', 'ss', 'tt'], temperature_c=[-40, 27.0, 125], supply_v=[1.62, 1.8, 1.98] (9 points, one-at-a-time per sim/README.md)

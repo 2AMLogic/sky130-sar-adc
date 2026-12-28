@@ -75,6 +75,11 @@ Usage (from the repo root, after `source sim/env.sh`):
     # Mechanism (d) at the assembled load, full ratified PVT grid (9 OAT
     # points -- the same axes sim/sampling-acquisition-settling/ sweeps):
     python3 sim/sampling-cdac-handoff/run_handoff.py --corners --record
+    # Replay a --corners record's own eleven decks (nine committed grid decks
+    # and the two code-state controls) as three `klt sim` requests on the
+    # batch fleet under the current PDK pin and mint its superseding record
+    # (issue #811; see handoff_replay.py):
+    python3 sim/sampling-cdac-handoff/run_handoff.py --replay --supersedes <record-id>
 """
 
 from __future__ import annotations
@@ -308,7 +313,7 @@ def assert_fragments_current(scratch: Path) -> str:
 
 def build_acquisition_netlist(
     code_bits: list[int], corner: str, temp_c: float, vdd: float,
-    tran_step_ns: float = TRAN_STEP_NS,
+    tran_step_ns: float = TRAN_STEP_NS, info: pdk.PdkInfo | None = None,
 ) -> str:
     """Mechanism (d)'s two-pulse acquisition stimulus and its fixed-time
     DR-006-budget probe, applied to the COMBINED (front end + real CDAC array)
@@ -322,6 +327,11 @@ def build_acquisition_netlist(
     this campaign's own CDAC array fragment, its VREFP/VREFN/VSS rails, and
     the SELp<i>/SELn<i> ideal previous-code drivers build_netlist() above
     already documents.
+
+    `info` names the model-library install the `.lib` card points at; the
+    default is the resolved PDK, and the #811 replay passes the predecessor's
+    own historical path so that the generator is checked against its
+    committed decks.
     """
     fe_frag = FE_FRAG.read_text()
     cdac_frag = CDAC_FRAG.read_text()
@@ -331,6 +341,7 @@ def build_acquisition_netlist(
         temp_c,
         f"sampling-cdac-handoff -- mechanism (d) at the assembled top-plate "
         f"load (issue #469) -- corner={corner} temp={temp_c}C vdd={vdd}V",
+        info=info,
     )
     lines += [
         f"Vdd VDD 0 dc {vdd}",
@@ -510,9 +521,22 @@ def main() -> int:
         "the companion bit-trial campaign.",
     )
     ap.add_argument(
+        "--replay", action="store_true",
+        help="replay a --corners record's own eleven decks (nine committed "
+        "grid decks and the two code-state controls) as three `klt sim` "
+        "requests on the batch fleet and write its superseding record under "
+        "the current PDK pin (issue #811); requires --supersedes <record-id>. "
+        "Combine with --dry-run, --backend and --workdir",
+    )
+    ap.add_argument(
+        "--capacity-wait-s", type=float, default=klt_sim.DEFAULT_CAPACITY_WAIT_S,
+        help="--replay only: seconds --wait-for-capacity waits out a "
+        "batch_no_capacity refusal (default and minimum: the harness's 600)",
+    )
+    ap.add_argument(
         "--dry-run", action="store_true",
-        help="--dr027-candidate only: write the deck + request to --workdir "
-        "and stop (no simulation)",
+        help="--dr027-candidate / --replay only: write the deck + request(s) "
+        "to --workdir and stop (no simulation)",
     )
     ap.add_argument(
         "--probe", action="store_true",
@@ -528,12 +552,14 @@ def main() -> int:
     )
     ap.add_argument(
         "--backend", default=None,
-        help="requested klt sim backend for --dr027-candidate (default: "
-        "klt's own / KLT_SIM_BACKEND). Each report records its resolved backend.",
+        help="requested klt sim backend for --dr027-candidate / --replay "
+        "(default: klt's own / KLT_SIM_BACKEND). Each report records its "
+        "resolved backend; a superseding replay requires batch",
     )
     ap.add_argument(
         "--workdir", type=Path, default=None,
-        help="scratch dir for --dr027-candidate submits (default: a fresh tmpdir)",
+        help="scratch dir for --dr027-candidate submits and --replay --dry-run "
+        "(default: a fresh tmpdir)",
     )
     ap.add_argument(
         "--timeout-s", type=float, default=CAND_TIMEOUT_S,
@@ -565,6 +591,20 @@ def main() -> int:
     evidence.add_supersedes_argument(ap)
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args()
+
+    if args.replay:
+        if not args.supersedes:
+            ap.error("--replay replays a --corners record: pass --supersedes <record-id>")
+        if args.corners or args.record or args.dr027_candidate or args.probe:
+            ap.error("--replay is its own campaign; pass it without --corners, --record, "
+                     "--dr027-candidate or --probe")
+        import handoff_replay
+
+        return handoff_replay.run_replay(
+            args.supersedes, backend=args.backend, quiet=args.quiet,
+            capacity_wait_s=args.capacity_wait_s, dry_run=args.dry_run,
+            workdir=args.workdir,
+        )
 
     gate = toolchain.preflight()
     if gate is not None:
