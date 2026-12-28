@@ -14,6 +14,7 @@ import datetime as _dt
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -107,6 +108,36 @@ def _harness_version() -> str:
     from . import __version__
 
     return __version__
+
+
+#: The grammar of a record ID as new_record_id() mints it:
+#: `<YYYYMMDD>-<HHMMSS>-<short-git-sha>`. Shared by every #811 replay runner
+#: that resolves a `--supersedes` predecessor (issue #1370).
+RECORD_ID_RE = re.compile(r"\d{8}-\d{6}-[0-9a-f]{7,}")
+
+
+def parse_record_id(supersedes: str) -> str:
+    """The record ID out of `--supersedes`: a bare ID, a `records/<id>.md`
+    path, or the Markdown link a record's own text carries."""
+    reference = supersedes.partition(" -- ")[0].strip()
+    link = re.fullmatch(r"\[`?records/([^/]+)\.md`?\]\((?:records/)?\1\.md\)", reference)
+    value = link.group(1) if link else reference.strip("`")
+    record_id = value.removeprefix("records/").removesuffix(".md")
+    if not RECORD_ID_RE.fullmatch(record_id) or value not in (record_id, f"records/{record_id}.md"):
+        raise ValueError("expected a record ID or a records/<id>.md reference")
+    return record_id
+
+
+def record_field(record_text: str, label: str) -> str | None:
+    """A record's `- **<label>**: <value>` or Environment `- <label>: <value>`
+    line, or None."""
+    match = re.search(rf"^- (?:\*\*{re.escape(label)}\*\*|{re.escape(label)}): (.+)$", record_text, re.M)
+    return match.group(1).strip() if match else None
+
+
+def section(record_text: str, title_prefix: str) -> str:
+    """The body of the `## <title_prefix>...` section, up to the next `## `."""
+    return record_text.partition(f"\n## {title_prefix}")[2].partition("\n## ")[0]
 
 
 def write_netlist_snapshot_text(experiment_dir: Path, record_id: str, netlist_text: str) -> Path:
