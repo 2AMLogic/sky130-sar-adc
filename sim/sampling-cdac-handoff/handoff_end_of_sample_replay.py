@@ -485,6 +485,44 @@ def decode_point(req: Request, readings: dict[str, float | None]) -> dict:
     }
 
 
+#: A solve that completed. `fail` is a completed solve outside a limit, which
+#: stays eligible for a scientific FAIL record; `error`, `inconclusive` or no
+#: status at all does not.
+COMPLETED_STATUSES = ("pass", "fail")
+KLU_LOG_LINE = "Using KLU as Direct Linear Solver"
+INIT_UNVERIFIED_CODE = "batch_ngspice_init_unverified"
+
+
+def solve_problems(report: dict, tag: str) -> list[str]:
+    """Why the report does not describe a completed, error-free solve."""
+    scopes = [("report", report)]
+    for corner in klt_sim.report_corners(report):
+        if not isinstance(corner, dict):
+            continue
+        scopes.append(("corner", corner))
+        scopes += [(f"measurement {m.get('name')}", m)
+                   for m in corner.get("measurements") or [] if isinstance(m, dict)]
+    problems = []
+    for scope, item in scopes:
+        if item.get("status") not in COMPLETED_STATUSES:
+            problems.append(f"{tag}: {scope} status {item.get('status')!r} is not a completed solve")
+        for diagnostic in item.get("diagnostics") or []:
+            if isinstance(diagnostic, dict) and diagnostic.get("severity") == "error":
+                problems.append(f"{tag}: {scope} carries error diagnostic {diagnostic.get('code')!r}")
+    return problems
+
+
+def check_artifacts(report: dict, out_dir: Path, tag: str) -> None:
+    """Require the unit's own log and deck, both inside this submission's
+    output directory, and the log to name the KLU solver."""
+    corners = [c for c in klt_sim.report_corners(report) if isinstance(c, dict)]
+    if len(corners) != 1:
+        raise ValueError(f"{tag}: expected one corner unit, found {len(corners)}")
+    sources = klt_sim.require_unit_artifacts(corners[0], out_dir, ("log", "deck"), tag)
+    if KLU_LOG_LINE not in sources["log"].read_text(errors="replace"):
+        raise ValueError(f"{tag}: the log does not name the KLU solver")
+
+
 def replay_info(report: dict) -> dict:
     return hr.replay_info(report)
 
@@ -518,6 +556,7 @@ def replay_shortfalls(report: dict, req: Request, target: str, point: dict) -> l
         problem = check()
         if problem:
             problems.append(f"{tag}: {problem}")
+    problems.extend(solve_problems(report, tag))
     try:
         decode_report(report, req)
     except ValueError as exc:
@@ -601,6 +640,15 @@ def code_state_spread_mv(points: list[dict], point_name: str) -> float | None:
     return spread
 
 
+def code_state_range_mv(points: list[dict], point_name: str) -> float | None:
+    """How far the sampled value moves across the three code states at one tt
+    test point: the larger side's signed, unrounded range."""
+    rows = [p for p in points if p["point"] == point_name and p["corner"] == "tt" and p["complete"]]
+    if len(rows) != len(CODE_STATES):
+        return None
+    return max(max(r[f"err_{s}_mv"] for r in rows) - min(r[f"err_{s}_mv"] for r in rows) for s in ("p", "n"))
+
+
 def comparison_lines(old: Predecessor, points: list[dict], record_id: str) -> list[str]:
     """Old vs new per deck and for the predecessor's own figures, at its
     printed resolution."""
@@ -632,7 +680,7 @@ def comparison_lines(old: Predecessor, points: list[dict], record_id: str) -> li
     ]
     new_tt_max = max(float(f"{_abs_err(p):.{PRINTED_DP}f}") for p in new_tt) if new_tt else float("nan")
     new_other_max = max(float(f"{_abs_err(p):.{PRINTED_DP}f}") for p in new_other) if new_other else float("nan")
-    new_tt_verdict = "PASS" if new_tt_max < HALF_LSB_MV else "FAIL"
+    new_tt_verdict = "PASS" if (new_tt and max(_abs_err(p) for p in new_tt) < HALF_LSB_MV) else "FAIL"
     lines.append(
         f"| {ids} | largest tt single-ended error (the predecessor's tt figure) | mV | {old.tt_max_mv} | "
         f"{new_tt_max:.{PRINTED_DP}f} | {new_tt_max - float(old.tt_max_mv):+.{PRINTED_DP}f} | {rule} |"
@@ -681,7 +729,7 @@ def comparison_lines(old: Predecessor, points: list[dict], record_id: str) -> li
             f"{o['err_n']:+.{PRINTED_DP}f} | {_mv(p['err_n_mv'])} | {_delta_mv(p['err_n_mv'], o['err_n']):+.{PRINTED_DP}f} | "
             f"{'yes' if same else 'MOVED'} |"
         )
-    largest = max(new_tt, key=lambda p: max(abs(_delta_mv(p["err_p_mv"], old_by_key[p["key"]]["err_p"])),
+    largest = max(done, key=lambda p: max(abs(_delta_mv(p["err_p_mv"], old_by_key[p["key"]]["err_p"])),
                                            abs(_delta_mv(p["err_n_mv"], old_by_key[p["key"]]["err_n"]))))
     settled_moved = [p["key"] for p in done
                      if not (_same_v(p["top_p"], old_by_key[p["key"]]["top_p"]) and _same_v(p["top_n"], old_by_key[p["key"]]["top_n"]))]
@@ -720,6 +768,19 @@ def runner_added_init(report: dict, request: dict) -> list[str]:
 
 def solver_init_sentence(report: dict, request: dict) -> str:
     return hr.solver_init_sentence(report, request)
+
+
+def init_scope_sentence(reports: dict[str, dict]) -> str:
+    """How far the workers' reports and logs go on the solver settings."""
+    flagged = sum(
+        any(d.get("code") == INIT_UNVERIFIED_CODE for d in r.get("diagnostics") or []) for r in reports.values()
+    )
+    return (
+        "That is the request's contents as the worker reported them, not proof that ngspice applied them"
+        + (f" ({flagged}/{len(reports)} reports carry `{INIT_UNVERIFIED_CODE}`)" if flagged else "")
+        + ". Each archived log names KLU as the solver; application of the other settings, "
+        "`set ng_nomodcheck` included, is unverified."
+    )
 
 
 def difference_lines(old: Predecessor, infos: list[dict], record_id: str, requests: list[Request],
@@ -761,9 +822,10 @@ def difference_lines(old: Predecessor, infos: list[dict], record_id: str, reques
         "- **Solver settings**: the predecessor's own. Its runner copied `sim/spiceinit` into its scratch run "
         "directory (`set ngbehavior=hsa`, `set skywaterpdk`, `set ng_nomodcheck`, `option noinit`, "
         "`option klu`), a file unchanged since; every request declares the same five setting lines through "
-        f"`options.ngspice_init`, and {solver_init_sentence(reports[first.name], first.request)} No setting "
-        "was dropped, so the #1361 finding (`set ng_nomodcheck` moves a settled reading at the `ff` corner) "
-        "does not stand between these two records.",
+        f"`options.ngspice_init`, and {solver_init_sentence(reports[first.name], first.request)} "
+        f"{init_scope_sentence(reports)} The requests drop none of the predecessor's lines, but this run does "
+        "not by itself rule out the #1361 effect (`set ng_nomodcheck` moves a settled reading at the `ff` "
+        "corner) as a difference between the two records.",
         f"- **Per-unit provenance**: each report's `provenance.input.content_hash` is the SHA-256 of its "
         "submitted body, and each corner row is checked to have run its deck's own process corner at "
         f"{TEMP_C:g} C with no parameter row (all checked before grading).",
@@ -790,12 +852,12 @@ def deck_difference_lines(requests: list[Request], reports: dict[str, dict]) -> 
         "- **Deck mechanics owned by the request.** the `.temp` card moved into the request's `corners` axes, "
         "the `tran` arguments into `analysis`, and the `.control` block's two `meas tran` commands into "
         "`measurements[].spice` as the same `.meas` cards in the same order. `klt sim` owns the `.control` "
-        "wrapper, its `reset` and the `save` set, which is exactly the two vectors the cards read "
+        "wrapper and the `save` set, which is exactly the two vectors the cards read "
         "(`v(TOP_P)`, `v(TOP_N)`). Both cards are fixed-time `find` reads, so neither carries the "
         "`on_unreached` flag a crossing card would.",
         "- **Solver and init.** the predecessor's `sim/spiceinit` is carried verbatim through "
-        "`options.ngspice_init`, so the KLU solver and the model-check setting are the predecessor's; "
-        f"{solver_init_sentence(reports[first.name], first.request)} The predecessor ran its decks one at "
+        "`options.ngspice_init`; "
+        f"{solver_init_sentence(reports[first.name], first.request)} {init_scope_sentence(reports)} The predecessor ran its decks one at "
         "a time and recorded no thread setting.",
         "- **Title.** the archived deck's title comment named its corner; the generated deck carries "
         "`klt sim`'s own header and the corner in its `corner_id`.",
@@ -816,9 +878,10 @@ def record_lines(old: Predecessor, points: list[dict], requests: list[Request], 
     new_tt = [p for p in done if p["corner"] == "tt"]
     new_other = [p for p in done if p["corner"] != "tt"]
     tt_max = max(float(f"{_abs_err(p):.{PRINTED_DP}f}") for p in new_tt) if new_tt else float("nan")
-    tt_verdict = "PASS" if (new_tt and tt_max < HALF_LSB_MV) else ("FAIL" if new_tt else "INCOMPLETE")
+    tt_under = bool(new_tt) and max(_abs_err(p) for p in new_tt) < HALF_LSB_MV
+    tt_verdict = "PASS" if tt_under else ("FAIL" if new_tt else "INCOMPLETE")
     other_max = max(float(f"{_abs_err(p):.{PRINTED_DP}f}") for p in new_other) if new_other else float("nan")
-    spreads_new = [code_state_spread_mv(points, name) for name in TEST_POINTS]
+    ranges = {name: code_state_range_mv(points, name) for name in TEST_POINTS}
     lines: list[str] = []
     a = lines.append
     a("# sampling-cdac-handoff -- end-of-SAMPLE check (issue #95) -- replay on the batch fleet -- " + record_id)
@@ -895,10 +958,9 @@ def record_lines(old: Predecessor, points: list[dict], requests: list[Request], 
         f"LSB (differential, provisional per DR-003, pending #27): {LSB_DIFF_MV_PROVISIONAL} mV -- the max "
         f"|TOP_x - VINx| single-ended error across every tt-corner point/code combination above is "
         f"{tt_max:.{PRINTED_DP}f} mV"
-        + (f", {'well under' if tt_max < HALF_LSB_MV else 'NOT under'} one provisional half-LSB even single-ended"
-           if new_tt else "")
-        + " (differential error, the quantity that actually matters for a bit decision, is smaller still "
-        "after P/N cancellation)."
+        + (f", {'under' if tt_under else 'NOT under'} one provisional half-LSB even single-ended; the largest "
+           f"differential error |Err P - Err N| across them is "
+           f"{max(abs(p['err_p_mv'] - p['err_n_mv']) for p in new_tt):.{PRINTED_DP}f} mV." if new_tt else ".")
     )
     a("")
     a("## Result")
@@ -907,33 +969,48 @@ def record_lines(old: Predecessor, points: list[dict], requests: list[Request], 
         bad = ", ".join(f"`{k}`" for k in order if not by_key[k]["complete"])
         a(f"- **{len(order) - len(done)}/{len(order)} transient runs produced incomplete measurements ({bad})** "
           "-- partial evidence at those points, not a passing or a failing result, until re-run clean.")
+    measured = [r for r in ranges.values() if r is not None]
+    bound = max(measured) if len(measured) == len(TEST_POINTS) else None
+    if bound is None:
+        independence = "The code-state range is incomplete, so this record draws no conclusion about it."
+    elif bound < HALF_LSB_MV:
+        independence = (
+            f"The largest of these, {bound:.{PRINTED_DP}f} mV, is under that draft half-LSB: at the tested "
+            "inputs, BPREF_P/BPREF_N's floating/dead-ended state and the code the CDAC array was left at move "
+            "the sampled value by no more than that. This is a measured bound, not exact independence."
+        )
+    else:
+        independence = (
+            f"The largest of these, {bound:.{PRINTED_DP}f} mV, is NOT under that draft half-LSB: the previous "
+            "code state moves the sampled value by more than the draft budget, and this run does not support "
+            "calling the sample independent of it."
+        )
+    old_points = [dict(r, complete=True, err_p_mv=r["err_p"], err_n_mv=r["err_n"]) for r in old.rows]
+    old_bound = max(code_state_range_mv(old_points, name) for name in TEST_POINTS)
     a(
-        f"**tt/27C: {tt_verdict}.** TOP_P/TOP_N settle to within {tt_max:.{PRINTED_DP}f} mV of their "
-        "respective analog inputs by the end of the 400ns SAMPLE window, at every tested differential "
-        "input point AND every tested CDAC-array 'previous code' state. The range of the single-ended "
-        "error across the three previous-code states at each tt input point is "
-        + ", ".join(f"`{n}` {'--' if s is None else f'{s:.{PRINTED_DP}f} mV'}" for n, s in zip(TEST_POINTS, spreads_new))
-        + " -- none at common mode, and one printed step (0.0100 mV) at each large-signal point, which is "
-        "what the predecessor's own table reads there (its Result sentence calls the error identical at "
-        "every input point; at the two large-signal points its table, and this run, show that one step). "
-        "Either way the previous-code state moves the sampled value by at most 0.0100 mV, against a "
-        "0.7300 mV error it does not touch, so BPREF_P/BPREF_N's floating/dead-ended state does not "
-        "perturb correct sampling and the sampled value does not depend on what code the CDAC array's own "
-        "bottom-plate switches were left at from a prior conversion -- the predecessor's own answer to "
-        "issue #95, reproduced here under the current PDK pin on its archived pre-#236 circuit."
+        f"**tt/27C: {tt_verdict}.** At the end of the 400ns SAMPLE window the largest single-ended error of "
+        f"TOP_P/TOP_N from their analog inputs, over every tested differential input point and CDAC-array "
+        f"'previous code' state, is {tt_max:.{PRINTED_DP}f} mV, {'under' if tt_under else 'NOT under'} the "
+        f"draft half-LSB ({HALF_LSB_MV:.4f} mV, DR-003 Item 2). At fixed input the sampled value ranges "
+        "across the three previous-code states by "
+        + ", ".join(f"`{n}` {'--' if r is None else f'{r:.{PRINTED_DP}f} mV'}" for n, r in ranges.items())
+        + f". {independence} The predecessor's Result sentence calls the error identical across the states; "
+        f"its own table ranges by up to {old_bound:.{PRINTED_DP}f} mV."
     )
     if new_other:
+        exceeds = max(_abs_err(p) for p in new_other) >= HALF_LSB_MV
         a("")
         a(
             f"**Non-tt corner(s) (directional check only, NOT a pass/fail gate): {other_max:.{PRINTED_DP}f} mV.** "
-            f"This {'EXCEEDS' if other_max > HALF_LSB_MV else 'does not exceed'} half the provisional LSB "
-            f"({HALF_LSB_MV:.4f} mV) at the ss corner on the worst_case_pp point -- the predecessor's own "
-            "finding, read here as it read it: this circuit loads TOP_P/TOP_N with BOTH the front end's own "
-            "Csamp_p/Csamp_n AND the real CDAC array's bit capacitors, roughly double the load DR-004's "
-            "Sa/Sd sizing fix was verified against. It is a settling concern of the pre-#236 schematic this "
-            "record replays; the current schematic's assembled-load acquisition is measured by the "
-            "`--corners` records in this directory, which read a residual at the DR-006 phase budget, not "
-            "the error at the end of a 400 ns window. It does not change the tt-corner answer to issue #95."
+            f"This {'EXCEEDS' if exceeds else 'does not exceed'} half the provisional LSB "
+            f"({HALF_LSB_MV:.4f} mV) at the ss corner on the worst_case_pp point. This circuit loads TOP_P/TOP_N "
+            "with BOTH the front end's own Csamp_p/Csamp_n AND the real CDAC array's bit capacitors, roughly "
+            "double the load DR-004's Sa/Sd sizing fix was verified against. "
+            + ("It is a settling concern of the pre-#236 schematic this record replays; " if exceeds else
+               "This record replays the pre-#236 schematic; ")
+            + "the current schematic's assembled-load acquisition is measured by the `--corners` records in this "
+            "directory, which read a residual at the DR-006 phase budget, not the error at the end of a 400 ns "
+            "window. It does not enter the tt verdict."
         )
     a("")
     lines += comparison_lines(old, points, record_id)
@@ -1064,6 +1141,7 @@ def _run_jobs(old: Predecessor, requests: list[Request], prov: evidence.Provenan
                 capacity_wait_s=capacity_wait_s, label=f"handoff end-of-SAMPLE replay ({req.name})",
                 report_path=corners_dir / "reports" / f"{req.name}.json",
             )
+            check_artifacts(report, stage / "out", req.name)
             archived[req.name] = klt_sim.copy_corner_artifacts(
                 report, {"log": corners_dir / "logs", "deck": corners_dir / "decks"},
                 unit_name=_unit_namer(req),

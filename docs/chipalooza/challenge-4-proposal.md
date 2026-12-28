@@ -5687,7 +5687,10 @@ tracker already owns.
    at `a237c79b` -- rebuilds its ten decks (three input points at three
    previous-code states at tt/27C/1.8V, plus the `--full` `ss` point) on
    that snapshot, each run as its own single-unit `klt sim` batch job under
-   the predecessor's own `sim/spiceinit` settings. All ten settled volts
+   the predecessor's own `sim/spiceinit` settings. The workers report the
+   five requested setting lines and every log names KLU, but all ten reports
+   carry `batch_ngspice_init_unverified`: that ngspice applied each setting,
+   `set ng_nomodcheck` included, is not verified. All ten settled volts
    and all twenty errors equal the August table at its printed digits
    (`0.7300 mV` largest tt error, PASS under the predecessor's own
    half-LSB rule; `5.3300 mV` at the directional `ss` point), and the

@@ -153,7 +153,7 @@ def _fake_report(req: er.Request, *, scratch: Path | None = None, pdk: str | Non
     artifacts = {}
     if scratch is not None:
         (scratch / slug).mkdir(parents=True, exist_ok=True)
-        (scratch / slug / "ngspice.log").write_text(f"** ngspice-47\n{slug}\n")
+        (scratch / slug / "ngspice.log").write_text(f"** ngspice-47\nUsing KLU as Direct Linear Solver\n{slug}\n")
         (scratch / slug / "corner.cir").write_text(f"* klt sim -- generated corner deck\n{slug}\n")
         artifacts = {"log": str(scratch / slug / "ngspice.log"), "deck": str(scratch / slug / "corner.cir")}
     corner = {
@@ -419,8 +419,8 @@ class TestDecodeAndShortfalls(unittest.TestCase):
 
     def test_a_missing_read_is_a_shortfall(self):
         problems = self._shortfalls(readings={"top_p_end": None, "top_n_end": 0.199857})
-        self.assertEqual(len(problems), 1)
-        self.assertIn("err_p_mv produced no read", problems[0])
+        self.assertTrue(any("err_p_mv produced no read" in p for p in problems))
+        self.assertTrue(any("corner status 'inconclusive'" in p for p in problems))
         point = er.decode_point(self.req, {"top_p_end": None, "top_n_end": 0.2})
         self.assertFalse(point["complete"])
         self.assertIsNone(point["err_p_mv"])
@@ -636,8 +636,9 @@ class TestReplayWriter(unittest.TestCase):
         self.assertIn(f"- Archived writer: `sim/sampling-cdac-handoff/run_handoff.py` at `{er.ARCHIVED_GENERATOR_COMMIT}`", record)
         self.assertIn("| common_mode | prev_code_zero | tt | 0.9 | 0.9 | 0.899968 | 0.899968 | -0.0320 | -0.0320 |", record)
         self.assertIn("| worst_case_pp | prev_code_one | ss | 1.6 | 0.2 | 1.594670 | 0.199857 | -5.3300 | -0.1430 |", record)
-        self.assertIn("**tt/27C: PASS.** TOP_P/TOP_N settle to within 0.7300 mV", record)
-        self.assertIn("-- none at common mode, and one printed step (0.0100 mV) at each large-signal point", record)
+        self.assertIn("'previous code' state, is 0.7300 mV, under the draft half-LSB (1.7578 mV", record)
+        self.assertIn("`common_mode` 0.0000 mV, `worst_case_pp` 0.0100 mV, `worst_case_np` 0.0100 mV. The largest of these, "
+                      "0.0100 mV, is under that draft half-LSB", record)
         self.assertIn("**Non-tt corner(s) (directional check only, NOT a pass/fail gate): 5.3300 mV.** This EXCEEDS", record)
         self.assertIn("**Uncontrolled difference.**", record)
         self.assertIn("the worker's report shows its `.spiceinit` (`source: request`) as those 5 lines.", record)
@@ -729,6 +730,111 @@ class TestReplayWriter(unittest.TestCase):
         record, rc = self._run(backend="local")
         self.assertEqual((record, rc), ("", 1))
         self.assertIn("A superseding replay requires the batch backend.", self.state["stderr"])
+
+    def test_an_errored_or_inconclusive_solve_publishes_nothing(self):
+        def report_error(report):
+            report["status"] = "error"
+
+        def corner_inconclusive(report):
+            report["corners"][0]["status"] = "inconclusive"
+
+        def measurement_error(report):
+            report["corners"][0]["measurements"][0]["status"] = "error"
+
+        def diagnostic_error(report):
+            report["corners"][0]["diagnostics"] = [{"code": "solver", "severity": "error"}]
+
+        for index, tamper in enumerate((report_error, corner_inconclusive, measurement_error, diagnostic_error)):
+            with self.subTest(tamper.__name__):
+                self._tmp = tempfile.mkdtemp()
+                record, rc = self._run(after_fresh=lambda req, report: tamper(report) if req.name == KEYS[0] else None)
+                self.assertEqual((record, rc), ("", 1))
+                self.assertIsNone(self.state["latest"])
+                self.assertIn(f"{KEYS[0]}: ", self.state["stderr"])
+
+    def test_a_completed_solve_over_the_limit_is_recorded_as_fail(self):
+        def readings(unit):
+            values = _old_values(unit)
+            if unit.key == "worst_case_pp_prev_code_zero_tt":
+                values["top_p_end"] = 1.5
+            return values
+
+        def after_fresh(req, report):
+            if req.name == "worst_case_pp_prev_code_zero_tt":
+                report["status"] = report["corners"][0]["status"] = "fail"
+
+        record, _rc = self._run(readings_for=readings, after_fresh=after_fresh)
+        self.assertIn("**tt/27C: FAIL.**", record)
+        self.assertIn("`worst_case_pp` 99.2800 mV", record)
+        self.assertIn("The largest of these, 99.2800 mV, is NOT under that draft half-LSB", record)
+        self.assertNotIn("at most 0.0100 mV", record)
+
+    def test_the_verdict_is_graded_from_the_unrounded_error(self):
+        def readings(unit):
+            values = _old_values(unit)
+            if unit.key == "worst_case_pp_prev_code_zero_tt":
+                values["top_p_end"] = 1.6 - 1.75776e-3
+            return values
+
+        record, rc = self._run(readings_for=readings)
+        self.assertEqual(rc, 0)
+        self.assertIn("**tt/27C: PASS.**", record)
+        self.assertIn("| PASS/FAIL | PASS | PASS | 0 |", record)
+
+    def test_the_delta_summary_covers_the_directional_point(self):
+        def readings(unit):
+            values = _old_values(unit)
+            if unit.key == "worst_case_pp_prev_code_one_ss":
+                values["top_p_end"] += 1e-3
+            return values
+
+        record, rc = self._run(readings_for=readings)
+        self.assertEqual(rc, 0)
+        self.assertIn("largest |delta| 1.0000 mV at `worst_case_pp_prev_code_one_ss`", record)
+
+    def test_the_record_does_not_claim_the_settings_were_applied(self):
+        def after_fresh(req, report):
+            report["diagnostics"] = [{"code": "batch_ngspice_init_unverified", "severity": "warning"}]
+
+        record, rc = self._run(after_fresh=after_fresh)
+        self.assertEqual(rc, 0)
+        self.assertIn("10/10 reports carry `batch_ngspice_init_unverified`", record)
+        self.assertIn("`set ng_nomodcheck` included, is unverified", record)
+        self.assertNotIn("`reset`", record)
+
+    def test_an_incomplete_or_foreign_archive_publishes_nothing(self):
+        outside = Path(tempfile.mkdtemp()) / "ngspice.log"
+        outside.write_text("Using KLU as Direct Linear Solver\n")
+        cases = {
+            "names no log": lambda a: a.pop("log"),
+            "names no deck": lambda a: a.pop("deck"),
+            "the log is outside": lambda a: a.update(log=str(outside)),
+            "the deck is missing": lambda a: a.update(deck=a["deck"] + ".gone"),
+        }
+        for message, tamper in cases.items():
+            with self.subTest(message):
+                self._tmp = tempfile.mkdtemp()
+                record, rc = self._run(after_fresh=lambda req, report: (
+                    tamper(report["corners"][0]["artifacts"]) if req.name == KEYS[0] else None))
+                self.assertEqual((record, rc), ("", 1))
+                self.assertIsNone(self.state["latest"])
+                self.assertIn(message, self.state["stderr"])
+
+    def test_a_failed_latest_replacement_rolls_the_record_back(self):
+        replace = Path.replace
+
+        def failing(path, target):
+            if Path(target).name == "LATEST":
+                raise OSError("injected")
+            return replace(path, target)
+
+        with mock.patch.object(Path, "replace", failing):
+            record, rc = self._run()
+        self.assertEqual((record, rc), ("", 1))
+        self.assertIsNone(self.state["snapshot"])
+        self.assertEqual(self.state["records"], [f"{OLD_RECORD}.md"])
+        record, rc = self._run(record_id=SUCCESSOR)
+        self.assertEqual(rc, 0, self.state["stderr"])
 
     def test_the_cli_requires_supersedes_and_one_replay_mode(self):
         import subprocess
