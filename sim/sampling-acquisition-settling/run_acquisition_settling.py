@@ -151,6 +151,10 @@ Usage (from the repo root, after ``source sim/env.sh``)::
     # Full ratified PVT grid (9 OAT points, same axes sim/comparator-decision/
     # sweeps) instead of the single tt/27C/1.8V corner above:
     python3 sim/sampling-acquisition-settling/run_acquisition_settling.py --corners --record
+    # Replay a --corners record's own nine committed decks as one `klt sim`
+    # corner request on the batch fleet under the current PDK pin and mint
+    # its superseding record (issue #811; see acquisition_replay.py):
+    python3 sim/sampling-acquisition-settling/run_acquisition_settling.py --replay --supersedes <record-id>
 """
 
 from __future__ import annotations
@@ -166,7 +170,7 @@ EXPERIMENT_DIR = Path(__file__).resolve().parent
 
 sys.path.insert(0, str(SIM_DIR))
 from harness import corners as corners_mod  # noqa: E402
-from harness import evidence, measure, pdk, toolchain  # noqa: E402
+from harness import evidence, klt_sim, measure, pdk, toolchain  # noqa: E402
 from harness.acquisition import (  # noqa: E402
     BUDGET_PROBE_AT_NS,
     CONFIRM_AT_NS,
@@ -264,9 +268,16 @@ TRIG_TARG_NAMES = [f"t_settle_{side}_{int(f * 100)}" for side in SIDES for f in 
 MEASURE_NAMES = [f"{stat}_{side}" for side in SIDES for stat in ("budget", "confirm")]
 
 
-def build_transient(corner: str = CORNER, temp_c: float = TEMP_C, vdd: float = VDD) -> str:
+def build_transient(
+    corner: str = CORNER, temp_c: float = TEMP_C, vdd: float = VDD,
+    info: pdk.PdkInfo | None = None,
+) -> str:
+    """The deck one corner point runs. `info` names the model-library
+    install the `.lib` card points at; the default is the resolved PDK, and
+    the #811 replay passes the predecessor's own historical path so that
+    the generator is checked against its committed decks."""
     frag = DUT_FRAGMENT.read_text()
-    info = pdk.resolve()
+    info = info or pdk.resolve()
 
     lines = [
         f"* sampling-frontend acquisition-window settling (issue #121) -- "
@@ -305,17 +316,10 @@ def _run(netlist: str, scratch: Path, tag: str) -> dict[str, float]:
     return m
 
 
-def run_all(
-    scratch: Path,
-    corner: str = CORNER,
-    temp_c: float = TEMP_C,
-    vdd: float = VDD,
-    quiet: bool = False,
-    tag: str = "acquisition_settling",
-) -> tuple[list[dict], list[dict], str]:
-    netlist = build_transient(corner=corner, temp_c=temp_c, vdd=vdd)
-    m = _run(netlist, scratch, tag)
-
+def reading_rows(m: dict[str, float]) -> tuple[list[dict], list[dict]]:
+    """One deck's eight readings as `(crossing_rows, budget_rows)`: the four
+    TRIG/TARG delays in ns and the two sides' budget/confirm residuals in mV.
+    A reading the deck did not produce is None, never a number."""
     crossing_rows = []
     budget_rows = []
     for side, (node, v_initial, v_final) in SIDES.items():
@@ -336,17 +340,63 @@ def run_all(
                 "side": side, "node": node, "fraction": frac,
                 "v_initial": v_initial, "v_final": v_final, "delay_ns": delay_ns,
             })
-        if not quiet:
-            t90 = m.get(f"t_settle_{side}_90")
+    return crossing_rows, budget_rows
+
+
+def run_all(
+    scratch: Path,
+    corner: str = CORNER,
+    temp_c: float = TEMP_C,
+    vdd: float = VDD,
+    quiet: bool = False,
+    tag: str = "acquisition_settling",
+) -> tuple[list[dict], list[dict], str]:
+    netlist = build_transient(corner=corner, temp_c=temp_c, vdd=vdd)
+    m = _run(netlist, scratch, tag)
+
+    crossing_rows, budget_rows = reading_rows(m)
+    if not quiet:
+        for r in budget_rows:
+            t90 = m.get(f"t_settle_{r['side']}_90")
             t90_str = f"{t90 * 1e9:.5f} ns" if t90 is not None else "N/A (no crossing found)"
-            budget_str = f"{budget_err_mv:+.5f} mV" if budget_err_mv is not None else "N/A"
-            confirm_str = f"{confirm_err_mv:+.5f} mV" if confirm_err_mv is not None else "N/A"
+            budget_str = f"{r['budget_err_mv']:+.5f} mV" if r["budget_err_mv"] is not None else "N/A"
+            confirm_str = f"{r['confirm_err_mv']:+.5f} mV" if r["confirm_err_mv"] is not None else "N/A"
             print(
-                f"{node}: {v_initial}V -> {v_final}V  t_settle_90%={t90_str}  "
+                f"{r['node']}: {r['v_initial']}V -> {r['v_final']}V  t_settle_90%={t90_str}  "
                 f"residual@{T_PHASE_WORST_NS:.3f}ns-budget={budget_str}  "
                 f"residual@confirm={confirm_str}"
             )
     return crossing_rows, budget_rows, netlist
+
+
+def corner_point(
+    process_corner: str, temp_c: float, supply_v: float, cid: str,
+    crossing_rows: list[dict], budget_rows: list[dict], netlist: str = "",
+) -> dict:
+    """One corner's `run_corners()` point from its reading rows: whether all
+    eight readings exist, and the worst node -- whichever of `TOP_P`/`TOP_N`
+    has the larger-magnitude residual at the budget read -- with its
+    residuals. The #811 replay builds its points from a `klt sim` report's
+    readings through this same function."""
+    complete = all(r["delay_ns"] is not None for r in crossing_rows) and all(
+        r["budget_err_mv"] is not None and r["confirm_err_mv"] is not None
+        for r in budget_rows
+    )
+    worst = None
+    if complete:
+        worst = max(budget_rows, key=lambda r: abs(r["budget_err_mv"]))
+    return {
+        "corner": process_corner, "temp_c": temp_c, "supply_v": supply_v,
+        "corner_id": cid, "complete": complete,
+        "crossing_rows": crossing_rows, "budget_rows": budget_rows,
+        "worst_node": worst["node"] if worst else None,
+        "worst_budget_err_mv": worst["budget_err_mv"] if worst else None,
+        "worst_confirm_err_mv": (
+            next(r["confirm_err_mv"] for r in budget_rows if r["node"] == worst["node"])
+            if worst else None
+        ),
+        "netlist": netlist,
+    }
 
 
 def run_corners(scratch: Path, quiet: bool = False) -> list[dict]:
@@ -371,29 +421,14 @@ def run_corners(scratch: Path, quiet: bool = False) -> list[dict]:
             scratch, corner=process_corner, temp_c=temp_c, vdd=supply_v,
             quiet=quiet, tag=f"acquisition_settling_{cid}",
         )
-        complete = all(r["delay_ns"] is not None for r in crossing_rows) and all(
-            r["budget_err_mv"] is not None and r["confirm_err_mv"] is not None
-            for r in budget_rows
-        )
-        worst = None
-        if complete:
-            worst = max(budget_rows, key=lambda r: abs(r["budget_err_mv"]))
-        points.append({
-            "corner": process_corner, "temp_c": temp_c, "supply_v": supply_v,
-            "corner_id": cid, "complete": complete,
-            "crossing_rows": crossing_rows, "budget_rows": budget_rows,
-            "worst_node": worst["node"] if worst else None,
-            "worst_budget_err_mv": worst["budget_err_mv"] if worst else None,
-            "worst_confirm_err_mv": (
-                next(r["confirm_err_mv"] for r in budget_rows if r["node"] == worst["node"])
-                if worst else None
-            ),
-            "netlist": netlist,
-        })
-        if not quiet and worst is not None:
+        points.append(corner_point(
+            process_corner, temp_c, supply_v, cid, crossing_rows, budget_rows, netlist,
+        ))
+        worst = points[-1]
+        if not quiet and worst["worst_node"] is not None:
             print(
-                f"  worst node {worst['node']}: "
-                f"residual@budget={worst['budget_err_mv']:+.4f} mV"
+                f"  worst node {worst['worst_node']}: "
+                f"residual@budget={worst['worst_budget_err_mv']:+.4f} mV"
             )
     return points
 
@@ -898,6 +933,32 @@ def main() -> int:
         help="run the full ratified PVT grid (9 OAT points) instead of the "
         "single tt/27C/1.8V corner",
     )
+    parser.add_argument(
+        "--replay", action="store_true",
+        help="replay a --corners record's own nine committed decks as one "
+        "`klt sim` corner request on the batch fleet and write its "
+        "superseding record under the current PDK pin (issue #811); "
+        "requires --supersedes <record-id>",
+    )
+    parser.add_argument(
+        "--capacity-wait-s", type=float, default=klt_sim.DEFAULT_CAPACITY_WAIT_S,
+        help="--replay only: seconds --wait-for-capacity waits out a "
+        "batch_no_capacity refusal (default and minimum: the harness's 600)",
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true",
+        help="--replay only: write the deck body and request to --workdir "
+        "and stop (no simulation)",
+    )
+    parser.add_argument(
+        "--backend", default=None,
+        help="--replay only: the klt sim backend override (default: klt's "
+        "own / KLT_SIM_BACKEND; a superseding grid requires batch)",
+    )
+    parser.add_argument(
+        "--workdir", type=Path, default=None,
+        help="staging dir for --replay --dry-run (default: a fresh tmpdir)",
+    )
     evidence.add_supersedes_argument(
         parser,
         extra_help=(
@@ -911,6 +972,19 @@ def main() -> int:
     )
     parser.add_argument("--quiet", action="store_true")
     args = parser.parse_args()
+
+    if args.replay:
+        if not args.supersedes:
+            parser.error("--replay replays a --corners record: pass --supersedes <record-id>")
+        if args.corners or args.record:
+            parser.error("--replay is its own campaign; pass it without --corners or --record")
+        import acquisition_replay
+
+        return acquisition_replay.run_replay(
+            args.supersedes, backend=args.backend, quiet=args.quiet,
+            capacity_wait_s=args.capacity_wait_s, dry_run=args.dry_run,
+            workdir=args.workdir,
+        )
 
     gate = toolchain.preflight()
     if gate is not None:

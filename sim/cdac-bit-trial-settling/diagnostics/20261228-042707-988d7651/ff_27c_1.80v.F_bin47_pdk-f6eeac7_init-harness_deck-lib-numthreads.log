@@ -1,0 +1,32 @@
+
+Note: Compatibility modes selected: hs a
+
+
+Circuit: * issue #121 cdac bit-trial settling -- corner=ff temp=27.0c vdd=1.8 test_bit=8 direction=rise
+
+option SCALE: Scale is set to 1e-06 for instance and model parameters
+option SCALE: Scale is set to 1e-06 for instance and model parameters
+option SCALE: Scale is set to 1e-06 for instance and model parameters
+option SCALE: Scale is set to 1e-06 for instance and model parameters
+Doing analysis at TEMP = 27.000000 and TNOM = 27.000000
+
+Using KLU as Direct Linear Solver
+ Reference value :  0.00000e+00
+ Reference value :  3.73250e-09
+ Reference value :  9.00750e-09
+ Reference value :  1.34175e-08
+ Reference value :  1.52775e-08
+ Reference value :  1.53325e-08
+ Reference value :  1.54125e-08
+ Reference value :  1.67075e-08
+ Reference value :  1.88475e-08
+ Reference value :  2.30975e-08
+ Reference value :  2.56375e-08
+ Reference value :  2.97825e-08
+ Reference value :  3.61925e-08
+No. of Data Rows : 8014
+t_settle_50         =  2.78073e-09 targ=  3.78073e-09 trig=  1.00000e-09
+t_settle_90         =  6.47285e-09 targ=  7.47285e-09 trig=  1.00000e-09
+t_settle_99         =  1.05121e-08 targ=  1.15121e-08 trig=  1.00000e-09
+vtop_confirm        =  1.79992e+00
+Note: Simulation executed from .control section 

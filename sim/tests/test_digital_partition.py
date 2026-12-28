@@ -7,11 +7,13 @@ committed repo artifacts."""
 
 from __future__ import annotations
 
+import builtins
 import contextlib
 import hashlib
 import io
 import json
 import math
+import os
 import sys
 import tempfile
 import unittest
@@ -736,6 +738,20 @@ class TestArea(unittest.TestCase):
             self.assertTrue(a["sources"][macro]["def_sha256"].startswith("sha256:"))
         self.assertEqual(set(a["sources"]["composition"]["origins_um"]), {"sar_sequencer", "top_glue"})
 
+    def test_read_once_decodes_as_read_text_and_digests_the_raw_bytes(self):
+        """`read_once` hands back the text `Path.read_text()` would (locale
+        decoding, universal newlines) beside the digest of the raw bytes --
+        CRLF and lone CR included -- the digest `sha256_prefixed` streams from
+        the same, unchanged file."""
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "x.def"
+            p.write_bytes(b"VERSION 5.8 ;\r\nDESIGN blk ;\rDIEAREA ( 0 0 )\n")
+            text, sha = da.read_once(p)
+            self.assertEqual(text, p.read_text())
+            self.assertEqual(text, "VERSION 5.8 ;\nDESIGN blk ;\nDIEAREA ( 0 0 )\n")
+            self.assertEqual(sha, "sha256:" + hashlib.sha256(p.read_bytes()).hexdigest())
+            self.assertEqual(sha, da.sha256_prefixed(p))
+
 
 LAYOUT_BLOCKS = {"sar_sequencer": ("layout/sar-sequencer", "sar_sequencer.def"),
           "top_glue": ("layout/top-glue", "top_glue.def")}
@@ -758,14 +774,20 @@ def routed_artifacts(rdir: Path, macro: str, tag: str, *, stem=None, die_um=(10.
     (rdir / f"{stem}.gds").write_text(f"GDS {macro} {tag}\n")
 
 
+def compose_request_text(glue_x=100.0) -> str:
+    """The composed top's `compose.request.json` text, placing `sar_sequencer`
+    at the origin and `top_glue` `glue_x` um to its right."""
+    return json.dumps({"placement": {"origins_um": {
+        "sar_sequencer": {"x": 0.0, "y": 0.0}, "top_glue": {"x": glue_x, "y": 0.0}}}})
+
+
 def compose_record(repo: Path, record: str, *, glue_x=100.0, point=True) -> None:
-    """The composed top's `compose.request.json` in `reports/<record>/`,
-    placing `sar_sequencer` at the origin and `top_glue` `glue_x` um to its
-    right; `reports/LATEST` names the record unless `point` is false."""
+    """The composed top's `compose.request.json` (`compose_request_text`) in
+    `reports/<record>/`; `reports/LATEST` names the record unless `point` is
+    false."""
     top = repo / COMPOSED_TOP / "reports" / record
     top.mkdir(parents=True)
-    (top / "compose.request.json").write_text(json.dumps({"placement": {"origins_um": {
-        "sar_sequencer": {"x": 0.0, "y": 0.0}, "top_glue": {"x": glue_x, "y": 0.0}}}}))
+    (top / "compose.request.json").write_text(compose_request_text(glue_x))
     if point:
         (repo / COMPOSED_TOP / "reports/LATEST").write_text(f"{record}\n")
 
@@ -780,6 +802,36 @@ def layout_record(repo: Path, record: str, *, die_um=(10.0, 20.0), glue_x=100.0,
         if point:
             (repo / d / "reports/LATEST").write_text(f"{record}\n")
     compose_record(repo, record, glue_x=glue_x, point=point)
+
+
+@contextlib.contextmanager
+def replaced_after_first_open(replacements: dict[Path, bytes]):
+    """Yield a per-path count of read-mode opens while `open` -- both the
+    builtin `sha256_bytes_file` uses and `io.open`, which `Path.read_bytes` /
+    `read_text` go through -- is patched so that the FIRST read-mode open of
+    each `replacements` path hands back the file as it is and, before that
+    open returns, atomically replaces it on disk (`os.replace`: the open
+    handle keeps the original inode and reads the original bytes in full;
+    every later open sees the replacement). A reader that opens one of these
+    files twice reads two different files; one that reads it once counts 1."""
+    real_open = builtins.open
+    opens: dict[Path, int] = {}
+    targets = {Path(p) for p in replacements}
+
+    def spy(file, mode="r", *args, **kwargs):
+        fh = real_open(file, mode, *args, **kwargs)
+        if "r" in mode and isinstance(file, (str, os.PathLike)):
+            p = Path(file)
+            if p in targets:
+                opens[p] = opens.get(p, 0) + 1
+                if opens[p] == 1:
+                    tmp = p.with_name(p.name + ".replacement")
+                    tmp.write_bytes(replacements[p])
+                    os.replace(tmp, p)
+        return fh
+
+    with mock.patch("builtins.open", spy), mock.patch("io.open", spy):
+        yield opens
 
 
 class TestLayoutPointers(unittest.TestCase):
@@ -858,6 +910,51 @@ class TestLayoutPointers(unittest.TestCase):
         self.assertNotEqual(s2["sar_sequencer"]["def_sha256"], s["sar_sequencer"]["def_sha256"])
         self.assertEqual(s2["top_glue"], s["top_glue"])
         self.assertEqual(s2["composition"], s["composition"])
+
+    def test_each_parsed_input_is_read_once(self):
+        """The writer parses each routed DEF, the compose request and the
+        optional LEF from ONE read and takes that input's digest from the
+        same bytes: with every one of them replaced on disk right after its
+        first open, each recorded digest and each derived number describes the
+        FIRST bytes -- never one file's geometry under another's digest
+        (#1363). The sequencer DEF and the LEF are CRLF on disk: parsed as
+        `read_text()` parses them (newlines translated), digested as the raw
+        bytes."""
+        layout_record(self.repo, "R1")
+
+        def in_record(block_dir, name):
+            return self.repo / block_dir / "reports/R1" / name
+
+        seq = in_record(*LAYOUT_BLOCKS["sar_sequencer"])
+        glue = in_record(*LAYOUT_BLOCKS["top_glue"])
+        creq = in_record(COMPOSED_TOP, "compose.request.json")
+        lef = self.repo / "cells.lef"
+        seq.write_bytes(seq.read_bytes().replace(b"\n", b"\r\n"))
+        lef.write_bytes(LEF_FIXTURE.replace("\n", "\r\n").encode())
+        parsed = (seq, glue, creq, lef)
+        first = {p: p.read_bytes() for p in parsed}
+        later = {seq: routed_def("sar_sequencer", "replaced", die_um=(12.0, 20.0)).encode(),
+                 glue: routed_def("top_glue", "replaced", die_um=(10.0, 30.0)).encode(),
+                 creq: compose_request_text(glue_x=110.0).encode(),
+                 lef: LEF_FIXTURE.replace("0.46 BY", "9.99 BY").encode()}
+        with replaced_after_first_open(later) as opens:
+            a = da.derive(self.repo, lef_path=lef)
+        self.assertEqual({p: p.read_bytes() for p in parsed}, later)
+        self.assertEqual(opens, {p: 1 for p in parsed})
+        srcs = a["sources"]
+        for entry, key, p in ((srcs["sar_sequencer"], "def_sha256", seq),
+                              (srcs["top_glue"], "def_sha256", glue),
+                              (srcs["composition"], "compose_request_sha256", creq),
+                              (a, "lef_sha256", lef)):
+            self.assertEqual(entry[key], "sha256:" + hashlib.sha256(first[p]).hexdigest())
+        self.assertNotEqual(srcs["sar_sequencer"]["def_sha256"],
+                            "sha256:" + hashlib.sha256(first[seq].replace(b"\r\n", b"\n")).hexdigest())
+        self.assertEqual(a["macros"]["sar_sequencer"]["die_um"], [10.0, 20.0])
+        self.assertEqual(a["macros"]["top_glue"]["die_um"], [10.0, 20.0])
+        self.assertEqual(srcs["composition"]["origins_um"]["top_glue"], {"x": 100.0, "y": 0.0})
+        self.assertEqual((a["macro_area_um2"], a["composed_footprint_um2"]), (400.0, 2200.0))
+        # both macros place the three LEF_FIXTURE cells: (0.46 + 1.38 + 11.96) x 2.72 each
+        self.assertEqual(a["placed_cell_area_um2"], round(2 * 13.8 * 2.72, 4))
 
     def test_a_missing_source_is_named_not_skipped(self):
         """A pointer or a routed artifact that is not there stops the writer

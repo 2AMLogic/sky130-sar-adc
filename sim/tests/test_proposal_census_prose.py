@@ -1288,6 +1288,11 @@ class TestReproSummaryProse(unittest.TestCase):
         misses2 = check_section4_repro_prose(doc2, _sample_repro_state())
         self.assertTrue(any("accepted records" in m for m in misses2), misses2)
 
+    def test_stale_check15_proposed_count_fails_with_correct_total(self) -> None:
+        doc = _valid_repro_proposal().replace("**27** `proposed`", "**26** `proposed`")
+        misses = check_section4_repro_prose(doc, _sample_repro_state())
+        self.assertTrue(any("26 proposed" in miss for miss in misses), misses)
+
 
 class TestProvenanceProse(unittest.TestCase):
     def test_valid_section8_prose_passes(self) -> None:

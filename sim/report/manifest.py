@@ -142,7 +142,9 @@ ROWS: tuple[Row, ...] = (
             "input terms have now been probed separately, and this row "
             "reports all four honestly rather than adding them up. (a) The "
             "CDAC array's own switch-R_on/top-plate settling is now "
-            "PVT-complete: binding (slowest) corner `tt_27c_1.62v`, bit 8 "
+            "PVT-complete, re-qualified under the current `open_pdks` pin by "
+            "issue #811's batch replay of the same 54 decks: binding (slowest) "
+            "corner `tt_27c_1.62v`, bit 8 "
             "(rise) at 13.2466 ns, 6.3x inside the DR-006-derived "
             "83.333 ns worst-case phase budget; fastest corner "
             "`tt_27c_1.98v` at 10.3138 ns (8.1x); worst-to-best spread "
@@ -150,6 +152,10 @@ ROWS: tuple[Row, ...] = (
             "reads 11.3994 ns -- the pre-DR-019 single-corner record's own "
             "11.3861 ns plus the +0.117% the resize predicts (tau_i is "
             "linear in C_u, and that record measured the 1.8988 um plate). "
+            "Eight of the nine corners read the predecessor's settling time "
+            "at its five decimals; `ff_27c_1.80v` moved 10.51210 -> "
+            "10.54450 ns (+0.03240 ns, +0.31%), which is neither the binding "
+            "nor the fastest corner and is tracked in issue #1361. "
             "All 9/9 corners clear the budget. A secondary, non-gating "
             "finding: the smallest-swing diagnostic row (bit 0, ~0.2% of "
             "VDD swing) failed to produce a 99%-settling crossing at 5/9 "
@@ -411,13 +417,13 @@ ROWS: tuple[Row, ...] = (
         ),
         sim_citations=(
             "sim/cdac-bit-trial-settling/records/20260905-220919-bbf06dd.md",
-            "sim/cdac-bit-trial-settling/records/20261001-140017-7487784.md",
+            "sim/cdac-bit-trial-settling/records/20261228-034633-3bb89eb7.md",
             "sim/comparator-decision/records/20260906-074451-7724af3.md",
             "sim/sequencer-logic-delay/records/20260906-192230-1b5c996.md",
             "sim/sequencer-logic-delay/records/20261227-160801-b37a77b5.md",
             "sim/sampling-acquisition-settling/records/20260906-202424-cb7e7aa.md",
-            "sim/sampling-acquisition-settling/records/20260908-051436-6ccd72d.md",
-            "sim/sampling-cdac-handoff/records/20261001-135431-7487784.md",
+            "sim/sampling-acquisition-settling/records/20261228-075355-1e55e9e9.md",
+            "sim/sampling-cdac-handoff/records/20261228-090332-48830138.md",
             "sim/full-conversion-transient/records/20260910-190240-2d1d196.md",
             "sim/full-conversion-transient/records/20261011-112119-188e94c.md",
         ),
@@ -624,9 +630,13 @@ ROWS: tuple[Row, ...] = (
     # is band-limited at the 1 GHz edge, not converged (DR-029 standing caveat:
     # a single-pole extrapolation, an estimate, gives ~1.02..1.44 mV rms, above
     # the 1.0148 mV rms baseline at 9/9 corners). Per #505's standing
-    # policy for unratified DRs (and because T1 item `8.analog` hash-pins
-    # `docs/characterization-report.md`), this row stays confirmed unchanged on
-    # `20260906-065109-eedd532.md` until `DR-029` is ratified.
+    # policy for unratified DRs, this row stays confirmed unchanged in its
+    # definition and verdict until `DR-029` is ratified; its citation is the
+    # issue #811 replay of `20260906-065109-eedd532.md` under the current PDK
+    # pin (one `klt sim` batch job, worker digest recorded), which reproduces
+    # every one of the predecessor's readings at their printed digits and
+    # keeps the `sqrt(2) x inoise_total` definition (T1 item `8.analog`
+    # hash-pins `docs/characterization-report.md`).
     Row(
         id="comparator-noise",
         spec_row="Comparator input-referred noise",
@@ -647,7 +657,7 @@ ROWS: tuple[Row, ...] = (
             "threshold (<=0.5859 mV rms) at the binding corner."
         ),
         notes="",
-        sim_citations=("sim/comparator-decision/records/20260906-065109-eedd532.md",),
+        sim_citations=("sim/comparator-decision/records/20261228-055105-91919ee9.md",),
     ),
     Row(
         id="kickback",
@@ -895,7 +905,7 @@ ROWS: tuple[Row, ...] = (
         sim_citations=(
             "sim/harness-corner-smoke/records/20260814-020959-98d9186.md",
             "sim/cdac-array-transfer/records/20261001-120402-d24f700.md",
-            "sim/comparator-decision/records/20260906-065109-eedd532.md",
+            "sim/comparator-decision/records/20261228-055105-91919ee9.md",
             "sim/sar-sequencer-behavioral/records/20261226-100508-a6cd11f5.md",
         ),
     ),

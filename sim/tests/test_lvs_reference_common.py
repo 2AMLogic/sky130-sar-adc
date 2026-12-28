@@ -145,19 +145,32 @@ class ExtractCdl(unittest.TestCase):
 
 
 class EmitReference(FileCase):
-    def run_emit(self, top_ports, netlist=VERILOG):
+    def run_emit(
+        self, top_ports, netlist=VERILOG, *, census=None, resolver=None, parser=None
+    ):
         pdk = self.tmp / "pdk"
         cdl = pdk / "libs.ref" / "sky130_fd_sc_hd" / "cdl" / "sky130_fd_sc_hd.cdl"
-        cdl.parent.mkdir(parents=True)
+        cdl.parent.mkdir(parents=True, exist_ok=True)
         cdl.write_text(CDL, encoding="utf-8")
         net = self.write("n.v", netlist)
         out = str(self.tmp / "out" / "ref.spice")
         orig = lrc._resolve_pdk_root
-        lrc._resolve_pdk_root = lambda: str(pdk)
+        lrc._resolve_pdk_root = resolver or (lambda: str(pdk))
         self.addCleanup(setattr, lrc, "_resolve_pdk_root", orig)
+        if parser is not None:
+            orig_parse = lrc.parse_verilog_netlist
+            lrc.parse_verilog_netlist = parser
+            self.addCleanup(setattr, lrc, "parse_verilog_netlist", orig_parse)
         with contextlib.redirect_stdout(io.StringIO()):
             rc = lrc.emit_std_cell_lvs_reference(
-                net, out, CELLS, top_ports, ["* hdr"], "run-flow.sh"
+                net,
+                out,
+                CELLS,
+                top_ports,
+                ["* hdr"],
+                "run-flow.sh",
+                expected_census=census,
+                census_source="the fixture schematic",
             )
         return rc, out
 
@@ -185,6 +198,65 @@ class EmitReference(FileCase):
             )
         self.assertEqual(rc, 1)
         self.assertIn("rf.sh", err.getvalue())
+
+    #: VERILOG's own census: one inv_1 (u1) and one buf_4 (u2).
+    CENSUS = {"sky130_fd_sc_hd__inv_1": 1, "sky130_fd_sc_hd__buf_4": 1}
+
+    def test_matching_census_leaves_the_reference_unchanged(self):
+        ports = ["Y", "A", "VPWR", "VGND"]
+        rc, out = self.run_emit(ports, census=self.CENSUS)
+        self.assertEqual(rc, 0)
+        checked = Path(out).read_bytes()
+        rc, out = self.run_emit(ports)
+        self.assertEqual(rc, 0)
+        self.assertEqual(Path(out).read_bytes(), checked)
+
+    def test_mismatched_census_refuses_before_the_pdk_is_consulted(self):
+        def consulted():
+            raise AssertionError("PDK resolved before the census was checked")
+
+        net = str(self.tmp / "n.v")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            rc, out = self.run_emit(
+                ["Y"],
+                census={"sky130_fd_sc_hd__inv_1": 2, "sky130_fd_sc_hd__buf_4": 1},
+                resolver=consulted,
+            )
+        self.assertEqual(rc, 1)
+        self.assertEqual(
+            err.getvalue(),
+            "generate-lvs-reference.py: instance census does not match the fixture "
+            "schematic\n"
+            "  expected: {'sky130_fd_sc_hd__inv_1': 2, 'sky130_fd_sc_hd__buf_4': 1}\n"
+            "  found:    {'sky130_fd_sc_hd__inv_1': 1, 'sky130_fd_sc_hd__buf_4': 1}\n"
+            f"  netlist:  {net}\n",
+        )
+        self.assertFalse(Path(out).exists())
+
+    def test_netlist_is_parsed_once(self):
+        calls = []
+        real_parse = lrc.parse_verilog_netlist
+
+        def counting_parse(path, cell_types):
+            calls.append(path)
+            return real_parse(path, cell_types)
+
+        rc, _ = self.run_emit(["Y"], census=self.CENSUS, parser=counting_parse)
+        self.assertEqual(rc, 0)
+        self.assertEqual(calls, [str(self.tmp / "n.v")])
+
+    def test_no_module_is_reported_before_the_pdk_is_consulted(self):
+        def consulted():
+            raise AssertionError("PDK resolved before the netlist was parsed")
+
+        with contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit) as cm:
+                self.run_emit(["Y"], netlist="// nothing\n", resolver=consulted)
+        self.assertEqual(
+            str(cm.exception),
+            f"generate-lvs-reference.py: no 'module' found in {self.tmp / 'n.v'}",
+        )
 
 
 if __name__ == "__main__":

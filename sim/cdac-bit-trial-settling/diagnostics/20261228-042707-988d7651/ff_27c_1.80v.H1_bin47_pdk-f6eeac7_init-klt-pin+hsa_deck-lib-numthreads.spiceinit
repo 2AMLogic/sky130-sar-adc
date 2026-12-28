@@ -1,0 +1,2 @@
+set num_threads=1
+set ngbehavior=hsa     ; HSPICE-ish compatibility, required to read PDK libs

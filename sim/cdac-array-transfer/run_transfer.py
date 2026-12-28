@@ -23,6 +23,8 @@ of the harness everywhere that isn't analysis-type-specific.
 Usage:
     python3 sim/cdac-array-transfer/run_transfer.py --record
     python3 sim/cdac-array-transfer/run_transfer.py --check-env
+
+For a batch replay of an archived PVT campaign, use replay_transfer.py.
 """
 
 from __future__ import annotations
@@ -95,6 +97,30 @@ def measure_names() -> list[str]:
     return names
 
 
+def transfer_point(process_corner, temp_c, supply_v, log_text):
+    names = measure_names()
+    parsed = measure.parse(log_text, names)
+    missing = measure.missing(parsed, names)
+    per_code = {}
+    for code in CODES:
+        vp = parsed.get(f"vtop_p_{code}")
+        vn = parsed.get(f"vtop_n_{code}")
+        vdiff = (vp - vn) if (vp is not None and vn is not None) else None
+        ideal = ideal_vdiff(code, supply_v)
+        err_mv = (vdiff - ideal) * 1000.0 if vdiff is not None else None
+        step_mv = 2 * supply_v / 512 * 1000.0
+        err_pct_step = (err_mv / step_mv * 100.0) if err_mv is not None else None
+        per_code[code] = dict(
+            vtop_p=vp, vtop_n=vn, vdiff=vdiff, ideal=ideal,
+            err_mv=err_mv, err_pct_step=err_pct_step,
+        )
+    return dict(
+        process_corner=process_corner, temp_c=temp_c, supply_v=supply_v,
+        corner_id=corners_mod.corner_id(process_corner, temp_c, supply_v),
+        per_code=per_code, missing=missing, log_text=log_text,
+    )
+
+
 def run(process_corners=None, temps_c=None, quiet: bool = False):
     info = pdk.resolve()
     if not info.found:
@@ -114,7 +140,6 @@ def run(process_corners=None, temps_c=None, quiet: bool = False):
     record_id = evidence.new_record_id()
     corners_out_dir = EXPERIMENT_DIR / "corners" / record_id
 
-    names = measure_names()
     points = []
     import tempfile
 
@@ -124,25 +149,9 @@ def run(process_corners=None, temps_c=None, quiet: bool = False):
             cid = corners_mod.corner_id(process_corner, temp_c, supply_v)
             netlist = build_netlist(info, process_corner, temp_c, supply_v)
             log_text = toolchain.run_ngspice(netlist, scratch_dir, cid)
-            parsed = measure.parse(log_text, names)
-            missing = measure.missing(parsed, names)
-            per_code = {}
-            for code in CODES:
-                vp = parsed.get(f"vtop_p_{code}")
-                vn = parsed.get(f"vtop_n_{code}")
-                vdiff = (vp - vn) if (vp is not None and vn is not None) else None
-                ideal = ideal_vdiff(code, supply_v)
-                err_mv = (vdiff - ideal) * 1000.0 if vdiff is not None else None
-                step_mv = 2 * supply_v / 512 * 1000.0
-                err_pct_step = (err_mv / step_mv * 100.0) if err_mv is not None else None
-                per_code[code] = dict(
-                    vtop_p=vp, vtop_n=vn, vdiff=vdiff, ideal=ideal,
-                    err_mv=err_mv, err_pct_step=err_pct_step,
-                )
-            points.append(dict(
-                process_corner=process_corner, temp_c=temp_c, supply_v=supply_v,
-                corner_id=cid, per_code=per_code, missing=missing, log_text=log_text,
-            ))
+            point = transfer_point(process_corner, temp_c, supply_v, log_text)
+            points.append(point)
+            per_code = point["per_code"]
             if not quiet:
                 summary = ", ".join(
                     f"{c}:{per_code[c]['err_mv']:.3f}mV" if per_code[c]['err_mv'] is not None else f"{c}:MISSING"
@@ -158,9 +167,11 @@ def write_evidence(record_id, corners_out_dir, points, info, note: str = "", sup
     for p in points:
         (corners_out_dir / f"{p['corner_id']}.log").write_text(p["log_text"])
 
-    record_path = evidence.write_netlist_snapshot(EXPERIMENT_DIR, record_id, FRAGMENT)
-    netlist_sha = evidence.sha256_file(FRAGMENT)
+    lines, ok = spot_check_lines(record_id, points, FRAGMENT, note)
+    return finish_local_record(record_id, lines, ok, info, "sim/cdac-array-transfer/run_transfer.py", supersedes)
 
+
+def spot_check_lines(record_id, points, fragment, note):
     baseline = next(p for p in points if p["process_corner"] == "tt" and p["temp_c"] == 27
                      and abs(p["supply_v"] - NOMINAL_SUPPLY_V) < 1e-9)
     max_err_mv = max(
@@ -185,11 +196,10 @@ def write_evidence(record_id, corners_out_dir, points, info, note: str = "", sup
         "- **Claim**: None (ratified) -- functional/linearity spot-check of the "
         "CDAC array's own DAC transfer characteristic (design/cdac/cdac_array.sch), "
         "in isolation from the sampling front end, comparator, and SAR logic, per "
-        "issue #53's acceptance criteria. Informs, but does not substantiate, "
-        "spec/target-spec.md's DNL/INL row (pending #1/#27 ratification and the "
-        "formal Monte-Carlo campaign, #29)."
+        "issue #53's acceptance criteria. The array transfer error is informational. "
+        "Issue #29 covers the separate DNL/INL Monte Carlo campaign."
     )
-    a("- **Netlist provenance**: schematic (`sim/cdac-array-transfer/testbench/tb_cdac_array_transfer.spice`,"
+    a(f"- **Netlist provenance**: schematic (`{fragment.relative_to(REPO_ROOT)}`,"
       " hand-authored to match `design/cdac/cdac_array.sch`'s unit-cell pattern and sizing --"
       " see that file's own header for why it is not xschem-netlisted directly)")
     process_corners_run = sorted({p["process_corner"] for p in points})
@@ -205,16 +215,13 @@ def write_evidence(record_id, corners_out_dir, points, info, note: str = "", sup
         "9-bit sub-array's 512 codes (0, 128, 256, 384, 511: both endpoints, the "
         "quartiles, and 256 = the sub-array's own MSB/major-carry position). This "
         "is a coarse functional spot-check of the transfer function's linearity "
-        "and monotonicity across the code range, NOT the formal statistical "
-        "DNL/INL characterization (that needs the full code ramp or code-density "
-        "method plus mismatch Monte Carlo -- future work, #29)."
+        "and monotonicity across the code range."
     )
     if note:
         a(f"- **Note**: {note}")
-    a(f"- **Overall**: {'PASS' if overall_ok else 'FAIL'} (no ngspice measurement failures;"
-      f" max |error| = {max_err_mv:.4f} mV = {max_err_pct_step:.2f}% of one array code-step"
-      f" [{2*NOMINAL_SUPPLY_V/512*1000:.4f} mV @ nominal] across all corners and codes run --"
-      f" informational, no ratified pass/fail threshold exists yet, per CLAUDE.md)")
+    a(f"- **Overall**: {'PASS' if overall_ok else 'FAIL'} for measurement completeness. "
+      f"Across all codes and corners, max |error| = {max_err_mv:.4f} mV. The largest error "
+      f"relative to its corner's array code step is {max_err_pct_step:.2f}% (informational).")
     a("")
     a("## Per-corner, per-code results (actual vs. ideal charge-redistribution value)")
     a("")
@@ -238,16 +245,7 @@ def write_evidence(record_id, corners_out_dir, points, info, note: str = "", sup
     a(f"- code order {[c for c, _ in bvals]} -> vdiff {[round(v, 6) for _, v in bvals]}")
     a(f"- strictly increasing (monotonic): {'YES' if monotonic else 'NO'}")
     a("")
-    lines.extend(evidence.environment_block(
-        pdk_line=f"{info.variant} @ {pdk.resolved_commit(info)}",
-        ngspice_line=toolchain._ngspice_version() or "unknown",
-        netlist_sha256=netlist_sha,
-    ))
-    a("")
-    lines.extend(evidence.footer_lines("sim/cdac-array-transfer/run_transfer.py", supersedes))
-
-    record_path.write_text("\n".join(lines))
-    return record_path, overall_ok
+    return lines, overall_ok
 
 
 # ---------------------------------------------------------------------------
@@ -274,7 +272,7 @@ RATIFIED_TERMINATION_WEIGHT = 1
 RATIFIED_ARRAY_SIZE_PER_SIDE = sum(RATIFIED_BINARY_WEIGHTS) + RATIFIED_TERMINATION_WEIGHT  # 512
 
 
-def check_structural_sizing() -> tuple[bool, list[str]]:
+def check_structural_sizing(fragment=None) -> tuple[bool, list[str]]:
     """Check each bit and termination in every code/side copy of the DUT."""
     expected = {}
     for code in CODES:
@@ -289,7 +287,7 @@ def check_structural_sizing() -> tuple[bool, list[str]]:
     problems = []
     seen = set()
     # SPICE names are case-insensitive and a '+' continues the previous card.
-    text = re.sub(r"(?m)[;$].*$|^\s*\*[^\n]*", "", FRAGMENT.read_text().lower())
+    text = re.sub(r"(?m)[;$].*$|^\s*\*[^\n]*", "", (fragment if fragment is not None else FRAGMENT).read_text().lower())
     for card in re.sub(r"\n[ \t]*\+", " ", text).splitlines():
         fields = re.sub(r"\s*=\s*", "=", card).split()
         if not fields or not fields[0].startswith("x"):
@@ -327,6 +325,12 @@ def check_structural_sizing() -> tuple[bool, list[str]]:
 def write_ratified_evidence(
     record_id, corners_out_dir, points, info, note: str = "", supersedes: str = ""
 ):
+    lines, ok = ratified_lines(record_id, points, FRAGMENT, note)
+    return finish_local_record(record_id, lines, ok, info,
+                               "sim/cdac-array-transfer/run_transfer.py --ratified-record", supersedes)
+
+
+def ratified_lines(record_id, points, fragment, note):
     """Grades the 9-point OAT sweep against spec/target-spec.md's ratified
     LSB (`2*V_REF/2^N = 3.5156 mV`) and CDAC unit-cap/array-size
     (`C_u ~= 8.66 fF`, `512` positions/side) rows: (1) a corner-invariant
@@ -338,7 +342,7 @@ def write_ratified_evidence(
     (DR-003 defers the formal DNL/INL accuracy budget to #29's Monte Carlo
     campaign), so pass/fail here is monotonicity + polarity, not an
     error-bound claim; the measured error is still reported, informationally."""
-    struct_ok, struct_problems = check_structural_sizing()
+    struct_ok, struct_problems = check_structural_sizing(fragment)
 
     # Per-corner monotonicity + polarity + margin-to-violation.
     corner_checks = []
@@ -366,9 +370,6 @@ def write_ratified_evidence(
         if p["per_code"][c]["err_mv"] is not None
     )
     overall_ok = struct_ok and functional_ok
-
-    record_path = evidence.write_netlist_snapshot(EXPERIMENT_DIR, record_id, FRAGMENT)
-    netlist_sha = evidence.sha256_file(FRAGMENT)
 
     process_corners_run = sorted({p["process_corner"] for p in points})
     temps_run = sorted({p["temp_c"] for p in points})
@@ -402,7 +403,7 @@ def write_ratified_evidence(
         "ratification and stands unchanged; see sim/README.md's "
         "'Correction-supersession vs distinct-claim')."
     )
-    a("- **Netlist provenance**: schematic (`sim/cdac-array-transfer/testbench/tb_cdac_array_transfer.spice`,"
+    a(f"- **Netlist provenance**: schematic (`{fragment.relative_to(REPO_ROOT)}`,"
       " hand-authored to match `design/cdac/cdac_array.sch`'s unit-cell pattern and sizing --"
       " see that file's own header for why it is not xschem-netlisted directly)")
     a(
@@ -457,18 +458,18 @@ def write_ratified_evidence(
             "relaxed to make a result pass, per CLAUDE.md."
         )
         a("")
+    return lines, overall_ok
+
+
+def finish_local_record(record_id, lines, overall_ok, info, writer, supersedes):
+    record_path = evidence.write_netlist_snapshot(EXPERIMENT_DIR, record_id, FRAGMENT)
     lines.extend(evidence.environment_block(
         pdk_line=f"{info.variant} @ {pdk.resolved_commit(info)}",
         ngspice_line=toolchain._ngspice_version() or "unknown",
-        netlist_sha256=netlist_sha,
+        netlist_sha256=evidence.sha256_file(FRAGMENT),
     ))
-    a("")
-    lines.extend(
-        evidence.footer_lines(
-            "sim/cdac-array-transfer/run_transfer.py --ratified-record", supersedes
-        )
-    )
-
+    lines.append("")
+    lines.extend(evidence.footer_lines(writer, supersedes))
     record_path.write_text("\n".join(lines))
     return record_path, overall_ok
 

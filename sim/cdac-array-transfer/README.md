@@ -220,3 +220,41 @@ the 0.5 ns pilot and 0.05 ns graded batch differ from the baseline by up to
 30 µV and 120 µV respectively. Both exceed the 20 µV limit. The comparisons
 leave the cause of the graded discrepancy, including a timestep contribution,
 unresolved.
+
+## Replay the two archived PVT grids (#811)
+
+Each command uses the named record's frozen DUT, the nine PVT points in its
+corner logs, and its five-code transient. The August record uses 1.8988 µm
+plates and reports transfer error informationally. The October record uses
+1.9000 µm plates and grades sizing, monotonicity and polarity.
+
+Run from the repository root on a host configured for batch submission, with
+the pinned sky130A PDK available to the client. Both request expansions were
+verified with klt `0.10.15.dev183+ge5995b9c21b3`. Use one scratch directory
+per target. The default capacity wait is 1,800 seconds.
+
+```sh
+work=$(mktemp -d)
+python3 sim/cdac-array-transfer/replay_transfer.py \
+  --supersedes 20260821-062504-433a294 --work-dir "$work/august"
+python3 sim/cdac-array-transfer/replay_transfer.py \
+  --supersedes 20261001-120402-d24f700 --work-dir "$work/october"
+```
+
+Add `--prepare-only` to inspect the request and DUT before submission.
+`klt sim "$work/august/request.json" --backend batch --dry-run --format json`
+shows the nine expanded units. The working directory retains the batch report
+and raw artifacts so a retry can reuse a completed job.
+
+A successor requires a complete batch report under open_pdks
+`f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`, one executing worker digest,
+and agreement between the worker decks, logs and all 90 reported voltages.
+The writer checks the supersession chain again at publication. Under
+`corners/<new-id>/` it archives the request, submitted circuit, worker report,
+generated decks, raw logs and `compare.json`.
+
+The exit status also covers the pilot comparison. A complete run outside
+the 20 µV pilot tolerance writes its measured record and exits 1. File and
+link the discrepancy using the corner and measurement names in `compare.json`.
+When a cited record is superseded, update its report, plot, signoff and
+proposal references in the same evidence PR.

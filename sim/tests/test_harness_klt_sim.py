@@ -1919,6 +1919,15 @@ class TestCopyCornerLogs(unittest.TestCase):
             self.assertEqual(names, ["tt_27C.ngspice.log"])
             self.assertEqual((dest / "tt_27C.ngspice.log").read_bytes(), b"archived earlier\n")
 
+    def test_repeated_slug_keeps_the_first_log_and_lists_both_rows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            logs = [self._unit_log(root, unit, unit.encode()) for unit in ("first", "second")]
+            report = self._report(*[{"slug": "tt", "artifacts": {"log": str(log)}} for log in logs])
+            names = klt_sim.copy_corner_logs(report, root)
+            self.assertEqual(names, ["tt.ngspice.log", "tt.ngspice.log"])
+            self.assertEqual((root / names[0]).read_bytes(), b"first")
+
     def test_a_report_with_no_corners_list_copies_nothing(self):
         with tempfile.TemporaryDirectory() as tmp:
             dest = Path(tmp)
@@ -1926,6 +1935,64 @@ class TestCopyCornerLogs(unittest.TestCase):
                 with self.subTest(report=report):
                     self.assertEqual(klt_sim.copy_corner_logs(report, dest), [])
             self.assertEqual(list(dest.iterdir()), [])
+
+
+class TestCopyCornerArtifacts(unittest.TestCase):
+    def test_archives_by_kind_with_sorted_names_and_keeps_existing_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            logs, decks = root / "logs", root / "decks"
+            corners = []
+            for unit in ("tt", "ff"):
+                scratch = root / "worker" / unit
+                scratch.mkdir(parents=True)
+                log, deck = scratch / "ngspice.log", scratch / "corner.cir"
+                log.write_bytes(b"worker log\r\n")
+                deck.write_bytes(b"worker deck\x00\xff")
+                corners.append({"process": unit, "slug": "worker-" + unit,
+                                "artifacts": {"log": str(log), "deck": str(deck)}})
+            # Missing sources are skipped independently for each kind.
+            (root / "worker" / "ff" / "ngspice.log").unlink()
+            decks.mkdir()
+            (decks / "tt.corner.cir").write_bytes(b"first deck")
+
+            inventory = klt_sim.copy_corner_artifacts(
+                {"corners": corners}, {"log": logs, "deck": decks},
+                unit_name=lambda corner: corner["process"],
+            )
+            self.assertEqual(inventory, {"log": ["tt.ngspice.log"],
+                                        "deck": ["ff.corner.cir", "tt.corner.cir"]})
+            self.assertEqual((logs / "tt.ngspice.log").read_bytes(), b"worker log\r\n")
+            self.assertEqual((decks / "ff.corner.cir").read_bytes(), b"worker deck\x00\xff")
+            self.assertEqual((decks / "tt.corner.cir").read_bytes(), b"first deck")
+            self.assertFalse((logs / "ff.ngspice.log").exists())
+
+    def test_duplicate_unit_name_rejects_the_report_before_copying(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "corner.cir"
+            source.write_bytes(b"deck")
+            corners = [{"slug": slug, "process": "tt", "artifacts": {"deck": str(source)}}
+                       for slug in ("first", "second")]
+            with self.assertRaisesRegex(ValueError, "two report corners name unit 'tt'"):
+                klt_sim.copy_corner_artifacts(
+                    {"corners": corners}, {"deck": root / "decks"},
+                    unit_name=lambda corner: corner["process"],
+                )
+            self.assertFalse((root / "decks" / "tt.corner.cir").exists())
+
+    def test_deck_only_falls_back_to_its_source_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "unit-7" / "corner.cir"
+            source.parent.mkdir()
+            source.write_bytes(b"deck")
+            inventory = klt_sim.copy_corner_artifacts(
+                {"corners": [{"artifacts": {"deck": str(source)}}]},
+                {"log": root / "logs", "deck": root / "decks"}, unit_name=lambda _: None,
+            )
+            self.assertEqual(inventory, {"log": [], "deck": ["unit-7.corner.cir"]})
+            self.assertEqual((root / "decks" / "unit-7.corner.cir").read_bytes(), b"deck")
 
 
 class TestNoCampaignModuleKeepsItsOwnCornerLogCopier(unittest.TestCase):
