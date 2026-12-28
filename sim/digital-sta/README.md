@@ -65,3 +65,7 @@ on the routed GDS, then `klt sta` with `spef` + `sdf: true` at the four corners.
 the DEF-linked design and the delays did not change. The SDFs are consumed by
 `../digital-functional/bin/run-sdf-record.py`. Needs `PDK_ROOT` at the open_pdks
 revision the layout was minted under (`f6eeac7`); see the record for limits.
+Each `requests/<macro>.12mhz.json` and `corner-set.json` is read once, before the
+first `klt` call, and the bytes parsed are the bytes hashed into `inputs.sha256`
+(issue #1355); `../tests/test_run_sdf.py` replays the entry point PDK-free against
+the committed run.
