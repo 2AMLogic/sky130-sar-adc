@@ -544,14 +544,14 @@ ROWS: tuple[Row, ...] = (
         ),
         verdict=(
             "GAP (#1021). The five CDAC levels supply no adjacent converter "
-            "threshold measurements. Proposed DR-026 asks whether to grade "
+            "threshold measurements. Proposed DR-034 asks whether to grade "
             "the ideal scale by derivation or require physical code-width evidence."
         ),
         notes=(
             "Ideal nominal scale of 3.5156 mV differential, used as the reporting unit for the INL/DNL "
             "row above and the ENOB row's quantization-noise term. "
             "sim/spec-coverage.json indexes this row as claim_class "
-            "`ratified-gap` naming DR-026."
+            "`ratified-gap` naming DR-034."
         ),
         sim_citations=(
             "sim/cdac-array-transfer/records/20261204-045217-87d8e418.md",
@@ -574,7 +574,7 @@ ROWS: tuple[Row, ...] = (
             "attribute the spread. The ratified `C_u ~= 8.66 fF` (about 4.43 pF "
             "per side) quotes the legacy drawn-area estimate. The charge-transfer "
             "figure is informational and carries no pass condition (GAP, decision owned by "
-            "spec/decision-records/DR-026-cdac-row-tolerance-decisions.md, "
+            "spec/decision-records/DR-034-cdac-row-tolerance-decisions.md, "
             "proposed). layout: drawn/extracted physical geometry, DRC + "
             "LVS against design/cdac/cdac_array.sch, plus `klt precheck` on "
             "BOTH the 1 nm database grid and sky130's 5 nm manufacturing "
@@ -585,7 +585,7 @@ ROWS: tuple[Row, ...] = (
         verdict=(
             "PASS (one structural census of all 100 capacitor instances) "
             "+ GAP (electrical observable: no ratified tolerance, "
-            "DR-026 proposed; `cu_elec` reported informationally) + PASS "
+            "DR-034 proposed; `cu_elec` reported informationally) + PASS "
             "(layout: DRC clean, LVS match, unit-cap count 1024 = 512/side "
             "x 2, common-centroid checks all pass, precheck passes on both "
             "the 1 nm database grid and sky130's 5 nm manufacturing grid). "
@@ -607,7 +607,7 @@ ROWS: tuple[Row, ...] = (
             "post-resize re-run, whose 1.9000 um plate is exactly the "
             "schematic value and passes the 5 nm grid check. sim/spec-"
             "coverage.json indexes this row as claim_class `ratified-gap` "
-            "naming DR-026 until the tolerance decision lands."
+            "naming DR-034 until the tolerance decision lands."
         ),
         sim_citations=(
             "sim/cdac-array-transfer/records/20261204-045217-87d8e418.md",

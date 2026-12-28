@@ -19,7 +19,7 @@ inventing a tolerance (CLAUDE.md: agents do not choose spec tolerances):
                LSB. The five complementary subarray codes sample CDAC levels
                at intervals of 256, 256, 256 and 254 ADC LSBs. Their level
                and interval errors are informational. The monotonicity checks
-               carry no spec_row tag. DR-026 proposes how to grade the ADC row.
+               carry no spec_row tag. DR-034 proposes how to grade the ADC row.
   Sampling cap NOT graded in-envelope. The exact structural values (plate
                side 1.9000 um, 512 positions/side) are re-checked by this
                runner via run_transfer.check_structural_sizing(); the
@@ -32,7 +32,7 @@ inventing a tolerance (CLAUDE.md: agents do not choose spec tolerances):
                leakage can contribute to the integral. Attributing the
                spread requires a control or separate current measurements.
                The ratified "C_u ~= 8.66 fF" quotes the legacy drawn-area
-               estimate. The electrical grade remains open in DR-026.
+               estimate. The electrical grade remains open in DR-034.
 
 Usage:
     python3 sim/cdac-array-transfer/run_klt_graded.py --record
@@ -230,7 +230,7 @@ def run(backend: str | None, request: Path, record_id: str, stderr_path: Path):
 
 
 def load_archived_report(raw_run_id: str, request_sha256: str) -> tuple[dict, str]:
-    """Load the raw measurements and verify which request produced them."""
+    """Load the raw measurements and verify the request used for replay."""
     if not re.fullmatch(r"[0-9]{8}-[0-9]{6}-[0-9a-f]{7,40}", raw_run_id):
         raise ValueError("expected a timestamped batch record ID")
     archive = EXPERIMENT_DIR / "klt-sim" / raw_run_id
@@ -406,7 +406,7 @@ def write_record(
         "The ideal ADC LSB is derived from the applied reference span. "
         "The isolated CDAC bench measures five levels and no converter thresholds. "
         "Differential LSB and electrical sampling capacitance remain coverage "
-        "gaps pending proposed DR-026."
+        "gaps pending proposed DR-034."
     )
     a(
         "- **Netlist provenance**: same DUT as the pilot request -- "

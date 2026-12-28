@@ -22,7 +22,7 @@ described in prose:
                 RATIFYING a row mechanically forces a bench to exist for it.
                 A RATIFIED row whose named quantity no committed record
                 grades is "ratified-gap": benches and records still
-                exist, but the note must name the decision record or issue
+                exist, and `gap_owner` names the decision record or issue
                 that owns closing the gap, so the row can never silently
                 read as a full PASS (issue #1021).
 
@@ -81,7 +81,7 @@ TOOLCHAIN_REL = "sim/toolchain.json"
 
 TARGET_TABLE_HEADING = "## Target table"
 
-# claim_class -> (needs at least one bench?, must the row be DRAFT?)
+# claim_class -> needs at least one bench?
 CLAIM_CLASSES = {
     "ratified-measured": True,
     "draft-informational": True,
@@ -96,7 +96,7 @@ CLASSES_CITING_SPEC = {"ratified-measured", "draft-informational"}
 # A declared gap must name the decision vehicle that owns closing it: a
 # decision record (DR-NNN) or a tracking issue (#N). An open-ended gap with
 # no named owner is how a row silently stops being worked on.
-RE_GAP_DECISION_REF = re.compile(r"(DR-\d{3}|#\d+)")
+RE_GAP_OWNER = re.compile(r"DR-[0-9]{3}|#[1-9][0-9]*")
 
 RE_PDK_LINE = re.compile(r"^- PDK:\s*(\S+)\s*@\s*([0-9a-fA-F]{7,40})\s*$", re.M)
 # `ngspice --version` reports "ngspice-<major>", which sim/harness/toolchain.py
@@ -349,13 +349,13 @@ class CoverageCheck:
                     "full claim lacks graded evidence -- a DRAFT row "
                     "is 'draft-informational' or 'unbenched', not a gap",
                 )
-            if not RE_GAP_DECISION_REF.search(str(row.get("note", ""))):
+            owner = row.get("gap_owner")
+            if not isinstance(owner, str) or not RE_GAP_OWNER.fullmatch(owner):
                 self.fail(
                     "gap-row-missing-decision-ref",
                     param,
-                    "claim_class 'ratified-gap' requires a note naming the owner of the gap (a "
-                    "DR-NNN decision record or a #N tracking issue) -- a gap "
-                    "with no named owner never closes",
+                    "claim_class 'ratified-gap' requires 'gap_owner' to be a "
+                    "DR-NNN decision record or a #N tracking issue",
                 )
 
         benches = row.get("benches", [])
@@ -889,6 +889,8 @@ def render_markdown(index: dict) -> str:
         out.append("")
         out.append(f"- **Status**: {row.get('status', '')}")
         out.append(f"- **Claim class**: `{row.get('claim_class', '')}`")
+        if row.get("gap_owner"):
+            out.append(f"- Gap owner: {row['gap_owner']}")
         if row.get("note"):
             out.append(f"- **Note**: {row['note']}")
         if row.get("reason"):

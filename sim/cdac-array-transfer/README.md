@@ -45,7 +45,7 @@ python3 sim/cdac-array-transfer/run_transfer.py --ratified-record
 ```
 
 Three of the rows it is indexed for (`V_REF`, `LSB (differential)` and
-`Sampling cap (CDAC unit × array)`) are declared gaps (issue #1021, DR-026):
+`Sampling cap (CDAC unit × array)`) are declared gaps (issue #1021, DR-034):
 the record it writes scopes its `Overall` to the structural census and the
 monotonicity / polarity checks and states those gaps. The census reads the
 bench fragment; `sim/tests/test_cdac_fragment_design_parity.py` compares that
@@ -160,14 +160,16 @@ possible). Raw report: `klt-sim/20261106-180843-15ea2ea/`.
 `testbench/klt/request-graded.json` (driven by `run_klt_graded.py`) is the
 graded sibling of the pilot request above: same DUT (`tb_body.spice` ->
 `tb_cdac_array_transfer.spice`), same 9-point ratified OAT corner grid, same
-ten raw top-plate FINDs, plus the ratified-row observables. What is graded
-and what is deliberately not:
+ten raw top-plate FINDs, plus the stimulus and transfer observables. For
+the indexed offline replay, this is the interpretation request (SHA-256
+`c1fff1ed…`). The archived batch submitted request SHA-256 `1e882a41…`.
+Its archived per-corner decks match the interpretation request.
 
 | Row | Observable in the envelope | Pass condition | Status |
 |---|---|---|---|
 | `V_REF` | `vref_ratio = (VREFP − VREFN) / VDD` and `v_vrefn` read ideal voltage sources. The DUT cannot change either result. | Stimulus checks only. The untagged limits are 1 ± 1e-5 on the ratio and ±1e-5 V on VREFN. At six significant digits the step above unity is 1e-5. | **Gap** (#1021). All nine corners read 1 and 0 V. Coverage requires evidence of the reference delivered under load. |
-| LSB (differential) | The reference span and 10-bit resolution give the nominal ADC LSB. The bench drives complementary subarray codes. Each increment changes the ideal differential level by two ADC LSBs. | The four untagged `mono_step_*` limits accept nonnegative voltage steps. The writer separately requires strict increase across spans of 256, 256, 256 and 254 ideal ADC LSBs. The bench measures no adjacent converter thresholds. | **Gap** (#1021). Proposed DR-026 considers a derived grade or converter threshold measurements with an independently budgeted limit. |
-| Sampling cap | Structural census (`run_transfer.check_structural_sizing()`, exact values) + untagged `q_vrefp` reference-charge integral -> per-corner `cu_elec` in the record | Structural: plate side exactly `1.9000 um`, per-side weights `1,2,4,...,256` + termination = `512`/side (ratified, DR-003/DR-019; corner-invariant). Electrical `cu_elec` (8.59-9.54 fF over the 9 corners; a 500 ns charge-transfer figure, not a unit capacitance -- the deck's MiM unit is 8.4050 fF at every corner, vs the ratified "≈ 8.66 fF" drawn-area estimate): **no ratified tolerance** -> informational only, no tag, no limits | **Structural graded; electrical gap** -- same DR-026 decision; row stays `ratified-gap` |
+| LSB (differential) | The reference span and 10-bit resolution give the nominal ADC LSB. The bench drives complementary subarray codes. Each increment changes the ideal differential level by two ADC LSBs. | The four untagged `mono_step_*` limits accept nonnegative voltage steps. The writer separately requires strict increase across spans of 256, 256, 256 and 254 ideal ADC LSBs. The bench measures no adjacent converter thresholds. | **Gap** (#1021). Proposed DR-034 considers a derived grade or converter threshold measurements with an independently budgeted limit. |
+| Sampling cap | Structural census (`run_transfer.check_structural_sizing()`, exact values) + untagged `q_vrefp` reference-charge integral -> per-corner `cu_elec` in the record | Structural: plate side exactly `1.9000 um`, per-side weights `1,2,4,...,256` + termination = `512`/side (ratified, DR-003/DR-019; corner-invariant). Electrical `cu_elec` (8.59-9.54 fF over the 9 corners; a 500 ns charge-transfer figure, not a unit capacitance -- the deck's MiM unit is 8.4050 fF at every corner, vs the ratified "≈ 8.66 fF" drawn-area estimate): **no ratified tolerance** -> informational only, no tag, no limits | **Structural graded; electrical gap** -- same DR-034 decision; row stays `ratified-gap` |
 
 The `q_vrefp` -> `cu_elec` derivation (full arithmetic in
 `run_klt_graded.py`'s `SWITCHED_UNITS_EQ`): for one array side with `sw`
@@ -177,7 +179,7 @@ The five-code set's equivalent is `S = 328699/512 = 641.990234375` unit
 positions. `q_vrefp` integrates all VREFP source current from 0 to 500 ns.
 The charge-transfer figure `cu_elec = |q_vrefp| / (vdd * S)` uses that
 integral. The graded request uses a 0.05 ns transient step. The 0.5 ns
-pilot measured top-plate voltages only. DR-026 discusses a timestep spot check
+pilot measured top-plate voltages only. DR-034 discusses a timestep spot check
 and the limits of attributing the spread.
 
 Reproduce the indexed results from the committed raw batch with Python alone.

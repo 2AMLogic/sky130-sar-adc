@@ -276,32 +276,42 @@ class TestFailureModes(unittest.TestCase):
     def test_ratified_gap_row_passes(self):
         row = self.repo.index["rows"][0]
         row["claim_class"] = "ratified-gap"
-        row["note"] = (
-            "no ratified tolerance for the measured deviation; decision "
-            "owned by spec/decision-records/DR-026-cdac-row-tolerance-"
-            "decisions.md (proposed), tracked in issue #1021"
-        )
-        self.assertNotIn("gap-row-not-ratified", self.repo.codes())
-        self.assertNotIn("gap-row-missing-decision-ref", self.repo.codes())
+        row["note"] = "No ratified tolerance for the measured deviation."
+        for owner in ("DR-034", "#1021"):
+            with self.subTest(owner=owner):
+                row["gap_owner"] = owner
+                self.assertEqual(self.repo.codes(), [])
+                self.assertIn(f"Gap owner: {owner}", render_markdown(self.repo.index))
 
     def test_gap_row_on_a_draft_row_fails(self):
         self.repo.write_spec([("Widget size", "DRAFT")])
         row = self.repo.index["rows"][0]
         row["status"] = "DRAFT"
         row["claim_class"] = "ratified-gap"
-        row["note"] = "decision owned by DR-026"
+        row["gap_owner"] = "DR-034"
         self.assertIn("gap-row-not-ratified", self.repo.codes())
 
-    def test_gap_row_without_a_decision_reference_fails(self):
+    def test_gap_row_without_owner_fails_even_with_ratification_citation(self):
         row = self.repo.index["rows"][0]
         row["claim_class"] = "ratified-gap"
-        row["note"] = "no ratified tolerance exists, someone should decide"
-        self.assertIn("gap-row-missing-decision-ref", self.repo.codes())
+        row["note"] = (
+            "RATIFIED (DR-003 via #27; plate resized by DR-019 via #496). "
+            "The electrical observable has no ratified tolerance."
+        )
+        self.assertEqual(self.repo.codes(), ["gap-row-missing-decision-ref"])
+
+    def test_gap_row_owner_must_be_a_single_reference(self):
+        row = self.repo.index["rows"][0]
+        row["claim_class"] = "ratified-gap"
+        for owner in ("", "RATIFIED (DR-003 via #27)", ["DR-034"], 1021, "#0"):
+            with self.subTest(owner=owner):
+                row["gap_owner"] = owner
+                self.assertEqual(self.repo.codes(), ["gap-row-missing-decision-ref"])
 
     def test_gap_row_without_a_bench_fails(self):
         row = self.repo.index["rows"][0]
         row["claim_class"] = "ratified-gap"
-        row["note"] = "decision owned by DR-026"
+        row["gap_owner"] = "DR-034"
         row["benches"] = []
         self.assertIn("row-has-no-bench", self.repo.codes())
 

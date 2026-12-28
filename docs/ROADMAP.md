@@ -48,8 +48,7 @@ not evidence: the verdict of record is `signoff/t1-report.json`, explained in
   ratings remain unspecified. PR #842 merged on December 11 with the
   `proposed` header still in the file. DR-022 and those DR-026 bounds are
   the exceptions among the proposed DR-004 through DR-030 records on `main`.
-  A second `proposed` record also numbered DR-026 covers the CDAC row
-  tolerance options.
+  The CDAC row tolerance options remain proposed. [DR-034](../spec/decision-records/DR-034-cdac-row-tolerance-decisions.md)
   [DR-026 ruling](https://github.com/2AMLogic/sky130-sar-adc/pull/842#issuecomment-7569175579)
 - **Conversion: overall FAIL.** The newest full-conversion **corner-campaign**
   record (`sim/full-conversion-transient/records/LATEST`, pointing at

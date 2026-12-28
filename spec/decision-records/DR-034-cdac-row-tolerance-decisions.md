@@ -1,11 +1,11 @@
-# DR-026: grading the differential LSB and CDAC sampling capacitance
+# DR-034: grading the differential LSB and CDAC sampling capacitance
 
 - **Status**: proposed
 - **Date**: 2026-11-22
 - **Decided by**: proposed via issue #1021; no option chosen yet; ratification pending a separate operator decision recorded in this file's `## Decision` section (merging the PR that proposes this record does not ratify it; DR-003 standing policy)
 - **Supersedes**: none
 - **Superseded by**: (none while this record stands)
-- **Related**: issue #1021; DR-003 (ratified the rows and their values); DR-019 (resized the unit-cap plate); `sim/cdac-array-transfer/records/20261204-045217-87d8e418.md` (offline correction citing the archived batch and its per-corner results); `sim/cdac-array-transfer/records/20261001-120402-d24f700.md` (the structural + functional baseline); `sim/spec-coverage.json` rows `LSB (differential)` and `Sampling cap (CDAC unit × array)` (declared gaps naming this record until it is ratified)
+- **Related**: issue #1021; DR-003 (ratified the rows and their values); DR-019 (resized the unit-cap plate); [DR-030](DR-030-cdac-mim-model-and-corners.md) (proposed MiM simulation, capacitor-corner and sizing bases); `sim/cdac-array-transfer/records/20261204-045217-87d8e418.md` (offline correction citing the archived batch and its per-corner results); `sim/cdac-array-transfer/records/20261001-120402-d24f700.md` (the structural + functional baseline); `sim/spec-coverage.json` rows `LSB (differential)` and `Sampling cap (CDAC unit × array)` (declared gaps naming this record until it is ratified)
 
 ## Context
 
@@ -60,6 +60,8 @@ Both remain declared gaps in `sim/spec-coverage.json` pending a decision.
   `libs.tech/ngspice/r+c/res_typical__cap_typical__lin.spice`.
   The charge-transfer figure is 2.23% above the continuous model value at
   `tt_-40c_1.80v` and 13.46% above it at `tt_125c_1.80v`.
+  [DR-030, context and Decisions 1–2](DR-030-cdac-mim-model-and-corners.md#context)
+  reconciles the three device capacitance figures.
 - DR-019 evaluates the DR-003 matching limit of `σ_u ≤ 1.4746%` using
   the legacy Pelgrom coefficient `A_C = 2.8 %·µm` and the drawn side.
   That calculation gives `σ_u = 2.8 / 1.9000 = 1.4737%`.
@@ -77,6 +79,9 @@ Both remain declared gaps in `sim/spec-coverage.json` pending a decision.
   enabled, `mult = 1` and nominal `wc = lc = 2.0500 µm`, this gives a
   modeled unit `σ_u = 0.2293%`. The nine deterministic corners set
   `MC_MM_SWITCH = 0` and supply no measured mismatch evidence.
+  [DR-030, context and Decision 3](DR-030-cdac-mim-model-and-corners.md#decision)
+  documents the three mismatch figures and proposes the legacy effective-side
+  basis for sizing.
 - Switch channel-charge injection, overlap current and leakage are possible
   contributors to the reference current. Attributing the spread requires a
   control or separate current measurements. In the EE review's TT/1.8 V
@@ -92,7 +97,7 @@ Both remain declared gaps in `sim/spec-coverage.json` pending a decision.
   (2.230 fF/µm² and +0.095 µm). The resulting effective widths of 1.9550
   and 2.1450 µm give 6.8032 fF (−19.1%) and 10.2603 fF (+22.1%) relative
   to nominal 8.4050 fF.
-  [DR-017, MiM model and corner coverage](DR-017-on-die-decoupling-budget.md)
+  [DR-030, Decision 2](DR-030-cdac-mim-model-and-corners.md#decision)
 
 ## Decision
 
@@ -125,20 +130,23 @@ from them.
 1. *Recommended:* **structural-only grade**: verify the ratified plate side
    of 1.9000 µm and the 512 positions per side. `run_transfer.check_structural_sizing()`
    checks the bench census and `sim/tests/test_cdac_fragment_design_parity.py`
-   checks it against the design. The charge-transfer figure `cu_elec` stays
-   informational. **This option retains a declared matching gap:** the row's
-   spec note reads "matching-limited", matching is statistical, and a
-   structural census cannot grade it. The row therefore stays `ratified-gap`
-   until #1330 settles the grading basis and matching evidence on that basis
-   is recorded. Matching compliance remains open. The DR-019 calculation
-   meets the DR-003 limit on drawn dimensions, and the legacy model exceeds
-   it on effective dimensions. Using a device model for matching compliance
-   requires a separate decision on the sizing and grading basis, owned by
-   #1330.
+   checks it against the design. The capacitor sections change the
+   electrical model. Geometry and array population are invariant across
+   those sections, so this structural grade requires no capacitor sweep.
+   The charge-transfer figure `cu_elec` stays informational. The row
+   stays `ratified-gap` for electrical capacitance and matching. For the
+   matching assessment, this proposal follows
+   [DR-030 Decision 3](DR-030-cdac-mim-model-and-corners.md#decision): the
+   legacy card uses its own `m3_dw` and r+c corners for sizing. The typical
+   `σ_u = 1.4933%` exceeds the DR-003 ceiling of `1.4746%`; the smaller
+   combined-card value describes simulation. #1330 tracks the separate
+   disposition of the matching floor.
 2. **Characterize the unit device electrically.** Probe a single sky130 MiM
    plate at a stated bias with a 1 MHz small-signal AC current. Derive
-   capacitance from the imaginary part of its admittance and sweep the
-   PDK's MiM corners. The GF180 sibling uses a 1 MHz AC probe and separate
+   capacitance from the imaginary part of its admittance. Use the pinned
+   combined card and request `tt`, `hl` and `lh` explicitly, per
+   [DR-030 Decisions 1–2](DR-030-cdac-mim-model-and-corners.md#decision).
+   The GF180 sibling uses a 1 MHz AC probe and separate
    cap and MiM corners. Any acceptance band for sky130 needs an independent
    design budget. The previous ±15% and room-temperature ±2% proposals
    were based on the switching transient and are withdrawn.
@@ -177,8 +185,8 @@ from 17.24 to 35.6528 fF. Its README reports the resize as built.
   [DR-025](DR-025-cdac-gain-error-closure-path.md) (`proposed`) holds the
   closure path.
 - A plate resize motivated by matching is a separate sizing question (#1016).
-  It would change a RATIFIED row and needs operator approval. #1330 owns the
-  basis on which DR-003's floor is graded.
+  It would change a RATIFIED row and needs operator approval. This proposal
+  follows DR-030's sizing basis. #1330 tracks the DR-003 floor disposition.
 
 ## Spec lines affected
 
@@ -197,9 +205,9 @@ notes. Issue #1021 owns the separate `V_REF` evidence gap.
   the gap until a budget and converter threshold evidence exist. Neither option
   gives the five-code request an LSB row tag.
 - Under sampling-cap option 1, cite structural and layout evidence for the
-  plate geometry and population only, and retain the declared matching gap:
-  ratifying the option does not release `sim/spec-coverage.json`'s
-  `ratified-gap` class for this row. The
+  plate geometry and population. Electrical capacitance and matching
+  remain declared gaps under `sim/spec-coverage.json`'s `ratified-gap`
+  class. The
   ratified drawn-area estimate sums to about 4.43 pF per side
   (512 × 8.66 fF); the pinned deck's device gives 4.3034 pF per side
   (512 × 8.4050 fF). Input-pin loading requires its own acquisition conditions
@@ -207,10 +215,12 @@ notes. Issue #1021 owns the separate `V_REF` evidence gap.
 
 ## Open items
 
-- **Matching basis for DR-003's floor (#1330).** `σ_u ≤ 1.4746%` is met on
-  drawn dimensions (1.4737%) and missed on the legacy model's effective
-  dimensions (1.4933%). #1330 owns which basis grades the floor. Ratifying an
-  option in this record does not settle it.
+- **Matching evidence and disposition of the DR-003 floor (#1330).**
+  This proposal follows [DR-030 Decision 3](DR-030-cdac-mim-model-and-corners.md#decision)
+  for sizing. The legacy card's typical effective-side value (1.4933%)
+  misses the `σ_u ≤ 1.4746%` ceiling that the drawn-side estimate
+  (1.4737%) narrowly meets. Independent evidence of physical plate
+  mismatch and the operator's disposition of the floor remain open.
 - **V_REF evidence (#1021).** The reference-drive bench swept 0–3200 Ω on
   both reference pins over nine corners. Captured codes moved relative to
   the same corner's 0 Ω control. That establishes sensitivity to source

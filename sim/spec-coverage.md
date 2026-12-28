@@ -282,6 +282,7 @@ followed by the per-bench command in the table below. Each of those commands is 
 
 - **Status**: RATIFIED
 - **Claim class**: `ratified-gap`
+- Gap owner: #1021
 - **Note**: DR-003 ratifies V_REF = V_DD (1.8 V nominal). Ideal sources set VREFP, VREFN and VDD in this bench. Reading them back verifies the applied stimulus at each corner. Issue #1021 tracks the missing evidence of the reference delivered to the DUT.
 
 **`sim/cdac-array-transfer`** — Ratified V_REF / LSB / CDAC sizing campaign across the full ratified corner set (issue #28).
@@ -295,6 +296,7 @@ followed by the per-bench command in the table below. Each of those commands is 
 **`sim/cdac-array-transfer`** — The replay checks the applied reference and five-code transfer at nine corners and runs one structural census of the unit capacitors. The ideal-source readbacks check stimulus setup. Level and interval errors and normalized 500 ns VREFP charge are informational (#1021).
 
 - Testbench: `sim/cdac-array-transfer/testbench/klt/tb_body.spice`, `sim/cdac-array-transfer/testbench/tb_cdac_array_transfer.spice`, `sim/cdac-array-transfer/testbench/klt/request-graded.json`
+- Deck note: request-graded.json (SHA-256 c1fff1ed…) is the interpretation request for offline replay. The archived batch used request SHA-256 1e882a41…. Its per-corner decks match the interpretation request.
 - Runner: `sim/cdac-array-transfer/run_klt_graded.py`
 - Cold start: `python3 sim/cdac-array-transfer/run_klt_graded.py --reanalyze 20261122-103440-000e61e7`
 - Documented in: `sim/cdac-array-transfer/README.md`
@@ -304,7 +306,8 @@ followed by the per-bench command in the table below. Each of those commands is 
 
 - **Status**: RATIFIED
 - **Claim class**: `ratified-gap`
-- **Note**: LSB = 2*V_REF/2^N = 3.5156 mV, RATIFIED (DR-003 via #27). GAP (declared by issue #1021): the five complementary 9-bit CDAC codes measure isolated array levels. One ideal subarray increment is two ADC LSBs. Maximum sampled level error is 1.1656 mV in the baseline and 1.1556 mV in the graded batch. The four intervals span 256, 256, 256 and 254 ideal ADC LSBs. No adjacent converter thresholds were measured. Proposed spec/decision-records/DR-026-cdac-row-tolerance-decisions.md asks whether to grade the ideal scale by derivation or require physical code-width evidence. The isolated-array results remain informational.
+- Gap owner: DR-034
+- **Note**: LSB = 2*V_REF/2^N = 3.5156 mV, RATIFIED (DR-003 via #27). GAP (declared by issue #1021): the five complementary 9-bit CDAC codes measure isolated array levels. One ideal subarray increment is two ADC LSBs. Maximum sampled level error is 1.1656 mV in the baseline and 1.1556 mV in the graded batch. The four intervals span 256, 256, 256 and 254 ideal ADC LSBs. No adjacent converter thresholds were measured. Proposed spec/decision-records/DR-034-cdac-row-tolerance-decisions.md asks whether to grade the ideal scale by derivation or require physical code-width evidence. The isolated-array results remain informational.
 
 **`sim/cdac-array-transfer`** — Ratified V_REF / LSB / CDAC sizing campaign across the full ratified corner set (issue #28).
 
@@ -317,6 +320,7 @@ followed by the per-bench command in the table below. Each of those commands is 
 **`sim/cdac-array-transfer`** — The replay checks the applied reference and five-code transfer at nine corners and runs one structural census of the unit capacitors. The ideal-source readbacks check stimulus setup. Level and interval errors and normalized 500 ns VREFP charge are informational (#1021).
 
 - Testbench: `sim/cdac-array-transfer/testbench/klt/tb_body.spice`, `sim/cdac-array-transfer/testbench/tb_cdac_array_transfer.spice`, `sim/cdac-array-transfer/testbench/klt/request-graded.json`
+- Deck note: request-graded.json (SHA-256 c1fff1ed…) is the interpretation request for offline replay. The archived batch used request SHA-256 1e882a41…. Its per-corner decks match the interpretation request.
 - Runner: `sim/cdac-array-transfer/run_klt_graded.py`
 - Cold start: `python3 sim/cdac-array-transfer/run_klt_graded.py --reanalyze 20261122-103440-000e61e7`
 - Documented in: `sim/cdac-array-transfer/README.md`
@@ -326,7 +330,8 @@ followed by the per-bench command in the table below. Each of those commands is 
 
 - **Status**: RATIFIED
 - **Claim class**: `ratified-gap`
-- **Note**: C_u ~= 8.66 fF (1.9000 um square plate, 5 nm-grid-legal), 2^9 = 512 positions/side, RATIFIED (DR-003 via #27; plate resized to a grid-legal side by DR-019 via #496). GAP (declared by issue #1021): the exact structural values are machine-checked (run_transfer.check_structural_sizing() inside both indexed records: cap_mim_m3_1 W=L=1.9000 um, weights 1..256 + termination = 512/side), but the ELECTRICAL observable has no ratified tolerance -- the graded envelope's reference-charge observable cu_elec (8.59-9.54 fF across the 9 corners) is a 500 ns charge-transfer figure, not a per-corner unit capacitance (the pinned deck's MiM unit is 8.4050 fF at every corner and temperature; the ratified approx-8.66 fF is the legacy drawn-area estimate, not the deck's device), and is informational only and carries no spec_row tag. The tolerance (or a structural-only grade) decision is owned by spec/decision-records/DR-026-cdac-row-tolerance-decisions.md (proposed); until it is ratified (or superseded), this row must not be read as a full PASS.
+- Gap owner: DR-034
+- **Note**: C_u ~= 8.66 fF (1.9000 um square plate, 5 nm-grid-legal), 2^9 = 512 positions/side, RATIFIED (DR-003 via #27; plate resized to a grid-legal side by DR-019 via #496). GAP (declared by issue #1021): the exact structural values are machine-checked (run_transfer.check_structural_sizing() inside both indexed records: cap_mim_m3_1 W=L=1.9000 um, weights 1..256 + termination = 512/side), but the ELECTRICAL observable has no ratified tolerance -- the graded envelope's reference-charge observable cu_elec (8.59-9.54 fF across the 9 corners) is a 500 ns charge-transfer figure, not a per-corner unit capacitance (the pinned deck's MiM unit is 8.4050 fF at every corner and temperature; the ratified approx-8.66 fF is the legacy drawn-area estimate, not the deck's device), and is informational only and carries no spec_row tag. The tolerance (or a structural-only grade) decision is owned by spec/decision-records/DR-034-cdac-row-tolerance-decisions.md (proposed); until it is ratified (or superseded), this row must not be read as a full PASS.
 
 **`sim/cdac-array-transfer`** — Ratified V_REF / LSB / CDAC sizing campaign across the full ratified corner set (issue #28).
 
@@ -339,6 +344,7 @@ followed by the per-bench command in the table below. Each of those commands is 
 **`sim/cdac-array-transfer`** — The replay checks the applied reference and five-code transfer at nine corners and runs one structural census of the unit capacitors. The ideal-source readbacks check stimulus setup. Level and interval errors and normalized 500 ns VREFP charge are informational (#1021).
 
 - Testbench: `sim/cdac-array-transfer/testbench/klt/tb_body.spice`, `sim/cdac-array-transfer/testbench/tb_cdac_array_transfer.spice`, `sim/cdac-array-transfer/testbench/klt/request-graded.json`
+- Deck note: request-graded.json (SHA-256 c1fff1ed…) is the interpretation request for offline replay. The archived batch used request SHA-256 1e882a41…. Its per-corner decks match the interpretation request.
 - Runner: `sim/cdac-array-transfer/run_klt_graded.py`
 - Cold start: `python3 sim/cdac-array-transfer/run_klt_graded.py --reanalyze 20261122-103440-000e61e7`
 - Documented in: `sim/cdac-array-transfer/README.md`

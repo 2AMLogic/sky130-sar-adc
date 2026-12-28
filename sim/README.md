@@ -218,13 +218,14 @@ fail proves nothing):
   number. Neither row is thereby closed: see each row's `note` in
   `sim/spec-coverage.json`.
 - A RATIFIED row with a bench and insufficient evidence to grade its full
-  claim is `ratified-gap`. Its note names the owning issue or decision record.
+  claim is `ratified-gap`. The index requires a `gap_owner` entry naming the
+  tracking issue or decision record.
   The CDAC bench checks an ideal reference stimulus. Issue #1021 tracks
   the V_REF evidence gap. The five isolated CDAC levels supply no adjacent
   converter threshold measurements. The electrical `cu_elec` figure is a 500 ns
   charge-transfer observable, not a unit capacitance (the deck's MiM unit is
   corner-invariant), and has no ratified tolerance. The grading options for both rows are proposed in
-  `spec/decision-records/DR-026-cdac-row-tolerance-decisions.md`.
+  `spec/decision-records/DR-034-cdac-row-tolerance-decisions.md`.
 - Each bench's **cold-start invocation** appears verbatim in the file the index
   says documents it, passes only flags/subcommands its runner actually accepts,
   and names the same script the record's own `Written by` footer names — so the

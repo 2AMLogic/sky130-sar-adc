@@ -396,7 +396,7 @@ def write_ratified_evidence(
         "(monotonicity + polarity) check across every bound corner of the "
         "ratified corner set. V_REF, differential LSB and electrical "
         "sampling capacitance are declared gaps (issue #1021, "
-        "spec/decision-records/DR-026-cdac-row-tolerance-decisions.md, "
+        "spec/decision-records/DR-034-cdac-row-tolerance-decisions.md, "
         "proposed): this record does not grade them. Distinct from, and does not supersede, this experiment's prior "
         "pre-ratification record (that record's own claim predates "
         "ratification and stands unchanged; see sim/README.md's "
@@ -438,7 +438,7 @@ def write_ratified_evidence(
     a(
         f"- **Overall**: {'PASS' if overall_ok else 'FAIL'} for the structural "
         "census and the monotonicity / polarity checks only. V_REF, differential "
-        "LSB and electrical sampling capacitance remain gaps (issue #1021, DR-026)."
+        "LSB and electrical sampling capacitance remain gaps (issue #1021, DR-034)."
     )
     a("")
     a("## Per-corner monotonicity / polarity results")

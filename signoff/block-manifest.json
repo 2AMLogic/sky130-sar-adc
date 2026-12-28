@@ -181,10 +181,14 @@
     "      v_ref: the CDAC bench reads back the ideal sources that drive its rails.",
     "      The archived 20261122-103440-000e61e7 envelope tagged those stimulus",
     "      checks as v_ref. It is excluded from grading. Issue #1021 tracks the gap.",
-    "        (a) lsb and sampling_cap are declared gaps pending proposed DR-026",
+    "      The archived CDAC batch also FAILS the #811 baseline-agreement",
+    "      probe: a maximum difference of 120 µV over 90 top-plate voltages",
+    "      against the 20 µV rule (baseline record 20261001-120402-d24f700).",
+    "      This informational comparison leaves the cause unresolved.",
+    "        (a) lsb and sampling_cap are declared gaps pending proposed DR-034",
     "            (#1021). The record reports five-code level and interval errors, checks",
     "            the exact plate dimensions and array population, and reports",
-    "            normalized 500 ns VREFP charge. DR-026 owns the grading decisions.",
+    "            normalized 500 ns VREFP charge. DR-034 owns the grading decisions.",
     "        (b) corners -- a RATIFIED methodology row no single measurement can",
     "            grade; the grader has no form deriving it from the campaigns'",
     "            corner matrices (klayout-tools#6969). Declared a gap; whether a",
@@ -352,7 +356,7 @@
     ],
     "8.analog": {
       "file": "signoff/evidence/characterization-report.generic.json",
-      "content_hash": "sha256:ed54669a53945bdd0647f194e268afe27222b6f73964ba11e358556c016730de"
+      "content_hash": "sha256:aebbc0ffd19a4c205fc312cb948d99bbd4ff892ef1353d2c30c7fb26c724a4e9"
     },
     "8.digital": {
       "file": "signoff/evidence/digital-characterization.generic.json",
@@ -395,11 +399,11 @@
       },
       {
         "id": "lsb",
-        "gap": "The five isolated CDAC levels do not measure adjacent ADC thresholds. DR-026 proposes grading the ideal LSB by derivation or requiring converter code-width evidence (#1021)."
+        "gap": "The five isolated CDAC levels do not measure adjacent ADC thresholds. DR-034 proposes grading the ideal LSB by derivation or requiring converter code-width evidence (#1021)."
       },
       {
         "id": "sampling_cap",
-        "gap": "The structural check verifies the 1.9000 um plate side and 512 positions per side. The normalized 500 ns VREFP charge is informational. Proposed DR-026 (#1021) owns the choice of a structural grade or an electrical tolerance."
+        "gap": "The structural check verifies the 1.9000 um plate side and 512 positions per side. The normalized 500 ns VREFP charge is informational. Proposed DR-034 (#1021) owns the choice of a structural grade or an electrical tolerance."
       },
       {
         "id": "comparator_noise",
