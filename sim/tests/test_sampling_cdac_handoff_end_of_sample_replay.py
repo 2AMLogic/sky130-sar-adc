@@ -41,6 +41,7 @@ _spec.loader.exec_module(er)
 hr = er.hr
 
 import provenance_fixture  # noqa: E402
+import run_handoff  # noqa: E402
 from report import generate  # noqa: E402
 
 OLD_RECORD = "20260824-231304-144edeb"
@@ -742,11 +743,20 @@ class TestReplayWriter(unittest.TestCase):
             proc = subprocess.run(run + argv, capture_output=True, text=True)
             self.assertEqual(proc.returncode, 2, argv)
             self.assertIn(message, proc.stderr)
-        # the --corners replay refuses this predecessor: it is not a --corners record
-        with _PdkFixture(self._tmp):
-            proc = subprocess.run(run + ["--replay", "--supersedes", OLD_RECORD, "--dry-run"], capture_output=True, text=True)
-        self.assertEqual(proc.returncode, 1)
-        self.assertIn("Cannot replay predecessor", proc.stderr)
+
+    def test_corners_replay_rejects_the_end_of_sample_record(self):
+        argv = ["run_handoff.py", "--replay", "--supersedes", OLD_RECORD, "--dry-run"]
+        with (
+            _PdkFixture(self._tmp),
+            mock.patch.object(hr.toolchain, "preflight", return_value=None),
+            mock.patch.object(sys, "argv", argv),
+            contextlib.redirect_stderr(io.StringIO()) as err,
+        ):
+            self.assertEqual(run_handoff.main(), 1)
+        self.assertIn(
+            f"Cannot replay predecessor {OLD_RECORD!r}: the predecessor record has no **Corner matrix run** line",
+            err.getvalue(),
+        )
 
 
 if __name__ == "__main__":
