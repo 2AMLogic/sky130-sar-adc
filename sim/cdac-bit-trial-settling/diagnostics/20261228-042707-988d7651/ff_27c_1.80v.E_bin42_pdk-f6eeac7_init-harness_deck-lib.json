@@ -1,0 +1,64 @@
+{
+ "leg": "E_bin42_pdk-f6eeac7_init-harness_deck-lib",
+ "factors": {
+  "binary": "bin42",
+  "pin": "f6eeac7",
+  "init": "harness",
+  "deck": "lib"
+ },
+ "argv": [
+  "/usr/bin/ngspice",
+  "-b",
+  "E_bin42_pdk-f6eeac7_init-harness_deck-lib.spice"
+ ],
+ "cwd": "scratch dir (removed after the run)",
+ "returncode": 0,
+ "wall_s": 4.49,
+ "host": "loom-crew-5",
+ "binary_sha256": "820658317b0b54035208da41936fd6871ce924036e5ea4113a4168b821b7fc45",
+ "binary_path": "/usr/bin/ngspice",
+ "wrapper_sha256": null,
+ "wrapper_path": null,
+ "env_extra": {},
+ "ngspice_version": [
+  "** ngspice-42 : Circuit level simulation program",
+  "** Compiled with KLU Direct Linear Solver"
+ ],
+ "pdk_root": "/home/ubuntu/.ciel",
+ "open_pdks_stamp": "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+ "models_lib_sha256": "48de7c677e2c6e7d09b2559279de9f818be71010a4aa933d728eb4db3b133c84",
+ "spiceinit_lines": [
+  "* ngspice init settings for the sky130 PDK model libraries.",
+  "*",
+  "* The corner runner copies this file into its scratch run directory as",
+  "* `.spiceinit` before invoking ngspice, so runs do not depend on whatever",
+  "* happens to be in ~/.spiceinit. To drive ngspice by hand with the same",
+  "* settings, copy this file to `.spiceinit` in your working directory.",
+  "*",
+  "* Derived from the PDK's own libs.tech/ngspice/spinit; kept in-repo so the",
+  "* settings a record was produced under are versioned with the harness.",
+  "*",
+  "* Provenance: ported from 2AMLogic/sky130-bandgap's sim/spiceinit",
+  "* (commit 1f04e8524cc2d8c2c7154773749b1b2d3be2ce64) per CLAUDE.md's",
+  "* \"Harness bootstrap\" instruction -- byte-identical content, sky130's PDK",
+  "* ngspice init settings do not vary by consuming repo.",
+  "",
+  "set ngbehavior=hsa     ; HSPICE-ish compatibility, required to read PDK libs",
+  "set skywaterpdk        ; skip some checks for faster lib loading",
+  "set ng_nomodcheck      ; do not check model parameters",
+  "option noinit          ; do not dump operating point data into the log",
+  "option klu             ; KLU direct linear solver",
+  ""
+ ],
+ "deck_sha256": "6a579c1e47e16bb993ec35a7fdbbc6199347473a358ca992cc28551d8447b5c3",
+ "committed_deck_sha256": "14fcf1995b54c5b63eae69973792c8b76b239a06c7a78ef7f6064854c8965f99",
+ "values_s": {
+  "t_settle_50": 2.780734e-09,
+  "t_settle_90": 6.472852e-09,
+  "t_settle_99": 1.051206e-08,
+  "vtop_confirm": 1.799918
+ },
+ "missing": [],
+ "log_sha256": "9f5e6e36aeef37e37d3c668dc679d2d116a0a50fd2480f1db77f1f93bfa3e41d",
+ "warnings_errors": []
+}

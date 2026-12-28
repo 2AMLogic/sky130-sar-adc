@@ -1,0 +1,44 @@
+
+Note: Compatibility modes selected: hs a
+
+
+Circuit: * issue #121 cdac bit-trial settling -- corner=ff temp=27.0c vdd=1.8 test_bit=8 direction=rise
+
+option SCALE: Scale is set to 1e-06 for instance and model parameters
+option SCALE: Scale is set to 1e-06 for instance and model parameters
+option SCALE: Scale is set to 1e-06 for instance and model parameters
+option SCALE: Scale is set to 1e-06 for instance and model parameters
+Doing analysis at TEMP = 27.000000 and TNOM = 27.000000
+
+Using KLU as Direct Linear Solver
+ Reference value :  0.00000e+00
+ Reference value :  7.03750e-09
+ Reference value :  1.12475e-08
+ Reference value :  1.66825e-08
+ Reference value :  2.21225e-08
+ Reference value :  2.56325e-08
+ Reference value :  3.00125e-08
+ Reference value :  3.65125e-08
+No. of Data Rows : 8014
+t_settle_50         =  2.78073e-09 targ=  3.78073e-09 trig=  1.00000e-09
+t_settle_90         =  6.47285e-09 targ=  7.47285e-09 trig=  1.00000e-09
+t_settle_99         =  1.05121e-08 targ=  1.15121e-08 trig=  1.00000e-09
+vtop_confirm        =  1.79992e+00
+Note: Simulation executed from .control section 
+Error opening code model "/work/install/lib/ngspice/spice2poly.cm": No such file or directory!
+Error: Library /work/install/lib/ngspice/spice2poly.cm couldn't be loaded!
+Error opening code model "/work/install/lib/ngspice/analog.cm": No such file or directory!
+Error: Library /work/install/lib/ngspice/analog.cm couldn't be loaded!
+Error opening code model "/work/install/lib/ngspice/digital.cm": No such file or directory!
+Error: Library /work/install/lib/ngspice/digital.cm couldn't be loaded!
+Error opening code model "/work/install/lib/ngspice/xtradev.cm": No such file or directory!
+Error: Library /work/install/lib/ngspice/xtradev.cm couldn't be loaded!
+Error opening code model "/work/install/lib/ngspice/xtraevt.cm": No such file or directory!
+Error: Library /work/install/lib/ngspice/xtraevt.cm couldn't be loaded!
+Error opening code model "/work/install/lib/ngspice/table.cm": No such file or directory!
+Error: Library /work/install/lib/ngspice/table.cm couldn't be loaded!
+Error opening code model "/work/install/lib/ngspice/tlines.cm": No such file or directory!
+Error: Library /work/install/lib/ngspice/tlines.cm couldn't be loaded!
+Warning: code models like analog.cm have not been loaded successfully.
+    Any of the following steps may fail, if code models are involved!.
+

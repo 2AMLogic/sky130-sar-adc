@@ -1,0 +1,271 @@
+{
+ "corner_count": 1,
+ "corners": [
+  {
+   "artifacts": {
+    "deck": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1361/sim/cdac-bit-trial-settling/diagnostics/20261228-042707-988d7651/klt-work-LK_klt-local-no-init/out/ff_novdd_27C_params_7aa6e296951a423abc1f049a12763767f2c9c35634ff55aff0aa2c2af99c8e6f/corner.cir",
+    "log": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1361/sim/cdac-bit-trial-settling/diagnostics/20261228-042707-988d7651/klt-work-LK_klt-local-no-init/out/ff_novdd_27C_params_7aa6e296951a423abc1f049a12763767f2c9c35634ff55aff0aa2c2af99c8e6f/ngspice.log",
+    "raw": null,
+    "values": "/home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1361/sim/cdac-bit-trial-settling/diagnostics/20261228-042707-988d7651/klt-work-LK_klt-local-no-init/out/ff_novdd_27C_params_7aa6e296951a423abc1f049a12763767f2c9c35634ff55aff0aa2c2af99c8e6f/values.json",
+    "waveform": null
+   },
+   "corner_id": "ff/novdd/27C/params:th50_val=1.35,th90_val=1.71,th99_val=1.791,vcm_val=0.9,vdd_val=1.8",
+   "diagnostics": [],
+   "engine_exit_code": 0,
+   "engine_killed_by_signal": null,
+   "measurements": [
+    {
+     "margin": null,
+     "name": "t_settle_50",
+     "status": "pass",
+     "unit": "s",
+     "value": 2.80233e-09
+    },
+    {
+     "margin": null,
+     "name": "t_settle_90",
+     "status": "pass",
+     "unit": "s",
+     "value": 6.50092e-09
+    },
+    {
+     "margin": null,
+     "name": "t_settle_99",
+     "status": "pass",
+     "unit": "s",
+     "value": 1.05445e-08
+    },
+    {
+     "margin": null,
+     "name": "vtop_confirm",
+     "status": "pass",
+     "unit": "V",
+     "value": 1.79991
+    }
+   ],
+   "monte_carlo": null,
+   "params": {
+    "th50_val": 1.35,
+    "th90_val": 1.71,
+    "th99_val": 1.791,
+    "vcm_val": 0.9,
+    "vdd_val": 1.8
+   },
+   "peak_rss_bytes": 185610240,
+   "process": "ff",
+   "runtime_s": 3.828,
+   "status": "pass",
+   "supply_v": {},
+   "temperature_c": 27.0
+  }
+ ],
+ "coverage": {
+  "checked": [
+   "measurement:[0,\"ff/novdd/27C/params:th50_val=1.35,th90_val=1.71,th99_val=1.791,vcm_val=0.9,vdd_val=1.8\",\"t_settle_50\"]/observation",
+   "measurement:[0,\"ff/novdd/27C/params:th50_val=1.35,th90_val=1.71,th99_val=1.791,vcm_val=0.9,vdd_val=1.8\",\"t_settle_90\"]/observation",
+   "measurement:[0,\"ff/novdd/27C/params:th50_val=1.35,th90_val=1.71,th99_val=1.791,vcm_val=0.9,vdd_val=1.8\",\"t_settle_99\"]/observation",
+   "measurement:[0,\"ff/novdd/27C/params:th50_val=1.35,th90_val=1.71,th99_val=1.791,vcm_val=0.9,vdd_val=1.8\",\"vtop_confirm\"]/observation"
+  ],
+  "corners_simulated": 1,
+  "inapplicable": [
+   {
+    "id": "measurement:[0,\"ff/novdd/27C/params:th50_val=1.35,th90_val=1.71,th99_val=1.791,vcm_val=0.9,vdd_val=1.8\",\"t_settle_50\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[0,\"ff/novdd/27C/params:th50_val=1.35,th90_val=1.71,th99_val=1.791,vcm_val=0.9,vdd_val=1.8\",\"t_settle_90\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[0,\"ff/novdd/27C/params:th50_val=1.35,th90_val=1.71,th99_val=1.791,vcm_val=0.9,vdd_val=1.8\",\"t_settle_99\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[0,\"ff/novdd/27C/params:th50_val=1.35,th90_val=1.71,th99_val=1.791,vcm_val=0.9,vdd_val=1.8\",\"vtop_confirm\"]/limits",
+    "reason": "characterization_without_limits"
+   }
+  ],
+  "known": true,
+  "measurements_declared": 4,
+  "measurements_with_limits": 0,
+  "nothing_checked": false,
+  "nothing_checked_reasons": [],
+  "schema_version": 1,
+  "skipped": [],
+  "unknown": [],
+  "unrecognized_limit_keys": []
+ },
+ "diagnostic_counts": {
+  "by_code": {},
+  "by_severity": {},
+  "corners_with_diagnostics": 0
+ },
+ "environment": {
+  "backend": {
+   "requested": "local",
+   "resolved": "local",
+   "source": "flag"
+  },
+  "device_multiplier": {
+   "findings": [],
+   "note": "8 instance(s) pass m=/mult= to a subcircuit whose text is not in the scanned include closure (models supplied outside it): Xc_bit1 (sky130_fd_pr__cap_mim_m3_1), Xc_bit2 (sky130_fd_pr__cap_mim_m3_1), Xc_bit3 (sky130_fd_pr__cap_mim_m3_1), Xc_bit4 (sky130_fd_pr__cap_mim_m3_1), Xc_bit5 (sky130_fd_pr__cap_mim_m3_1), +3 more. Their vendor-mult/m= pair was not cross-checked."
+  },
+  "engine": "ngspice",
+  "engine_build": {
+   "binary_sha256": "39ca1adb826660324c3626f72bd946ec40704f0f3fc8e243c623f76e24b3eee2",
+   "probe": "ok",
+   "reason": null,
+   "version_banner": "******\n** ngspice-47 : Circuit level simulation program\n** Compiled with KLU Direct Linear Solver\n** The U. C. Berkeley CAD Group\n** Copyright 1985-1994, Regents of the University of California.\n** Copyright 2001-2026, The ngspice team.\n** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html\n** Please file your bug-reports at http://ngspice.sourceforge.net/bugrep.html\n** Creation Date: Fri Nov 13 23:19:32 UTC 2026\n******"
+  },
+  "engine_host": "local",
+  "engine_version": "47",
+  "max_workers": 1,
+  "models_lib": {
+   "path": null,
+   "scope": "external"
+  },
+  "models_lib_sha256": "48de7c677e2c6e7d09b2559279de9f818be71010a4aa933d728eb4db3b133c84",
+  "models_lib_sha256_scope": "local",
+  "netlist_closure": [
+   {
+    "path": "sim/cdac-bit-trial-settling/diagnostics/20261228-042707-988d7651/klt-work-LK_klt-local-no-init/bit8_rise.tb.spice",
+    "scope": "repo",
+    "sha256": "35cd4b40d31143ddfe9b66bddaec3ec6fd0694afd597138be30a538d02fd0e70"
+   }
+  ],
+  "netlist_identity": "sha256:f26ac8f31514b8d466a13c0c7c328805b0fe2203aeaad6f27f3ba469042ced2c",
+  "netlist_sha256": "35cd4b40d31143ddfe9b66bddaec3ec6fd0694afd597138be30a538d02fd0e70",
+  "netlist_sha256_scope": "staged",
+  "ngspice_binary": "/home/ubuntu/.local/bin/ngspice",
+  "ngspice_init": {
+   "lines": null,
+   "sha256": null,
+   "source": "none"
+  }
+ },
+ "errored": 0,
+ "failed": 0,
+ "inconclusive": 0,
+ "measurements": [
+  {
+   "limits": null,
+   "max": {
+    "corner_id": "ff/novdd/27C/params:th50_val=1.35,th90_val=1.71,th99_val=1.791,vcm_val=0.9,vdd_val=1.8",
+    "value": 2.80233e-09
+   },
+   "min": {
+    "corner_id": "ff/novdd/27C/params:th50_val=1.35,th90_val=1.71,th99_val=1.791,vcm_val=0.9,vdd_val=1.8",
+    "value": 2.80233e-09
+   },
+   "name": "t_settle_50",
+   "status": "pass",
+   "unit": "s",
+   "worst_case": {
+    "corner_id": "ff/novdd/27C/params:th50_val=1.35,th90_val=1.71,th99_val=1.791,vcm_val=0.9,vdd_val=1.8",
+    "margin": null,
+    "value": 2.80233e-09
+   }
+  },
+  {
+   "limits": null,
+   "max": {
+    "corner_id": "ff/novdd/27C/params:th50_val=1.35,th90_val=1.71,th99_val=1.791,vcm_val=0.9,vdd_val=1.8",
+    "value": 6.50092e-09
+   },
+   "min": {
+    "corner_id": "ff/novdd/27C/params:th50_val=1.35,th90_val=1.71,th99_val=1.791,vcm_val=0.9,vdd_val=1.8",
+    "value": 6.50092e-09
+   },
+   "name": "t_settle_90",
+   "status": "pass",
+   "unit": "s",
+   "worst_case": {
+    "corner_id": "ff/novdd/27C/params:th50_val=1.35,th90_val=1.71,th99_val=1.791,vcm_val=0.9,vdd_val=1.8",
+    "margin": null,
+    "value": 6.50092e-09
+   }
+  },
+  {
+   "limits": null,
+   "max": {
+    "corner_id": "ff/novdd/27C/params:th50_val=1.35,th90_val=1.71,th99_val=1.791,vcm_val=0.9,vdd_val=1.8",
+    "value": 1.05445e-08
+   },
+   "min": {
+    "corner_id": "ff/novdd/27C/params:th50_val=1.35,th90_val=1.71,th99_val=1.791,vcm_val=0.9,vdd_val=1.8",
+    "value": 1.05445e-08
+   },
+   "name": "t_settle_99",
+   "status": "pass",
+   "unit": "s",
+   "worst_case": {
+    "corner_id": "ff/novdd/27C/params:th50_val=1.35,th90_val=1.71,th99_val=1.791,vcm_val=0.9,vdd_val=1.8",
+    "margin": null,
+    "value": 1.05445e-08
+   }
+  },
+  {
+   "limits": null,
+   "max": {
+    "corner_id": "ff/novdd/27C/params:th50_val=1.35,th90_val=1.71,th99_val=1.791,vcm_val=0.9,vdd_val=1.8",
+    "value": 1.79991
+   },
+   "min": {
+    "corner_id": "ff/novdd/27C/params:th50_val=1.35,th90_val=1.71,th99_val=1.791,vcm_val=0.9,vdd_val=1.8",
+    "value": 1.79991
+   },
+   "name": "vtop_confirm",
+   "status": "pass",
+   "unit": "V",
+   "worst_case": {
+    "corner_id": "ff/novdd/27C/params:th50_val=1.35,th90_val=1.71,th99_val=1.791,vcm_val=0.9,vdd_val=1.8",
+    "margin": null,
+    "value": 1.79991
+   }
+  }
+ ],
+ "metrics": {
+  "sim__corner__count": 1,
+  "sim__corner__errored_count": 0,
+  "sim__corner__failed_count": 0,
+  "sim__corner__inconclusive_count": 0,
+  "sim__corner__passed_count": 1
+ },
+ "netlist": {
+  "path": "sim/cdac-bit-trial-settling/diagnostics/20261228-042707-988d7651/klt-work-LK_klt-local-no-init/bit8_rise.tb.spice",
+  "scope": "repo"
+ },
+ "passed": 1,
+ "provenance": {
+  "deck": {
+   "content_hash": "sha256:48de7c677e2c6e7d09b2559279de9f818be71010a4aa933d728eb4db3b133c84",
+   "name": "sky130.lib.spice",
+   "released": false
+  },
+  "input": {
+   "content_hash": "sha256:35cd4b40d31143ddfe9b66bddaec3ec6fd0694afd597138be30a538d02fd0e70",
+   "role": "netlist"
+  },
+  "klayout_version": "0.30.14",
+  "klt_git_commit": "e5995b9c21b378a7ab8abebcf4eb4f0eb05c6d0e",
+  "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@e5995b9c21b378a7ab8abebcf4eb4f0eb05c6d0e",
+  "klt_version": "0.10.15.dev183+ge5995b9c21b3",
+  "pdk": {
+   "ambiguous_sources": [
+    "search root: ~/.volare"
+   ],
+   "install": {
+    "sha256": "655ebdc75356ff8fc848a3238e6216453dfa3bbcbd8caa34ae4f3298156abeb8",
+    "synced": "2026-11-23T06:50:02Z",
+    "version": "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+    "via": "artifact-broker"
+   },
+   "name": "sky130A",
+   "source": "PDK_ROOT environment variable",
+   "store_layout": "manager_family",
+   "version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"
+  }
+ },
+ "schema_version": 4,
+ "status": "pass"
+}

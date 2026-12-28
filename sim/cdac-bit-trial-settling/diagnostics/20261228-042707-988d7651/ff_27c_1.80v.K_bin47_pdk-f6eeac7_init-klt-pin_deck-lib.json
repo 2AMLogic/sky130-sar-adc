@@ -1,0 +1,49 @@
+{
+ "leg": "K_bin47_pdk-f6eeac7_init-klt-pin_deck-lib",
+ "factors": {
+  "binary": "bin47",
+  "pin": "f6eeac7",
+  "init": "klt-pin",
+  "deck": "lib"
+ },
+ "argv": [
+  "ngspice",
+  "-b",
+  "K_bin47_pdk-f6eeac7_init-klt-pin_deck-lib.spice"
+ ],
+ "cwd": "scratch dir (removed after the run)",
+ "returncode": 0,
+ "wall_s": 4.28,
+ "host": "loom-crew-5",
+ "binary_sha256": "e12148baf532d879d2e2053cecc5b498680bd4156a0dc3f69ce4f83e741e1314",
+ "binary_path": "/home/ubuntu/.local/opt/ngspice-47p1/bin/ngspice",
+ "wrapper_sha256": "39ca1adb826660324c3626f72bd946ec40704f0f3fc8e243c623f76e24b3eee2",
+ "wrapper_path": "/home/ubuntu/.local/bin/ngspice",
+ "env_extra": {},
+ "ngspice_version": [
+  "** ngspice-47 : Circuit level simulation program",
+  "** Compiled with KLU Direct Linear Solver"
+ ],
+ "pdk_root": "/home/ubuntu/.ciel",
+ "open_pdks_stamp": "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+ "models_lib_sha256": "48de7c677e2c6e7d09b2559279de9f818be71010a4aa933d728eb4db3b133c84",
+ "spiceinit_lines": [
+  "set num_threads=1",
+  ""
+ ],
+ "deck_sha256": "6a579c1e47e16bb993ec35a7fdbbc6199347473a358ca992cc28551d8447b5c3",
+ "committed_deck_sha256": "14fcf1995b54c5b63eae69973792c8b76b239a06c7a78ef7f6064854c8965f99",
+ "values_s": {
+  "t_settle_50": 2.80233e-09,
+  "t_settle_90": 6.50092e-09,
+  "t_settle_99": 1.05445e-08,
+  "vtop_confirm": 1.79991
+ },
+ "missing": [],
+ "log_sha256": "0a3fe9d09509d6deacea5324a1233a47ec5989067b4470bad60efc90e45de03f",
+ "warnings_errors": [
+  "Warning: A2 = 1.14755 is larger than 1. A2 is set to 1 and A1 is set to 0.",
+  "Warning: Pdibl1 = -0.0511426 is negative.",
+  "Warning: Pdibl2 = -0.00103143 is negative."
+ ]
+}

@@ -1,0 +1,10 @@
+{
+  "format": "klt_sim_values",
+  "format_version": 1,
+  "values": {
+    "t_settle_50": 2.80233e-09,
+    "t_settle_90": 6.50092e-09,
+    "t_settle_99": 1.05445e-08,
+    "vtop_confirm": 1.79991
+  }
+}

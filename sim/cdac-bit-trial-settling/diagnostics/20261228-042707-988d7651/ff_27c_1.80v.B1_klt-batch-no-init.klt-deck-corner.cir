@@ -1,0 +1,20 @@
+* klt sim -- generated corner deck, do not edit
+.lib /opt/pdk/sky130A/libs.tech/combined/sky130.lib.spice ff
+.include /home/ubuntu/GitHub/sky130-sar-adc/.loom/worktrees/issue-1361/sim/cdac-bit-trial-settling/diagnostics/20261228-042707-988d7651/klt-work-B1_klt-batch-no-init/bit8_rise.tb.spice
+.temp 27.0
+.meas tran t_settle_50 TRIG AT=1.0n TARG V(TOP) VAL={th50_val} CROSS=1
+.meas tran t_settle_90 TRIG AT=1.0n TARG V(TOP) VAL={th90_val} CROSS=1
+.meas tran t_settle_99 TRIG AT=1.0n TARG V(TOP) VAL={th99_val} CROSS=1
+.meas tran vtop_confirm find v(TOP) at=39.0n
+.control
+alterparam th50_val=1.35
+alterparam th90_val=1.71
+alterparam th99_val=1.791
+alterparam vcm_val=0.9
+alterparam vdd_val=1.8
+reset
+save v(top)
+tran 5.0p 40.0n
+quit
+.endc
+.end

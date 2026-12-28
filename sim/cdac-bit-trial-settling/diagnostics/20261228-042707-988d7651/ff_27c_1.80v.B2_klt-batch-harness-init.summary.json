@@ -1,0 +1,148 @@
+{
+ "backend_requested": "batch",
+ "backend_resolved": {
+  "requested": "batch",
+  "resolved": "batch",
+  "source": "flag"
+ },
+ "client_simulator": null,
+ "corner_params": {
+  "th50_val": 1.35,
+  "th90_val": 1.71,
+  "th99_val": 1.791,
+  "vcm_val": 0.9,
+  "vdd_val": 1.8
+ },
+ "engine_exit_code": 0,
+ "leg": "B2_klt-batch-harness-init",
+ "ngspice_init": {
+  "lines": null,
+  "sha256": null,
+  "source": "runner"
+ },
+ "remote": {
+  "capacity": "spot",
+  "capacity_wait": {
+   "attempts": 0,
+   "requested_s": 600.0,
+   "source": "flag",
+   "waited_s": 0.0
+  },
+  "client_collected_at": "2026-12-28T05:00:51.623192Z",
+  "client_klt_version": "0.10.15.dev183+ge5995b9c21b3",
+  "client_launched_at": "2026-12-28T05:00:16.188685Z",
+  "client_status_terminal_at": "2026-12-28T05:00:50.439468Z",
+  "client_submitted_at": "2026-12-28T04:58:26.526984Z",
+  "concurrency": "1",
+  "corner_ids": [
+   "ff/novdd/27C/params:th50_val=1.35,th90_val=1.71,th99_val=1.791,vcm_val=0.9,vdd_val=1.8"
+  ],
+  "elapsed_seconds": 18,
+  "exit_code": "0",
+  "image_profile": "sim",
+  "instance_type": "m6i.4xlarge",
+  "job_ceiling": {
+   "basis": "conservative_serial_bound",
+   "check": "warn",
+   "exceeds_ceiling": false,
+   "image_profile": "sim",
+   "job_bound_s": 420.0,
+   "job_unit_count": 1,
+   "max_job_seconds": 3600.0,
+   "max_job_seconds_source": "fleet_config",
+   "max_units_per_job": 11,
+   "overhead_s": 120.0,
+   "per_unit_timeout_s": 300.0,
+   "recommended_hosts": 1,
+   "unit_count": 1
+  },
+  "job_id": "klt-sim-73b45602264d",
+  "lifecycle": "spot",
+  "models_lib_comparison": {
+   "status": "match"
+  },
+  "netlist_closure_verified_by": "worker",
+  "physical_cores": "8",
+  "provider": "aws-batch-fleet",
+  "region": "us-east-1",
+  "requested_max_workers": null,
+  "runner_compatibility": "match",
+  "runner_corner_section_libs": null,
+  "runner_klt_version": "0.10.0",
+  "runner_model_inputs": null,
+  "runner_models_lib_sha256": "48de7c677e2c6e7d09b2559279de9f818be71010a4aa933d728eb4db3b133c84",
+  "runner_netlist_closure": [
+   {
+    "sha256": "35cd4b40d31143ddfe9b66bddaec3ec6fd0694afd597138be30a538d02fd0e70"
+   }
+  ],
+  "runner_osdi_preload": null,
+  "runner_request_features": {
+   "missing": [],
+   "required": [
+    "options.ngspice_init",
+    "corners.params"
+   ],
+   "status": "supported"
+  },
+  "spot": true,
+  "state": "done",
+  "worker_environment": {
+   "capture": "ok",
+   "cpu_model": "Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz",
+   "diagnostics": [],
+   "engine_build_comparison": {
+    "digest": "mismatch",
+    "status": "mismatch",
+    "warning": "the worker's ngspice --version banner differs from the local binary's; build options (e.g. FFT linkage) may differ, so results derived from them can differ from a local run"
+   },
+   "image_manifest": null,
+   "model_inputs": null,
+   "model_inputs_closure": null,
+   "ngspice_init": {
+    "lines": [
+     "set ngbehavior=hsa     ; HSPICE-ish compatibility, required to read PDK libs",
+     "set skywaterpdk        ; skip some checks for faster lib loading",
+     "set ng_nomodcheck      ; do not check model parameters",
+     "option noinit          ; do not dump operating point data into the log",
+     "option klu             ; KLU direct linear solver"
+    ],
+    "sha256": "sha256:9fbee2c91b2eb399ff6cffc11ff8940fb544fd6e2a1b28824d7c0d34fc11cee5",
+    "source": "request"
+   },
+   "omp_num_threads": null,
+   "pdk": {
+    "install": null,
+    "models_staged": false,
+    "root": "/opt/pdk",
+    "stamp_scheme": "sources-sha256",
+    "stamp_scope": "executed",
+    "stamp_sha256": "4ca10280ae9f293aa1ff69f0060a52e0026929111bda881503717469b429ce67",
+    "stamp_text": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+    "store_layout": "flat",
+    "variant": "sky130A"
+   },
+   "pdk_stamp_comparison": {
+    "status": "match"
+   },
+   "simulator": {
+    "binary_sha256": "b53a1e335ff21d2f323fcc433dc74e6d3f28f8e1004ed3525c8511c3cf784c9e",
+    "binary_source": "PATH",
+    "requested_binary": "ngspice",
+    "selected_path": "/usr/local/bin/ngspice",
+    "version_banner": "******\n** ngspice-47 : Circuit level simulation program\n** Compiled with KLU Direct Linear Solver\n** The U. C. Berkeley CAD Group\n** Copyright 1985-1994, Regents of the University of California.\n** Copyright 2001-2026, The ngspice team.\n** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html\n** Please file your bug-reports at http://ngspice.sourceforge.net/bugrep.html\n** Creation Date: Mon Dec  7 11:16:27 UTC 2026\n******\n",
+    "version_probe": "ok"
+   },
+   "threads_per_worker": null
+  },
+  "worker_max_workers": 8
+ },
+ "status": "pass",
+ "threads_per_worker": null,
+ "values_s": {
+  "t_settle_50": 2.78073e-09,
+  "t_settle_90": 6.47285e-09,
+  "t_settle_99": 1.05121e-08,
+  "vtop_confirm": 1.79992
+ }
+}

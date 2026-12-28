@@ -1,0 +1,32 @@
+{
+ "backend_requested": "local",
+ "backend_resolved": {
+  "requested": "local",
+  "resolved": "local",
+  "source": "flag"
+ },
+ "client_simulator": null,
+ "corner_params": {
+  "th50_val": 1.35,
+  "th90_val": 1.71,
+  "th99_val": 1.791,
+  "vcm_val": 0.9,
+  "vdd_val": 1.8
+ },
+ "engine_exit_code": 0,
+ "leg": "LK_klt-local-no-init",
+ "ngspice_init": {
+  "lines": null,
+  "sha256": null,
+  "source": "none"
+ },
+ "remote": {},
+ "status": "pass",
+ "threads_per_worker": null,
+ "values_s": {
+  "t_settle_50": 2.80233e-09,
+  "t_settle_90": 6.50092e-09,
+  "t_settle_99": 1.05445e-08,
+  "vtop_confirm": 1.79991
+ }
+}
