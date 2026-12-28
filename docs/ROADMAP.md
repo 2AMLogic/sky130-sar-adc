@@ -41,7 +41,9 @@ not evidence: the verdict of record is `signoff/t1-report.json`, explained in
 - **Spec: partly ratified.** Supply flavour (DR-001) and resolution, `V_REF`,
   LSB, unit cap, comparator noise budget and corner set (DR-003) are RATIFIED.
   Sample rate, ENOB, INL/DNL, kickback, gain error and power are DRAFT.
-  DR-022 is accepted as a DRAFT row and DR-031 is accepted. On December 9
+  DR-022 is accepted as a DRAFT row and DR-031 is accepted. DR-033 records
+  the operator's #1022 ruling: the Corners row is a condition on every graded
+  row, not a standalone graded row. On December 9
   the operator ratified DR-026's (absolute-maximum ratings) PDK-sourced bounds
   with their disclosures.
   The voltage bounds describe SPICE model validity. Foundry absolute-maximum
@@ -111,8 +113,6 @@ and [runner handoff](https://github.com/2AMLogic/sky130-sar-adc/pull/772#issueco
    under #1118 then needs to detect its negative control.
    #1032 needs a qualified yield envelope. Its 3.3000 µm variant also depends
    on the disposition of DR-027. [Campaign criteria](https://github.com/2AMLogic/sky130-sar-adc/pull/1121)
-6. **Corners as a condition on every graded row** (#1022, ruled 2026-11-23):
-   a decision record, and the standalone `corners` row leaves item 5 analog.
 
 ## Later
 

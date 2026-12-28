@@ -343,10 +343,6 @@
           {
             "id": "sampling_cap",
             "gap": "The structural check verifies the 1.9000 um plate side and 512 positions per side. The normalized 500 ns VREFP charge is informational. Proposed DR-034 (#1021) owns the choice of a structural grade or an electrical tolerance."
-          },
-          {
-            "id": "corners",
-            "gap": "klayout-tools#6969: a RATIFIED methodology row -- no single limits-bearing measurement can grade 'the corner set' (it is evidenced by the corner matrix the campaigns themselves ran), and the grader has no form deriving such a row from the union of cited envelopes' coverage blocks. Whether a spec row no tool could ever evidence belongs in the table at all is an operator question, asked on #1014"
           }
         ],
         "unratified_rows": [
