@@ -189,6 +189,14 @@ class TestSuccessorInputs(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     run_enob.read_input_provenance("exp/records/rec.md")
 
+    def test_toolchain_lines_claim_only_an_agreed_pair(self):
+        one = {"pdk": "open_pdks abc", "ngspice_version": "47"}
+        pdk_line, ng_line = run_enob.toolchain_lines([one, dict(one)])
+        self.assertTrue(pdk_line.startswith("open_pdks abc (executing workers"))
+        self.assertTrue(ng_line.startswith("ngspice-47 (executing workers"))
+        for mixed in ([one, None], [one, {**one, "ngspice_version": "46"}]):
+            self.assertTrue(run_enob.toolchain_lines(mixed)[0].startswith("no single value"))
+
     def test_reads_superseded_record(self):
         old = run_enob.read_superseded("20260828-005033-0c70212")
         self.assertEqual(old["headline"], {"mean": 8.491, "worst": 7.749})

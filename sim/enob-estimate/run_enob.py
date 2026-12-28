@@ -325,6 +325,20 @@ def read_input_provenance(record_path: str) -> dict | None:
     return out
 
 
+def toolchain_lines(provenances: list[dict | None]) -> tuple[str, str]:
+    """Environment-block PDK and ngspice lines of a record that runs no
+    simulation: the pair every input's executing worker reported, labelled as
+    such. If an input has no batch report, or the inputs disagree, no single
+    pair is claimed."""
+    pairs = {(p["pdk"], p["ngspice_version"]) if p else None for p in provenances}
+    if len(pairs) != 1 or None in pairs:
+        none = "no single value; this record runs no simulation (see Input provenance)"
+        return none, none
+    pdk_stamp, version = pairs.pop()
+    label = "(executing workers of the inputs; this record runs no simulation)"
+    return f"{pdk_stamp} {label}", f"ngspice-{version} {label}"
+
+
 _HEADLINE_RE = re.compile(r"achieved ENOB \((mean|worst)-case CDAC mismatch\) = \*\*([0-9.]+) bit\*\*")
 _MANIFEST_RE = re.compile(r"^- Composite-inputs manifest: `(\{.*\})`$", re.M)
 
@@ -665,9 +679,10 @@ def main() -> int:
           f"comes from `{Path(COMPARATOR_NOISE_SOURCE_RECORD).stem}`; CDAC mismatch came from "
           f"`{Path(old_in['cdac_mc_record']).stem}` and now comes from `{args.cdac_mc_record}`.")
         a("")
+    pdk_line, ngspice_line = toolchain_lines([p for _, p in provenance.values()])
     lines.extend(evidence.environment_block(
-        pdk_line="not used by this record (no simulation; see Input provenance)",
-        ngspice_line="not run by this record (see Input provenance)",
+        pdk_line=pdk_line,
+        ngspice_line=ngspice_line,
         netlist_sha256=inputs_sha,
         extra={"Composite-inputs manifest": f"`{inputs_manifest}`"},
     ))
