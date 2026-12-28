@@ -29,6 +29,11 @@ required; every source here is an ideal differential DC/pulse stimulus.
     python3 sim/comparator-decision/run.py noise --record
     python3 sim/comparator-decision/run.py noise-corners --record
         # full ratified PVT corner sweep of the noise measurement (issue #28)
+    python3 sim/comparator-decision/run.py noise-corners-replay --supersedes <record-id>
+        # issue #811: replay a `noise-corners` record's own decks as one
+        # `klt sim` corner request on the batch fleet under the current PDK
+        # pin and mint its append-only successor (--wait-for-capacity
+        # applies; the capacity wait may be lengthened, never shortened)
     python3 sim/comparator-decision/run.py kickback --record
         # single-corner (tt/27C) kickback probe: 1kOhm series source
         # impedance into VINP/VINN, measuring the peak pin disturbance
@@ -103,6 +108,7 @@ from comparator_campaigns.noise_drive import (
     summarize as summarize_noise_drive,
     write_noise_drive_evidence,
 )
+from comparator_campaigns.noise_replay import run_noise_corners_replay
 from comparator_campaigns.offset_bisect import (
     BISECT_DEFAULT_POINTS,
     run_offset_bisect_points,
@@ -141,7 +147,7 @@ def main(argv: list[str] | None = None) -> int:
         "mode", nargs="?",
         choices=[
             "regen", "regen-corners", "offset", "offset-bisect", "offset-bisect-mc", "noise",
-            "noise-corners", "noise-drive", "kickback", "kickback-neutralized",
+            "noise-corners", "noise-corners-replay", "noise-drive", "kickback", "kickback-neutralized",
         ],
         help="which characterization to run",
     )
@@ -154,12 +160,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--dry-run", action="store_true", help="noise-drive: write decks + requests to --workdir and stop")
     ap.add_argument("--probe", action="store_true", help="noise-drive: single baseline corner on --backend local")
-    ap.add_argument("--backend", default=None, help="noise-drive: klt sim backend (default: KLT_SIM_BACKEND / batch)")
+    ap.add_argument("--backend", default=None, help="noise-drive / noise-corners-replay: klt sim backend (default: KLT_SIM_BACKEND / batch)")
     ap.add_argument("--workdir", type=Path, default=None, help="noise-drive: staging directory for klt sim requests/reports")
     ap.add_argument("--timeout-s", type=float, default=300.0, help="noise-drive: per-request klt sim timeout")
     ap.add_argument(
         "--wait-for-capacity", type=float, default=klt_sim.DEFAULT_CAPACITY_WAIT_S,
-        help=f"noise-drive: seconds to wait for batch fleet capacity (default: {klt_sim.DEFAULT_CAPACITY_WAIT_S:g})",
+        help=f"noise-drive / noise-corners-replay: seconds to wait for batch fleet capacity (default: {klt_sim.DEFAULT_CAPACITY_WAIT_S:g})",
     )
     ap.add_argument(
         "--points", default="",
@@ -337,6 +343,15 @@ def main(argv: list[str] | None = None) -> int:
             print(f"wrote {path}")
         binding = max(results, key=lambda r: r.differential_rms_v)
         return 0 if binding.differential_rms_v <= NOISE_BUDGET_BASELINE_V else 1
+
+    if args.mode == "noise-corners-replay":
+        if not args.supersedes:
+            print("noise-corners-replay replays a record's own decks: pass --supersedes <record-id>",
+                  file=sys.stderr)
+            return 2
+        return run_noise_corners_replay(
+            args.supersedes, backend=args.backend, capacity_wait_s=args.wait_for_capacity,
+        )
 
     if args.mode == "noise-drive":
         workdir = args.workdir or Path(tempfile.mkdtemp(prefix="comparator-noise-drive-"))
