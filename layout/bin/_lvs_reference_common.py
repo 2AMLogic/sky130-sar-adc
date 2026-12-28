@@ -23,7 +23,11 @@ scripts shared verbatim (issue #304): netlist/CDL existence checks,
 `cell_defs` construction, the pin-map-defaulting + device-emission loop, and
 the output write + summary print. Each caller's own `main()` stays
 responsible only for its own per-block configuration (paths, `CELL_TYPES`,
-`top_ports`, comment header text) and calling this function.
+`top_ports`, comment header text) and calling this function. Since issue
+#1357 the netlist is parsed exactly once, before the PDK is consulted, and
+an optional ``expected_census`` is asserted against those same instances
+the flattening loop then consumes -- so a caller's census gates the very
+reference it authorizes rather than an earlier read of the same file.
 
 Since issue #495 it also houses `top_level_subckt_body()`, the
 `design/sar_adc_top.spice` slicer both schematic-parity gates need
@@ -215,15 +219,18 @@ def emit_std_cell_lvs_reference(
     top_ports: list[str],
     header_lines: list[str],
     run_flow_hint: str,
+    expected_census: dict[str, int] | None = None,
+    census_source: str = "the expected census",
 ) -> int:
     """Flatten a post-route structural Verilog netlist (``netlist_path``)
     against the sky130 PDK's own official per-cell CDL models into a flat,
     transistor-level LVS reference, and write it to ``out_path``.
 
     This is the `main()` body shared verbatim (issue #304) by
-    `layout/sar-sequencer/bin/generate-lvs-reference.py` (and formerly the
-    removed seln-inverters flow, issue #782) -- see that
-    script's own module docstring for the full "why" of this mechanism (flat
+    `layout/sar-sequencer/bin/generate-lvs-reference.py` and
+    `layout/top-glue/bin/generate-lvs-reference.py` (and formerly the
+    removed seln-inverters flow, issue #782) -- see the sequencer script's
+    own module docstring for the full "why" of this mechanism (flat
     extraction, generic nfet/pfet device classes, post-route-not-pre-route
     topology, `m=` finger-count scaling). Each caller stays responsible only
     for its own per-block configuration:
@@ -237,6 +244,18 @@ def emit_std_cell_lvs_reference(
       `LAYOUT_DIR` anchor for the relative path).
     - ``run_flow_hint``: the block's own `run-flow.sh` path, quoted in the
       netlist-not-found error's hint.
+    - ``expected_census``: for a block whose schematic fixes the per-cell-type
+      instance count, `{cell_type: count}` the routed netlist must hold
+      exactly (the caller's own module-level expected census); ``None`` (the
+      default) asserts nothing. ``census_source`` names where those counts
+      come from, quoted in the mismatch diagnostic's first line.
+
+    The netlist is read and parsed exactly once, before the PDK is resolved:
+    the ``instances`` an ``expected_census`` is checked against are the very
+    ones flattened below, so the census cannot pass on one read of the file
+    while a second read emits something else (issue #1357). Diagnostic
+    order: netlist not found; no `module`; census mismatch; CDL not found;
+    a ``cell_types`` entry missing from the CDL; no standard-cell instances.
 
     Returns a process exit code (0 on success, 1 on a recoverable input
     error), matching each caller's own `main()` contract -- callers should
@@ -249,6 +268,23 @@ def emit_std_cell_lvs_reference(
             file=sys.stderr,
         )
         return 1
+
+    top_name, instances = parse_verilog_netlist(netlist_path, cell_types)
+
+    if expected_census is not None:
+        census: dict[str, int] = {}
+        for _, cell_type, _ in instances:
+            census[cell_type] = census.get(cell_type, 0) + 1
+        if census != expected_census:
+            print(
+                "generate-lvs-reference.py: instance census does not match "
+                f"{census_source}\n"
+                f"  expected: {expected_census}\n"
+                f"  found:    {census}\n"
+                f"  netlist:  {netlist_path}",
+                file=sys.stderr,
+            )
+            return 1
 
     pdk_dir = _resolve_pdk_root()
     cdl_path = os.path.join(
@@ -264,7 +300,6 @@ def emit_std_cell_lvs_reference(
     for cell_type in cell_types:
         cell_defs[cell_type] = _extract_cdl_subckt(cdl_text, cell_type)
 
-    top_name, instances = parse_verilog_netlist(netlist_path, cell_types)
     if not instances:
         print(
             f"generate-lvs-reference.py: no standard-cell instances found in "
