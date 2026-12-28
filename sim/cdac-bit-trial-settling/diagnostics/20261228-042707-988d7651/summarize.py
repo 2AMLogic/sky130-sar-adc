@@ -18,6 +18,7 @@ HERE = Path(__file__).resolve().parent
 WT = HERE.parents[3]
 sys.path.insert(0, str(HERE))
 import legs  # noqa: E402  (the leg table, for the init/deck labels)
+from harness.klt_sim import pdk_commit_token  # noqa: E402
 
 CID = "ff_27c_1.80v"
 OLD_NS = 10.51210
@@ -100,7 +101,7 @@ def klt_legs() -> list[dict]:
         if sim:
             banner = next((line for line in sim.get("version_banner", "").splitlines() if "ngspice-" in line), "?")
             binary_sha, binary_path = sim.get("binary_sha256") or "?", sim.get("selected_path")
-            pin = ((worker.get("pdk") or {}).get("stamp_text") or "--").split()[-1]
+            stamp = (worker.get("pdk") or {}).get("stamp_text")
             host = f"{remote.get('instance_type')}, {worker.get('cpu_model')}"
         else:
             # The local backend runs the client's own simulator. On this host
@@ -110,17 +111,15 @@ def klt_legs() -> list[dict]:
                            if "ngspice-" in line), "?")
             binary_sha = (env.get("engine_build") or {}).get("binary_sha256") or "?"
             binary_path = f"{env.get('ngspice_binary')} (wrapper script digest)"
-            lib = next((line.split()[1] for line in deck.read_text().splitlines()
-                        if line.startswith(".lib ")), "")
-            sources = Path(lib).parents[2] / "SOURCES"
-            pin = sources.read_text().split()[-1] if sources.is_file() else "--"
+            # The deck's absolute path can point to a different install today.
+            stamp = report["provenance"]["pdk"]["version"]
             host = "loom-crew-5 (client host, local backend)"
         out.append({
             "leg": d["leg"], "kind": "klt/" + str(d["backend_resolved"].get("resolved")),
             "t99_s": d["values_s"]["t_settle_99"],
             "banner": banner.strip("* ").split(" :")[0],
             "binary_sha": binary_sha, "binary_path": binary_path,
-            "pin": pin,
+            "pin": pdk_commit_token(stamp) or "--",
             "init": init, "deck": "replay body via klt (`.options num_threads=1`, `.param` cards, `.include`)",
             "deck_sha": sha(deck), "host": host,
             "job": remote.get("job_id") or "--", "wall_s": remote.get("elapsed_seconds"), **log_facts(log),
@@ -135,7 +134,7 @@ def klt_legs() -> list[dict]:
 def main() -> None:
     legs_ = local_legs() + klt_legs()
     print("| leg | route | ngspice | PDK | init | solver (log) | `ng_nomodcheck` | A2 clamp warning | t_settle_99 (ns) | vs 10.51210 |")
-    print("|---|---|---|---|---|---|---|---|---|---|")
+    print("|---|---|---|---|---|---|---|---|---|---|---|")
     for d in legs_:
         label = init_label(d["init"])
         ns = d["t99_s"] * 1e9

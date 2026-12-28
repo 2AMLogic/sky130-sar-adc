@@ -1,0 +1,1020 @@
+{
+ "schema_version": 4,
+ "netlist": {
+  "path": "sim/cdac-bit-trial-settling/corners/20261228-034633-3bb89eb7/requests/bit0_rise.tb.spice",
+  "scope": "repo"
+ },
+ "status": "pass",
+ "corner_count": 9,
+ "passed": 9,
+ "failed": 0,
+ "errored": 0,
+ "inconclusive": 0,
+ "diagnostic_counts": {
+  "by_code": {
+   "measurement_not_reached": 4
+  },
+  "by_severity": {
+   "info": 4
+  },
+  "corners_with_diagnostics": 4
+ },
+ "metrics": {
+  "sim__corner__count": 9,
+  "sim__corner__passed_count": 9,
+  "sim__corner__failed_count": 0,
+  "sim__corner__errored_count": 0,
+  "sim__corner__inconclusive_count": 0
+ },
+ "environment": {
+  "engine": "ngspice",
+  "engine_version": "47",
+  "ngspice_binary": "/usr/local/bin/ngspice",
+  "engine_build": {
+   "version_banner": "******\n** ngspice-47 : Circuit level simulation program\n** Compiled with KLU Direct Linear Solver\n** The U. C. Berkeley CAD Group\n** Copyright 1985-1994, Regents of the University of California.\n** Copyright 2001-2026, The ngspice team.\n** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html\n** Please file your bug-reports at http://ngspice.sourceforge.net/bugrep.html\n** Creation Date: Mon Dec  7 11:16:27 UTC 2026\n******",
+   "binary_sha256": "b53a1e335ff21d2f323fcc433dc74e6d3f28f8e1004ed3525c8511c3cf784c9e",
+   "probe": "ok",
+   "reason": null
+  },
+  "ngspice_init": {
+   "source": "runner",
+   "lines": null,
+   "sha256": null
+  },
+  "models_lib": {
+   "path": null,
+   "scope": "external"
+  },
+  "models_lib_sha256": "48de7c677e2c6e7d09b2559279de9f818be71010a4aa933d728eb4db3b133c84",
+  "models_lib_sha256_scope": "client",
+  "netlist_sha256": "3c79d5fb5b3d7ff5c9afcc2bbfa29b4ddcd8b33d960467583af2bcdf1775ff9d",
+  "netlist_sha256_scope": "staged",
+  "netlist_closure": [
+   {
+    "path": "sim/cdac-bit-trial-settling/corners/20261228-034633-3bb89eb7/requests/bit0_rise.tb.spice",
+    "scope": "repo",
+    "sha256": "3c79d5fb5b3d7ff5c9afcc2bbfa29b4ddcd8b33d960467583af2bcdf1775ff9d"
+   }
+  ],
+  "netlist_closure_scope": "staged",
+  "netlist_identity": "sha256:c23026e8e54f4b7fef35b47692e7ccff79ec90d2be2130da4952f3176cf2dfef",
+  "device_multiplier": {
+   "findings": [],
+   "note": "8 instance(s) pass m=/mult= to a subcircuit whose text is not in the scanned include closure (models supplied outside it): Xc_bit1 (sky130_fd_pr__cap_mim_m3_1), Xc_bit2 (sky130_fd_pr__cap_mim_m3_1), Xc_bit3 (sky130_fd_pr__cap_mim_m3_1), Xc_bit4 (sky130_fd_pr__cap_mim_m3_1), Xc_bit5 (sky130_fd_pr__cap_mim_m3_1), +3 more. Their vendor-mult/m= pair was not cross-checked."
+  },
+  "remote": {
+   "provider": "aws-batch-fleet",
+   "job_id": "klt-sim-f765485438e0",
+   "capacity": "spot",
+   "image_profile": "sim",
+   "region": "us-east-1",
+   "instance_type": "m6i.4xlarge",
+   "lifecycle": "spot",
+   "spot": true,
+   "state": "done",
+   "exit_code": "0",
+   "concurrency": "1",
+   "physical_cores": "8",
+   "elapsed_seconds": 18,
+   "client_submitted_at": "2026-12-28T03:48:50.741846Z",
+   "client_launched_at": "2026-12-28T04:00:32.004840Z",
+   "client_status_terminal_at": "2026-12-28T04:01:03.916109Z",
+   "client_collected_at": "2026-12-28T04:01:04.861548Z",
+   "capacity_wait": {
+    "requested_s": 1800.0,
+    "source": "flag",
+    "waited_s": 262.997,
+    "attempts": 4
+   },
+   "requested_max_workers": null,
+   "worker_max_workers": 8,
+   "runner_netlist_closure": [
+    {
+     "sha256": "3c79d5fb5b3d7ff5c9afcc2bbfa29b4ddcd8b33d960467583af2bcdf1775ff9d"
+    }
+   ],
+   "netlist_closure_verified_by": "worker",
+   "runner_klt_version": "0.10.0",
+   "client_klt_version": "0.10.15.dev36+gd15afcccff04",
+   "runner_compatibility": "match",
+   "runner_request_features": {
+    "required": [
+     "corners.params"
+    ],
+    "missing": [],
+    "status": "supported"
+   },
+   "worker_environment": {
+    "capture": "ok",
+    "simulator": {
+     "requested_binary": "ngspice",
+     "binary_source": "PATH",
+     "selected_path": "/usr/local/bin/ngspice",
+     "version_banner": "******\n** ngspice-47 : Circuit level simulation program\n** Compiled with KLU Direct Linear Solver\n** The U. C. Berkeley CAD Group\n** Copyright 1985-1994, Regents of the University of California.\n** Copyright 2001-2026, The ngspice team.\n** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html\n** Please file your bug-reports at http://ngspice.sourceforge.net/bugrep.html\n** Creation Date: Mon Dec  7 11:16:27 UTC 2026\n******\n",
+     "version_probe": "ok",
+     "binary_sha256": "b53a1e335ff21d2f323fcc433dc74e6d3f28f8e1004ed3525c8511c3cf784c9e"
+    },
+    "pdk": {
+     "variant": "sky130A",
+     "root": "/opt/pdk",
+     "stamp_scheme": "sources-sha256",
+     "stamp_sha256": "4ca10280ae9f293aa1ff69f0060a52e0026929111bda881503717469b429ce67",
+     "stamp_text": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+     "models_staged": false,
+     "stamp_scope": "executed",
+     "install": null,
+     "store_layout": "flat"
+    },
+    "cpu_model": "Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz",
+    "omp_num_threads": null,
+    "image_manifest": null,
+    "model_inputs": null,
+    "model_inputs_closure": null,
+    "diagnostics": [],
+    "pdk_stamp_comparison": {
+     "status": "match"
+    },
+    "ngspice_init": {
+     "source": "thread_pin",
+     "lines": [
+      "set num_threads=1"
+     ],
+     "sha256": "sha256:2ef8c1ce0b4d65b62053c99e75b2bad1d1158582c6ca6cfc19b1e255c84ecfbc"
+    },
+    "threads_per_worker": 1,
+    "engine_build_comparison": {
+     "status": "match",
+     "digest": "mismatch"
+    }
+   },
+   "runner_model_inputs": null,
+   "runner_models_lib_sha256": "48de7c677e2c6e7d09b2559279de9f818be71010a4aa933d728eb4db3b133c84",
+   "runner_corner_section_libs": null,
+   "runner_osdi_preload": null,
+   "corner_ids": [
+    "ff/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8",
+    "fs/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8",
+    "sf/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8",
+    "ss/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8",
+    "tt/novdd/-40C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8",
+    "tt/novdd/27C/params:th50_val=0.81158203,th90_val=0.81284766,th99_val=0.81313242,vcm_val=0.81,vdd_val=1.62",
+    "tt/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8",
+    "tt/novdd/27C/params:th50_val=0.99193359,th90_val=0.99348047,th99_val=0.99382852,vcm_val=0.99,vdd_val=1.98",
+    "tt/novdd/125C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8"
+   ],
+   "job_ceiling": {
+    "basis": "conservative_serial_bound",
+    "unit_count": 9,
+    "job_unit_count": 9,
+    "per_unit_timeout_s": 300.0,
+    "overhead_s": 120.0,
+    "job_bound_s": 2820.0,
+    "max_job_seconds": 3600.0,
+    "max_job_seconds_source": "fleet_config",
+    "exceeds_ceiling": false,
+    "check": "warn",
+    "max_units_per_job": 11,
+    "recommended_hosts": 1,
+    "image_profile": "sim"
+   },
+   "models_lib_comparison": {
+    "status": "match"
+   }
+  },
+  "engine_host": "worker",
+  "client_engine_build": {
+   "version_banner": "******\n** ngspice-47 : Circuit level simulation program\n** Compiled with KLU Direct Linear Solver\n** The U. C. Berkeley CAD Group\n** Copyright 1985-1994, Regents of the University of California.\n** Copyright 2001-2026, The ngspice team.\n** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html\n** Please file your bug-reports at http://ngspice.sourceforge.net/bugrep.html\n** Creation Date: Mon Dec  7 11:16:27 UTC 2026\n******",
+   "binary_sha256": "39ca1adb826660324c3626f72bd946ec40704f0f3fc8e243c623f76e24b3eee2",
+   "probe": "ok",
+   "reason": null
+  },
+  "backend": {
+   "resolved": "batch",
+   "source": "flag",
+   "requested": "batch"
+  }
+ },
+ "coverage": {
+  "corners_simulated": 9,
+  "measurements_declared": 4,
+  "measurements_with_limits": 0,
+  "unrecognized_limit_keys": [],
+  "schema_version": 1,
+  "known": true,
+  "checked": [
+   "measurement:[0,\"ff/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_50\"]/observation",
+   "measurement:[0,\"ff/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_90\"]/observation",
+   "measurement:[0,\"ff/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_99\"]/observation",
+   "measurement:[0,\"ff/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"vtop_confirm\"]/observation",
+   "measurement:[1,\"fs/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_50\"]/observation",
+   "measurement:[1,\"fs/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_90\"]/observation",
+   "measurement:[1,\"fs/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_99\"]/observation",
+   "measurement:[1,\"fs/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"vtop_confirm\"]/observation",
+   "measurement:[2,\"sf/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_50\"]/observation",
+   "measurement:[2,\"sf/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_90\"]/observation",
+   "measurement:[2,\"sf/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_99\"]/observation",
+   "measurement:[2,\"sf/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"vtop_confirm\"]/observation",
+   "measurement:[3,\"ss/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_50\"]/observation",
+   "measurement:[3,\"ss/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_90\"]/observation",
+   "measurement:[3,\"ss/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_99\"]/observation",
+   "measurement:[3,\"ss/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"vtop_confirm\"]/observation",
+   "measurement:[4,\"tt/novdd/-40C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_50\"]/observation",
+   "measurement:[4,\"tt/novdd/-40C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_90\"]/observation",
+   "measurement:[4,\"tt/novdd/-40C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_99\"]/observation",
+   "measurement:[4,\"tt/novdd/-40C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"vtop_confirm\"]/observation",
+   "measurement:[5,\"tt/novdd/27C/params:th50_val=0.81158203,th90_val=0.81284766,th99_val=0.81313242,vcm_val=0.81,vdd_val=1.62\",\"t_settle_50\"]/observation",
+   "measurement:[5,\"tt/novdd/27C/params:th50_val=0.81158203,th90_val=0.81284766,th99_val=0.81313242,vcm_val=0.81,vdd_val=1.62\",\"t_settle_90\"]/observation",
+   "measurement:[5,\"tt/novdd/27C/params:th50_val=0.81158203,th90_val=0.81284766,th99_val=0.81313242,vcm_val=0.81,vdd_val=1.62\",\"t_settle_99\"]/observation",
+   "measurement:[5,\"tt/novdd/27C/params:th50_val=0.81158203,th90_val=0.81284766,th99_val=0.81313242,vcm_val=0.81,vdd_val=1.62\",\"vtop_confirm\"]/observation",
+   "measurement:[6,\"tt/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_50\"]/observation",
+   "measurement:[6,\"tt/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_90\"]/observation",
+   "measurement:[6,\"tt/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_99\"]/observation",
+   "measurement:[6,\"tt/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"vtop_confirm\"]/observation",
+   "measurement:[7,\"tt/novdd/27C/params:th50_val=0.99193359,th90_val=0.99348047,th99_val=0.99382852,vcm_val=0.99,vdd_val=1.98\",\"t_settle_50\"]/observation",
+   "measurement:[7,\"tt/novdd/27C/params:th50_val=0.99193359,th90_val=0.99348047,th99_val=0.99382852,vcm_val=0.99,vdd_val=1.98\",\"t_settle_90\"]/observation",
+   "measurement:[7,\"tt/novdd/27C/params:th50_val=0.99193359,th90_val=0.99348047,th99_val=0.99382852,vcm_val=0.99,vdd_val=1.98\",\"t_settle_99\"]/observation",
+   "measurement:[7,\"tt/novdd/27C/params:th50_val=0.99193359,th90_val=0.99348047,th99_val=0.99382852,vcm_val=0.99,vdd_val=1.98\",\"vtop_confirm\"]/observation",
+   "measurement:[8,\"tt/novdd/125C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_50\"]/observation",
+   "measurement:[8,\"tt/novdd/125C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_90\"]/observation",
+   "measurement:[8,\"tt/novdd/125C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_99\"]/observation",
+   "measurement:[8,\"tt/novdd/125C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"vtop_confirm\"]/observation"
+  ],
+  "skipped": [],
+  "inapplicable": [
+   {
+    "id": "measurement:[0,\"ff/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_50\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[0,\"ff/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_90\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[0,\"ff/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_99\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[0,\"ff/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"vtop_confirm\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[1,\"fs/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_50\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[1,\"fs/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_90\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[1,\"fs/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_99\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[1,\"fs/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"vtop_confirm\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[2,\"sf/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_50\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[2,\"sf/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_90\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[2,\"sf/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_99\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[2,\"sf/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"vtop_confirm\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[3,\"ss/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_50\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[3,\"ss/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_90\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[3,\"ss/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_99\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[3,\"ss/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"vtop_confirm\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[4,\"tt/novdd/-40C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_50\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[4,\"tt/novdd/-40C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_90\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[4,\"tt/novdd/-40C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_99\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[4,\"tt/novdd/-40C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"vtop_confirm\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[5,\"tt/novdd/27C/params:th50_val=0.81158203,th90_val=0.81284766,th99_val=0.81313242,vcm_val=0.81,vdd_val=1.62\",\"t_settle_50\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[5,\"tt/novdd/27C/params:th50_val=0.81158203,th90_val=0.81284766,th99_val=0.81313242,vcm_val=0.81,vdd_val=1.62\",\"t_settle_90\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[5,\"tt/novdd/27C/params:th50_val=0.81158203,th90_val=0.81284766,th99_val=0.81313242,vcm_val=0.81,vdd_val=1.62\",\"t_settle_99\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[5,\"tt/novdd/27C/params:th50_val=0.81158203,th90_val=0.81284766,th99_val=0.81313242,vcm_val=0.81,vdd_val=1.62\",\"vtop_confirm\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[6,\"tt/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_50\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[6,\"tt/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_90\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[6,\"tt/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_99\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[6,\"tt/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"vtop_confirm\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[7,\"tt/novdd/27C/params:th50_val=0.99193359,th90_val=0.99348047,th99_val=0.99382852,vcm_val=0.99,vdd_val=1.98\",\"t_settle_50\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[7,\"tt/novdd/27C/params:th50_val=0.99193359,th90_val=0.99348047,th99_val=0.99382852,vcm_val=0.99,vdd_val=1.98\",\"t_settle_90\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[7,\"tt/novdd/27C/params:th50_val=0.99193359,th90_val=0.99348047,th99_val=0.99382852,vcm_val=0.99,vdd_val=1.98\",\"t_settle_99\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[7,\"tt/novdd/27C/params:th50_val=0.99193359,th90_val=0.99348047,th99_val=0.99382852,vcm_val=0.99,vdd_val=1.98\",\"vtop_confirm\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[8,\"tt/novdd/125C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_50\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[8,\"tt/novdd/125C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_90\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[8,\"tt/novdd/125C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"t_settle_99\"]/limits",
+    "reason": "characterization_without_limits"
+   },
+   {
+    "id": "measurement:[8,\"tt/novdd/125C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8\",\"vtop_confirm\"]/limits",
+    "reason": "characterization_without_limits"
+   }
+  ],
+  "unknown": [],
+  "nothing_checked": false,
+  "nothing_checked_reasons": []
+ },
+ "provenance": {
+  "klt_version": "0.10.15.dev36+gd15afcccff04",
+  "klt_git_commit": "d15afcccff048e2e3112c437dcb05ec964571cf3",
+  "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@d15afcccff048e2e3112c437dcb05ec964571cf3",
+  "klayout_version": "0.30.14",
+  "pdk": {
+   "name": "sky130A",
+   "source": "search root: ~/.ciel",
+   "version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+   "install": {
+    "sha256": "655ebdc75356ff8fc848a3238e6216453dfa3bbcbd8caa34ae4f3298156abeb8",
+    "version": "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+    "via": "artifact-broker",
+    "synced": "2026-12-26T06:19:48Z"
+   },
+   "store_layout": "manager_family"
+  },
+  "deck": {
+   "name": "sky130.lib.spice",
+   "content_hash": "sha256:48de7c677e2c6e7d09b2559279de9f818be71010a4aa933d728eb4db3b133c84",
+   "released": false
+  },
+  "input": {
+   "content_hash": "sha256:3c79d5fb5b3d7ff5c9afcc2bbfa29b4ddcd8b33d960467583af2bcdf1775ff9d",
+   "role": "netlist"
+  }
+ },
+ "measurements": [
+  {
+   "name": "t_settle_50",
+   "unit": "s",
+   "limits": null,
+   "status": "pass",
+   "worst_case": {
+    "corner_id": "ff/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8",
+    "value": 6.66918e-11,
+    "margin": null
+   },
+   "min": {
+    "corner_id": "tt/novdd/125C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8",
+    "value": 6.50184e-11
+   },
+   "max": {
+    "corner_id": "tt/novdd/27C/params:th50_val=0.81158203,th90_val=0.81284766,th99_val=0.81313242,vcm_val=0.81,vdd_val=1.62",
+    "value": 8.49753e-11
+   }
+  },
+  {
+   "name": "t_settle_90",
+   "unit": "s",
+   "limits": null,
+   "status": "pass",
+   "worst_case": {
+    "corner_id": "ff/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8",
+    "value": 1.1223e-10,
+    "margin": null
+   },
+   "min": {
+    "corner_id": "fs/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8",
+    "value": 1.1079e-10
+   },
+   "max": {
+    "corner_id": "tt/novdd/27C/params:th50_val=0.81158203,th90_val=0.81284766,th99_val=0.81313242,vcm_val=0.81,vdd_val=1.62",
+    "value": 1.28004e-10
+   }
+  },
+  {
+   "name": "t_settle_99",
+   "unit": "s",
+   "limits": null,
+   "status": "pass",
+   "worst_case": {
+    "corner_id": "ff/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8",
+    "value": null,
+    "margin": null
+   },
+   "min": {
+    "corner_id": "tt/novdd/-40C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8",
+    "value": 1.57055e-10
+   },
+   "max": {
+    "corner_id": "tt/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8",
+    "value": 2.32824e-10
+   }
+  },
+  {
+   "name": "vtop_confirm",
+   "unit": "V",
+   "limits": null,
+   "status": "pass",
+   "worst_case": {
+    "corner_id": "ff/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8",
+    "value": 0.903402,
+    "margin": null
+   },
+   "min": {
+    "corner_id": "tt/novdd/27C/params:th50_val=0.81158203,th90_val=0.81284766,th99_val=0.81313242,vcm_val=0.81,vdd_val=1.62",
+    "value": 0.813192
+   },
+   "max": {
+    "corner_id": "tt/novdd/27C/params:th50_val=0.99193359,th90_val=0.99348047,th99_val=0.99382852,vcm_val=0.99,vdd_val=1.98",
+    "value": 0.993673
+   }
+  }
+ ],
+ "corners": [
+  {
+   "corner_id": "ff/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8",
+   "process": "ff",
+   "supply_v": {},
+   "temperature_c": 27.0,
+   "params": {
+    "th50_val": 0.90175781,
+    "th90_val": 0.90316406,
+    "th99_val": 0.90348047,
+    "vcm_val": 0.9,
+    "vdd_val": 1.8
+   },
+   "status": "pass",
+   "runtime_s": 3.726,
+   "engine_exit_code": 0,
+   "engine_killed_by_signal": null,
+   "measurements": [
+    {
+     "name": "t_settle_50",
+     "value": 6.66918e-11,
+     "unit": "s",
+     "status": "pass",
+     "margin": null
+    },
+    {
+     "name": "t_settle_90",
+     "value": 1.1223e-10,
+     "unit": "s",
+     "status": "pass",
+     "margin": null
+    },
+    {
+     "name": "t_settle_99",
+     "value": null,
+     "unit": "s",
+     "status": "not_reached",
+     "margin": null
+    },
+    {
+     "name": "vtop_confirm",
+     "value": 0.903402,
+     "unit": "V",
+     "status": "pass",
+     "margin": null
+    }
+   ],
+   "diagnostics": [
+    {
+     "severity": "info",
+     "code": "measurement_not_reached",
+     "message": "measurement 't_settle_99' target not reached: the analysis completed but ngspice's .meas never satisfied its condition (.meas tran t_settle_99 TRIG AT=1.0n TARG V(TOP) VAL={th99_val} CROSS=1)"
+    }
+   ],
+   "artifacts": {
+    "log": "/tmp/loom-nt/ac65c18c42de4c13/cdac-bit-trial-replay-xw7cm292/bit0_rise/ff_novdd_27C_params_c7f13c73ed5c3a72f7f350038d9e1bea7afc626c034df759b916b67f8be32a8d/ngspice.log",
+    "raw": null,
+    "waveform": null,
+    "deck": "/tmp/loom-nt/ac65c18c42de4c13/cdac-bit-trial-replay-xw7cm292/bit0_rise/ff_novdd_27C_params_c7f13c73ed5c3a72f7f350038d9e1bea7afc626c034df759b916b67f8be32a8d/corner.cir"
+   },
+   "monte_carlo": null
+  },
+  {
+   "corner_id": "fs/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8",
+   "process": "fs",
+   "supply_v": {},
+   "temperature_c": 27.0,
+   "params": {
+    "th50_val": 0.90175781,
+    "th90_val": 0.90316406,
+    "th99_val": 0.90348047,
+    "vcm_val": 0.9,
+    "vdd_val": 1.8
+   },
+   "status": "pass",
+   "runtime_s": 3.726,
+   "engine_exit_code": 0,
+   "engine_killed_by_signal": null,
+   "measurements": [
+    {
+     "name": "t_settle_50",
+     "value": 6.68519e-11,
+     "unit": "s",
+     "status": "pass",
+     "margin": null
+    },
+    {
+     "name": "t_settle_90",
+     "value": 1.1079e-10,
+     "unit": "s",
+     "status": "pass",
+     "margin": null
+    },
+    {
+     "name": "t_settle_99",
+     "value": null,
+     "unit": "s",
+     "status": "not_reached",
+     "margin": null
+    },
+    {
+     "name": "vtop_confirm",
+     "value": 0.903425,
+     "unit": "V",
+     "status": "pass",
+     "margin": null
+    }
+   ],
+   "diagnostics": [
+    {
+     "severity": "info",
+     "code": "measurement_not_reached",
+     "message": "measurement 't_settle_99' target not reached: the analysis completed but ngspice's .meas never satisfied its condition (.meas tran t_settle_99 TRIG AT=1.0n TARG V(TOP) VAL={th99_val} CROSS=1)"
+    }
+   ],
+   "artifacts": {
+    "log": "/tmp/loom-nt/ac65c18c42de4c13/cdac-bit-trial-replay-xw7cm292/bit0_rise/fs_novdd_27C_params_f772e3387291c9cfeabdb9a9d2fb90483853c3b906af9b4d1b60b31c7fa8d1e5/ngspice.log",
+    "raw": null,
+    "waveform": null,
+    "deck": "/tmp/loom-nt/ac65c18c42de4c13/cdac-bit-trial-replay-xw7cm292/bit0_rise/fs_novdd_27C_params_f772e3387291c9cfeabdb9a9d2fb90483853c3b906af9b4d1b60b31c7fa8d1e5/corner.cir"
+   },
+   "monte_carlo": null
+  },
+  {
+   "corner_id": "sf/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8",
+   "process": "sf",
+   "supply_v": {},
+   "temperature_c": 27.0,
+   "params": {
+    "th50_val": 0.90175781,
+    "th90_val": 0.90316406,
+    "th99_val": 0.90348047,
+    "vcm_val": 0.9,
+    "vdd_val": 1.8
+   },
+   "status": "pass",
+   "runtime_s": 3.725,
+   "engine_exit_code": 0,
+   "engine_killed_by_signal": null,
+   "measurements": [
+    {
+     "name": "t_settle_50",
+     "value": 8.22928e-11,
+     "unit": "s",
+     "status": "pass",
+     "margin": null
+    },
+    {
+     "name": "t_settle_90",
+     "value": 1.25526e-10,
+     "unit": "s",
+     "status": "pass",
+     "margin": null
+    },
+    {
+     "name": "t_settle_99",
+     "value": 1.73571e-10,
+     "unit": "s",
+     "status": "pass",
+     "margin": null
+    },
+    {
+     "name": "vtop_confirm",
+     "value": 0.903515,
+     "unit": "V",
+     "status": "pass",
+     "margin": null
+    }
+   ],
+   "diagnostics": [],
+   "artifacts": {
+    "log": "/tmp/loom-nt/ac65c18c42de4c13/cdac-bit-trial-replay-xw7cm292/bit0_rise/sf_novdd_27C_params_84586643977ea28fa21895091776289eb8be89461b4da8c04c9fd31c7834a815/ngspice.log",
+    "raw": null,
+    "waveform": null,
+    "deck": "/tmp/loom-nt/ac65c18c42de4c13/cdac-bit-trial-replay-xw7cm292/bit0_rise/sf_novdd_27C_params_84586643977ea28fa21895091776289eb8be89461b4da8c04c9fd31c7834a815/corner.cir"
+   },
+   "monte_carlo": null
+  },
+  {
+   "corner_id": "ss/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8",
+   "process": "ss",
+   "supply_v": {},
+   "temperature_c": 27.0,
+   "params": {
+    "th50_val": 0.90175781,
+    "th90_val": 0.90316406,
+    "th99_val": 0.90348047,
+    "vcm_val": 0.9,
+    "vdd_val": 1.8
+   },
+   "status": "pass",
+   "runtime_s": 3.727,
+   "engine_exit_code": 0,
+   "engine_killed_by_signal": null,
+   "measurements": [
+    {
+     "name": "t_settle_50",
+     "value": 8.32003e-11,
+     "unit": "s",
+     "status": "pass",
+     "margin": null
+    },
+    {
+     "name": "t_settle_90",
+     "value": 1.25515e-10,
+     "unit": "s",
+     "status": "pass",
+     "margin": null
+    },
+    {
+     "name": "t_settle_99",
+     "value": 1.6744e-10,
+     "unit": "s",
+     "status": "pass",
+     "margin": null
+    },
+    {
+     "name": "vtop_confirm",
+     "value": 0.903532,
+     "unit": "V",
+     "status": "pass",
+     "margin": null
+    }
+   ],
+   "diagnostics": [],
+   "artifacts": {
+    "log": "/tmp/loom-nt/ac65c18c42de4c13/cdac-bit-trial-replay-xw7cm292/bit0_rise/ss_novdd_27C_params_03604ec020dd6ef1c08ab70f44b81daad5db48699a1fb1bd1035cf409950c3d4/ngspice.log",
+    "raw": null,
+    "waveform": null,
+    "deck": "/tmp/loom-nt/ac65c18c42de4c13/cdac-bit-trial-replay-xw7cm292/bit0_rise/ss_novdd_27C_params_03604ec020dd6ef1c08ab70f44b81daad5db48699a1fb1bd1035cf409950c3d4/corner.cir"
+   },
+   "monte_carlo": null
+  },
+  {
+   "corner_id": "tt/novdd/-40C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8",
+   "process": "tt",
+   "supply_v": {},
+   "temperature_c": -40,
+   "params": {
+    "th50_val": 0.90175781,
+    "th90_val": 0.90316406,
+    "th99_val": 0.90348047,
+    "vcm_val": 0.9,
+    "vdd_val": 1.8
+   },
+   "status": "pass",
+   "runtime_s": 3.725,
+   "engine_exit_code": 0,
+   "engine_killed_by_signal": null,
+   "measurements": [
+    {
+     "name": "t_settle_50",
+     "value": 8.18213e-11,
+     "unit": "s",
+     "status": "pass",
+     "margin": null
+    },
+    {
+     "name": "t_settle_90",
+     "value": 1.20849e-10,
+     "unit": "s",
+     "status": "pass",
+     "margin": null
+    },
+    {
+     "name": "t_settle_99",
+     "value": 1.57055e-10,
+     "unit": "s",
+     "status": "pass",
+     "margin": null
+    },
+    {
+     "name": "vtop_confirm",
+     "value": 0.903534,
+     "unit": "V",
+     "status": "pass",
+     "margin": null
+    }
+   ],
+   "diagnostics": [],
+   "artifacts": {
+    "log": "/tmp/loom-nt/ac65c18c42de4c13/cdac-bit-trial-replay-xw7cm292/bit0_rise/tt_novdd_n40C_params_30e4da5726f4b73a209a2507b7ff9c37bf0cd65f96186d7824a8e3a99f55f497/ngspice.log",
+    "raw": null,
+    "waveform": null,
+    "deck": "/tmp/loom-nt/ac65c18c42de4c13/cdac-bit-trial-replay-xw7cm292/bit0_rise/tt_novdd_n40C_params_30e4da5726f4b73a209a2507b7ff9c37bf0cd65f96186d7824a8e3a99f55f497/corner.cir"
+   },
+   "monte_carlo": null
+  },
+  {
+   "corner_id": "tt/novdd/27C/params:th50_val=0.81158203,th90_val=0.81284766,th99_val=0.81313242,vcm_val=0.81,vdd_val=1.62",
+   "process": "tt",
+   "supply_v": {},
+   "temperature_c": 27.0,
+   "params": {
+    "th50_val": 0.81158203,
+    "th90_val": 0.81284766,
+    "th99_val": 0.81313242,
+    "vcm_val": 0.81,
+    "vdd_val": 1.62
+   },
+   "status": "pass",
+   "runtime_s": 3.724,
+   "engine_exit_code": 0,
+   "engine_killed_by_signal": null,
+   "measurements": [
+    {
+     "name": "t_settle_50",
+     "value": 8.49753e-11,
+     "unit": "s",
+     "status": "pass",
+     "margin": null
+    },
+    {
+     "name": "t_settle_90",
+     "value": 1.28004e-10,
+     "unit": "s",
+     "status": "pass",
+     "margin": null
+    },
+    {
+     "name": "t_settle_99",
+     "value": 1.66376e-10,
+     "unit": "s",
+     "status": "pass",
+     "margin": null
+    },
+    {
+     "name": "vtop_confirm",
+     "value": 0.813192,
+     "unit": "V",
+     "status": "pass",
+     "margin": null
+    }
+   ],
+   "diagnostics": [],
+   "artifacts": {
+    "log": "/tmp/loom-nt/ac65c18c42de4c13/cdac-bit-trial-replay-xw7cm292/bit0_rise/tt_novdd_27C_params_e6c379d9211c41ac68e1081f7a082ded36cbb9e5a453b9c13bcd1843f2b05bcc/ngspice.log",
+    "raw": null,
+    "waveform": null,
+    "deck": "/tmp/loom-nt/ac65c18c42de4c13/cdac-bit-trial-replay-xw7cm292/bit0_rise/tt_novdd_27C_params_e6c379d9211c41ac68e1081f7a082ded36cbb9e5a453b9c13bcd1843f2b05bcc/corner.cir"
+   },
+   "monte_carlo": null
+  },
+  {
+   "corner_id": "tt/novdd/27C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8",
+   "process": "tt",
+   "supply_v": {},
+   "temperature_c": 27.0,
+   "params": {
+    "th50_val": 0.90175781,
+    "th90_val": 0.90316406,
+    "th99_val": 0.90348047,
+    "vcm_val": 0.9,
+    "vdd_val": 1.8
+   },
+   "status": "pass",
+   "runtime_s": 3.723,
+   "engine_exit_code": 0,
+   "engine_killed_by_signal": null,
+   "measurements": [
+    {
+     "name": "t_settle_50",
+     "value": 7.40247e-11,
+     "unit": "s",
+     "status": "pass",
+     "margin": null
+    },
+    {
+     "name": "t_settle_90",
+     "value": 1.16523e-10,
+     "unit": "s",
+     "status": "pass",
+     "margin": null
+    },
+    {
+     "name": "t_settle_99",
+     "value": 2.32824e-10,
+     "unit": "s",
+     "status": "pass",
+     "margin": null
+    },
+    {
+     "name": "vtop_confirm",
+     "value": 0.903481,
+     "unit": "V",
+     "status": "pass",
+     "margin": null
+    }
+   ],
+   "diagnostics": [],
+   "artifacts": {
+    "log": "/tmp/loom-nt/ac65c18c42de4c13/cdac-bit-trial-replay-xw7cm292/bit0_rise/tt_novdd_27C_params_d43c3d97eadfa78398a67a2dad14f6a2c9d7121bcb75d1495c2d6abf7e664dea/ngspice.log",
+    "raw": null,
+    "waveform": null,
+    "deck": "/tmp/loom-nt/ac65c18c42de4c13/cdac-bit-trial-replay-xw7cm292/bit0_rise/tt_novdd_27C_params_d43c3d97eadfa78398a67a2dad14f6a2c9d7121bcb75d1495c2d6abf7e664dea/corner.cir"
+   },
+   "monte_carlo": null
+  },
+  {
+   "corner_id": "tt/novdd/27C/params:th50_val=0.99193359,th90_val=0.99348047,th99_val=0.99382852,vcm_val=0.99,vdd_val=1.98",
+   "process": "tt",
+   "supply_v": {},
+   "temperature_c": 27.0,
+   "params": {
+    "th50_val": 0.99193359,
+    "th90_val": 0.99348047,
+    "th99_val": 0.99382852,
+    "vcm_val": 0.99,
+    "vdd_val": 1.98
+   },
+   "status": "pass",
+   "runtime_s": 3.725,
+   "engine_exit_code": 0,
+   "engine_killed_by_signal": null,
+   "measurements": [
+    {
+     "name": "t_settle_50",
+     "value": 6.77187e-11,
+     "unit": "s",
+     "status": "pass",
+     "margin": null
+    },
+    {
+     "name": "t_settle_90",
+     "value": 1.1634e-10,
+     "unit": "s",
+     "status": "pass",
+     "margin": null
+    },
+    {
+     "name": "t_settle_99",
+     "value": null,
+     "unit": "s",
+     "status": "not_reached",
+     "margin": null
+    },
+    {
+     "name": "vtop_confirm",
+     "value": 0.993673,
+     "unit": "V",
+     "status": "pass",
+     "margin": null
+    }
+   ],
+   "diagnostics": [
+    {
+     "severity": "info",
+     "code": "measurement_not_reached",
+     "message": "measurement 't_settle_99' target not reached: the analysis completed but ngspice's .meas never satisfied its condition (.meas tran t_settle_99 TRIG AT=1.0n TARG V(TOP) VAL={th99_val} CROSS=1)"
+    }
+   ],
+   "artifacts": {
+    "log": "/tmp/loom-nt/ac65c18c42de4c13/cdac-bit-trial-replay-xw7cm292/bit0_rise/tt_novdd_27C_params_65e8b6462ad4b5eef0b47b8743f8bba3f882d430dfa556ee1f7ada4bc4f0c55b/ngspice.log",
+    "raw": null,
+    "waveform": null,
+    "deck": "/tmp/loom-nt/ac65c18c42de4c13/cdac-bit-trial-replay-xw7cm292/bit0_rise/tt_novdd_27C_params_65e8b6462ad4b5eef0b47b8743f8bba3f882d430dfa556ee1f7ada4bc4f0c55b/corner.cir"
+   },
+   "monte_carlo": null
+  },
+  {
+   "corner_id": "tt/novdd/125C/params:th50_val=0.90175781,th90_val=0.90316406,th99_val=0.90348047,vcm_val=0.9,vdd_val=1.8",
+   "process": "tt",
+   "supply_v": {},
+   "temperature_c": 125,
+   "params": {
+    "th50_val": 0.90175781,
+    "th90_val": 0.90316406,
+    "th99_val": 0.90348047,
+    "vcm_val": 0.9,
+    "vdd_val": 1.8
+   },
+   "status": "pass",
+   "runtime_s": 3.17,
+   "engine_exit_code": 0,
+   "engine_killed_by_signal": null,
+   "measurements": [
+    {
+     "name": "t_settle_50",
+     "value": 6.50184e-11,
+     "unit": "s",
+     "status": "pass",
+     "margin": null
+    },
+    {
+     "name": "t_settle_90",
+     "value": 1.16922e-10,
+     "unit": "s",
+     "status": "pass",
+     "margin": null
+    },
+    {
+     "name": "t_settle_99",
+     "value": null,
+     "unit": "s",
+     "status": "not_reached",
+     "margin": null
+    },
+    {
+     "name": "vtop_confirm",
+     "value": 0.903361,
+     "unit": "V",
+     "status": "pass",
+     "margin": null
+    }
+   ],
+   "diagnostics": [
+    {
+     "severity": "info",
+     "code": "measurement_not_reached",
+     "message": "measurement 't_settle_99' target not reached: the analysis completed but ngspice's .meas never satisfied its condition (.meas tran t_settle_99 TRIG AT=1.0n TARG V(TOP) VAL={th99_val} CROSS=1)"
+    }
+   ],
+   "artifacts": {
+    "log": "/tmp/loom-nt/ac65c18c42de4c13/cdac-bit-trial-replay-xw7cm292/bit0_rise/tt_novdd_125C_params_be29c6b191afd3c42bf23b5cd109a41b69c9369a0540b8def5441fb6ffe43231/ngspice.log",
+    "raw": null,
+    "waveform": null,
+    "deck": "/tmp/loom-nt/ac65c18c42de4c13/cdac-bit-trial-replay-xw7cm292/bit0_rise/tt_novdd_125C_params_be29c6b191afd3c42bf23b5cd109a41b69c9369a0540b8def5441fb6ffe43231/corner.cir"
+   },
+   "monte_carlo": null
+  }
+ ],
+ "not_reached": 4
+}
