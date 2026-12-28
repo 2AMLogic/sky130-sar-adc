@@ -1,0 +1,36 @@
+* klt sim -- generated corner deck, do not edit
+.lib /opt/pdk/sky130A/libs.tech/combined/sky130.lib.spice ff
+.include /tmp/loom-nt/8847819c61814353/comparator-noise-replay-umjr76co/tb_body.spice
+.temp 27.0
+.control
+alterparam vdd_val=1.8
+reset
+save all
+setplot new
+echo klt_step_begin 0 $curplot
+op
+echo klt_step_end 0 $curplot
+set klt_plot_0 = $curplot
+let v_tail = v(tail)
+let op__v_tail = v_tail
+print op__v_tail
+let v_dip = v(dip)
+let op__v_dip = v_dip
+print op__v_dip
+let v_din = v(din)
+let op__v_din = v_din
+print op__v_din
+setplot new
+echo klt_step_begin 1 $curplot
+noise v(dip,din) Vinp dec 20 1000 1e+09 20
+echo klt_step_end 1 $curplot
+set klt_plot_1 = $curplot
+let inoise = inoise_total
+let nz__inoise = inoise
+print nz__inoise
+let onoise = onoise_total
+let nz__onoise = onoise
+print nz__onoise
+quit
+.endc
+.end

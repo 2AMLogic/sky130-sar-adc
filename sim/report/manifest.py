@@ -590,9 +590,13 @@ ROWS: tuple[Row, ...] = (
     # is band-limited at the 1 GHz edge, not converged (DR-029 standing caveat:
     # a single-pole extrapolation, an estimate, gives ~1.02..1.44 mV rms, above
     # the 1.0148 mV rms baseline at 9/9 corners). Per #505's standing
-    # policy for unratified DRs (and because T1 item `8.analog` hash-pins
-    # `docs/characterization-report.md`), this row stays confirmed unchanged on
-    # `20260906-065109-eedd532.md` until `DR-029` is ratified.
+    # policy for unratified DRs, this row stays confirmed unchanged in its
+    # definition and verdict until `DR-029` is ratified; its citation is the
+    # issue #811 replay of `20260906-065109-eedd532.md` under the current PDK
+    # pin (one `klt sim` batch job, worker digest recorded), which reproduces
+    # every one of the predecessor's readings at their printed digits and
+    # keeps the `sqrt(2) x inoise_total` definition (T1 item `8.analog`
+    # hash-pins `docs/characterization-report.md`).
     Row(
         id="comparator-noise",
         spec_row="Comparator input-referred noise",
@@ -613,7 +617,7 @@ ROWS: tuple[Row, ...] = (
             "threshold (<=0.5859 mV rms) at the binding corner."
         ),
         notes="",
-        sim_citations=("sim/comparator-decision/records/20260906-065109-eedd532.md",),
+        sim_citations=("sim/comparator-decision/records/20261228-055105-91919ee9.md",),
     ),
     Row(
         id="kickback",
@@ -861,7 +865,7 @@ ROWS: tuple[Row, ...] = (
         sim_citations=(
             "sim/harness-corner-smoke/records/20260814-020959-98d9186.md",
             "sim/cdac-array-transfer/records/20261001-120402-d24f700.md",
-            "sim/comparator-decision/records/20260906-065109-eedd532.md",
+            "sim/comparator-decision/records/20261228-055105-91919ee9.md",
             "sim/sar-sequencer-behavioral/records/20261226-100508-a6cd11f5.md",
         ),
     ),
