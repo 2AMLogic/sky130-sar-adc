@@ -118,9 +118,9 @@ Aggregated, generated artifact tying every `spec/target-spec.md` Target-table ro
 - `sim/cdac-array-transfer/records/20261115-014818-7adcfe77.md` (Record ID `20261115-014818-7adcfe77`, Supersedes: 20261001-124049-5207381)
   - Overall: PASS (harness/negative-control validity; DNL/INL magnitude itself is reported informationally below against the DRAFT target, not gated as pass/fail -- the target row is not yet ratified)
   - Claim: `spec/target-spec.md#target-table` -- INL/DNL row, re-scored against the DRAFT target (1 LSB, target_yield=0.99) from `spec/target-spec.md`'s own INL/DNL row (target value, NOT ratified: target-spec.md's own "Not ratifi…
-- `sim/cdac-array-transfer/records/20261001-120402-d24f700.md` (Record ID `20261001-120402-d24f700`, Supersedes: 20260827-213107-e13bc1e)
+- `sim/cdac-array-transfer/records/20261228-162006-c98d27e1.md` (Record ID `20261228-162006-c98d27e1`, Supersedes: 20261001-120402-d24f700)
   - Overall: PASS
-  - Corner matrix run: process=['ff', 'fs', 'sf', 'ss', 'tt'], temperature_c=[-40, 27.0, 125], supply_v=[1.62, 1.8, 1.98] (9 points, one-at-a-time per sim/README.md)
+  - Corner matrix run: process=['ff', 'fs', 'sf', 'ss', 'tt'], temperature_c=[-40.0, 27.0, 125.0], supply_v=[1.62, 1.8, 1.98] (9 points, one-at-a-time per sim/README.md)
   - Claim: `spec/target-spec.md#numeric-rows--ratified-2026-08-19` -- `V_REF = V_DD = 1.8 V`, LSB (differential) `2*V_REF/2^N = 3.5156 mV`, and CDAC unit-cap/array size `C_u ~= 8.66 fF`, `512` positions/side (all three RATIFIED, D…
 
 ### `V_REF`
@@ -136,9 +136,9 @@ Aggregated, generated artifact tying every `spec/target-spec.md` Target-table ro
   - Overall: PASS for the stimulus, plate census and five-code transfer checks only (envelope status 'pass', 9/9 corners passed). V_REF, differential LSB and electrical sampling capacitance remain gaps.
   - Corner matrix run: process=['ff', 'fs', 'sf', 'ss', 'tt'], temperature_c=[-40.0, 27.0, 125.0], supply_v=[1.62, 1.8, 1.98] (9 points, one-at-a-time per sim/README.md)
   - Claim: `spec/target-spec.md#numeric-rows--ratified-2026-08-19` -- checks the applied reference, CDAC structure and five-code transfer over the ratified corner set. V_REF coverage is a GAP (#1021): ideal sources set VREFP, VREF…
-- `sim/cdac-array-transfer/records/20261001-120402-d24f700.md` (Record ID `20261001-120402-d24f700`, Supersedes: 20260827-213107-e13bc1e)
+- `sim/cdac-array-transfer/records/20261228-162006-c98d27e1.md` (Record ID `20261228-162006-c98d27e1`, Supersedes: 20261001-120402-d24f700)
   - Overall: PASS
-  - Corner matrix run: process=['ff', 'fs', 'sf', 'ss', 'tt'], temperature_c=[-40, 27.0, 125], supply_v=[1.62, 1.8, 1.98] (9 points, one-at-a-time per sim/README.md)
+  - Corner matrix run: process=['ff', 'fs', 'sf', 'ss', 'tt'], temperature_c=[-40.0, 27.0, 125.0], supply_v=[1.62, 1.8, 1.98] (9 points, one-at-a-time per sim/README.md)
   - Claim: `spec/target-spec.md#numeric-rows--ratified-2026-08-19` -- `V_REF = V_DD = 1.8 V`, LSB (differential) `2*V_REF/2^N = 3.5156 mV`, and CDAC unit-cap/array size `C_u ~= 8.66 fF`, `512` positions/side (all three RATIFIED, D…
 
 ### LSB (differential)
@@ -154,9 +154,9 @@ Aggregated, generated artifact tying every `spec/target-spec.md` Target-table ro
   - Overall: PASS for the stimulus, plate census and five-code transfer checks only (envelope status 'pass', 9/9 corners passed). V_REF, differential LSB and electrical sampling capacitance remain gaps.
   - Corner matrix run: process=['ff', 'fs', 'sf', 'ss', 'tt'], temperature_c=[-40.0, 27.0, 125.0], supply_v=[1.62, 1.8, 1.98] (9 points, one-at-a-time per sim/README.md)
   - Claim: `spec/target-spec.md#numeric-rows--ratified-2026-08-19` -- checks the applied reference, CDAC structure and five-code transfer over the ratified corner set. V_REF coverage is a GAP (#1021): ideal sources set VREFP, VREF…
-- `sim/cdac-array-transfer/records/20261001-120402-d24f700.md` (Record ID `20261001-120402-d24f700`, Supersedes: 20260827-213107-e13bc1e)
+- `sim/cdac-array-transfer/records/20261228-162006-c98d27e1.md` (Record ID `20261228-162006-c98d27e1`, Supersedes: 20261001-120402-d24f700)
   - Overall: PASS
-  - Corner matrix run: process=['ff', 'fs', 'sf', 'ss', 'tt'], temperature_c=[-40, 27.0, 125], supply_v=[1.62, 1.8, 1.98] (9 points, one-at-a-time per sim/README.md)
+  - Corner matrix run: process=['ff', 'fs', 'sf', 'ss', 'tt'], temperature_c=[-40.0, 27.0, 125.0], supply_v=[1.62, 1.8, 1.98] (9 points, one-at-a-time per sim/README.md)
   - Claim: `spec/target-spec.md#numeric-rows--ratified-2026-08-19` -- `V_REF = V_DD = 1.8 V`, LSB (differential) `2*V_REF/2^N = 3.5156 mV`, and CDAC unit-cap/array size `C_u ~= 8.66 fF`, `512` positions/side (all three RATIFIED, D…
 
 ### Sampling cap (CDAC unit × array)
@@ -172,9 +172,9 @@ Aggregated, generated artifact tying every `spec/target-spec.md` Target-table ro
   - Overall: PASS for the stimulus, plate census and five-code transfer checks only (envelope status 'pass', 9/9 corners passed). V_REF, differential LSB and electrical sampling capacitance remain gaps.
   - Corner matrix run: process=['ff', 'fs', 'sf', 'ss', 'tt'], temperature_c=[-40.0, 27.0, 125.0], supply_v=[1.62, 1.8, 1.98] (9 points, one-at-a-time per sim/README.md)
   - Claim: `spec/target-spec.md#numeric-rows--ratified-2026-08-19` -- checks the applied reference, CDAC structure and five-code transfer over the ratified corner set. V_REF coverage is a GAP (#1021): ideal sources set VREFP, VREF…
-- `sim/cdac-array-transfer/records/20261001-120402-d24f700.md` (Record ID `20261001-120402-d24f700`, Supersedes: 20260827-213107-e13bc1e)
+- `sim/cdac-array-transfer/records/20261228-162006-c98d27e1.md` (Record ID `20261228-162006-c98d27e1`, Supersedes: 20261001-120402-d24f700)
   - Overall: PASS
-  - Corner matrix run: process=['ff', 'fs', 'sf', 'ss', 'tt'], temperature_c=[-40, 27.0, 125], supply_v=[1.62, 1.8, 1.98] (9 points, one-at-a-time per sim/README.md)
+  - Corner matrix run: process=['ff', 'fs', 'sf', 'ss', 'tt'], temperature_c=[-40.0, 27.0, 125.0], supply_v=[1.62, 1.8, 1.98] (9 points, one-at-a-time per sim/README.md)
   - Claim: `spec/target-spec.md#numeric-rows--ratified-2026-08-19` -- `V_REF = V_DD = 1.8 V`, LSB (differential) `2*V_REF/2^N = 3.5156 mV`, and CDAC unit-cap/array size `C_u ~= 8.66 fF`, `512` positions/side (all three RATIFIED, D…
 - `layout/cdac-array/reports/20261001-133221-7487784/record.md` (layout evidence -- see manifest.BLIND_SPOTS for the caveat on layout freshness)
   - CDAC array layout record: 20261001-133221-7487784
@@ -249,9 +249,9 @@ Aggregated, generated artifact tying every `spec/target-spec.md` Target-table ro
   - Overall: PASS
   - Corner matrix run: process=['ff', 'fs', 'sf', 'ss', 'tt'], temperature_c=[-40, 27, 125], supply_v=[1.62, 1.8, 1.98] (9 points)
   - Claim: None -- harness self-verification, not a spec claim. Proves the PVT plumbing (vdd_val substitution, the process-corner .lib section, .temp) actually takes effect on real sky130 devices, so later records against ratified…
-- `sim/cdac-array-transfer/records/20261001-120402-d24f700.md` (Record ID `20261001-120402-d24f700`, Supersedes: 20260827-213107-e13bc1e)
+- `sim/cdac-array-transfer/records/20261228-162006-c98d27e1.md` (Record ID `20261228-162006-c98d27e1`, Supersedes: 20261001-120402-d24f700)
   - Overall: PASS
-  - Corner matrix run: process=['ff', 'fs', 'sf', 'ss', 'tt'], temperature_c=[-40, 27.0, 125], supply_v=[1.62, 1.8, 1.98] (9 points, one-at-a-time per sim/README.md)
+  - Corner matrix run: process=['ff', 'fs', 'sf', 'ss', 'tt'], temperature_c=[-40.0, 27.0, 125.0], supply_v=[1.62, 1.8, 1.98] (9 points, one-at-a-time per sim/README.md)
   - Claim: `spec/target-spec.md#numeric-rows--ratified-2026-08-19` -- `V_REF = V_DD = 1.8 V`, LSB (differential) `2*V_REF/2^N = 3.5156 mV`, and CDAC unit-cap/array size `C_u ~= 8.66 fF`, `512` positions/side (all three RATIFIED, D…
 - `sim/comparator-decision/records/20261228-055105-91919ee9.md` (Record ID `20261228-055105-91919ee9`, Supersedes: 20260906-065109-eedd532)
   - Overall: PASS vs. the ratified baseline threshold (1.0148 mV rms); does NOT meet the stretch threshold (0.5859 mV rms) at the binding corner.

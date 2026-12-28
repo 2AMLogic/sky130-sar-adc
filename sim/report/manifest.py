@@ -513,7 +513,7 @@ ROWS: tuple[Row, ...] = (
         ),
         sim_citations=(
             "sim/cdac-array-transfer/records/20261115-014818-7adcfe77.md",
-            "sim/cdac-array-transfer/records/20261001-120402-d24f700.md",
+            "sim/cdac-array-transfer/records/20261228-162006-c98d27e1.md",
         ),
     ),
     Row(
@@ -532,7 +532,7 @@ ROWS: tuple[Row, ...] = (
         notes="See spec/decision-records/DR-003-numeric-spec-derivation.md for the full derivation.",
         sim_citations=(
             "sim/cdac-array-transfer/records/20261204-045217-87d8e418.md",
-            "sim/cdac-array-transfer/records/20261001-120402-d24f700.md",
+            "sim/cdac-array-transfer/records/20261228-162006-c98d27e1.md",
         ),
     ),
     Row(
@@ -561,7 +561,7 @@ ROWS: tuple[Row, ...] = (
         ),
         sim_citations=(
             "sim/cdac-array-transfer/records/20261204-045217-87d8e418.md",
-            "sim/cdac-array-transfer/records/20261001-120402-d24f700.md",
+            "sim/cdac-array-transfer/records/20261228-162006-c98d27e1.md",
         ),
     ),
     Row(
@@ -617,7 +617,7 @@ ROWS: tuple[Row, ...] = (
         ),
         sim_citations=(
             "sim/cdac-array-transfer/records/20261204-045217-87d8e418.md",
-            "sim/cdac-array-transfer/records/20261001-120402-d24f700.md",
+            "sim/cdac-array-transfer/records/20261228-162006-c98d27e1.md",
         ),
         layout_citations=("layout/cdac-array/reports/20261001-133221-7487784/record.md",),
     ),
@@ -904,7 +904,7 @@ ROWS: tuple[Row, ...] = (
         notes="",
         sim_citations=(
             "sim/harness-corner-smoke/records/20260814-020959-98d9186.md",
-            "sim/cdac-array-transfer/records/20261001-120402-d24f700.md",
+            "sim/cdac-array-transfer/records/20261228-162006-c98d27e1.md",
             "sim/comparator-decision/records/20261228-055105-91919ee9.md",
             "sim/sar-sequencer-behavioral/records/20261226-100508-a6cd11f5.md",
         ),

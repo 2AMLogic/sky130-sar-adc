@@ -50,6 +50,7 @@ import argparse
 import hashlib
 import json
 import re
+import shlex
 import sys
 from contextlib import ExitStack
 from pathlib import Path
@@ -60,7 +61,7 @@ sys.path.insert(0, str(SIM_DIR))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from harness import corners as corners_mod  # noqa: E402
-from harness import evidence, klt_sim  # noqa: E402
+from harness import evidence, klt_sim, pdk  # noqa: E402
 import run_transfer  # noqa: E402
 
 EXPERIMENT_DIR = Path(__file__).resolve().parent
@@ -169,9 +170,28 @@ def _check_definitions(container: dict, source: str) -> None:
             raise ValueError(f"{source} {name} must use limits {limits}")
 
 
+def _check_worker_library(corner: dict, out: Path, pins: dict) -> Path:
+    """The same open_pdks revision ships both legacy and combined MiM cards."""
+    tag = corner.get("corner_id") or "unnamed corner"
+    # Archived reports publish repo-relative deck paths, live reports use absolute paths.
+    path = klt_sim.require_unit_artifacts(
+        corner, out, ("deck",), tag, relative_root=EXPERIMENT_DIR.parents[1],
+    )["deck"]
+    cards = [shlex.split(line) for line in path.read_text().splitlines()
+             if re.match(r"^\s*\.lib\b", line, re.IGNORECASE)]
+    expected = f"/{pins['variant']}/{pins['ngspice_lib']}"
+    if (len(cards) != 1 or len(cards[0]) != 3 or not cards[0][1].endswith(expected)
+            or cards[0][2] != corner.get("process")):
+        raise ValueError(f"{tag}: expected one .lib selecting {expected} {corner.get('process')}")
+    return path
+
+
 def _graded_request_sha256() -> str:
     text = REQUEST.read_text()
     request = json.loads(text)
+    pins = pdk.load_pdk_json()
+    if request.get("models") != {"pdk": pins["variant"], "lib": pins["ngspice_lib"]}:
+        raise ValueError("graded request models must match sim/pdk.json variant and ngspice_lib")
     _check_definitions(request, "request")
     analysis = request.get("analysis")
     if (not isinstance(analysis, dict) or analysis.get("kind") != "tran"
@@ -270,7 +290,7 @@ def write_record(
     corners = report.get("corners", [])
 
     # Check the submission, full-grid census and worker pins before writing evidence.
-    pdk_raw = json.loads((SIM_DIR / "pdk.json").read_text())
+    pdk_raw = pdk.load_pdk_json()
     tc_raw = json.loads((SIM_DIR / "toolchain.json").read_text())
     worker_pdk = info.get("worker_pdk")
     worker_ng = info.get("worker_ngspice")
@@ -284,8 +304,14 @@ def write_record(
             if archived.get(str(source.relative_to(REPO_ROOT))) != evidence.sha256_file(source):
                 problems.append(f"{source.name} differs from the reported netlist closure")
         _check_definitions(report, "report")
+        out = EXPERIMENT_DIR / "klt-sim" / raw_run_id / "out"
+        decks = set()
         for corner in corners:
             _check_results(corner)
+            deck = _check_worker_library(corner, out, pdk_raw)
+            if deck in decks:
+                raise ValueError(f"multiple corners cite the same worker deck: {deck}")
+            decks.add(deck)
     except ValueError as exc:
         problems.append(str(exc))
     expected = corners_mod.ratified_oat_grid(
@@ -506,6 +532,7 @@ def write_record(
         f"({jobs[0].get('runner_compatibility') if jobs else '?'})"
     )
     a(f"- worker ngspice: {worker_ng}; worker PDK: {worker_pdk}")
+    a(f"- model library checked in every worker deck: `{pdk_raw['ngspice_lib']}`")
     a(
         f"- raw outputs: [report.json](../klt-sim/{raw_run_id}/report.json) "
         f"and [per-corner artifacts](../klt-sim/{raw_run_id}/out/)"

@@ -34,11 +34,15 @@ class GradedRecordTest(unittest.TestCase):
         self.scratch = Path(tmp.name)
         self.work = self.scratch
         self.report = untagged_report()
+        self.decks = {
+            c["artifacts"]["deck"]: (graded.REPO_ROOT / c["artifacts"]["deck"]).read_text()
+            for c in self.report["corners"]
+        }
 
     def record(self, *args, mode="--record"):
         # Isolate repeated calls in subtests, including append-only outputs.
-        self.work = Path(tempfile.mkdtemp(dir=self.scratch))
-        (self.work / "records").mkdir()
+        self.work = Path(tempfile.mkdtemp(dir=self.scratch)) / "sim/cdac-array-transfer"
+        (self.work / "records").mkdir(parents=True)
         baseline = f"{graded.BASELINE_RECORD}.md"
         (self.work / "records" / baseline).symlink_to(BENCH / "records" / baseline)
         if mode == "--reanalyze":
@@ -49,15 +53,31 @@ class GradedRecordTest(unittest.TestCase):
             else:
                 (archive / "report.json").write_text(json.dumps(self.report))
                 (archive / "request-graded.json").write_bytes(graded.REQUEST.read_bytes())
+            self.populate_decks(archive / "out")
+
+        def submit_batch(request, out, **kwargs):
+            return self.populate_decks(out)
+
         self.stdout = io.StringIO()
         with (
             patch.object(graded, "EXPERIMENT_DIR", self.work),
-            patch.object(graded.klt_sim, "submit", return_value=self.report) as submit,
+            patch.object(graded.klt_sim, "submit", side_effect=submit_batch) as submit,
             patch.object(graded.evidence, "new_record_id", return_value="test"),
             redirect_stdout(self.stdout),
         ):
             self.status = graded.main([mode, *args])
         return submit
+
+    def populate_decks(self, out):
+        report = copy.deepcopy(self.report)
+        for corner in report["corners"]:
+            artifact = corner["artifacts"].get("deck")
+            if artifact in self.decks:
+                deck = out / Path(artifact).parent.name / "corner.cir"
+                deck.parent.mkdir(parents=True, exist_ok=True)
+                deck.write_text(self.decks[artifact])
+                corner["artifacts"]["deck"] = str(deck)
+        return report
 
     def assert_refused(self):
         self.assertEqual(self.status, 3, self.stdout.getvalue())
@@ -73,6 +93,7 @@ class GradedRecordTest(unittest.TestCase):
         self.assertIn(f"--reanalyze {raw_id}", record)
         self.assertIn("1.1556 mV", record)
         self.assertIn("500 ns charge-transfer figure `cu_elec`", record)
+        self.assertIn("libs.tech/combined/sky130.lib.spice", record)
         self.assertIn("The total current integral alone cannot attribute the spread.", record)
         rows = [line.split("|") for line in record.splitlines() if line.startswith("| `")]
         self.assertEqual(len(rows), 9)
@@ -155,6 +176,47 @@ class GradedRecordTest(unittest.TestCase):
                         result["value"] = -0.01
                     self.record()
                     self.assert_refused()
+
+    def test_legacy_library_at_same_pdk_revision_refused_before_submission(self):
+        request = self.scratch / "request-graded.json"
+        data = json.loads(graded.REQUEST.read_text())
+        data["models"]["lib"] = "libs.tech/ngspice/sky130.lib.spice"
+        request.write_text(json.dumps(data))
+        with patch.object(graded, "REQUEST", request):
+            self.record().assert_not_called()
+        self.assert_refused()
+        self.assertIn("ngspice_lib", self.stdout.getvalue())
+
+    def test_each_worker_deck_must_select_the_pinned_library_and_process(self):
+        corner = self.report["corners"][-1]
+        path = corner["artifacts"]["deck"]
+        original = self.decks[path]
+        card = original.splitlines()[1]
+        for replacement in (
+            card.replace("libs.tech/combined", "libs.tech/ngspice"),
+            card + "x",
+            "",
+            card + "\n" + card,
+        ):
+            with self.subTest(replacement=replacement):
+                self.decks[path] = original.replace(card, replacement)
+                self.record().assert_called_once()
+                self.assert_refused()
+                self.assertIn(corner["corner_id"], self.stdout.getvalue())
+        self.decks[path] = original
+        corner["artifacts"]["deck"] = self.report["corners"][0]["artifacts"]["deck"]
+        self.record()
+        self.assert_refused()
+        del corner["artifacts"]["deck"]
+        self.record()
+        self.assert_refused()
+
+    def test_replay_refuses_a_legacy_worker_deck_even_with_the_pinned_report(self):
+        path = self.report["corners"][0]["artifacts"]["deck"]
+        self.decks[path] = self.decks[path].replace("libs.tech/combined", "libs.tech/ngspice")
+        self.record(ARCHIVE.parent.name, mode="--reanalyze").assert_not_called()
+        self.assert_refused()
+        self.assertIn("expected one .lib", self.stdout.getvalue())
 
     def test_request_must_measure_the_named_step_before_submission(self):
         request = self.scratch / "request-graded.json"

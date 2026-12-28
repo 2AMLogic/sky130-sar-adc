@@ -207,7 +207,11 @@ The record command selects the batch backend by default and passes
 `klt-sim/<record-id>/report.json`. Retrying after an interruption with a new
 record ID submits a new job, even if the previous report was saved.
 The runner refuses to mint a record whose worker PDK/ngspice stamps drift
-from `sim/pdk.json` / `sim/toolchain.json`. A full-grid record requires the
+from `sim/pdk.json` / `sim/toolchain.json`. The PDK revision includes both
+legacy and combined MiM libraries. Before submission the runner checks the request against
+`sim/pdk.json`’s `variant` and `ngspice_lib`. For both submission and replay,
+it checks the combined library path and process section in each worker deck
+before reporting the modeled capacitance. A full-grid record requires the
 committed graded request and one result for each ratified process, temperature
 and supply combination in the OAT grid. Run a subset request directly with
 `klt sim` for debugging. The corrected record is
@@ -227,6 +231,15 @@ Each command uses the named record's frozen DUT, the nine PVT points in its
 corner logs, and its five-code transient. The August record uses 1.8988 µm
 plates and reports transfer error informationally. The October record uses
 1.9000 µm plates and grades sizing, monotonicity and polarity.
+
+Both replays landed on 2026-12-28: `20261228-161817-c98d27e1` supersedes
+`20260821-062504-433a294` (batch job `klt-sim-727161a7be0b`) and
+`20261228-162006-c98d27e1` supersedes `20261001-120402-d24f700` (batch job
+`klt-sim-945f45da7eda`). Each ran as one nine-unit job under open_pdks
+`f6eeac7` on ngspice-47, and all 90 top-plate readings per grid equal the
+predecessor's at their printed digits, so the two commands below now refuse
+as non-chain-heads. They stay as the worked example for a future re-run of
+the same two grids.
 
 Run from the repository root on a host configured for batch submission, with
 the pinned sky130A PDK available to the client. Both request expansions were

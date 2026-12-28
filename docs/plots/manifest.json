@@ -2,7 +2,7 @@
   "schema_version": 1,
   "note": "Staleness manifest for the summary plots (issue #835). Written by `python3 sim/report/plots.py --render` and checked by `--check`, which `python3 sim/report/generate.py --check` (npm run check:report, part of npm run check:ci) calls. The SVGs beside this file are a regenerable DERIVED VIEW of committed evidence, never evidence themselves: nothing here is cited by signoff/block-manifest.json, and docs/plots/ is outside every path sim/check_append_only.py and signoff/check_evidence_hashes.py protect. Hashes are SHA-256 over raw bytes. The check does not re-render and compare bytes -- SVG output is not expected to be stable across matplotlib and font versions -- so rendering needs no CI dependency; see sim/report/plots-requirements.txt and sim/README.md 'Summary plots'.",
   "generator": "sim/report/plots.py",
-  "generator_sha256": "e8a49ef4215ab16bbd3e349630213add5a91424b81f4ffac383616beaa5c776f",
+  "generator_sha256": "5a851a113ec4919a5a92a3165f86bfd6cd6b1abbe19edc5f8b2e81b1b2ab06e9",
   "plots": {
     "enob-distribution": {
       "file": "docs/plots/enob-distribution.svg",
@@ -81,20 +81,20 @@
       "what": "measured differential top-plate level per code, all 9 corners",
       "spec_row": "sampling-cap",
       "spec_row_label": "Sampling cap (CDAC unit \u00d7 array) \u2014 RATIFIED",
-      "source_record": "sim/cdac-array-transfer/records/20261001-120402-d24f700.md",
-      "source_record_id": "20261001-120402-d24f700",
-      "output_sha256": "1b3e89661ba11e2e5c9e01cb5dc98e36d151bad3344ade631d72ef37144bb69e",
+      "source_record": "sim/cdac-array-transfer/records/20261228-162006-c98d27e1.md",
+      "source_record_id": "20261228-162006-c98d27e1",
+      "output_sha256": "94b061f0762b2db56e97b5a9173f25ee6910876f2b72e88a7ccb69c7b042f471",
       "inputs": {
-        "sim/cdac-array-transfer/records/20261001-120402-d24f700.md": "391fe24d7bd6d70148a9ada86162c1998f3942965a28a2c012cd5a3776467a81",
-        "sim/cdac-array-transfer/corners/20261001-120402-d24f700/ff_27c_1.80v.log": "3a74f0fdb5459f866c3a824e282c2e476dd285780b59d6ec2b4e11b37a0faf38",
-        "sim/cdac-array-transfer/corners/20261001-120402-d24f700/fs_27c_1.80v.log": "5ac4460c4ad87464623e4f73511ab40d73a1d9a6046f474d4bb2f6c10a46a18d",
-        "sim/cdac-array-transfer/corners/20261001-120402-d24f700/sf_27c_1.80v.log": "44c9f5b4981fcd3b03e7026085946b3d223b3030b5d4fee33c72078279227c01",
-        "sim/cdac-array-transfer/corners/20261001-120402-d24f700/ss_27c_1.80v.log": "bf1c270acfec5c0b2f1d87942c35979c13bb0c091c64832d55dc595abe0ee84e",
-        "sim/cdac-array-transfer/corners/20261001-120402-d24f700/tt_-40c_1.80v.log": "b10aeb6fd6e4cc95e1a0d32dc3f062bf1a219e8baabbb234363783eae2e6c380",
-        "sim/cdac-array-transfer/corners/20261001-120402-d24f700/tt_125c_1.80v.log": "fcf055cdbd26a10d14fb093e06158602768461a3ab5d006625ce9e4af406bcb1",
-        "sim/cdac-array-transfer/corners/20261001-120402-d24f700/tt_27c_1.62v.log": "1c61ebea3de73b143bff17e64411cf0641147b657ab2ffd5f94e8f9728914107",
-        "sim/cdac-array-transfer/corners/20261001-120402-d24f700/tt_27c_1.80v.log": "3a7e03d846ec7000259fcb85461fc9d9846111cd4685013bf776b1beab88e0b9",
-        "sim/cdac-array-transfer/corners/20261001-120402-d24f700/tt_27c_1.98v.log": "f2bc008f6dcf2a6a02a36ff4f06bc5b0586f4a9c1a3e534426a02a38cdb054e8"
+        "sim/cdac-array-transfer/records/20261228-162006-c98d27e1.md": "07793cabc1bb4339f42911eb03acdd7efa8a58e331782cc6b1e754d3980ef38e",
+        "sim/cdac-array-transfer/corners/20261228-162006-c98d27e1/ff_27c_1.80v.log": "3dbe57870ada78667eceb43e367a500414ce2e6d08fd24bbbd0d135674513cda",
+        "sim/cdac-array-transfer/corners/20261228-162006-c98d27e1/fs_27c_1.80v.log": "c6c6f3684931f8f2a8b32f23591e0fd511daac8bbdc3c5c2b29fb57593182a6c",
+        "sim/cdac-array-transfer/corners/20261228-162006-c98d27e1/sf_27c_1.80v.log": "b36db8d02b4ef708eaa31a2eb930beb17a1ef82f4803ca6660c961169b5dfd74",
+        "sim/cdac-array-transfer/corners/20261228-162006-c98d27e1/ss_27c_1.80v.log": "ae0ccbb0b21cdbadaa69fdc2aa5b86e92bd17cead0ea065d47edc5bee82778c3",
+        "sim/cdac-array-transfer/corners/20261228-162006-c98d27e1/tt_-40c_1.80v.log": "bf9d863101ef434650eb2828d83774c87957180ef0827a069aab341d67ea7894",
+        "sim/cdac-array-transfer/corners/20261228-162006-c98d27e1/tt_125c_1.80v.log": "e6f2d2499b2439cb8ad49700f964cca728d842da36bdd2cad38787fa21428e04",
+        "sim/cdac-array-transfer/corners/20261228-162006-c98d27e1/tt_27c_1.62v.log": "d52e7ce7967d4833aecccee14761c13851852a855cbb5dd1f6ecf4af857cae6c",
+        "sim/cdac-array-transfer/corners/20261228-162006-c98d27e1/tt_27c_1.80v.log": "5962cd4fbaf5aa55e506f8e851103447daa1646cf1b7be9539f37780b9bc2faa",
+        "sim/cdac-array-transfer/corners/20261228-162006-c98d27e1/tt_27c_1.98v.log": "d74db9959582f307d68dbec1239a8b2ac4fe6db2a2daa993184d921340372c7b"
       }
     },
     "bit-trial-settling-corners": {

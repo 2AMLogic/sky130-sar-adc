@@ -757,17 +757,24 @@ def copy_corner_artifacts(
     return {kind: sorted(target.name for _, target in entries) for kind, entries in plans.items()}
 
 
-def require_unit_artifacts(corner: dict, out_dir: Path, kinds: tuple[str, ...], tag: str) -> dict[str, Path]:
+def require_unit_artifacts(
+    corner: dict, out_dir: Path, kinds: tuple[str, ...], tag: str, *, relative_root: Path | None = None,
+) -> dict[str, Path]:
     """One report corner's artifacts of the given kinds, each required to be
     a file inside this submission's output directory. `copy_corner_artifacts`
     skips what is missing; a caller that may not publish an incomplete archive
-    calls this first."""
+    calls this first. Published reports can name repo-relative artifacts:
+    supply the checkout as relative_root to resolve them independently of cwd."""
     artifacts = corner.get("artifacts") or {}
     sources: dict[str, Path] = {}
     for kind in kinds:
-        if not artifacts.get(kind):
+        name = artifacts.get(kind)
+        if not isinstance(name, (str, Path)) or not name:
             raise ValueError(f"{tag}: the report names no {kind}")
-        source = Path(artifacts[kind]).resolve()
+        source = Path(name)
+        if relative_root is not None:
+            source = relative_root / source
+        source = source.resolve()
         if not source.is_relative_to(out_dir.resolve()):
             raise ValueError(f"{tag}: the {kind} is outside the submission's output directory")
         if not source.is_file():

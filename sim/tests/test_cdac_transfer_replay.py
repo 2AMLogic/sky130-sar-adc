@@ -17,11 +17,33 @@ sys.path.insert(0, str(FAMILY))
 import replay_transfer as replay
 
 
-class PrepareTest(unittest.TestCase):
+class PrivateFamily(unittest.TestCase):
+    """Render fixtures only in a private family copy. Never simulate or publish into sim/."""
+
+    def setUp(self):
+        self.contexts = contextlib.ExitStack()
+        self.addCleanup(self.contexts.close)
+        self.tmp = Path(self.contexts.enter_context(tempfile.TemporaryDirectory()))
+        self.family = self.tmp / "sim" / FAMILY.name
+        for target in (replay.SPOT, replay.RATIFIED):
+            for directory, suffix in (("records", "md"), ("netlist-snapshots", "spice")):
+                dest = self.family / directory
+                dest.mkdir(parents=True, exist_ok=True)
+                shutil.copy(FAMILY / directory / f"{target}.{suffix}", dest)
+            shutil.copytree(FAMILY / "corners" / target, self.family / "corners" / target)
+        self.contexts.enter_context(patch.object(replay, "FAMILY", self.family))
+        self.contexts.enter_context(patch.object(replay.transfer, "REPO_ROOT", self.tmp))
+        self.contexts.enter_context(contextlib.redirect_stdout(io.StringIO()))
+        self.work = self.tmp / "job"
+
+
+class PrepareTest(PrivateFamily):
+    """The live tree already holds both successors, so prepare against the two archived heads only."""
+
     def test_each_request_uses_its_own_frozen_fragment(self):
         for target in (replay.SPOT, replay.RATIFIED):
-            with self.subTest(target=target), tempfile.TemporaryDirectory() as tmp:
-                work = Path(tmp) / "job"
+            with self.subTest(target=target):
+                work = self.tmp / f"prepare-{target}"
                 submit = patch.object(replay.klt_sim, "submit", side_effect=AssertionError)
                 with submit, contextlib.redirect_stdout(io.StringIO()):
                     replay.run(target, work, 600, prepare_only=True)
@@ -43,25 +65,34 @@ class PrepareTest(unittest.TestCase):
                 self.assertFalse((work / "report.json").exists())
 
 
-class ReplayTest(unittest.TestCase):
-    """Render fixtures only in a private family copy. Never simulate or publish into sim/."""
+class LandedReplayTest(unittest.TestCase):
+    """The live tree: each #811 PVT target has a batch successor whose archive re-qualifies."""
 
-    def setUp(self):
-        self.contexts = contextlib.ExitStack()
-        self.addCleanup(self.contexts.close)
-        self.tmp = Path(self.contexts.enter_context(tempfile.TemporaryDirectory()))
-        self.family = self.tmp / "sim" / FAMILY.name
+    def test_each_target_has_a_qualifying_successor_on_this_tree(self):
         for target in (replay.SPOT, replay.RATIFIED):
-            for directory, suffix in (("records", "md"), ("netlist-snapshots", "spice")):
-                dest = self.family / directory
-                dest.mkdir(parents=True, exist_ok=True)
-                shutil.copy(FAMILY / directory / f"{target}.{suffix}", dest)
-            shutil.copytree(FAMILY / "corners" / target, self.family / "corners" / target)
-        self.contexts.enter_context(patch.object(replay, "FAMILY", self.family))
-        self.contexts.enter_context(patch.object(replay.transfer, "REPO_ROOT", self.tmp))
-        self.contexts.enter_context(contextlib.redirect_stdout(io.StringIO()))
-        self.work = self.tmp / "job"
+            with self.subTest(target=target):
+                successor = replay.find_superseding_sibling(FAMILY / "records" / f"{target}.md")
+                self.assertIsNotNone(successor)
+                with self.assertRaisesRegex(ValueError, "already supersedes"):
+                    replay.require_head(target)
+                record = successor.read_text()
+                self.assertIn(f"**Supersedes**: {target}", record)
+                self.assertIn(replay.TARGET_PDK, record)
+                self.assertIn("**Overall**: PASS", record)
+                archive = FAMILY / "corners" / successor.stem
+                report = json.loads((archive / "report.json").read_text())
+                replay.worker_info(report, json.loads((archive / "request.json").read_text()),
+                                   (archive / "tb_body.spice").read_text())
+                self.assertEqual(len(replay.klt_sim.report_corners(report)), 9)
+                self.assertEqual(len(list((archive / "decks").glob("*.cir"))), 9)
+                comparison = json.loads((archive / "compare.json").read_text())
+                self.assertTrue(comparison["passed"])
+                self.assertEqual(comparison["pairs_compared"], 90)
+                self.assertEqual(replay.pilot.load_baseline(successor.stem, FAMILY),
+                                 replay.pilot.load_baseline(target, FAMILY))
 
+
+class ReplayTest(PrivateFamily):
     def fixture(self, target):
         """Reuse baseline log bytes as *test* readings and synthetic worker metadata."""
         _, baseline, request, body = replay.replay_inputs(target)

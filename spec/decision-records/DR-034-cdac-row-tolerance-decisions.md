@@ -80,8 +80,9 @@ Both remain declared gaps in `sim/spec-coverage.json` pending a decision.
   modeled unit `σ_u = 0.2293%`. The nine deterministic corners set
   `MC_MM_SWITCH = 0` and supply no measured mismatch evidence.
   [DR-030, context and Decision 3](DR-030-cdac-mim-model-and-corners.md#decision)
-  documents the three mismatch figures and proposes the legacy effective-side
-  basis for sizing.
+  documents the three mismatch figures.
+  [DR-032](DR-032-cdac-matching-floor-basis.md#decision) adopts the legacy
+  effective-side calculation for sizing.
 - Switch channel-charge injection, overlap current and leakage are possible
   contributors to the reference current. Attributing the spread requires a
   control or separate current measurements. In the EE review's TT/1.8 V
@@ -135,12 +136,12 @@ from them.
    those sections, so this structural grade requires no capacitor sweep.
    The charge-transfer figure `cu_elec` stays informational. The row
    stays `ratified-gap` for electrical capacitance and matching. For the
-   matching assessment, this proposal follows
-   [DR-030 Decision 3](DR-030-cdac-mim-model-and-corners.md#decision): the
+   matching assessment, this proposal follows the sizing basis adopted in
+   [DR-032](DR-032-cdac-matching-floor-basis.md#decision): the
    legacy card uses its own `m3_dw` and r+c corners for sizing. The typical
    `σ_u = 1.4933%` exceeds the DR-003 ceiling of `1.4746%`; the smaller
-   combined-card value describes simulation. #1330 tracks the separate
-   disposition of the matching floor.
+   combined-card value describes simulation. Issue #1021 tracks the missing
+   physical matching evidence.
 2. **Characterize the unit device electrically.** Probe a single sky130 MiM
    plate at a stated bias with a 1 MHz small-signal AC current. Derive
    capacitance from the imaginary part of its admittance. Use the pinned
@@ -186,7 +187,7 @@ from 17.24 to 35.6528 fF. Its README reports the resize as built.
   closure path.
 - A plate resize motivated by matching is a separate sizing question (#1016).
   It would change a RATIFIED row and needs operator approval. This proposal
-  follows DR-030's sizing basis. #1330 tracks the DR-003 floor disposition.
+  uses the effective-side basis from DR-032 and retains the DR-003 limit.
 
 ## Spec lines affected
 
@@ -215,12 +216,12 @@ notes. Issue #1021 owns the separate `V_REF` evidence gap.
 
 ## Open items
 
-- **Matching evidence and disposition of the DR-003 floor (#1330).**
-  This proposal follows [DR-030 Decision 3](DR-030-cdac-mim-model-and-corners.md#decision)
-  for sizing. The legacy card's typical effective-side value (1.4933%)
-  misses the `σ_u ≤ 1.4746%` ceiling that the drawn-side estimate
-  (1.4737%) narrowly meets. Independent evidence of physical plate
-  mismatch and the operator's disposition of the floor remain open.
+- **Physical matching evidence (#1021).**
+  [DR-032](DR-032-cdac-matching-floor-basis.md#decision) resolved #1330
+  via #1334. The legacy model at the typical effective side predicts
+  1.4933%, above the unchanged DR-003 ceiling of 1.4746%. Grading physical
+  matching requires independent foundry characterization or measured
+  unit-capacitor mismatch on silicon.
 - **V_REF evidence (#1021).** The reference-drive bench swept 0–3200 Ω on
   both reference pins over nine corners. Captured codes moved relative to
   the same corner's 0 Ω control. That establishes sensitivity to source
