@@ -2268,10 +2268,10 @@ both-directions rule is what made a two-minute merge race visible at all,
 rather than leaving the census quietly one record behind.
 
 **No cited record hides this — the sentence above them did.** Across the
-**35** non-full-grid pairs (**30** subset-grid and **5** declaring no PVT point
-set) across **9** rows (26 single-point, 2 two-point, and 2 four-point;
+**37** non-full-grid pairs (**32** subset-grid and **5** declaring no PVT point
+set) across **9** rows (28 single-point, 2 two-point, and 2 four-point;
 originally 10 pairs — 8 single-point and 2 derived — when this breakdown was
-first written on 2026-09-25): **17** of the 30 subset-grid records carry a
+first written on 2026-09-25): **19** of the 32 subset-grid records carry a
 `Subset-corner justification` header (the phrase is the harness's, not this
 document's), while the other **13** declare their single-corner,
 four-Liberty-corner, or harness-smoke scope directly in their own headers
@@ -2281,7 +2281,7 @@ four-Liberty-corner, or harness-smoke scope directly in their own headers
 (composing comparator noise with committed CDAC mismatch draws and inheriting
 whatever coverage those carry) and **2** `sim/sar-sequencer-behavioral/`
 records, a behavioral sequencing check and an append-only correction.
-Which rows those **35** pairs sit under, and what each costs
+Which rows those **37** pairs sit under, and what each costs
 (reconciled 2026-12-13 and guarded dynamically by
 `sim/tests/test_proposal_census_prose.py`):
 
@@ -2327,13 +2327,16 @@ Which rows those **35** pairs sit under, and what each costs
   `20261106-193045-7bdf8c4`) cover the `sim/full-conversion-transient/`
   coherent-sine captures, traces, solver controls, and PDK re-runs at
   `tt`/27 °C/1.80 V. The row is informational pending a ratified target.
-- **INL / DNL** (**4** pairs) — single-point records
+- **INL / DNL** (**6** pairs) — single-point records
   (`20260828-005006-0c70212`, `20260828-022618-f36913e`,
-  `20261001-124049-5207381`, `20261115-014818-7adcfe77`) document two
+  `20261001-124049-5207381`, `20261115-014818-7adcfe77`,
+  `20261228-204505-5db9aaa5`, `20261228-204819-976fcee7`) document two
   `sim/cdac-array-transfer/` Monte Carlo campaigns. The first and third
   records each report 40 mismatch draws at `tt_mm`, 27 °C, 1.80 V. The
   second re-scores the first campaign's draws, and the fourth reuses the
-  third record's draws to regenerate its yield report. The row is
+  third record's draws to regenerate its yield report. The fifth and sixth
+  re-simulate the first and third campaigns on 2026-12-28 (issue #811), with
+  every printed reading equal to the earlier logs. The row is
   informational pending a ratified target.
 - **Power** (**5** pairs) — single-point records
   ([`20260925-073912-0e385e5`](../../sim/supply-impedance-sensitivity/records/20260925-073912-0e385e5.md),
@@ -2354,7 +2357,7 @@ Which rows those **35** pairs sit under, and what each costs
   SDF at stock Liberty corners. The row is graded **UNMET** because no
   full-ADC post-layout PVT simulation has run.
 
-None of this moves a verdict. Across those **9** rows carrying the **35**
+None of this moves a verdict. Across those **9** rows carrying the **37**
 non-full-grid pairs: **5** are graded UNMEASURED or Informational only,
 **1** is graded UNMET, **1** is a DRAFT descriptive row graded MET, and
 **2** are RATIFIED rows graded MET (`Resolution N` and `Corners`, each backed
@@ -11364,14 +11367,14 @@ and is not claimed to be met.
   version also named the commit.
 
   **Current shortfall breakdown (reconciled 2026-12-13, guarded by
-  `sim/tests/test_proposal_census_prose.py`).** Currently **5** of the **145**
+  `sim/tests/test_proposal_census_prose.py`).** Currently **5** of the **147**
   `sim/` records fall short of the first column: **4** non-ngspice digital
   records (`sim/digital-functional/records/20261017-193811-9522693.md`,
   `sim/digital-functional/records/20261029-185640-5bb0e1e-sdf.md`,
   `sim/digital-sta/records/20261017-194050-9522693.md`, and
   `sim/digital-sta/records/20261029-185629-5bb0e1e-sdf.md`) plus **1** ngspice
   record without a 40-hex commit (`sim/cdac-array-transfer/records/20261106-190301-7bdf8c4.md`).
-  **140** of **141** ngspice records are pinned. On the `layout/` side,
+  **142** of **143** ngspice records are pinned. On the `layout/` side,
   **1** of **123** records names no `klt` version
   (`layout/comparator/reports/20260906-144802-eace0b6/record.md`,
   a comparator PEX timing-probe record) and **38** of 123 name no 40-hex
@@ -11435,6 +11438,11 @@ and is not claimed to be met.
   40-hex `open_pdks` commit `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7` as their
   executing batch workers reported them), so 143 → **145** records and
   138 → **140** pinned; the shortfall is unchanged at 5.
+  Restated again 2026-12-28 (issue #811): the two Monte Carlo batch replays
+  (`sim/cdac-array-transfer/records/20261228-204505-5db9aaa5.md` and
+  `sim/cdac-array-transfer/records/20261228-204819-976fcee7.md`), both pinned,
+  bring 145 → **147** records and 140 → **142** pinned; the shortfall is
+  unchanged at 5.
 
   **Both columns moved together at the 2026-10-01 re-composition (issue
   #501)**, which is what #420's fix looks like from here: that pass minted one
