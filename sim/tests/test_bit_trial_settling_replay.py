@@ -17,6 +17,7 @@ generator.
 from __future__ import annotations
 
 import contextlib
+import copy
 import io
 import json
 import re
@@ -58,6 +59,10 @@ N_ROWS = 6
 
 def oat_points() -> list[tuple[str, float, float, str]]:
     return rt.replay_points()
+
+
+def archived_rows() -> list[rt.ReplayRow]:
+    return rt.build_replay_rows(rt.load_predecessor(OLD_RECORD))
 
 
 def synthetic_pdk(tmp: Path) -> rt.pdk.PdkInfo:
@@ -121,6 +126,11 @@ class TestPortLibLine(unittest.TestCase):
             rt.port_lib_line(".lib /x/sky130A/libs.tech/combined/sky130.lib.spice\n")  # no section
         with self.assertRaises(ValueError):
             rt.port_lib_line(".lib /x/other_pdk/libs.tech/combined/sky130.lib.spice tt\n")
+
+    def test_local_record_hash_keeps_the_selected_pdk_variant(self):
+        lib = "sky130B/libs.tech/combined/sky130.lib.spice"
+        deck = f"* title\n.lib /install/{lib} tt\n"
+        self.assertEqual(rt.port_lib_line(deck, lib), f"* title\n.lib $PDK_ROOT/{lib} tt\n")
 
 
 class TestDeckTitle(unittest.TestCase):
@@ -208,14 +218,60 @@ class TestLoadPredecessor(unittest.TestCase):
 class TestGeneratorFaithfulness(unittest.TestCase):
     def test_the_generator_reproduces_the_committed_decks(self):
         with _PdkFixture(tempfile.mkdtemp()):
-            rt.check_generator(rt.load_predecessor(OLD_RECORD))
+            archived_rows()
 
     def test_an_edited_committed_deck_fails_the_check(self):
         with _PdkFixture(tempfile.mkdtemp()) as fx:
             deck = fx.root / "corners" / OLD_RECORD / "fs_27c_1.80v.spice"
             deck.write_text(deck.read_text().replace("VAL=1.35 CROSS=1", "VAL=1.36 CROSS=1", 1))
             with self.assertRaisesRegex(ValueError, r"corners/.*/fs_27c_1\.80v\.spice"):
-                rt.check_generator(rt.load_predecessor(OLD_RECORD))
+                archived_rows()
+
+
+    def test_changed_unarchived_row_is_refused_before_allocation_or_submit(self):
+        original = rt.build_transient
+
+        def change_bit4(**kwargs):
+            deck, analytics = original(**kwargs)
+            if kwargs["test_bit"] == 4:
+                deck = deck.replace("Xc_term VREFN TOP", "Xc_term VREFP TOP")
+            return deck, analytics
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            _PdkFixture(tmp),
+            mock.patch.object(rt, "build_transient", side_effect=change_bit4),
+            mock.patch.object(rt.toolchain, "preflight", return_value=None),
+            mock.patch.object(rt.evidence, "new_record_id") as allocate,
+            mock.patch.object(rt.klt_sim, "submit") as submit,
+            contextlib.redirect_stderr(io.StringIO()) as err,
+        ):
+            self.assertEqual(rt.run_replay(OLD_RECORD), 1)
+            self.assertIn("differs from its historical hash", err.getvalue())
+            allocate.assert_not_called()
+            submit.assert_not_called()
+
+    def test_new_corners_records_pin_the_decks_they_ran(self):
+        new_id = "20261228-000000-abc1234"
+        measurements = dict(t_settle_50=1e-9, t_settle_90=2e-9, t_settle_99=3e-9, vtop_confirm=1.0)
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            _PdkFixture(tmp) as fx,
+            mock.patch.object(rt, "_run", return_value=measurements),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            points = rt.run_corners(fx.root, quiet=True)
+            sha = rt.evidence.sha256_text(points[0]["netlist"])
+            with provenance_fixture.fake_provenance(rt, fx.root, record_id=new_id, netlist_sha=sha):
+                rt.write_corners_record(points)
+            predecessor = rt.load_predecessor(new_id)
+            self.assertEqual(len(rt.build_replay_rows(predecessor)), N_ROWS)
+            field = "- Normalized deck set sha256: "
+            self.assertIn(field + rt._LEGACY_DECK_SETS[OLD_RECORD], predecessor.text)
+            path = fx.root / "records" / f"{new_id}.md"
+            path.write_text(predecessor.text.replace(field + predecessor.deck_set_sha, field + "0" * 64))
+            with self.assertRaisesRegex(ValueError, "differs from its historical hash"):
+                rt.build_replay_rows(rt.load_predecessor(new_id))
 
 
 class TestReplayRows(unittest.TestCase):
@@ -224,7 +280,7 @@ class TestReplayRows(unittest.TestCase):
     def setUp(self):
         self._fx = _PdkFixture(tempfile.mkdtemp())
         self._fx.__enter__()
-        self.rows = rt.build_replay_rows()
+        self.rows = archived_rows()
 
     def tearDown(self):
         self._fx.__exit__()
@@ -355,7 +411,7 @@ def _corner(point: tuple[str, float, float, str], row: rt.ReplayRow, scratch: Pa
 
 def _fake_report(row: rt.ReplayRow, body: str, *, scratch: Path | None = None,
                  pdk: str | None = TARGET_PDK, digest: str | None = WORKER_DIGEST,
-                 job_id: str = "klt-sim-test") -> dict:
+                 job_id: str | None = None) -> dict:
     """A one-job batch corner report in the shape `run_info()` and the
     decoder read, with each corner's log written under `scratch`."""
     worker_env: dict = {}
@@ -367,7 +423,7 @@ def _fake_report(row: rt.ReplayRow, body: str, *, scratch: Path | None = None,
         "binary_sha256": digest,
     }
     remote = {
-        "job_id": job_id,
+        "job_id": job_id or f"klt-sim-{rt.replay_row_tag(row.test_bit, row.direction)}",
         "state": "done",
         "exit_code": "0",
         "instance_type": "m6i.4xlarge",
@@ -385,7 +441,7 @@ def _fake_report(row: rt.ReplayRow, body: str, *, scratch: Path | None = None,
         corners.append(corner)
     return {
         "schema_version": 4,
-        "status": "pass",
+        "status": "pass" if all(c["status"] == "pass" for c in corners) else "error",
         "corners": corners,
         "provenance": {
             "klt_version": "0.10.14.dev",
@@ -395,7 +451,10 @@ def _fake_report(row: rt.ReplayRow, body: str, *, scratch: Path | None = None,
             "backend": {"resolved": "batch"},
             "engine": "ngspice",
             "engine_host": "worker",
-            "engine_build": {"binary_sha256": digest, "probe": "ok"},
+            "engine_build": {
+                "binary_sha256": digest, "probe": "ok",
+                "version_banner": worker_env["simulator"]["version_banner"],
+            },
             "remote": remote,
         },
     }
@@ -404,7 +463,7 @@ def _fake_report(row: rt.ReplayRow, body: str, *, scratch: Path | None = None,
 def _fake_reports(**kwargs) -> dict[str, dict]:
     return {
         rt.replay_row_tag(row.test_bit, row.direction): _fake_report(row, row.body, **kwargs)
-        for row in rt.build_replay_rows()
+        for row in archived_rows()
     }
 
 
@@ -412,7 +471,7 @@ class TestDecodeReplayReport(unittest.TestCase):
     def setUp(self):
         self._fx = _PdkFixture(tempfile.mkdtemp())
         self._fx.__enter__()
-        self.rows = rt.build_replay_rows()
+        self.rows = archived_rows()
         self.reports = _fake_reports()
 
     def tearDown(self):
@@ -467,7 +526,7 @@ class TestDecodeReplayReport(unittest.TestCase):
             rt.decode_replay_report(echoed, row)
         silent = json.loads(json.dumps(self.reports["bit0_fall"]))
         silent["corners"][0]["params"].pop("vdd_val")
-        with self.assertRaisesRegex(ValueError, r"reports neither supply_v\['vdd_val'\] nor params"):
+        with self.assertRaisesRegex(ValueError, r"echoes no vdd_val"):
             rt.decode_replay_report(silent, row)
 
 
@@ -475,7 +534,7 @@ class TestShortfalls(unittest.TestCase):
     def setUp(self):
         self._fx = _PdkFixture(tempfile.mkdtemp())
         self._fx.__enter__()
-        self.rows = rt.build_replay_rows()
+        self.rows = archived_rows()
 
     def tearDown(self):
         self._fx.__exit__()
@@ -493,16 +552,19 @@ class TestShortfalls(unittest.TestCase):
         reports = _fake_reports(digest=None)
         reports["bit8_rise"]["environment"]["engine_build"]["binary_sha256"] = WORKER_DIGEST
         problems = rt.supersession_shortfalls(reports, self._points(reports))
-        self.assertEqual(len(problems), N_ROWS - 1)
-        self.assertEqual(problems[0], "bit0_fall: no single executing-worker ngspice binary sha256")
+        self.assertEqual(len(problems), N_ROWS)
+        self.assertIn("worker capture has no binary_sha256", problems[-1])
 
         reports = _fake_reports()
         reports["bit8_rise"]["environment"]["engine_build"]["binary_sha256"] = "c" * 64
+        reports["bit8_rise"]["environment"]["remote"]["worker_environment"]["simulator"]["binary_sha256"] = "c" * 64
         problems = rt.supersession_shortfalls(reports, self._points(reports))
         self.assertEqual(problems, ["the jobs ran different worker ngspice binaries: `" + WORKER_DIGEST + "`, `" + "c" * 64 + "`"])
 
         reports = _fake_reports()
-        reports["bit8_rise"]["environment"]["remote"]["worker_environment"]["simulator"]["version_banner"] = "** ngspice-46 : Circuit level simulation program"
+        other_banner = "** ngspice-46 : Circuit level simulation program"
+        reports["bit8_rise"]["environment"]["remote"]["worker_environment"]["simulator"]["version_banner"] = other_banner
+        reports["bit8_rise"]["environment"]["engine_build"]["version_banner"] = other_banner
         problems = rt.supersession_shortfalls(reports, self._points(reports))
         self.assertEqual(problems, ["the jobs ran different ngspice versions: ngspice-46, ngspice-47"])
 
@@ -534,6 +596,7 @@ class TestShortfalls(unittest.TestCase):
         self.assertIn("NOT REPORTED", rt.worker_digest_line(rt.replay_infos(reports)))
         reports = _fake_reports()
         reports["bit8_rise"]["environment"]["engine_build"]["binary_sha256"] = "c" * 64
+        reports["bit8_rise"]["environment"]["remote"]["worker_environment"]["simulator"]["binary_sha256"] = "c" * 64
         self.assertIn("MIXED", rt.worker_digest_line(rt.replay_infos(reports)))
 
 
@@ -541,7 +604,7 @@ def identical_points(old: rt.CornersPredecessor) -> list[dict]:
     """New points whose every reading is the predecessor's printed value and
     whose missing rows are the predecessor's, graded through the shared
     `corner_point()` rule -- the baseline for the comparison tests."""
-    measured = rt.decode_replay_points(rt.build_replay_rows(), _fake_reports())
+    measured = rt.decode_replay_points(rt.build_replay_rows(old), _fake_reports())
     points = []
     for p in measured:
         o = old.table[p["corner_id"]]
@@ -613,7 +676,7 @@ def _fake_submit(seen: dict, after_fresh=None, scratch_holder: dict | None = Non
     corner's log under the scratch outdir, and return the corner report a
     real batch run reports for that row -- then let `after_fresh` tamper with
     it (a lost unit, a missing digest, a sibling published meanwhile)."""
-    rows = {rt.replay_row_tag(row.test_bit, row.direction): row for row in rt.build_replay_rows()}
+    rows = {rt.replay_row_tag(row.test_bit, row.direction): row for row in archived_rows()}
 
     def submit(request_path, outdir, **kwargs):
         tag = Path(request_path).name.removesuffix(".request.json")
@@ -656,7 +719,7 @@ class TestReplayWriter(unittest.TestCase):
     set."""
 
     def _run(self, *, capacity_wait_s=None, backend=None, successor_before=False,
-             dry_run=False, workdir=None, after_fresh=None):
+             dry_run=False, workdir=None, after_fresh=None, record_id=provenance_fixture.RECORD_ID):
         seen: dict = {}
         kwargs = {} if capacity_wait_s is None else {"capacity_wait_s": capacity_wait_s}
         if backend is not None:
@@ -666,25 +729,27 @@ class TestReplayWriter(unittest.TestCase):
             kwargs["workdir"] = workdir or (Path(self._tmp) / "stage")
         with _PdkFixture(self._tmp) as fx, \
                 provenance_fixture.fake_provenance(rt, fx.root), \
+                mock.patch.object(rt.evidence, "new_record_id", return_value=record_id), \
                 mock.patch.object(rt.toolchain, "preflight", return_value=None), \
                 mock.patch.object(rt.klt_sim, "submit", side_effect=_fake_submit(seen, after_fresh)) as submitted, \
-                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
             if successor_before:
                 (fx.root / "records" / f"{SUCCESSOR}.md").write_text(
                     f"- **Record ID**: {SUCCESSOR}\n- **Supersedes**: {OLD_RECORD}\n"
                 )
             rc = rt.run_replay(OLD_RECORD, **kwargs)
-            rec = fx.root / "records" / f"{provenance_fixture.RECORD_ID}.md"
-            evidence = fx.root / "corners" / provenance_fixture.RECORD_ID
+            rec = fx.root / "records" / f"{record_id}.md"
+            evidence = fx.root / "corners" / record_id
             self.state = {
                 "record": rec.read_text() if rec.is_file() else "",
                 "latest": (fx.root / "records" / "LATEST").read_text()
                 if (fx.root / "records" / "LATEST").is_file() else None,
-                "snapshot": (fx.root / "netlist-snapshots" / f"{provenance_fixture.RECORD_ID}.spice").read_text()
-                if (fx.root / "netlist-snapshots" / f"{provenance_fixture.RECORD_ID}.spice").is_file() else None,
+                "snapshot": (fx.root / "netlist-snapshots" / f"{record_id}.spice").read_text()
+                if (fx.root / "netlist-snapshots" / f"{record_id}.spice").is_file() else None,
                 "reports": sorted(p.name for p in evidence.glob("*.report.json")) if evidence.is_dir() else [],
                 "requests": sorted(p.name for p in (evidence / "requests").iterdir()) if (evidence / "requests").is_dir() else [],
                 "logs": sorted(str(p.relative_to(evidence)) for p in evidence.glob("logs/*/*.ngspice.log")) if evidence.is_dir() else [],
+                "stderr": err.getvalue(),
                 "seen": seen,
                 "submissions": submitted.call_count,
                 "records": sorted(p.name for p in (fx.root / "records").glob("*.md")),
@@ -792,6 +857,106 @@ class TestReplayWriter(unittest.TestCase):
         self.assertEqual(record_state(self.state), (False, False, None))
         self.assertEqual(self.state["submissions"], N_ROWS)
         self.assertIn(f"{SUCCESSOR}.md", self.state["records"])
+
+    def test_colliding_replay_cannot_delete_the_winning_snapshot(self):
+        def collide(_report, tag):
+            if tag == "bit0_fall":
+                snapshot = Path(self._tmp) / "netlist-snapshots" / f"{provenance_fixture.RECORD_ID}.spice"
+                self.assertFalse(snapshot.exists())  # still private while the first job is in flight
+                self.assertEqual(rt.run_replay(OLD_RECORD), 1)
+                self.assertFalse(snapshot.exists())
+
+        _, rc = self._run(after_fresh=collide)
+        self.assertEqual(rc, 0, self.state["stderr"])
+        self.assertEqual(self.state["submissions"], N_ROWS)
+        self.assertEqual(self.state["snapshot"], OLD_SNAPSHOT_PATH.read_text())
+        self.assertEqual(self.state["latest"], f"{provenance_fixture.RECORD_ID}.md\n")
+
+    def test_failed_latest_replacement_rolls_back_and_allows_retry(self):
+        records = Path(self._tmp) / "records"
+        records.mkdir()
+        latest = records / "LATEST"
+        latest.write_text(f"{OLD_RECORD}.md\n")
+        with mock.patch.object(Path, "replace", side_effect=OSError("pointer write failed")):
+            _, rc = self._run()
+        self.assertEqual(rc, 1)
+        self.assertIn("pointer write failed", self.state["stderr"])
+        self.assertEqual(record_state(self.state), (False, False, f"{OLD_RECORD}.md\n"))
+        self.assertEqual(len(self.state["reports"]), N_ROWS)
+        _, rc = self._run(record_id=SUCCESSOR)
+        self.assertEqual(rc, 0, self.state["stderr"])
+        self.assertEqual(self.state["latest"], f"{SUCCESSOR}.md\n")
+        self.assertEqual(self.state["snapshot"], OLD_SNAPSHOT_PATH.read_text())
+
+    def test_occupied_evidence_is_preserved_before_submission(self):
+        record_id = provenance_fixture.RECORD_ID
+        paths = (("netlist-snapshots", f"{record_id}.spice"), ("records", f"{record_id}.md"),
+                 ("corners", f"{record_id}/note"))
+        for folder, filename in paths:
+            with self.subTest(folder=folder), tempfile.TemporaryDirectory() as self._tmp:
+                occupied = Path(self._tmp) / folder / filename
+                occupied.parent.mkdir(parents=True)
+                occupied.write_text("existing evidence\n")
+                _, rc = self._run()
+                self.assertEqual(rc, 1)
+                self.assertEqual(self.state["submissions"], 0)
+                self.assertEqual(occupied.read_text(), "existing evidence\n")
+
+    def test_conflicting_or_absent_units_and_measurements_cannot_publish(self):
+        def duplicate_corner(report):
+            duplicate = copy.deepcopy(report["corners"][0])
+            duplicate["measurements"][2]["value"] = 26e-9
+            report["corners"].append(duplicate)
+
+        def duplicate_measurement(report):
+            measurements = report["corners"][0]["measurements"]
+            measurements.append({**measurements[2], "value": 26e-9})
+
+        def omit_crossings(report):
+            for corner in report["corners"]:
+                del corner["measurements"][:2]
+
+        cases = (
+            ("duplicate corner", duplicate_corner),
+            ("duplicate measurement", duplicate_measurement),
+            ("missing measurements: t_settle_50, t_settle_90", omit_crossings),
+            ("unrequested corner coordinates", lambda r: r["corners"][0].update(temperature_c=27.000001)),
+            ("has no value field", lambda r: r["corners"][0]["measurements"][0].pop("value")),
+            ("invalid value", lambda r: r["corners"][0]["measurements"][0].update(value=True)),
+            ("invalid corner unit", lambda r: r["corners"].append("bad unit")),
+            ("transient engine exit", lambda r: r["corners"][0].update(engine_exit_code=4)),
+        )
+        for reason, mutate in cases:
+            self._assert_report_refused(mutate, reason)
+
+    def _assert_report_refused(self, mutate, reason):
+        def alter(report, tag):
+            if tag == "bit8_rise":
+                mutate(report)
+
+        with self.subTest(reason=reason), tempfile.TemporaryDirectory() as self._tmp:
+            _, rc = self._run(after_fresh=alter)
+            self.assertEqual(rc, 1)
+            self.assertIn(reason, self.state["stderr"])
+            self.assertEqual(record_state(self.state), (False, False, None))
+
+    def test_incomplete_job_or_inconsistent_worker_provenance_cannot_publish(self):
+        cases = (
+            ("reported state failed, exit 4", lambda e: e["remote"].update(state="failed", exit_code=4)),
+            ("unsharded batch job with a job_id", lambda e: e["remote"].pop("job_id")),
+            ("already used by bit0_fall", lambda e: e["remote"].update(job_id="klt-sim-bit0_fall")),
+            ("missing runner_klt_version", lambda e: e["remote"].pop("runner_klt_version")),
+            ("missing client_klt_version", lambda e: e["remote"].update(client_klt_version="unknown")),
+            ("expected batch backend", lambda e: e["backend"].update(resolved="local")),
+            ("expected batch backend", lambda e: e.update(backend={"requested": "batch"})),
+            ("engine_build digest differs", lambda e: e["remote"]["worker_environment"]["simulator"].update(
+                binary_sha256="f" * 64)),
+            ("invalid batch environment", lambda e: e["remote"].update(worker_environment=["invalid"])),
+            ("engine_build identifies ngspice-42", lambda e: e["engine_build"].update(version_banner="** ngspice-42")),
+            ("both identify the executing ngspice", lambda e: e["engine_build"].pop("version_banner")),
+        )
+        for reason, mutate in cases:
+            self._assert_report_refused(lambda r: mutate(r["environment"]), reason)
 
     def test_a_longer_capacity_wait_is_passed_through_and_a_short_one_refused(self):
         _record, rc = self._run(capacity_wait_s=1200.0)

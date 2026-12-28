@@ -175,8 +175,9 @@ re-derived. The one card a fleet run cannot carry is the ``.lib`` path into
 the original operator's PDK install; the request names the same library
 file and section through ``models``. Before anything is submitted, each of
 the predecessor's nine committed MSB/rise decks must be reproduced byte for
-byte modulo that path, and each row's body, with a supply's values
-substituted, must reproduce that supply's generated deck line for line.
+byte modulo that path. All 54 normalized decks must match the predecessor's
+deck-set fingerprint, and the parameterized body and measurements must
+reproduce the corresponding cards at each of the nine corners.
 The record is published only when every report's input hash is its submitted
 body's, the corners are exactly the nine-point star running the committed
 literals, every unit completed its transient, and the jobs' workers reported
@@ -215,6 +216,7 @@ import os
 import re
 import sys
 import tempfile
+from collections.abc import Iterator
 from pathlib import Path
 from typing import NamedTuple
 
@@ -909,6 +911,11 @@ def write_corners_record(
     same `corners/<record_id>/` per-point-deck layout
     sim/sequencer-logic-delay/'s own --corners mode and
     sim/sampling-acquisition-settling/'s own --corners mode already use."""
+    info = pdk.resolve()
+    deck_hash = deck_set_sha256({
+        f"{point['corner_id']}/{replay_row_tag(row['test_bit'], row['direction'])}.spice": row["netlist"]
+        for point in points for row in point["rows"]
+    }, info.ngspice_lib.relative_to(info.root).as_posix())
     # Netlist snapshot: the tt/27C/1.8V baseline point's own MSB/rise deck,
     # the same single-point convention write_record() above uses, so a
     # reader can diff it directly against the single-corner record's own
@@ -1146,6 +1153,7 @@ def write_corners_record(
         pdk_line, ng_version, netlist_sha,
         extra={
             "tran step": f"{TRAN_STEP_PS} ps",
+            "Normalized deck set sha256": deck_hash,
             "tran window": f"{CORNERS_TRAN_STOP_NS:.0f} ns (widened from the "
             f"single-corner record's {TRAN_STOP_NS:.0f} ns, see above)",
         },
@@ -2059,7 +2067,10 @@ def replay_job_bound_s(n_units: int, timeout_s: float = KLT_TIMEOUT_S) -> float:
     return n_units * timeout_s + FLEET_JOB_OVERHEAD_S
 
 
-def port_lib_line(deck: str) -> str:
+_REPLAY_MODEL_PATH = f"{KLT_MODELS['pdk']}/{KLT_MODELS['lib']}"
+
+
+def port_lib_line(deck: str, model_path: str = _REPLAY_MODEL_PATH) -> str:
     """A committed deck with its `.lib` card re-spelled for the fleet.
 
     The committed decks name the model library by an absolute path into the
@@ -2077,11 +2088,9 @@ def port_lib_line(deck: str) -> str:
     if match is None:
         raise ValueError(f"unrecognised .lib card: {lines[hits[0]]!r}")
     path, section = match.groups()
-    if not path.endswith("/" + KLT_MODELS["pdk"] + "/" + KLT_MODELS["lib"]):
-        raise ValueError(
-            f".lib target is not .../{KLT_MODELS['pdk']}/{KLT_MODELS['lib']}: {path}"
-        )
-    lines[hits[0]] = f".lib $PDK_ROOT/{KLT_MODELS['pdk']}/{KLT_MODELS['lib']} {section}"
+    if path != model_path and not path.endswith("/" + model_path):
+        raise ValueError(f".lib target is not .../{model_path}: {path}")
+    lines[hits[0]] = f".lib $PDK_ROOT/{model_path} {section}"
     return "\n".join(lines)
 
 
@@ -2155,6 +2164,18 @@ def parse_predecessor_table(text: str) -> dict[str, dict]:
     return table
 
 
+# Both October --corners records predate the deck-set field. Their recorded
+# commits (40468b2110664f15d19e2d86733921023839fa29 and
+# 7487784f25a62b61e9ff300d9549f52ec672aa9e) independently yield the same
+# manifest: run each checkout's build_transient for its ratified_oat_grid,
+# TEST_BITS and DIRECTIONS with CORNERS_TRAN_STOP_NS and PDK_ROOT='$PDK_ROOT'.
+_OCTOBER_DECK_SET = "790148102bb3ed25117e9a52c32f88cbb002d3b9f8e5bc7d89b4bc78286608aa"
+_LEGACY_DECK_SETS = {
+    "20261001-121228-40468b2": _OCTOBER_DECK_SET,
+    "20261001-140017-7487784": _OCTOBER_DECK_SET,
+}
+
+
 class CornersPredecessor(NamedTuple):
     record_id: str
     text: str
@@ -2164,6 +2185,7 @@ class CornersPredecessor(NamedTuple):
     snapshot: str
     points: list[tuple[str, float, float, str]]
     decks: dict[str, str]
+    deck_set_sha: str
 
 
 def load_predecessor(supersedes: str) -> CornersPredecessor:
@@ -2215,28 +2237,20 @@ def load_predecessor(supersedes: str) -> CornersPredecessor:
     baseline = corners_mod.corner_id("tt", 27.0, VDD)
     if decks[baseline] != snapshot:
         raise ValueError(f"committed deck {baseline}.spice is not the record's netlist snapshot")
+    deck_set_sha = _LEGACY_DECK_SETS.get(record_id) or _record_line(text, "Normalized deck set sha256")
+    if not deck_set_sha or not klt_sim.SHA256_HEX.fullmatch(deck_set_sha):
+        raise ValueError(f"no valid historical deck-set hash for {record_id}")
     return CornersPredecessor(
-        record_id, text, pdk_line, ngspice_line, table, snapshot, points, decks
+        record_id, text, pdk_line, ngspice_line, table, snapshot, points, decks, deck_set_sha
     )
 
 
-def check_generator(old: CornersPredecessor) -> None:
-    """The faithfulness check, before anything is allocated: the unchanged
-    `build_transient()` must reproduce every one of the predecessor's nine
-    committed MSB/rise decks byte for byte once its `.lib` path is re-spelled
-    the same way. The predecessor committed one representative deck per
-    corner, so the other 45 decks rest on this check and on being the same
-    function's output."""
-    failed = []
-    for process, temp_c, supply_v, cid in old.points:
-        regenerated, _ = _row_deck(TEST_BITS[-1], "rise", supply_v, process, temp_c)
-        if port_lib_line(old.decks[cid]) != port_lib_line(regenerated):
-            failed.append(f"corners/{old.record_id}/{cid}.spice")
-    if failed:
-        raise ValueError(
-            "build_transient() does not reproduce committed deck(s) byte for "
-            "byte (modulo the .lib path): " + ", ".join(failed)
-        )
+def deck_set_sha256(decks: dict[str, str], model_path: str = _REPLAY_MODEL_PATH) -> str:
+    """Hash a sorted sha256sum manifest of .lib-normalized decks keyed by corner/row."""
+    manifest = "".join(
+        f"{evidence.sha256_text(port_lib_line(deck, model_path))}  {name}\n" for name, deck in sorted(decks.items())
+    )
+    return evidence.sha256_text(manifest)
 
 
 def _row_deck(
@@ -2363,13 +2377,13 @@ class ReplayRow(NamedTuple):
     analytics: dict[float, dict]
 
 
-def build_replay_row(test_bit: int, direction: str) -> ReplayRow:
-    """The request inputs for one row, and the faithfulness check on them:
-    with a supply's parameter values substituted, the body must reproduce
-    that supply's generated deck line for line, and each measurement card
-    must reproduce that supply's `meas` command, at every supply."""
-    nominal, _ = _row_deck(test_bit, direction, VDD)
-    literals = supply_literals(nominal)
+def build_replay_row(test_bit: int, direction: str, decks: dict[str, tuple[str, dict]]) -> ReplayRow:
+    """Build the shared body and check its circuit and measurements against every corner."""
+    supplies = replay_supplies()
+    supply_decks = {v: decks[corners_mod.corner_id("tt", 27.0, v)] for v in supplies}
+    supply_params = {v: supply_literals(deck) for v, (deck, _) in supply_decks.items()}
+    nominal, _ = supply_decks[VDD]
+    literals = supply_params[VDD]
     circuit = parametrized_circuit_lines(deck_circuit_lines(nominal), literals)
     cards, tran_args = deck_measure_cards(nominal)
     parametrized = []
@@ -2377,13 +2391,12 @@ def build_replay_row(test_bit: int, direction: str) -> ReplayRow:
         if literal is not None:
             card = card.replace(f"VAL={literal}", "VAL={" + THRESHOLD_PARAM[name] + "}")
         parametrized.append((name, card))
-    params: dict[str, list[float]] = {name: [] for name in PARAM_ORDER}
-    analytics: dict[float, dict] = {}
-    for supply_v in replay_supplies():
-        deck, values = _row_deck(test_bit, direction, supply_v)
-        supply = supply_literals(deck)
-        analytics[supply_v] = values
-        where = f"row bit{test_bit}/{direction} at vdd={supply_v:g}"
+    params = {name: [float(supply_params[v][name]) for v in supplies] for name in PARAM_ORDER}
+    analytics = {v: values for v, (_, values) in supply_decks.items()}
+    for _, _, supply_v, cid in replay_points():
+        deck, _ = decks[cid]
+        supply = supply_params[supply_v]
+        where = f"row bit{test_bit}/{direction} at {cid}"
         if render(circuit, supply) != deck_circuit_lines(deck):
             raise ValueError(f"the parametrized body does not reproduce the generated deck ({where})")
         supply_cards, supply_tran = deck_measure_cards(deck)
@@ -2392,8 +2405,6 @@ def build_replay_row(test_bit: int, direction: str) -> ReplayRow:
         for (name, card), (other, _literal, command) in zip(parametrized, supply_cards):
             if name != other or render([card], supply)[0] != command:
                 raise ValueError(f"measurement card {name} does not reproduce the generated deck ({where})")
-        for name in PARAM_ORDER:
-            params[name].append(float(supply[name]))
     tag = replay_row_tag(test_bit, direction)
     header = [
         "* sim/cdac-bit-trial-settling -- `klt sim` replay deck body (issue #811),",
@@ -2417,8 +2428,29 @@ def build_replay_row(test_bit: int, direction: str) -> ReplayRow:
     )
 
 
-def build_replay_rows() -> list[ReplayRow]:
-    return [build_replay_row(bit, direction) for bit, direction in replay_rows()]
+def build_replay_rows(old: CornersPredecessor) -> list[ReplayRow]:
+    """Use the same 54 decks for historical verification and request construction."""
+    rows = []
+    manifest = {}
+    for bit, direction in replay_rows():
+        decks = {}
+        tag = replay_row_tag(bit, direction)
+        for process, temp_c, supply_v, cid in old.points:
+            deck, analytics = _row_deck(bit, direction, supply_v, process, temp_c)
+            decks[cid] = deck, analytics
+            manifest[f"{cid}/{tag}.spice"] = deck
+            if (bit, direction) == (TEST_BITS[-1], "rise") and (
+                port_lib_line(deck) != port_lib_line(old.decks[cid])
+            ):
+                raise ValueError(f"build_transient() does not reproduce corners/{old.record_id}/{cid}.spice")
+        rows.append(build_replay_row(bit, direction, decks))
+    actual = deck_set_sha256(manifest)
+    if actual != old.deck_set_sha:
+        raise ValueError(
+            f"normalized deck set for {old.record_id} differs from its historical hash "
+            f"({actual} != {old.deck_set_sha})"
+        )
+    return rows
 
 
 def build_replay_request(row: ReplayRow, *, timeout_s: float = KLT_TIMEOUT_S) -> dict:
@@ -2448,49 +2480,75 @@ def build_replay_request(row: ReplayRow, *, timeout_s: float = KLT_TIMEOUT_S) ->
     return request
 
 
-def decode_replay_report(report: dict, row: ReplayRow) -> dict[str, dict[str, float | None]]:
-    """`{corner_id: measurements}` for one row's report.
+def _replay_measurements(corner: dict, cid: str, names: set[str]) -> dict[str, float | None]:
+    """Read each requested .meas exactly once, retaining explicitly null crossings."""
+    measurements = corner.get("measurements")
+    if not isinstance(measurements, list):
+        raise ValueError(f"{cid}: missing measurements array")
+    values = {}
+    for measurement in measurements:
+        if not isinstance(measurement, dict):
+            raise ValueError(f"{cid}: invalid measurement {measurement!r}")
+        name = measurement.get("name")
+        if not isinstance(name, str) or name not in names:
+            raise ValueError(f"{cid}: unrequested measurement {name!r}")
+        if name in values:
+            raise ValueError(f"{cid}: duplicate measurement {name}")
+        if "value" not in measurement:
+            raise ValueError(f"{cid}: measurement {name} has no value field")
+        value = measurement["value"]
+        if value is not None and not klt_sim.finite(value):
+            raise ValueError(f"{cid}: invalid value for {name}: {value!r}")
+        values[name] = value
+    missing = names - values.keys()
+    if missing:
+        raise ValueError(f"{cid}: missing measurements: {', '.join(sorted(missing))}")
+    return values
 
-    Refuses an error envelope rather than inventing numbers, a corner set
-    that is not exactly the nine-point star, and a corner that does not echo
-    the parameter row it was asked to run. A crossing that never happens is
-    a `None` measurement, not a failure -- the campaign reports it as a
-    missing row, exactly as the predecessor's local loop did."""
-    results, _info = klt_sim.measurements_by_corner(report, VDD_PARAM, null_error_corners=False)
-    want = sorted(point[3] for point in replay_points())
-    if sorted(results) != want:
-        got = sorted(results)
-        raise ValueError(
-            "report corners do not match the request (missing: "
-            f"{sorted(set(want) - set(got)) or 'none'}; unrequested: "
-            f"{sorted(set(got) - set(want)) or 'none'})"
-        )
-    supplies = replay_supplies()
+
+def decode_replay_report(report: dict, row: ReplayRow) -> dict[str, dict[str, float | None]]:
+    """Match raw units to the exact requested coordinates before indexing by corner ID."""
+    requested = {(proc, temp, vdd): cid for proc, temp, vdd, cid in replay_points()}
+    params = {
+        vdd: {name: values[i] for name, values in row.params.items()}
+        for i, vdd in enumerate(replay_supplies())
+    }
+    names = {measurement["name"] for measurement in row.measurements}
+    results = {}
     for corner in klt_sim.report_corners(report):
-        echoed = corner.get("params") or {}
-        supply = echoed.get(VDD_PARAM)
-        if supply is None:
+        if not isinstance(corner, dict):
+            raise ValueError(f"invalid corner unit {corner!r}")
+        echoed = corner.get("params")
+        if not isinstance(echoed, dict) or VDD_PARAM not in echoed:
             raise ValueError(f"corner {corner.get('corner_id')!r} echoes no {VDD_PARAM}")
-        cid = corners_mod.corner_id(corner["process"], float(corner["temperature_c"]), float(supply))
-        expected = {name: values[supplies.index(float(supply))] for name, values in row.params.items()}
-        if echoed != expected:
+        process, temp, supply = corner.get("process"), corner.get("temperature_c"), echoed[VDD_PARAM]
+        if not isinstance(process, str) or not klt_sim.finite(temp) or not klt_sim.finite(supply):
+            raise ValueError(f"invalid corner coordinates: {(process, temp, supply)!r}")
+        cid = requested.get((process, temp, supply))
+        if cid is None:
+            raise ValueError(f"unrequested corner coordinates: {(process, temp, supply)!r}")
+        if cid in results:
+            raise ValueError(f"duplicate corner {cid}")
+        if echoed != params[supply] or not all(klt_sim.finite(v) for v in echoed.values()):
             raise ValueError(
-                f"corner {cid} ran parameter row {echoed}, not the committed literals {expected}"
+                f"corner {cid} ran parameter row {echoed}, not the committed literals {params[supply]}"
             )
+        if str(corner.get("engine_exit_code")) != "0":
+            raise ValueError(f"{cid}: transient engine exit {corner.get('engine_exit_code')!r}")
+        results[cid] = _replay_measurements(corner, cid, names)
+    missing = set(requested.values()) - results.keys()
+    if missing:
+        raise ValueError(f"report corners do not match the request (missing: {sorted(missing)})")
     return results
 
 
 def decode_replay_points(rows: list[ReplayRow], reports: dict[str, dict]) -> list[dict]:
     """The `run_corners()` point shape from the six row reports."""
     per_corner: dict[str, list[dict]] = {point[3]: [] for point in replay_points()}
-    names = MEASURE_NAMES + TRIG_TARG_NAMES
     for row in rows:
         tag = replay_row_tag(row.test_bit, row.direction)
         for cid, values in decode_replay_report(reports[tag], row).items():
-            measured = {
-                name: values.get(name) for name in names
-                if klt_sim.finite(values.get(name))
-            }
+            measured = {name: value for name, value in values.items() if value is not None}
             supply = float(cid.split("_")[2].rstrip("v"))
             per_corner[cid].append(measured_row(
                 row.test_bit, row.direction, row.analytics[supply], measured, row.body
@@ -2502,7 +2560,65 @@ def decode_replay_points(rows: list[ReplayRow], reports: dict[str, dict]) -> lis
 
 
 def replay_infos(reports: dict[str, dict]) -> dict[str, dict]:
-    return {tag: klt_sim.run_info(report) for tag, report in reports.items()}
+    """Credit the collector's binary hash only when the worker confirms its identity."""
+    infos = {}
+    for tag, report in reports.items():
+        try:
+            info = klt_sim.run_info(report)
+        except (AttributeError, TypeError) as exc:
+            raise ValueError(f"{tag}: invalid batch environment: {exc}") from exc
+        env = report.get("environment") or {}
+        backend = env.get("backend")
+        if isinstance(backend, dict):
+            # A requested backend alone does not identify the executor.
+            info["resolved_backend"] = backend.get("resolved")
+        build = env.get("engine_build") or {}
+        banner = build.get("version_banner") if isinstance(build, dict) else None
+        collector = klt_sim.ngspice_from_banner(banner) if isinstance(banner, str) else None
+        capture = ((info["remote"] or {}).get("worker_environment") or {}).get("simulator") or {}
+        worker = info["worker_ngspice"]
+        digest = info["worker_ngspice_binary_sha256"]
+        reason = None
+        if collector and worker and collector != worker:
+            reason = f"engine_build identifies {collector}, worker reports {worker}"
+        elif digest is not None:
+            if not collector or not worker or env.get("engine", "ngspice") != "ngspice":
+                reason = "collector and worker must both identify the executing ngspice"
+            elif capture.get("binary_sha256") is None:
+                reason = "worker capture has no binary_sha256"
+            elif digest != capture["binary_sha256"]:
+                reason = "engine_build digest differs from the worker capture"
+        if reason:
+            info["worker_ngspice_binary_sha256"] = None
+            info["worker_ngspice_binary_sha256_reason"] = reason
+        infos[tag] = info
+    return infos
+
+
+def _batch_job_shortfalls(infos: dict[str, dict]) -> list[str]:
+    """Each request must have its own completed batch job and both klt versions."""
+    owners: dict[str, str] = {}
+    problems = []
+    for tag, info in infos.items():
+        if info["resolved_backend"] != "batch":
+            problems.append(f"{tag}: expected batch backend, got {info['resolved_backend']!r}")
+        if info["sharded"] or len(info["jobs"]) != 1:
+            problems.append(f"{tag}: expected one unsharded batch job with a job_id")
+            continue
+        job = info["jobs"][0]
+        for field in ("job_id", "runner_klt_version", "client_klt_version"):
+            value = job[field]
+            if not isinstance(value, str) or value.strip().lower() in ("", "unknown", "none"):
+                problems.append(f"{tag}: missing {field}")
+            elif field == "job_id":
+                job_id = value.strip()
+                if job_id in owners:
+                    problems.append(f"{tag}: job {job_id} already used by {owners[job_id]}")
+                else:
+                    owners[job_id] = tag
+        if job["state"] != "done" or str(job["exit_code"]) != "0":
+            problems.append(f"{tag}: job {job['job_id']} reported state {job['state']}, exit {job['exit_code']}")
+    return problems
 
 
 def supersession_shortfalls(reports: dict[str, dict], points: list[dict]) -> list[str]:
@@ -2515,7 +2631,7 @@ def supersession_shortfalls(reports: dict[str, dict], points: list[dict]) -> lis
     a settling observation."""
     infos = replay_infos(reports)
     target = f"{KLT_MODELS['pdk']} @ {pdk.resolve().open_pdks_commit_expected}"
-    problems = []
+    problems = _batch_job_shortfalls(infos)
     for tag in sorted(infos):
         info = infos[tag]
         if info["worker_pdk"] != target:
@@ -2526,7 +2642,9 @@ def supersession_shortfalls(reports: dict[str, dict], points: list[dict]) -> lis
         if not info["worker_ngspice"]:
             problems.append(f"{tag}: no single executing-worker ngspice version")
         if info["worker_ngspice_binary_sha256"] is None:
-            problems.append(f"{tag}: no single executing-worker ngspice binary sha256")
+            reason = info["worker_ngspice_binary_sha256_reason"]
+            message = f"{tag}: no single executing-worker ngspice binary sha256"
+            problems.append(f"{message} ({reason})" if reason else message)
     digests = sorted({info["worker_ngspice_binary_sha256"] for info in infos.values()} - {None})
     if len(digests) > 1:
         problems.append(
@@ -2564,9 +2682,8 @@ def worker_digest_line(infos: dict[str, dict]) -> str:
             if info["worker_ngspice_binary_sha256"] is None
         })
         return (
-            "executing ngspice binary sha256 (worker): NOT REPORTED by at least one "
-            "batch report (`environment.engine_build.binary_sha256` null, reason "
-            f"{reasons}) -- the worker-hash provenance condition is NOT met"
+            "executing ngspice binary sha256 (worker): NOT REPORTED consistently "
+            f"by the collector and worker for every job (reasons: {reasons})"
         )
     return (
         "executing ngspice binary sha256 (worker): MIXED across the jobs ("
@@ -2959,7 +3076,7 @@ def difference_lines(old: CornersPredecessor, reports: dict[str, dict], record_i
         f"each), {units} units in all. Client and runner versions: the run block above.",
         f"- **DUT**: the predecessor's snapshot `netlist-snapshots/{old.record_id}.spice`, "
         "byte-identical here -- no re-netlisting. Every device card, source and PWL of "
-        "all 54 decks is `build_transient()`'s output.",
+        "all 54 regenerated decks was checked against the historical deck-set hash.",
         f"- **Stimulus and measurement cards**: the predecessor's own. Checked before "
         "submission: `build_transient()` reproduces all nine committed MSB/rise decks "
         f"(`corners/{old.record_id}/`) byte for byte once their `.lib` path is "
@@ -2974,10 +3091,10 @@ def difference_lines(old: CornersPredecessor, reports: dict[str, dict], record_i
     ]
 
 
-def write_replay_record(
+def replay_record_lines(
     old: CornersPredecessor, points: list[dict], reports: dict[str, dict],
     prov: evidence.ProvenanceInfo, logs: list[str],
-) -> Path:
+) -> list[str]:
     """The superseding record."""
     record_id = prov.record_id
     infos = replay_infos(reports)
@@ -3009,8 +3126,8 @@ def write_replay_record(
         "- **Supersession**: issue #811's requalification under the current "
         "`open_pdks` pin: this record supersedes "
         f"[`records/{old.record_id}.md`]({old.record_id}.md) for the same claim. "
-        f"It replays that record's own {n_decks} decks -- regenerated by the "
-        "unchanged `build_transient()` and submitted as "
+        f"It replays that record's own {n_decks} decks -- verified against the "
+        "predecessor's normalized deck-set hash and submitted as "
         f"{len(reports)} `klt sim` requests on the batch fleet, one per "
         "(test_bit, direction) row, each supply-derived literal carried as a "
         "per-corner parameter so every card evaluates to the committed number "
@@ -3026,7 +3143,8 @@ def write_replay_record(
         f"`corners/{record_id}/requests/`. Checked before submission: "
         "`build_transient()` reproduces all nine committed MSB/rise decks under "
         f"`corners/{old.record_id}/` byte for byte once each deck's `.lib` "
-        "path is re-spelled, and each row's parametrized body reproduces its "
+        "path is re-spelled. The normalized hashes of all 54 decks match the "
+        f"historical deck set (`{old.deck_set_sha}`), and each row's parametrized body reproduces its "
         "generated deck line for line at every supply (see the deck differences "
         "below); the predecessor committed one representative deck per corner, "
         "not all 54."
@@ -3102,39 +3220,68 @@ def write_replay_record(
     )
     a("")
     lines += evidence.footer_lines(WRITER + " --replay", old.record_id)
-    return evidence.close_record(prov, lines, "Record")
+    return lines
 
 
-def _refuse_second_successor(record_id: str) -> bool:
-    """Whether `record_id` already has a successor, saying so on stderr."""
+def _require_chain_head(record_id: str) -> None:
     successor = find_superseding_sibling(EXPERIMENT_DIR / "records" / f"{record_id}.md")
-    if successor is None:
-        return False
-    print(
-        f"Refusing to supersede {record_id}: {successor.name} already does.",
-        file=sys.stderr,
-    )
-    return True
+    if successor is not None:
+        raise ValueError(f"Refusing to supersede {record_id}: {successor.name} already does.")
 
 
 @contextlib.contextmanager
-def _publication_lock():
-    """Exclusive advisory lock on `records/` itself, so no lock file is left
-    in the evidence tree."""
-    fd = os.open(EXPERIMENT_DIR / "records", os.O_RDONLY)
+def _new_replay_record(netlist_text: str) -> Iterator[tuple[evidence.ProvenanceInfo, Path]]:
+    """Reserve the evidence directory before staging any files for this ID."""
+    record_id = evidence.new_record_id()
+    for path in (EXPERIMENT_DIR / "records" / f"{record_id}.md",
+                 EXPERIMENT_DIR / "netlist-snapshots" / f"{record_id}.spice"):
+        if os.path.lexists(path):
+            raise FileExistsError(f"Evidence already exists: {path}")
+    corners_dir = EXPERIMENT_DIR / "corners" / record_id
+    corners_dir.mkdir(parents=True, exist_ok=False)
+    with tempfile.TemporaryDirectory(prefix=".replay-", dir=EXPERIMENT_DIR) as staging:
+        prov = evidence.resolve_provenance(Path(staging), netlist_text, record_id=record_id)
+        try:
+            yield prov, corners_dir
+        except (OSError, ValueError, klt_sim.SubmitError):
+            print(f"Run artifacts are kept in {corners_dir}.", file=sys.stderr)
+            raise
+
+
+def _publish_replay_record(prov: evidence.ProvenanceInfo, lines: list[str], supersedes: str) -> Path:
+    """Recheck the chain under lock, install both immutable files and replace LATEST."""
+    staging = prov.record_path.parent.parent
+    prov.record_path.write_text("\n".join(lines) + "\n")
+    latest = evidence.write_latest_pointer(staging, prov.record_id)
+    snapshot = Path("netlist-snapshots") / f"{prov.record_id}.spice"
+    record = Path("records") / prov.record_path.name
+    records_dir = EXPERIMENT_DIR / record.parent
+    records_dir.mkdir(exist_ok=True)
+    fd = os.open(records_dir, os.O_RDONLY)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
-        yield
+        _require_chain_head(supersedes)
+        (EXPERIMENT_DIR / snapshot.parent).mkdir(exist_ok=True)
+        with contextlib.ExitStack() as rollback:
+            for relative in (snapshot, record):
+                destination = EXPERIMENT_DIR / relative
+                os.link(staging / relative, destination)
+                rollback.callback(destination.unlink)
+            latest.replace(records_dir / "LATEST")
+            rollback.pop_all()
     finally:
         os.close(fd)
+    path = EXPERIMENT_DIR / record
+    print(f"\nRecord written: {os.path.relpath(path, REPO_ROOT)}")
+    return path
 
 
-def stage_request(directory: Path, row: ReplayRow, request: dict) -> None:
+def stage_request(directory: Path, row: ReplayRow) -> None:
     """Write one row's deck body and request under `directory`."""
     tag = replay_row_tag(row.test_bit, row.direction)
     directory.mkdir(parents=True, exist_ok=True)
     (directory / f"{tag}.tb.spice").write_text(row.body)
-    (directory / f"{tag}.request.json").write_text(json.dumps(request, indent=1) + "\n")
+    (directory / f"{tag}.request.json").write_text(json.dumps(build_replay_request(row), indent=1) + "\n")
 
 
 def run_replay(
@@ -3172,8 +3319,9 @@ def run_replay(
         return gate
     try:
         old = load_predecessor(supersedes)
-        check_generator(old)
-        rows = build_replay_rows()
+        if not dry_run:
+            _require_chain_head(old.record_id)
+        rows = build_replay_rows(old)
     except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
         print(f"Cannot replay predecessor {supersedes!r}: {exc}", file=sys.stderr)
         return 1
@@ -3185,70 +3333,48 @@ def run_replay(
             file=sys.stderr,
         )
         return 1
-    # Checked before anything is allocated or submitted (and again at
-    # publication): a record gets one direct successor.
-    if not dry_run and _refuse_second_successor(old.record_id):
-        return 1
-    requests = {replay_row_tag(row.test_bit, row.direction): build_replay_request(row) for row in rows}
     if dry_run:
         stage = workdir or Path(tempfile.mkdtemp(prefix="cdac-bit-trial-replay-"))
         for row in rows:
-            stage_request(stage, row, requests[replay_row_tag(row.test_bit, row.direction)])
+            stage_request(stage, row)
         print(f"wrote {len(rows)} deck bodies + requests under {stage}")
         print(f"serial job bound per request {bound:g} s against the fleet ceiling {FLEET_MAX_JOB_S:g} s")
         return 0
 
-    prov = evidence.resolve_provenance(EXPERIMENT_DIR, old.snapshot)
-    record_id = prov.record_id
-    corners_dir = EXPERIMENT_DIR / "corners" / record_id
-    requests_dir = corners_dir / "requests"
-
-    def drop_snapshot() -> None:
-        """No record is written, so the id's snapshot is not evidence either."""
-        (EXPERIMENT_DIR / "netlist-snapshots" / f"{record_id}.spice").unlink(missing_ok=True)
-
-    # `klt_sim.submit()` reuses a report.json by path alone, so an existing
-    # directory could attach old results to these inputs.
     try:
-        requests_dir.mkdir(parents=True)
-    except FileExistsError:
-        drop_snapshot()
-        print(f"Refusing to reuse evidence directory {corners_dir}.", file=sys.stderr)
+        with _new_replay_record(old.snapshot) as (prov, corners_dir):
+            return _run_replay_jobs(old, rows, prov, corners_dir, capacity_wait_s, quiet)
+    except (OSError, ValueError, klt_sim.SubmitError) as exc:
+        print(f"Cannot publish a successor to {old.record_id}: {exc}", file=sys.stderr)
         return 1
+
+
+def _run_replay_jobs(
+    old: CornersPredecessor, rows: list[ReplayRow], prov: evidence.ProvenanceInfo,
+    corners_dir: Path, capacity_wait_s: float, quiet: bool,
+) -> int:
+    requests_dir = corners_dir / "requests"
     for row in rows:
-        stage_request(requests_dir, row, requests[replay_row_tag(row.test_bit, row.direction)])
+        stage_request(requests_dir, row)
 
     reports: dict[str, dict] = {}
     logs: list[str] = []
     with tempfile.TemporaryDirectory(prefix="cdac-bit-trial-replay-") as scratch:
         for row in rows:
             tag = replay_row_tag(row.test_bit, row.direction)
-            # `klt_sim.submit()` reuses a report beside the request: the
-            # reports live in `corners_dir`, one per row, never beside it.
-            try:
-                reports[tag] = klt_sim.submit(
-                    requests_dir / f"{tag}.request.json",
-                    Path(scratch) / tag,
-                    backend="batch",
-                    capacity_wait_s=capacity_wait_s,
-                    label=f"cdac-bit-trial-settling replay {tag}",
-                    report_path=corners_dir / f"{tag}.report.json",
-                )
-            except klt_sim.SubmitError as exc:
-                drop_snapshot()
-                print(f"Submission failed for {tag}: {exc}", file=sys.stderr)
-                print(f"Run artifacts are kept in {corners_dir}.", file=sys.stderr)
-                return 1
+            reports[tag] = klt_sim.submit(
+                requests_dir / f"{tag}.request.json",
+                Path(scratch) / tag,
+                backend="batch",
+                capacity_wait_s=capacity_wait_s,
+                label=f"cdac-bit-trial-settling replay {tag}",
+                report_path=corners_dir / f"{tag}.report.json",
+            )
             submitted = f"sha256:{evidence.sha256_text(row.body)}"
             measured = ((reports[tag].get("provenance") or {}).get("input") or {}).get("content_hash")
             if measured != submitted:
-                drop_snapshot()
-                print(
-                    f"FAIL: {tag}: the report's input hash ({measured}) is not the "
-                    f"submitted body's ({submitted}) -- refusing to grade it.",
-                    file=sys.stderr,
-                )
-                return 1
+                raise ValueError(f"{tag}: report input hash {measured} differs from submitted body {submitted}")
+        points = decode_replay_points(rows, reports)
         # Inside the scratch context: each unit's log lives in the artifacts
         # dir, gone once this block ends.
         for tag, report in reports.items():
@@ -3257,12 +3383,9 @@ def run_replay(
                 f"logs/{tag}/{name}"
                 for name in klt_sim.copy_corner_logs(report, corners_dir / "logs" / tag)
             )
-    try:
-        points = decode_replay_points(rows, reports)
-    except ValueError as exc:
-        drop_snapshot()
-        print(f"FAIL: {exc}", file=sys.stderr)
-        return 1
+    shortfalls = supersession_shortfalls(reports, points)
+    if shortfalls:
+        raise ValueError("; ".join(shortfalls))
 
     if not quiet:
         for p in points:
@@ -3284,24 +3407,8 @@ def run_replay(
                 + ("" if p["complete"] else "  [INCOMPLETE: MSB row itself missing a crossing]")
                 + missing
             )
-    shortfalls = supersession_shortfalls(reports, points)
-    if shortfalls:
-        drop_snapshot()
-        print(
-            f"Not publishing a successor to {old.record_id}: " + "; ".join(shortfalls)
-            + f". Run artifacts are kept in {corners_dir}.",
-            file=sys.stderr,
-        )
-        return 1
-    # The jobs can take long enough for another run to publish meanwhile; the
-    # lock makes the re-check and the publication one step on this checkout.
-    with _publication_lock():
-        if _refuse_second_successor(old.record_id):
-            drop_snapshot()
-            print(f"Run artifacts are kept in {corners_dir}.", file=sys.stderr)
-            return 1
-        write_replay_record(old, points, reports, prov, sorted(logs))
-        evidence.write_latest_pointer(EXPERIMENT_DIR, record_id)
+    lines = replay_record_lines(old, points, reports, prov, sorted(logs))
+    _publish_replay_record(prov, lines, old.record_id)
 
     incomplete = [p for p in points if not p["complete"]]
     n_missing = sum(len(p["missing_rows"]) for p in points)
@@ -3315,6 +3422,8 @@ def run_replay(
         f"worst-case reading){missing_note}"
     )
     return 0 if not incomplete else 1
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--record", action="store_true", help="write an evidence record")
