@@ -44,6 +44,9 @@ N = 40
 SEEDS = tuple(range(1, N + 1))
 LIB = "$PDK_ROOT/sky130A/libs.tech/combined/sky130.lib.spice"
 UNIT_TIMEOUT_S = 40
+#: One solver thread per draw: eight draws share the worker, and the fleet runner adds no pin to
+#: a deck list, so without this every unit runs into its time limit.
+THREAD_PIN = "set num_threads=1"
 KINDS = (("draw", "tt_mm"), ("negctrl", "tt"))
 #: Lines ngspice prints when the archived solver settings took effect.
 INIT_EVIDENCE = ("Compatibility modes selected: hs a", "Using KLU as Direct Linear Solver")
@@ -92,7 +95,7 @@ def unit_ids():
 def build_inputs(target):
     require_head(target)
     base = archived_deck(SOURCES[target])
-    files = {"spiceinit": (mc.SIM_DIR / "spiceinit").read_text()}
+    files = {"spiceinit": f"{THREAD_PIN}\n" + (mc.SIM_DIR / "spiceinit").read_text()}
     decks = []
     for uid, _, corner, seed in unit_ids():
         files[f"{uid}.spice"] = draw_deck(base, corner, seed)
@@ -311,7 +314,7 @@ def publish(target, work, files, report):
             "Worker binary SHA-256 (environment.engine_build.binary_sha256)": info["worker_ngspice_binary_sha256"],
             "klt client / runner": f"{job['client_klt_version']} / {job['runner_klt_version']}",
             "klt (yield step)": mc.klt_env_prose(),
-            "Worker .spiceinit": "`sim/spiceinit`, staged verbatim into each unit (klt adds its own thread pin)",
+            "Worker .spiceinit": f"`sim/spiceinit` behind one added `{THREAD_PIN}` line, staged into each unit",
         },
     )
 
