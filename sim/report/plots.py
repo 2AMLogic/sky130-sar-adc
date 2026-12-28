@@ -150,7 +150,7 @@ PLOTS: tuple[PlotSpec, ...] = (
         spec_row="sample-rate",
         title="CDAC bit-trial settling — corner spread vs the DR-006 phase budget",
         what="worst-case t_settle_99% per corner against the 83.333 ns budget",
-        source_record="sim/cdac-bit-trial-settling/records/20261001-140017-7487784.md",
+        source_record="sim/cdac-bit-trial-settling/records/20261228-034633-3bb89eb7.md",
     ),
     PlotSpec(
         key="coherent-sine-spectrum",

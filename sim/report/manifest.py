@@ -142,7 +142,9 @@ ROWS: tuple[Row, ...] = (
             "input terms have now been probed separately, and this row "
             "reports all four honestly rather than adding them up. (a) The "
             "CDAC array's own switch-R_on/top-plate settling is now "
-            "PVT-complete: binding (slowest) corner `tt_27c_1.62v`, bit 8 "
+            "PVT-complete, re-qualified under the current `open_pdks` pin by "
+            "issue #811's batch replay of the same 54 decks: binding (slowest) "
+            "corner `tt_27c_1.62v`, bit 8 "
             "(rise) at 13.2466 ns, 6.3x inside the DR-006-derived "
             "83.333 ns worst-case phase budget; fastest corner "
             "`tt_27c_1.98v` at 10.3138 ns (8.1x); worst-to-best spread "
@@ -150,6 +152,10 @@ ROWS: tuple[Row, ...] = (
             "reads 11.3994 ns -- the pre-DR-019 single-corner record's own "
             "11.3861 ns plus the +0.117% the resize predicts (tau_i is "
             "linear in C_u, and that record measured the 1.8988 um plate). "
+            "Eight of the nine corners read the predecessor's settling time "
+            "at its five decimals; `ff_27c_1.80v` moved 10.51210 -> "
+            "10.54450 ns (+0.03240 ns, +0.31%), which is neither the binding "
+            "nor the fastest corner and is tracked in issue #1361. "
             "All 9/9 corners clear the budget. A secondary, non-gating "
             "finding: the smallest-swing diagnostic row (bit 0, ~0.2% of "
             "VDD swing) failed to produce a 99%-settling crossing at 5/9 "
@@ -411,7 +417,7 @@ ROWS: tuple[Row, ...] = (
         ),
         sim_citations=(
             "sim/cdac-bit-trial-settling/records/20260905-220919-bbf06dd.md",
-            "sim/cdac-bit-trial-settling/records/20261001-140017-7487784.md",
+            "sim/cdac-bit-trial-settling/records/20261228-034633-3bb89eb7.md",
             "sim/comparator-decision/records/20260906-074451-7724af3.md",
             "sim/sequencer-logic-delay/records/20260906-192230-1b5c996.md",
             "sim/sequencer-logic-delay/records/20261227-160801-b37a77b5.md",

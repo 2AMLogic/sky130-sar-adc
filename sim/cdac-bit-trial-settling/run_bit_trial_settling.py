@@ -2457,7 +2457,10 @@ def build_replay_request(row: ReplayRow, *, timeout_s: float = KLT_TIMEOUT_S) ->
     """One `klt sim` request for a row: the nine-point OAT star on the
     `corners.params` supply axis (the harness's expansion and excludes) with
     every supply's parameter row zipped in, the committed `.meas` cards and
-    the committed `.tran` arguments."""
+    the committed `.tran` arguments. Each crossing card declares
+    `on_unreached: "null"`: the predecessor's own bit-0 rows never reach 99 %
+    at seven corners, and that outcome is a missing row the record reports,
+    not a solver failure that fails the job."""
     tag = replay_row_tag(row.test_bit, row.direction)
     corners, exclude = klt_sim.oat_corners_from_points(
         [point[:3] for point in replay_points()], VDD_PARAM, axis="params"
@@ -2469,7 +2472,11 @@ def build_replay_request(row: ReplayRow, *, timeout_s: float = KLT_TIMEOUT_S) ->
         "models": dict(KLT_MODELS),
         "corners": corners,
         "analysis": {"kind": "tran", "args": row.tran_args},
-        "measurements": [dict(measurement) for measurement in row.measurements],
+        "measurements": [
+            {**measurement, "on_unreached": "null"}
+            if measurement["name"] in THRESHOLD_PARAM else dict(measurement)
+            for measurement in row.measurements
+        ],
         "options": {
             "timeout_s": timeout_s, "keep_artifacts": True,
             "save_vectors": klt_sim.saved_vectors([m["spice"] for m in row.measurements]),
@@ -2757,6 +2764,20 @@ REPLAY_PORT_NOTES = [
         "`corners`/`analysis`/`measurements` fields -- `klt sim` owns the "
         "`.control` wrapper. The trigger time, the measured node and "
         "`CROSS=1` are unchanged.",
+    ),
+    (
+        "An unreached crossing is graded as data",
+        "each crossing card carries `on_unreached: \"null\"` in the request. "
+        "Without it `klt sim` grades a `.meas` whose target the completed "
+        "transient never reaches exactly like a solver failure -- corner "
+        "`error`, job exit 4 -- which is what the first submission of this "
+        "replay saw on the two bit-0 rows and why the runner refused to "
+        "publish it. The predecessor's smallest-swing rows never reach 99 % "
+        "at seven corners; that is a missing row this record reports, not an "
+        "unfinished unit, so the card declares it so and the fixed-time "
+        "`vtop_confirm` read, which every unit must produce, does not. The "
+        "`.meas` text, the transient and the value ngspice computes are "
+        "unchanged: a crossing that happens reads the same either way.",
     ),
     (
         "Solver thread pin",

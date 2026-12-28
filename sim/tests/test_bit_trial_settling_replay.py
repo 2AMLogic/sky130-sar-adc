@@ -359,6 +359,10 @@ class TestReplayRows(unittest.TestCase):
             ],
         )
         self.assertEqual([m["unit"] for m in request["measurements"]], ["s", "s", "s", "V"])
+        self.assertEqual(
+            [m.get("on_unreached") for m in request["measurements"]],
+            ["null", "null", "null", None],
+        )
         self.assertEqual(request["options"]["timeout_s"], rt.KLT_TIMEOUT_S)
         self.assertEqual(request["options"]["save_vectors"], ["v(top)"])
         self.assertEqual(rt.replay_job_bound_s(9), 2820.0)
