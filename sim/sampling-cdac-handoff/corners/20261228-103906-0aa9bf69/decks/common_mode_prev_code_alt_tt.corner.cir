@@ -1,0 +1,12 @@
+* klt sim -- generated corner deck, do not edit
+.lib /opt/pdk/sky130A/libs.tech/combined/sky130.lib.spice tt
+.include /tmp/loom-nt/c570062d6a124392/handoff-end-of-sample-replay-7xt66f87/tb_body.spice
+.temp 27.0
+.meas tran top_p_end find v(TOP_P) at=409.0n
+.meas tran top_n_end find v(TOP_N) at=409.0n
+.control
+save v(top_n) v(top_p)
+tran 1n 500n
+quit
+.endc
+.end

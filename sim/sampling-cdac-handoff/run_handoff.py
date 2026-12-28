@@ -80,6 +80,11 @@ Usage (from the repo root, after `source sim/env.sh`):
     # batch fleet under the current PDK pin and mint its superseding record
     # (issue #811; see handoff_replay.py):
     python3 sim/sampling-cdac-handoff/run_handoff.py --replay --supersedes <record-id>
+    # Replay the pre-#236 end-of-SAMPLE check (issue #95's own record; ten
+    # decks, none committed) as ten single-unit `klt sim` requests on the
+    # batch fleet under the current PDK pin and mint its superseding record
+    # (issue #811; see handoff_end_of_sample_replay.py):
+    python3 sim/sampling-cdac-handoff/run_handoff.py --replay-end-of-sample --supersedes <record-id>
 """
 
 from __future__ import annotations
@@ -529,6 +534,16 @@ def main() -> int:
         "Combine with --dry-run, --backend and --workdir",
     )
     ap.add_argument(
+        "--replay-end-of-sample", action="store_true",
+        help="replay the pre-#236 end-of-SAMPLE check (issue #95's own "
+        "record, 20260824-231304-144edeb: ten decks, none committed) as ten "
+        "single-unit `klt sim` requests on the batch fleet, rebuilt by the "
+        "archived writer on its archived DUT snapshot, and write its "
+        "superseding record under the current PDK pin (issue #811); requires "
+        "--supersedes <record-id>. Combine with --dry-run, --backend and "
+        "--workdir",
+    )
+    ap.add_argument(
         "--capacity-wait-s", type=float, default=klt_sim.DEFAULT_CAPACITY_WAIT_S,
         help="--replay only: seconds --wait-for-capacity waits out a "
         "batch_no_capacity refusal (default and minimum: the harness's 600)",
@@ -592,15 +607,29 @@ def main() -> int:
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args()
 
-    if args.replay:
+    if args.replay or args.replay_end_of_sample:
+        mode = "--replay" if args.replay else "--replay-end-of-sample"
+        if args.replay and args.replay_end_of_sample:
+            ap.error("--replay and --replay-end-of-sample are separate campaigns; pass one")
         if not args.supersedes:
-            ap.error("--replay replays a --corners record: pass --supersedes <record-id>")
+            ap.error(
+                "--replay replays a --corners record: pass --supersedes <record-id>" if args.replay
+                else "--replay-end-of-sample replays the end-of-SAMPLE record: pass --supersedes <record-id>"
+            )
         if args.corners or args.record or args.dr027_candidate or args.probe:
-            ap.error("--replay is its own campaign; pass it without --corners, --record, "
+            ap.error(f"{mode} is its own campaign; pass it without --corners, --record, "
                      "--dr027-candidate or --probe")
-        import handoff_replay
+        if args.replay:
+            import handoff_replay
 
-        return handoff_replay.run_replay(
+            return handoff_replay.run_replay(
+                args.supersedes, backend=args.backend, quiet=args.quiet,
+                capacity_wait_s=args.capacity_wait_s, dry_run=args.dry_run,
+                workdir=args.workdir,
+            )
+        import handoff_end_of_sample_replay
+
+        return handoff_end_of_sample_replay.run_replay(
             args.supersedes, backend=args.backend, quiet=args.quiet,
             capacity_wait_s=args.capacity_wait_s, dry_run=args.dry_run,
             workdir=args.workdir,
