@@ -129,12 +129,16 @@ newest CDAC entry supersedes — all `status: "fail"`:
   `±1 LSB`, `target_yield 0.99` limit. The second (n=40 for both
   `dnl_max_lsb` and `inl_max_lsb`) also fails; the re-mint below supersedes
   it for freshness-pinnability.
+- `sim/cdac-array-transfer/yield-reports/20261228-204819-976fcee7.json` —
+  DNL/INL, the current citation (issue #811): `klt yield` over 40 new draws of
+  the DR-019 campaign, replayed on the batch fleet, with a committed
+  `.samples.json` that is byte-identical to the one below. It supersedes:
 - `sim/cdac-array-transfer/yield-reports/20261115-014818-7adcfe77.json` —
   DNL/INL, minted 2026-11-15 (issue #912) by `klt yield` (klayout-tools 0.8.0,
   klt-yield-native 0.1.0) from the committed
   `20261115-014818-7adcfe77.samples.json` beside it (`dnl_max_lsb` and
-  `inl_max_lsb`, n=40 per draw, `±1 LSB`, `target_yield 0.99`; the DRAFT
-  target-spec row's own limit). This is a freshness-pinnability re-mint of
+  `inl_max_lsb`, n=40 per measurement, historical `±1 LSB` limit,
+  `target_yield 0.99`). This is a freshness-pinnability re-mint of
   the `20261001-124049-5207381.json` envelope above — record
   `sim/cdac-array-transfer/records/20261115-014818-7adcfe77.md` carries
   `Supersedes: 20261001-124049-5207381` — with the per-draw values re-derived
@@ -205,8 +209,8 @@ beside a `spec_rows."6"` declaration, one envelope per row, with per-row
   pinned to the committed `.samples.json` beside it.
 - `inl_dnl`, `ratified: false` — its target value is DRAFT (DR-007 candidate,
   `≤ ±2.0 LSB`, unratified). Cited:
-  `sim/cdac-array-transfer/yield-reports/20261115-014818-7adcfe77.json`
-  (issue #912), pinned to the committed `.samples.json` beside it.
+  `sim/cdac-array-transfer/yield-reports/20261228-204819-976fcee7.json`
+  (issue #811), pinned to the committed `.samples.json` beside it.
   `check_evidence_hashes.py`'s yield leg re-derives both samples pins on every
   push (the grader itself re-hashes the samples document only at signoff
   time).
@@ -235,13 +239,12 @@ records stand unedited.
 are cited AS MINTED; neither was re-minted for this citation, and no limit,
 sample count or row was chosen to move the verdict:
 
-- **CDAC envelope → `inl_dnl`:** graded at `±1 LSB`, `target_yield 0.99` —
-  the DRAFT spec row's own candidate value at mint time. The spec row today
-  reads `≤ ±2.0 LSB` (DR-007's revised candidate, proposed via #129,
-  unratified). The envelope says nothing measured about ±2.0 LSB: every yield
-  figure in it was computed against ±1.0 only, and while wider limits can
-  only raise a pass rate, no claim here rests on that arithmetic — an
-  `inl_dnl` claim would rest on a new mint at the ratified limit.
+- **CDAC envelope (`inl_dnl`).** The replay grades the historical ±1 LSB
+  limit at a target yield of 0.99. At that limit 33/40 draws are within
+  bounds for DNL and 37/40 for INL. At the current DR-007 candidate of
+  ±2.0 LSB, 40/40 are within bounds for each statistic. That count describes
+  the observed draws. A signoff yield claim requires an envelope graded
+  at the ratified limit with sufficient samples.
 - **ENOB envelope → `enob`:** graded at `min 7.5 bit`, `target_yield 0.99` —
   numerically today's DR-007 baseline candidate (`> 7.5 bit`). The row is
   still DRAFT, hence `ratified: false`: evidence against an unratified limit

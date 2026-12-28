@@ -1,0 +1,85 @@
+
+Note: Compatibility modes selected: hs a
+
+
+Circuit: * cdac-array-transfer monte carlo -- corner=tt_mm temp=27.0c supply=1.8v seed=15 (issue #29)
+
+option SCALE: Scale is set to 1e-06 for instance and model parameters
+option SCALE: Scale is set to 1e-06 for instance and model parameters
+option SCALE: Scale is set to 1e-06 for instance and model parameters
+option SCALE: Scale is set to 1e-06 for instance and model parameters
+Doing analysis at TEMP = 27.000000 and TNOM = 27.000000
+
+Using KLU as Direct Linear Solver
+ Reference value :  0.00000e+00
+ Reference value :  7.76988e-09
+ Reference value :  2.72699e-08
+ Reference value :  4.62699e-08
+ Reference value :  6.57699e-08
+ Reference value :  8.52699e-08
+ Reference value :  1.04270e-07
+ Reference value :  1.24270e-07
+ Reference value :  1.43770e-07
+ Reference value :  1.63270e-07
+ Reference value :  1.82770e-07
+ Reference value :  2.02270e-07
+ Reference value :  2.21770e-07
+ Reference value :  2.40770e-07
+ Reference value :  2.60270e-07
+ Reference value :  2.79270e-07
+ Reference value :  2.98770e-07
+ Reference value :  3.18270e-07
+ Reference value :  3.37770e-07
+ Reference value :  3.57270e-07
+ Reference value :  3.76770e-07
+ Reference value :  3.96270e-07
+ Reference value :  4.15770e-07
+ Reference value :  4.35270e-07
+ Reference value :  4.54770e-07
+ Reference value :  4.78270e-07
+No. of Data Rows : 1026
+vtop_p_0            =  9.00000e-01
+vtop_n_0            =  2.69721e+00
+vtop_p_1            =  9.03513e-01
+vtop_n_1            =  2.69365e+00
+vtop_p_2            =  9.07046e-01
+vtop_n_2            =  2.69012e+00
+vtop_p_3            =  9.10610e-01
+vtop_n_3            =  2.68663e+00
+vtop_p_4            =  9.14152e-01
+vtop_n_4            =  2.68308e+00
+vtop_p_7            =  9.24645e-01
+vtop_n_7            =  2.67262e+00
+vtop_p_8            =  9.28189e-01
+vtop_n_8            =  2.66887e+00
+vtop_p_15           =  9.52783e-01
+vtop_n_15           =  2.64428e+00
+vtop_p_16           =  9.56200e-01
+vtop_n_16           =  2.64094e+00
+vtop_p_31           =  1.00920e+00
+vtop_n_31           =  2.58838e+00
+vtop_p_32           =  1.01232e+00
+vtop_n_32           =  2.58451e+00
+vtop_p_63           =  1.12147e+00
+vtop_n_63           =  2.47457e+00
+vtop_p_64           =  1.12438e+00
+vtop_n_64           =  2.47227e+00
+vtop_p_127          =  1.34656e+00
+vtop_n_127          =  2.25019e+00
+vtop_p_128          =  1.34992e+00
+vtop_n_128          =  2.24581e+00
+vtop_p_255          =  1.79608e+00
+vtop_n_255          =  1.80099e+00
+vtop_p_256          =  1.79919e+00
+vtop_n_256          =  1.79965e+00
+vtop_p_383          =  2.24647e+00
+vtop_n_383          =  1.34951e+00
+vtop_p_384          =  2.25051e+00
+vtop_n_384          =  1.34739e+00
+vtop_p_385          =  2.25359e+00
+vtop_n_385          =  1.34490e+00
+vtop_p_510          =  2.69366e+00
+vtop_n_510          =  9.03504e-01
+vtop_p_511          =  2.69718e+00
+vtop_n_511          =  9.00000e-01
+Note: Simulation executed from .control section 
