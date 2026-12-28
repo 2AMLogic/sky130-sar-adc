@@ -129,6 +129,10 @@ newest CDAC entry supersedes — all `status: "fail"`:
   `±1 LSB`, `target_yield 0.99` limit. The second (n=40 for both
   `dnl_max_lsb` and `inl_max_lsb`) also fails; the re-mint below supersedes
   it for freshness-pinnability.
+- `sim/cdac-array-transfer/yield-reports/20261228-204819-976fcee7.json` —
+  DNL/INL, the current citation (issue #811): `klt yield` over 40 new draws of
+  the DR-019 campaign, replayed on the batch fleet, with a committed
+  `.samples.json` that is byte-identical to the one below. It supersedes:
 - `sim/cdac-array-transfer/yield-reports/20261115-014818-7adcfe77.json` —
   DNL/INL, minted 2026-11-15 (issue #912) by `klt yield` (klayout-tools 0.8.0,
   klt-yield-native 0.1.0) from the committed
@@ -205,8 +209,8 @@ beside a `spec_rows."6"` declaration, one envelope per row, with per-row
   pinned to the committed `.samples.json` beside it.
 - `inl_dnl`, `ratified: false` — its target value is DRAFT (DR-007 candidate,
   `≤ ±2.0 LSB`, unratified). Cited:
-  `sim/cdac-array-transfer/yield-reports/20261115-014818-7adcfe77.json`
-  (issue #912), pinned to the committed `.samples.json` beside it.
+  `sim/cdac-array-transfer/yield-reports/20261228-204819-976fcee7.json`
+  (issue #811), pinned to the committed `.samples.json` beside it.
   `check_evidence_hashes.py`'s yield leg re-derives both samples pins on every
   push (the grader itself re-hashes the samples document only at signoff
   time).

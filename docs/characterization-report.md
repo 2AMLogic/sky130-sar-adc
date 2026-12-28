@@ -37,7 +37,7 @@ Aggregated, generated artifact tying every `spec/target-spec.md` Target-table ro
 - **Status**: RATIFIED
 - **Conditions**: Full ratified corner set: process {ff, fs, sf, ss, tt} x temperature {-40, 27, 125} C x supply {1.62, 1.8, 1.98} V, 9 one-at-a-time points (sim/README.md 'Corner-grid shape').
 - **Verdict**: PASS (9/9 corners)
-- **Notes**: Confirms MSB-first bit-by-bit capture of all 10 output bits, correct clock/phase sequencing, and the ring sequencer's auto-restart, at every bound corner. The CDAC array's own 9-bit sub-array realizes only 512 positions/side; the 10th (sign) bit comes from the top-level differential structure, per `sim/cdac-array-transfer/records/20261001-124049-5207381.md`'s own 'UNITS / scope note' -- not independently re-verified by this row's own citation.
+- **Notes**: Confirms MSB-first bit-by-bit capture of all 10 output bits, correct clock/phase sequencing, and the ring sequencer's auto-restart, at every bound corner. The CDAC array's own 9-bit sub-array realizes only 512 positions/side; the 10th (sign) bit comes from the top-level differential structure, per `sim/cdac-array-transfer/records/20261228-204819-976fcee7.md`'s own 'UNITS / scope note' -- not independently re-verified by this row's own citation.
 
 **Evidence:**
 
@@ -115,9 +115,9 @@ Aggregated, generated artifact tying every `spec/target-spec.md` Target-table ro
 
 **Evidence:**
 
-- `sim/cdac-array-transfer/records/20261115-014818-7adcfe77.md` (Record ID `20261115-014818-7adcfe77`, Supersedes: 20261001-124049-5207381)
+- `sim/cdac-array-transfer/records/20261228-204819-976fcee7.md` (Record ID `20261228-204819-976fcee7`, Supersedes: 20261115-014818-7adcfe77)
   - Overall: PASS (harness/negative-control validity; DNL/INL magnitude itself is reported informationally below against the DRAFT target, not gated as pass/fail -- the target row is not yet ratified)
-  - Claim: `spec/target-spec.md#target-table` -- INL/DNL row, re-scored against the DRAFT target (1 LSB, target_yield=0.99) from `spec/target-spec.md`'s own INL/DNL row (target value, NOT ratified: target-spec.md's own "Not ratifi…
+  - Claim: `spec/target-spec.md#target-table` -- DNL/INL DRAFT target row (`<= +-1 LSB`, target value, NOT ratified: target-spec.md's own "Not ratified by this record" list names ENOB/INL-DNL target values as still open pending th…
 - `sim/cdac-array-transfer/records/20261228-162006-c98d27e1.md` (Record ID `20261228-162006-c98d27e1`, Supersedes: 20261001-120402-d24f700)
   - Overall: PASS
   - Corner matrix run: process=['ff', 'fs', 'sf', 'ss', 'tt'], temperature_c=[-40.0, 27.0, 125.0], supply_v=[1.62, 1.8, 1.98] (9 points, one-at-a-time per sim/README.md)

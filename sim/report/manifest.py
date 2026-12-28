@@ -65,7 +65,7 @@ ROWS: tuple[Row, ...] = (
             "every bound corner. The CDAC array's own 9-bit sub-array realizes "
             "only 512 positions/side; the 10th (sign) bit comes from the "
             "top-level differential structure, per "
-            "`sim/cdac-array-transfer/records/20261001-124049-5207381.md`'s own "
+            "`sim/cdac-array-transfer/records/20261228-204819-976fcee7.md`'s own "
             "'UNITS / scope note' -- not independently re-verified by this row's "
             "own citation."
         ),
@@ -512,7 +512,7 @@ ROWS: tuple[Row, ...] = (
             "record's own UNITS/scope note, not the array's native step."
         ),
         sim_citations=(
-            "sim/cdac-array-transfer/records/20261115-014818-7adcfe77.md",
+            "sim/cdac-array-transfer/records/20261228-204819-976fcee7.md",
             "sim/cdac-array-transfer/records/20261228-162006-c98d27e1.md",
         ),
     ),

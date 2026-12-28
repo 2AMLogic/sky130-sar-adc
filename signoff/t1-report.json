@@ -494,7 +494,7 @@
           "reason": "check_failed"
         },
         {
-          "citation": "sim/cdac-array-transfer/yield-reports/20261115-014818-7adcfe77.json",
+          "citation": "sim/cdac-array-transfer/yield-reports/20261228-204819-976fcee7.json",
           "rows": [
             "inl_dnl"
           ],
@@ -505,7 +505,7 @@
       "detail": {
         "failed_citations": [
           "sim/enob-estimate/yield-reports/20261008-233032-8bc3d1f.json",
-          "sim/cdac-array-transfer/yield-reports/20261115-014818-7adcfe77.json"
+          "sim/cdac-array-transfer/yield-reports/20261228-204819-976fcee7.json"
         ],
         "failed_rows": [
           "enob",
@@ -592,7 +592,7 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:b9f71c0300979f6faa15f72cc3c5b561b0976b4530097667d5ccfdc03e08af9a",
+        "content_hash": "sha256:2a56a101a117f3813e541e551c7788e92aa96077139542ad1b24bcf8f4cc1eb8",
         "input_verified": null,
         "exit_status": 0
       }

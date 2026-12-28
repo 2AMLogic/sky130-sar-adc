@@ -369,7 +369,7 @@
     ],
     "8.analog": {
       "file": "signoff/evidence/characterization-report.generic.json",
-      "content_hash": "sha256:b9f71c0300979f6faa15f72cc3c5b561b0976b4530097667d5ccfdc03e08af9a"
+      "content_hash": "sha256:2a56a101a117f3813e541e551c7788e92aa96077139542ad1b24bcf8f4cc1eb8"
     },
     "8.digital": {
       "file": "signoff/evidence/digital-characterization.generic.json",
@@ -382,7 +382,7 @@
         "rows": ["enob"]
       },
       {
-        "file": "sim/cdac-array-transfer/yield-reports/20261115-014818-7adcfe77.json",
+        "file": "sim/cdac-array-transfer/yield-reports/20261228-204819-976fcee7.json",
         "content_hash": "sha256:ad774396c0b8cd5cc6f82fee0306517053a3cccbd4f440058d2a6cff297bb3f6",
         "rows": ["inl_dnl"]
       }
