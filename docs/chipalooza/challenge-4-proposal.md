@@ -3181,8 +3181,8 @@ table is re-graded by it**: on 2026-09-18 all ten records then on disk reported
 the same statuses this document assumed — DR-001 and DR-003 `accepted`, the
 other eight `proposed`. Reconciled against the live directory (guarded by
 `sim/tests/test_proposal_census_prose.py`), `spec/decision-records/` holds
-**31** decision records: **4** `accepted` (`DR-001`, `DR-003`, `DR-022`,
-`DR-031`) and **27** `proposed` — so the two DR-007-gated rows (ENOB, INL/DNL)
+**32** decision records: **5** `accepted` (`DR-001`, `DR-003`, `DR-022`,
+`DR-031`, `DR-033`) and **27** `proposed` — so the two DR-007-gated rows (ENOB, INL/DNL)
 stay *Informational only*, exactly as before. What changes is that DR-007's
 eventual ratification now fails CI at the moment the record moves, rather than
 at the later moment someone edits `spec/target-spec.md`.
@@ -6110,6 +6110,9 @@ tracker already owns.
    > **DR-032**
    > (`spec/decision-records/DR-032-cdac-matching-floor-basis.md`) is
    > **proposed**.
+   > **DR-033**
+   > (`spec/decision-records/DR-033-corners-condition-on-every-graded-row.md`)
+   > is **accepted**.
 
    **Two facts that readout surfaces, which this item had not stated.** First,
    `spec/decision-records/` carries **two DR-004s** and **two DR-007s** — the
@@ -8419,8 +8422,8 @@ tracker already owns.
       `11 digital` — cite real evidence that was read and graded and did not
       pass; **1** `partial_coverage` row — `5 analog` — cites
       `sim/comparator-decision/klt-sim/20261121-010219-75b91e8/report.json`
-      (`comparator_noise` derived) while carrying 4 declared gaps (`v_ref`,
-      `lsb`, `sampling_cap`, `corners`) and 7 unratified DRAFT rows; and **2**
+      (`comparator_noise` derived) while carrying 3 declared gaps (`v_ref`,
+      `lsb`, `sampling_cap`) and 7 unratified DRAFT rows; and **2**
       `no_evidence` rows — `6 digital`, `7 analog` — cite nothing (`6 digital`
       waits on spec ratification for `not_applicable`, and `7 analog` waits on a
       composed-block `klt pex` report under #103). "The ERC ran, the supplies
