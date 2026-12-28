@@ -892,41 +892,13 @@ def write_request_inputs(corners_dir: Path, old: Predecessor, request: dict) -> 
     (requests_dir / REQUEST_NAME).write_text(json.dumps(request, indent=2) + "\n")
 
 
-def archive_units(report: dict, corners_dir: Path) -> tuple[list[str], list[str]]:
-    """Copy each unit's ngspice log and generated deck into the evidence
-    directory before the scratch context closes. Never overwrites."""
-    logs_dir, decks_dir = corners_dir / "logs", corners_dir / "decks"
-    logs_dir.mkdir(exist_ok=True)
-    decks_dir.mkdir(exist_ok=True)
-    logs, decks = [], []
-    seen: set[str] = set()
-    for corner in klt_sim.report_corners(report):
-        name = _unit_name(corner)
-        if name in seen:
-            raise ValueError(f"two report corners name unit {name!r}")
-        seen.add(name)
-        artifacts = corner.get("artifacts") or {}
-        for kind, directory, suffix, names in (("log", logs_dir, ".ngspice.log", logs),
-                                               ("deck", decks_dir, ".corner.cir", decks)):
-            source = Path(artifacts.get(kind) or "")
-            if not artifacts.get(kind) or not source.is_file():
-                continue
-            target = directory / f"{name}{suffix}"
-            if not target.exists():
-                target.write_bytes(source.read_bytes())
-            names.append(target.name)
-    return sorted(logs), sorted(decks)
-
-
-def _unit_name(corner: dict) -> str:
-    """A report corner's harness corner id (`tt_27c_1.80v`), the name the
-    predecessor's own logs carry; the artifact directory's name when the row
-    reports no coordinates to build one from."""
+def _unit_name(corner: dict) -> str | None:
+    """Match the predecessor's archive names when the report supplies coordinates."""
     try:
-        supply = (corner.get("params") or {}).get(SUPPLY_KEY)
+        supply = corner["params"][SUPPLY_KEY]
         return corners_mod.corner_id(corner["process"], float(corner["temperature_c"]), float(supply))
     except (KeyError, TypeError, ValueError):
-        return Path(((corner.get("artifacts") or {}).get("log")) or corner.get("slug") or "unit").parent.name
+        return None
 
 
 def run_noise_corners_replay(supersedes: str, backend: str | None = None,
@@ -981,7 +953,9 @@ def _replay(old: Predecessor, prov: evidence.ProvenanceInfo, corners_dir: Path,
             capacity_wait_s=capacity_wait_s, label="comparator noise replay",
             report_path=corners_dir / "report.json",
         )
-        log_names, deck_names = archive_units(report, corners_dir)
+        archived = klt_sim.copy_corner_artifacts(
+            report, {"log": corners_dir / "logs", "deck": corners_dir / "decks"}, unit_name=_unit_name,
+        )
 
     shortfalls = replay_shortfalls(
         report, old.body, request, target_pdk_line(request), old.cids)
@@ -991,7 +965,7 @@ def _replay(old: Predecessor, prov: evidence.ProvenanceInfo, corners_dir: Path,
     for cid in old.cids:
         print(f"  {cid}: inoise_total {new[cid]['se'] * 1000:.4f} mV rms, "
               f"differential (x sqrt(2)) {new[cid]['diff'] * 1000:.4f} mV rms")
-    lines = record_lines(old, new, report, prov, log_names, deck_names)
+    lines = record_lines(old, new, report, prov, archived["log"], archived["deck"])
     publish_record(prov, lines, old.record_id)
     binding = max(old.cids, key=lambda c: new[c]["diff"])
     print(f"\nOVERALL: {'PASS' if _passes(new[binding])[0] else 'FAIL'} vs. the ratified baseline "
