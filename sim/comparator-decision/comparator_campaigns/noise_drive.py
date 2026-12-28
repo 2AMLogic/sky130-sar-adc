@@ -825,7 +825,8 @@ def write_noise_drive_evidence(
         "(`0.6047..0.9051 mV rms`) remains the conservative graded citation in "
         "`signoff/block-manifest.json` pending operator ratification of `DR-029`.",
         "- `sim/enob-estimate/records/*` and `sim/enob-estimate/run_enob.py`: "
-        "`COMPARATOR_NOISE_DIFF_V = 0.8643e-3` stays pinned to `20260906-065109-eedd532.md` "
+        "`COMPARATOR_NOISE_DIFF_V = 0.8643e-3` (measured by `20260906-065109-eedd532.md`, "
+        "cited through its replay `20261228-055105-91919ee9.md`) is unchanged "
         "until `DR-029` is ratified (CDAC mismatch dominates that root-sum-square).",
         "",
         "## Runs",

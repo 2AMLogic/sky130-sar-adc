@@ -9,8 +9,9 @@ a fresh full-chip transient FFT simulation:
   2. Comparator input-referred noise -- the WORST-CASE (binding-corner)
      value from issue #28's ratified full-PVT-corner campaign, re-run
      against DR-004 Amendment A's amended comparator device set
-     (sim/comparator-decision/records/20260906-065109-eedd532.md,
-     `tt_125c_1.80v`, 0.8643 mV rms differential). That record supersedes
+     (sim/comparator-decision/records/20261228-055105-91919ee9.md, the batch
+     replay of 20260906-065109-eedd532 under issue #811, same figure:
+     `tt_125c_1.80v`, 0.8643 mV rms differential). eedd532 supersedes
      20260827-212404-e13bc1e, whose 0.9591 mV rms figure measured the
      9-device topology issue #175 replaced.
   3. CDAC unit-cap mismatch-driven nonlinearity -- issue #29's own Monte
@@ -72,6 +73,15 @@ docstring by sim/check_spec_coverage.py -- run it after the one-time
 bootstrap in docs/environment-setup.md and `source sim/env.sh`):
 
     python3 sim/enob-estimate/run_enob.py --cdac-mc-record 20260828-005006-0c70212 --record
+
+SUCCESSOR OF THE AUGUST ESTIMATE (issue #811). The exact invocation that
+superseded 20260828-005033-0c70212. `--ktc-cu-ff 8.65` keeps the unit cap of
+the 1.8988 um plates the August CDAC draws simulate, and `--keep-latest`
+leaves records/LATEST on the separate resized-plate estimate chain. `klt` on
+PATH must be the sim/yield-requirements.txt pin for the yield step:
+
+    python3 sim/enob-estimate/run_enob.py --cdac-mc-record 20261228-204505-5db9aaa5 \
+        --supersedes 20260828-005033-0c70212 --ktc-cu-ff 8.65 --keep-latest --record
 """
 
 from __future__ import annotations
@@ -81,13 +91,14 @@ import hashlib
 import json
 import math
 import re
+import subprocess
 import sys
 from pathlib import Path
 
 SIM_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SIM_DIR))
 
-from harness import evidence, pdk, toolchain  # noqa: E402
+from harness import evidence  # noqa: E402
 
 EXPERIMENT_DIR = Path(__file__).resolve().parent
 COMPARATOR_DIR = SIM_DIR / "comparator-decision"
@@ -126,7 +137,9 @@ LSB_V = 2 * V_REF / (2 ** N_BITS)  # 3.5156 mV, ratified
 # unchanged at `0.8643e-3` (conservative; CDAC mismatch dominates the RSS so
 # mean/worst ENOB would move by only +0.034/+0.012 bit, 8.507 -> 8.541 and
 # 7.755 -> 7.767 bit) until `DR-029` is ratified.
-COMPARATOR_NOISE_SOURCE_RECORD = "sim/comparator-decision/records/20260906-065109-eedd532.md"
+# Issue #811: now cites the f6eeac7 batch replay of 20260906-065109-eedd532
+# (identical readings).
+COMPARATOR_NOISE_SOURCE_RECORD = "sim/comparator-decision/records/20261228-055105-91919ee9.md"
 COMPARATOR_NOISE_BINDING_CORNER = "tt_125c_1.80v"
 COMPARATOR_NOISE_DIFF_V = 0.8643e-3  # V rms, differential, worst-case (125C)
 
@@ -154,12 +167,12 @@ def sigma_quant(lsb_v: float) -> float:
     return lsb_v / math.sqrt(12)
 
 
-def sigma_ktc_differential() -> float:
+def sigma_ktc_differential(c_u_f: float = C_U_F) -> float:
     """Differential-referred kT/C sampling-noise rms at the 125C worst-case
     corner, same `v_n,rms = sqrt(2kT/C)` (per side) + sqrt(2)x
     differential-doubling convention spec/dr-003-support/calc.py and
     sim/comparator-decision/run.py's noise methodology both already use."""
-    c_side = ARRAY_SIDE * C_U_F
+    c_side = ARRAY_SIDE * c_u_f
     kt_hot = K_B * T_HOT_K
     sigma_side = math.sqrt(2 * kt_hot / c_side)
     return math.sqrt(2) * sigma_side
@@ -283,6 +296,67 @@ def per_draw_enob(draws: list[dict], sigma_cmp_v: float, sigma_ktc_v: float, lsb
     return out
 
 
+def read_input_provenance(record_path: str) -> dict | None:
+    """Executing-worker provenance of one input record, from the batch report
+    committed at `<experiment>/corners/<record-id>/report.json`. None if that
+    input has no batch report (a local-ngspice record). Raises ValueError if a
+    report exists but lacks any field, so a partial attribution is never
+    recorded."""
+    rec = evidence.REPO_ROOT / record_path
+    report_path = rec.parent.parent / "corners" / rec.stem / "report.json"
+    if not report_path.is_file():
+        return None
+    env = json.loads(report_path.read_text()).get("environment") or {}
+    remote = env.get("remote") or {}
+    worker = remote.get("worker_environment") or {}
+    out = {
+        "record_id": rec.stem,
+        "report": str(report_path.relative_to(evidence.REPO_ROOT)),
+        "job_id": remote.get("job_id"),
+        "pdk": (worker.get("pdk") or {}).get("stamp_text"),
+        "ngspice_version": env.get("engine_version"),
+        "binary_sha256": (env.get("engine_build") or {}).get("binary_sha256"),
+        "klt_client": remote.get("client_klt_version"),
+        "klt_runner": remote.get("runner_klt_version"),
+    }
+    missing = sorted(k for k, v in out.items() if not v)
+    if missing:
+        raise ValueError(f"{report_path}: missing provenance field(s) {missing}")
+    return out
+
+
+_HEADLINE_RE = re.compile(r"achieved ENOB \((mean|worst)-case CDAC mismatch\) = \*\*([0-9.]+) bit\*\*")
+_MANIFEST_RE = re.compile(r"^- Composite-inputs manifest: `(\{.*\})`$", re.M)
+
+
+def read_superseded(ref: str) -> dict:
+    """Headline ENOB values and composite-inputs manifest of the ENOB record a
+    new one supersedes (`ref` is a record-id or `records/<id>.md`)."""
+    path = EXPERIMENT_DIR / "records" / f"{Path(ref).stem}.md"
+    text = path.read_text()
+    headline = {k: float(v) for k, v in _HEADLINE_RE.findall(text)}
+    manifest = _MANIFEST_RE.search(text)
+    if set(headline) != {"mean", "worst"} or not manifest:
+        raise ValueError(f"{path}: cannot read headline ENOB values and composite-inputs manifest")
+    return {"record_id": path.stem, "headline": headline, "inputs": json.loads(manifest.group(1))}
+
+
+def comparison_lines(old: dict, new_values: list[tuple[str, str, float, float, int]]) -> list[str]:
+    """Old-vs-new table; `new_values` rows are (metric, unit, old, new, decimals)."""
+    out = [
+        f"## Comparison with the superseded record (`{old['record_id']}`)",
+        "",
+        "This estimate is informational and has no campaign tolerance. ENOB values are compared "
+        "at the 0.001 bit the records print; a difference is listed, not graded.",
+        "",
+        "| metric | unit | old | new | delta |",
+        "|---|---|---:|---:|---:|",
+    ]
+    for metric, unit, a, b, nd in new_values:
+        out.append(f"| {metric} | {unit} | {a:.{nd}f} | {b:.{nd}f} | {round(b, nd) - round(a, nd):+.{nd}f} |")
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Behavioral-accelerated ENOB estimate (issue #29)")
     ap.add_argument("--cdac-mc-record", required=True, help="sim/cdac-array-transfer/ Monte Carlo record-id (run_mc.py) to draw the CDAC-mismatch contribution from")
@@ -301,12 +375,18 @@ def main() -> int:
         "--target-yield", type=float, default=0.99,
         help="target_yield passed to klt yield (default: 0.99, matching the DRAFT spec row's convention)",
     )
+    ap.add_argument(
+        "--ktc-cu-ff", type=float, default=C_U_F * 1e15,
+        help="unit capacitance (fF) for the analytic kT/C term (default: the current plate's 8.664)",
+    )
+    ap.add_argument("--keep-latest", action="store_true", help="do not move records/LATEST to the new record")
     args = ap.parse_args()
     is_candidate = args.target_baseline_bit != 9.0 or args.target_stretch_bit != 9.5
 
     cdac = read_cdac_mc_inl(args.cdac_mc_record)
     sq = sigma_quant(LSB_V)
-    sigma_ktc = sigma_ktc_differential()
+    c_u_f = args.ktc_cu_ff * 1e-15
+    sigma_ktc = sigma_ktc_differential(c_u_f)
     sigma_cmp = COMPARATOR_NOISE_DIFF_V
 
     # One conditional analytical ENOB estimate per REAL CDAC MC draw, loaded
@@ -323,6 +403,16 @@ def main() -> int:
 
     enob_mean_case = achieved_enob(total_nonquant(inl_mean_v))
     enob_worst_case = achieved_enob(total_nonquant(inl_worst_v))
+
+    # Read every input before anything is written.
+    provenance = {
+        "comparator noise": (COMPARATOR_NOISE_SOURCE_RECORD, read_input_provenance(COMPARATOR_NOISE_SOURCE_RECORD)),
+        "CDAC mismatch draws": (
+            str(cdac["record_path"].relative_to(evidence.REPO_ROOT)),
+            read_input_provenance(str(cdac["record_path"].relative_to(evidence.REPO_ROOT))),
+        ),
+    }
+    superseded = read_superseded(args.supersedes) if args.supersedes else None
 
     record_id = evidence.new_record_id()
     records_dir = EXPERIMENT_DIR / "records"
@@ -359,10 +449,11 @@ def main() -> int:
         "cdac_inl_mean_lsb": cdac["mean_lsb"],
         "cdac_inl_max_lsb": cdac["max_lsb"],
         "cdac_draws": [[d["index"], d["seed"], d["inl_max_lsb"]] for d in draws],
+        "ktc_c_u_ff": args.ktc_cu_ff,
+        "input_worker_binary_sha256": {k: p["binary_sha256"] if p else None for k, (_, p) in provenance.items()},
     }, sort_keys=True)
     inputs_sha = hashlib.sha256(inputs_manifest.encode()).hexdigest()
 
-    info = pdk.resolve()
     lines: list[str] = []
     a = lines.append
     a(f"# Record {record_id}")
@@ -412,7 +503,7 @@ def main() -> int:
         f"  - Comparator input-referred noise: {sigma_cmp * 1000:.4f} mV rms -- worst-case "
         f"binding corner `{COMPARATOR_NOISE_BINDING_CORNER}` from `{COMPARATOR_NOISE_SOURCE_RECORD}` "
         "(issue #28's ratified full-PVT-corner campaign; NOT re-simulated here)\n"
-        f"  - kT/C sampling noise (analytic, 125C worst-case, ratified C_u={C_U_F * 1e15:.3f} fF, "
+        f"  - kT/C sampling noise (analytic, 125C worst-case, C_u={c_u_f * 1e15:.3f} fF, "
         f"{ARRAY_SIDE}/side): {sigma_ktc * 1000:.4f} mV rms\n"
         f"  - CDAC mismatch-driven nonlinearity (from `{args.cdac_mc_record}`'s max\\|INL\\| "
         f"distribution, N={cdac['n']}): mean-case {inl_mean_v * 1000:.4f} mV rms "
@@ -542,9 +633,41 @@ def main() -> int:
             "per CLAUDE.md's 'do not invent settled numbers to replace the drafts' rule."
         )
     a("")
+    a("## Input provenance (executing workers)")
+    a("")
+    a("No simulation runs for this record. Each simulated input is attributed to its own batch report "
+      "(`environment.engine_build.binary_sha256` is the worker's ngspice binary).")
+    a("")
+    a("| input | record | batch job | PDK | ngspice | worker binary SHA-256 | klt client / runner | report |")
+    a("|---|---|---|---|---|---|---|---|")
+    for label, (rec, p) in provenance.items():
+        if p is None:
+            a(f"| {label} | `{Path(rec).stem}` | no batch report committed | - | - | - | - | - |")
+        else:
+            a(f"| {label} | `{p['record_id']}` | `{p['job_id']}` | {p['pdk']} | {p['ngspice_version']} | "
+              f"`{p['binary_sha256']}` | {p['klt_client']} / {p['klt_runner']} | `{p['report']}` |")
+    a("")
+    klt_version = subprocess.run(["klt", "--version"], capture_output=True, text=True).stdout.strip() if yield_report is not None else ""
+    if klt_version:
+        a(f"The `klt yield` step ran locally with {klt_version}.")
+        a("")
+    if superseded:
+        old_in = superseded["inputs"]
+        lines.extend(comparison_lines(superseded, [
+            ("ENOB, mean-case CDAC mismatch", "bit", superseded["headline"]["mean"], enob_mean_case, 3),
+            ("ENOB, worst-case CDAC mismatch", "bit", superseded["headline"]["worst"], enob_worst_case, 3),
+            ("comparator input-referred noise", "mV rms", old_in["comparator_noise_diff_v"] * 1000, sigma_cmp * 1000, 4),
+            ("CDAC max\\|INL\\| mean", "LSB", old_in["cdac_inl_mean_lsb"], cdac["mean_lsb"], 4),
+            ("CDAC max\\|INL\\| maximum", "LSB", old_in["cdac_inl_max_lsb"], cdac["max_lsb"], 4),
+        ]))
+        a("")
+        a(f"Inputs changed: comparator noise came from `{Path(old_in['comparator_noise_record']).stem}` and now "
+          f"comes from `{Path(COMPARATOR_NOISE_SOURCE_RECORD).stem}`; CDAC mismatch came from "
+          f"`{Path(old_in['cdac_mc_record']).stem}` and now comes from `{args.cdac_mc_record}`.")
+        a("")
     lines.extend(evidence.environment_block(
-        pdk_line=f"{info.variant} @ {pdk.resolved_commit(info)}" if info.found else "not resolved (post-processing record, no ngspice run)",
-        ngspice_line=toolchain._ngspice_version() or "unknown",
+        pdk_line="not used by this record (no simulation; see Input provenance)",
+        ngspice_line="not run by this record (see Input provenance)",
         netlist_sha256=inputs_sha,
         extra={"Composite-inputs manifest": f"`{inputs_manifest}`"},
     ))
@@ -553,7 +676,8 @@ def main() -> int:
 
     if args.record:
         record_path.write_text("\n".join(lines))
-        evidence.write_latest_pointer(EXPERIMENT_DIR, record_id)
+        if not args.keep_latest:
+            evidence.write_latest_pointer(EXPERIMENT_DIR, record_id)
         print(f"wrote {record_path}")
     else:
         print("\n".join(lines))

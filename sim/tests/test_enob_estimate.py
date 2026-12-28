@@ -20,12 +20,14 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SIM_DIR = Path(__file__).resolve().parent.parent
 ENOB_DIR = SIM_DIR / "enob-estimate"
 sys.path.insert(0, str(SIM_DIR))
 sys.path.insert(0, str(ENOB_DIR))
 
+import run_enob  # noqa: E402
 from run_enob import LSB_V, achieved_enob, load_cdac_draws, per_draw_enob, sigma_quant  # noqa: E402
 
 
@@ -159,6 +161,38 @@ class TestPerDrawEnob(unittest.TestCase):
             per_draw_enob([{"index": 0, "seed": 1, "inl_max_lsb": float("nan")}], self.CMP, self.KTC)
         with self.assertRaises(ValueError):
             per_draw_enob([], self.CMP, self.KTC)
+
+
+class TestSuccessorInputs(unittest.TestCase):
+    """Issue #811: a composite record attributes each input to its own batch
+    report and compares against the record it supersedes."""
+
+    def test_input_provenance_from_committed_batch_reports(self):
+        for record in (
+            run_enob.COMPARATOR_NOISE_SOURCE_RECORD,
+            "sim/cdac-array-transfer/records/20261228-204505-5db9aaa5.md",
+        ):
+            prov = run_enob.read_input_provenance(record)
+            self.assertRegex(prov["binary_sha256"], r"^[0-9a-f]{64}$")
+            self.assertIn("f6eeac7", prov["pdk"])
+
+    def test_local_input_has_no_batch_provenance(self):
+        self.assertIsNone(run_enob.read_input_provenance(
+            "sim/cdac-array-transfer/records/20260828-005006-0c70212.md"))
+
+    def test_partial_report_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            report = Path(tmp) / "exp" / "corners" / "rec" / "report.json"
+            report.parent.mkdir(parents=True)
+            report.write_text('{"environment": {"engine_version": "47"}}')
+            with mock.patch.object(run_enob.evidence, "REPO_ROOT", Path(tmp)):
+                with self.assertRaises(ValueError):
+                    run_enob.read_input_provenance("exp/records/rec.md")
+
+    def test_reads_superseded_record(self):
+        old = run_enob.read_superseded("20260828-005033-0c70212")
+        self.assertEqual(old["headline"], {"mean": 8.491, "worst": 7.749})
+        self.assertEqual(old["inputs"]["comparator_noise_diff_v"], 0.0009591)
 
 
 if __name__ == "__main__":
