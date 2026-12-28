@@ -76,10 +76,10 @@ Aggregated, generated artifact tying every `spec/target-spec.md` Target-table ro
 - `sim/sampling-acquisition-settling/records/20260906-202424-cb7e7aa.md` (Record ID `20260906-202424-cb7e7aa`, Supersedes: (none))
   - Result: (no Overall/Statistical convention/Measured value(s) field found)
   - Claim: quantifies, for the first time in this repo, how long `design/sampling_frontend.sch`'s own bootstrapped sampling switch takes, once the SAMPLE phase re-asserts, to acquire a NEW, worst-case (rail-to-rail, near-Nyquist)…
-- `sim/sampling-acquisition-settling/records/20260908-051436-6ccd72d.md` (Record ID `20260908-051436-6ccd72d`, Supersedes: [`records/20260906-211700-00d26af.md`](20260906-211700-00d26af.md) -- same stimulus and same 9-point ratified OAT grid, measured against the pre-issue-#236 `design/sampling_frontend.sch`)
-  - Result: (no Overall/Statistical convention/Measured value(s) field found)
+- `sim/sampling-acquisition-settling/records/20261228-075355-1e55e9e9.md` (Record ID `20261228-075355-1e55e9e9`, Supersedes: 20260908-051436-6ccd72d)
+  - Overall: PASS (9/9 corner points produced all four crossings and both fixed-time reads). Informational: no ratified spec row is graded.
   - Corner matrix run: process=['ff', 'fs', 'sf', 'ss', 'tt'], temperature_c=[-40, 27.0, 125], supply_v=[1.62, 1.8, 1.98] (9 points, one-at-a-time per sim/README.md)
-  - Claim: re-measures, at the FULL ratified PVT corner set (spec/target-spec.md's "Numeric rows -- RATIFIED 2026-08-19" section: -40/27/125C, +-10% supply, sky130 process corners -- the same OAT grid sim/comparator-decision/'s ow…
+  - Claim: the same claim as [`records/20260908-051436-6ccd72d.md`](20260908-051436-6ccd72d.md) -- re-measures, at the FULL ratified PVT corner set (spec/target-spec.md's "Numeric rows -- RATIFIED 2026-08-19" section: -40/27/125C,…
 - `sim/sampling-cdac-handoff/records/20261001-135431-7487784.md` (Record ID `20261001-135431-7487784`, Supersedes: (none))
   - Result: (no Overall/Statistical convention/Measured value(s) field found)
   - Corner matrix run: process=['ff', 'fs', 'sf', 'ss', 'tt'], temperature_c=[-40, 27.0, 125], supply_v=[1.62, 1.8, 1.98] (9 points, one-at-a-time per sim/README.md)

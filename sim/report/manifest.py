@@ -422,7 +422,7 @@ ROWS: tuple[Row, ...] = (
             "sim/sequencer-logic-delay/records/20260906-192230-1b5c996.md",
             "sim/sequencer-logic-delay/records/20261227-160801-b37a77b5.md",
             "sim/sampling-acquisition-settling/records/20260906-202424-cb7e7aa.md",
-            "sim/sampling-acquisition-settling/records/20260908-051436-6ccd72d.md",
+            "sim/sampling-acquisition-settling/records/20261228-075355-1e55e9e9.md",
             "sim/sampling-cdac-handoff/records/20261001-135431-7487784.md",
             "sim/full-conversion-transient/records/20260910-190240-2d1d196.md",
             "sim/full-conversion-transient/records/20261011-112119-188e94c.md",

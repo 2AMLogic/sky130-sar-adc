@@ -1,0 +1,20 @@
+* klt sim -- generated corner deck, do not edit
+.lib /opt/pdk/sky130A/libs.tech/combined/sky130.lib.spice tt
+.include /tmp/loom-nt/c298d893976a4f68/acquisition-replay-b5fb7bvy/tb_body.spice
+.temp 125
+.meas tran t_settle_p_50 TRIG AT=160.1n TARG V(TOP_P) VAL=0.9 TD=160.1n CROSS=1
+.meas tran t_settle_p_90 TRIG AT=160.1n TARG V(TOP_P) VAL=1.46 TD=160.1n CROSS=1
+.meas tran budget_p find v(TOP_P) at=243.43333333333334n
+.meas tran confirm_p find v(TOP_P) at=305.0n
+.meas tran t_settle_n_50 TRIG AT=160.1n TARG V(TOP_N) VAL=0.9 TD=160.1n CROSS=1
+.meas tran t_settle_n_90 TRIG AT=160.1n TARG V(TOP_N) VAL=0.34 TD=160.1n CROSS=1
+.meas tran budget_n find v(TOP_N) at=243.43333333333334n
+.meas tran confirm_n find v(TOP_N) at=305.0n
+.control
+alterparam vdd_val=1.8
+reset
+save v(top_n) v(top_p)
+tran 0.02n 330.0n
+quit
+.endc
+.end
