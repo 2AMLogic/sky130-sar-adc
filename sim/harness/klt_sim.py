@@ -59,6 +59,11 @@ SUBMITTING host while it stamped the worker's values, six re-parsed and
 re-hardcoded `"sky130A @ ..."` over a string `run_info()` had already
 formatted, and two compared the host's ngspice version by different rules.
 
+Campaigns archive worker evidence before their scratch context closes.
+`copy_corner_logs()` archives flat, slug-named ngspice logs (issue #1345).
+It delegates to `copy_corner_artifacts()`, which also archives generated decks
+and accepts the per-corner naming convention used by a campaign's records.
+
 Stdlib plus one pure harness sibling (`corners.corner_id` -- string
 formatting, still no PDK), and the subprocess runner is injectable
 (`runner=`), so these paths are unit-testable without `klt`, the PDK or
@@ -71,10 +76,12 @@ import hashlib
 import json
 import math
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 from .corners import corner_id, parse_corner_id
@@ -691,6 +698,87 @@ def budget_row(
     candidates = rows[1:] if skip_control else rows
     ok = [r for r in candidates if abs(r[err_key]) <= threshold_lsb]
     return ok[-1] if ok else None
+
+
+_ARTIFACT_SUFFIXES = {"log": ".ngspice.log", "deck": ".corner.cir"}
+
+
+def _archive_if_absent(source: Path, target: Path) -> None:
+    """Publish complete bytes, keeping the first copy even if two writers race."""
+    if target.exists():
+        return
+    with tempfile.TemporaryDirectory(dir=target.parent) as staging:
+        staged = Path(staging) / target.name
+        shutil.copyfile(source, staged)
+        try:
+            target.hardlink_to(staged)
+        except FileExistsError:
+            pass  # Another writer archived this unit first.
+
+
+def copy_corner_artifacts(
+    report: dict, destinations: Mapping[str, Path], *,
+    unit_name: Callable[[dict], str | None] | None = None,
+    reject_duplicates: bool = True,
+) -> dict[str, list[str]]:
+    """Archive logs and/or generated decks before the worker scratch dir closes.
+
+    Map each requested artifact kind (`log`, `deck`) to its destination directory.
+    A custom unit name takes precedence over the report slug and the source
+    directory name. Validate names before copying, skip missing sources, and
+    return sorted basenames per kind, including evidence already archived.
+    Repeated names are ambiguous. The legacy logs-only wrapper accepts them
+    to preserve its one-inventory-entry-per-row contract.
+    """
+    plans: dict[str, list[tuple[Path, Path]]] = {kind: [] for kind in destinations}
+    seen: set[str] = set()
+    for corner in report.get("corners") or []:
+        artifacts = corner.get("artifacts") or {}
+        sources = {kind: Path(artifacts[kind]) for kind in destinations if artifacts.get(kind)}
+        name = unit_name(corner) if unit_name else None
+        if not name:
+            name = corner.get("slug") or next((p.parent.name for p in sources.values()), None)
+        if name is None:
+            continue
+        if not isinstance(name, str) or Path(name).name != name or name in ("", ".", ".."):
+            raise ValueError(f"invalid artifact unit name {name!r}")
+        if reject_duplicates and name in seen:
+            raise ValueError(f"two report corners name unit {name!r}")
+        seen.add(name)
+        for kind, source in sources.items():
+            if source.is_file():
+                target = destinations[kind] / (name + _ARTIFACT_SUFFIXES[kind])
+                plans[kind].append((source, target))
+
+    for kind, entries in plans.items():
+        destinations[kind].mkdir(parents=True, exist_ok=True)
+        for source, target in entries:
+            _archive_if_absent(source, target)
+    return {kind: sorted(target.name for _, target in entries) for kind, entries in plans.items()}
+
+
+def require_unit_artifacts(corner: dict, out_dir: Path, kinds: tuple[str, ...], tag: str) -> dict[str, Path]:
+    """One report corner's artifacts of the given kinds, each required to be
+    a file inside this submission's output directory. `copy_corner_artifacts`
+    skips what is missing; a caller that may not publish an incomplete archive
+    calls this first."""
+    artifacts = corner.get("artifacts") or {}
+    sources: dict[str, Path] = {}
+    for kind in kinds:
+        if not artifacts.get(kind):
+            raise ValueError(f"{tag}: the report names no {kind}")
+        source = Path(artifacts[kind]).resolve()
+        if not source.is_relative_to(out_dir.resolve()):
+            raise ValueError(f"{tag}: the {kind} is outside the submission's output directory")
+        if not source.is_file():
+            raise ValueError(f"{tag}: the {kind} is missing")
+        sources[kind] = source
+    return sources
+
+
+def copy_corner_logs(report: dict, corners_dir: Path) -> list[str]:
+    """Archive slug-named logs flat, retaining a basename per available log row."""
+    return copy_corner_artifacts(report, {"log": corners_dir}, reject_duplicates=False)["log"]
 
 
 #: A `.meas` card's measured-signal reference (`v(node)` / `I(vsrc)`), which

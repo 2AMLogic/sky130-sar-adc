@@ -17,6 +17,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -416,20 +417,38 @@ def _fake_submit(report: dict, seen: dict):
     return submit
 
 
+SUCCESSOR = "20261227-160801-b37a77b5"
+
+
 class TestReplayWriter(unittest.TestCase):
     """The real `--klt-corners --supersedes <id>` path with preflight and the
     `klt sim` submit stubbed, against a copy of the committed September set."""
 
-    def _run(self, report: dict, capacity_wait_s=None, backend=None):
+    def _run(self, report: dict, capacity_wait_s=None, backend=None,
+             successor_before=False, successor_during=False):
         seen: dict = {}
         kwargs = {} if capacity_wait_s is None else {"capacity_wait_s": capacity_wait_s}
         if backend is not None:
             kwargs["backend"] = backend
+        fake = _fake_submit(report, seen)
+
+        def add_successor(root: Path):
+            (root / "records" / f"{SUCCESSOR}.md").write_text(
+                f"- **Record ID**: {SUCCESSOR}\n- **Supersedes**: {OLD_RECORD}\n"
+            )
+            (root / "records" / "LATEST").write_text(f"{SUCCESSOR}.md\n")
+
+        def submit(request_path, outdir, **kwargs):
+            result = fake(request_path, outdir, **kwargs)
+            if successor_during:
+                add_successor(Path(tmp))
+            return result
+
         with tempfile.TemporaryDirectory() as tmp, \
                 provenance_fixture.fake_provenance(rt, tmp), \
                 mock.patch.object(rt.toolchain, "preflight", return_value=None), \
                 mock.patch.object(rt.pdk, "resolve") as resolve, \
-                mock.patch.object(rt.klt_sim, "submit", side_effect=_fake_submit(report, seen)), \
+                mock.patch.object(rt.klt_sim, "submit", side_effect=submit) as submitted, \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             resolve.return_value.open_pdks_commit_expected = TARGET_PDK.partition(" @ ")[2]
             root = Path(tmp)
@@ -438,6 +457,8 @@ class TestReplayWriter(unittest.TestCase):
             shutil.copyfile(OLD_RECORD_PATH, root / "records" / f"{OLD_RECORD}.md")
             shutil.copyfile(OLD_SNAPSHOT_PATH, root / "netlist-snapshots" / f"{OLD_RECORD}.spice")
             shutil.copytree(OLD_DECKS_DIR, root / "corners" / OLD_RECORD)
+            if successor_before:
+                add_successor(root)
             rc = rt.run_klt_corners_replay(OLD_RECORD, **kwargs)
             record_path = root / "records" / f"{provenance_fixture.RECORD_ID}.md"
             self.state = {
@@ -447,6 +468,13 @@ class TestReplayWriter(unittest.TestCase):
                 "snapshot_exists": (root / "netlist-snapshots" / f"{provenance_fixture.RECORD_ID}.spice").is_file(),
                 "report_exists": (root / "corners" / provenance_fixture.RECORD_ID / "report.json").is_file(),
                 "seen": seen,
+                "submissions": submitted.call_count,
+                "records": sorted(p.name for p in (root / "records").glob("*.md")),
+                "corner_dirs": sorted(p.name for p in (root / "corners").iterdir()),
+                "archived_logs": {
+                    p.name: p.read_bytes()
+                    for p in (root / "corners" / provenance_fixture.RECORD_ID).glob("*.ngspice.log")
+                },
             }
             return self.state["record"], rc
 
@@ -464,6 +492,14 @@ class TestReplayWriter(unittest.TestCase):
         self.assertIn(f"DUT netlist sha256: `{provenance_fixture.NETLIST_SHA}`", record)
         self.assertIn("## Comparison with the superseded record", record)
         self.assertIn("### Differences from the superseded record", record)
+        # `environment_block` opens the header itself; the writer must not
+        # add a second one above it.
+        self.assertEqual(record.count("\n## Environment\n"), 1)
+        # The other three mechanisms' status is not this campaign's
+        # observation; the predecessor's September wording is not replayed.
+        self.assertNotIn("remains single-corner only", record)
+        self.assertNotIn("does NOT clear this same budget", record)
+        self.assertIn("it does not re-measure them", record)
         self.assertEqual(self.state["latest"], f"{provenance_fixture.RECORD_ID}.md\n")
         seen = self.state["seen"]
         self.assertEqual(seen["kwargs"]["backend"], "batch")
@@ -472,6 +508,65 @@ class TestReplayWriter(unittest.TestCase):
                          f"VAL={rt.THRESHOLD_EXPR} CROSS=1")
         self.assertTrue(seen["body"].endswith(rt.load_corners_predecessor(OLD_RECORD).body))
         self.assertTrue(self.state["snapshot_exists"] and self.state["report_exists"])
+
+    def test_scratch_logs_are_archived_raw_and_listed_in_the_record(self):
+        """Issue #1345: each unit's ngspice log lives in the scratch artifacts
+        dir, gone when the campaign returns. The real `--klt-corners` writer
+        must copy it into the evidence directory through
+        `harness.klt_sim.copy_corner_logs()` -- raw bytes, slug-named -- and
+        list exactly what it copied. One corner's log has vanished and one
+        carries none; neither may be archived or listed."""
+        corners = _nine_corners()
+        payloads = {}
+        with tempfile.TemporaryDirectory() as scratch:
+            for index, corner in enumerate(corners):
+                corner["slug"] = f"unit-{index}"
+                unit = Path(scratch) / "out" / f"unit-{index}"
+                if index == 0:
+                    continue  # no log artifact at all
+                if index != 1:  # unit-1's log is named but has vanished
+                    unit.mkdir(parents=True)
+                    payloads[corner["corner_id"]] = (
+                        b"\xff\xfe** ngspice-47\r\n\x00" + bytes([index]) + b"\n"
+                    )
+                    (unit / "ngspice.log").write_bytes(payloads[corner["corner_id"]])
+                corner["artifacts"] = {"log": str(unit / "ngspice.log")}
+            record, rc = self._run(_fake_report(corners))
+        self.assertEqual(rc, 0)
+        archived = self.state["archived_logs"]
+        self.assertEqual(sorted(archived), [f"unit-{i}.ngspice.log" for i in range(2, 9)])
+        for name, data in archived.items():
+            cid = next(c["corner_id"] for c in corners
+                       if c["slug"] == name[:-len(".ngspice.log")])
+            self.assertEqual(data, payloads[cid], name)
+        listed = re.findall(r"^- `corners/[^`]+/([^`/]+\.ngspice\.log)`$", record, re.M)
+        self.assertEqual(listed, sorted(archived))
+        self.assertEqual(record.count("## Raw per-corner ngspice logs"), 1)
+
+    def test_a_report_with_no_logs_renders_no_inventory_section(self):
+        """The section is conditional on the helper's return: the fixtures
+        before this issue carry no log artifact and must not grow a heading."""
+        record, rc = self._run(_fake_report(_nine_corners()))
+        self.assertEqual(rc, 0)
+        self.assertEqual(self.state["archived_logs"], {})
+        self.assertNotIn("## Raw per-corner ngspice logs", record)
+
+    def test_a_retry_after_publication_submits_nothing(self):
+        _record, rc = self._run(_fake_report(_nine_corners()), successor_before=True)
+        self.assertEqual(rc, 1)
+        self.assertEqual(self.state["submissions"], 0)
+        self.assertEqual(self.state["records"], sorted([f"{OLD_RECORD}.md", f"{SUCCESSOR}.md"]))
+        self.assertEqual(self.state["corner_dirs"], [OLD_RECORD])
+        self.assertFalse(self.state["snapshot_exists"])
+        self.assertEqual(self.state["latest"], f"{SUCCESSOR}.md\n")
+
+    def test_a_successor_published_during_the_job_wins(self):
+        record, rc = self._run(_fake_report(_nine_corners()), successor_during=True)
+        self.assertEqual(rc, 1)
+        self.assertEqual(self.state["submissions"], 1)
+        self.assertEqual(record, "")
+        self.assertFalse(self.state["snapshot_exists"])
+        self.assertEqual(self.state["latest"], f"{SUCCESSOR}.md\n")
 
     def test_a_longer_capacity_wait_is_passed_through(self):
         _record, rc = self._run(_fake_report(_nine_corners()), capacity_wait_s=3000)

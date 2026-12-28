@@ -1,0 +1,2 @@
+set num_threads=1
+set skywaterpdk        ; skip some checks for faster lib loading

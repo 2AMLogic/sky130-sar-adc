@@ -1,0 +1,82 @@
+{
+ "leg": "D0_bin46_pdk-c6d73a3_init-harness_deck-committed",
+ "factors": {
+  "binary": "bin46",
+  "pin": "c6d73a3",
+  "init": "harness",
+  "deck": "committed"
+ },
+ "argv": [
+  "/tmp/loom-1361-ngspice46/install/bin/ngspice",
+  "-b",
+  "D0_bin46_pdk-c6d73a3_init-harness_deck-committed.spice"
+ ],
+ "cwd": "scratch dir (removed after the run)",
+ "returncode": 0,
+ "wall_s": 28.06,
+ "host": "loom-crew-5",
+ "binary_sha256": "5b47d0a0ec5bf930c20f4cbee9eb609f9cd9ee042d5120a1689f275bfdecd08b",
+ "binary_path": "/tmp/loom-1361-ngspice46/install/bin/ngspice",
+ "wrapper_sha256": null,
+ "wrapper_path": null,
+ "env_extra": {
+  "SPICE_LIB_DIR": "/tmp/loom-1361-ngspice46/install/share/ngspice"
+ },
+ "ngspice_version": [
+  "** ngspice-46 : Circuit level simulation program",
+  "** Compiled with KLU Direct Linear Solver"
+ ],
+ "pdk_root": "/home/ubuntu/.volare",
+ "open_pdks_stamp": "c6d73a35f524070e85faff4a6a9eef49553ebc2b",
+ "models_lib_sha256": "48de7c677e2c6e7d09b2559279de9f818be71010a4aa933d728eb4db3b133c84",
+ "spiceinit_lines": [
+  "* ngspice init settings for the sky130 PDK model libraries.",
+  "*",
+  "* The corner runner copies this file into its scratch run directory as",
+  "* `.spiceinit` before invoking ngspice, so runs do not depend on whatever",
+  "* happens to be in ~/.spiceinit. To drive ngspice by hand with the same",
+  "* settings, copy this file to `.spiceinit` in your working directory.",
+  "*",
+  "* Derived from the PDK's own libs.tech/ngspice/spinit; kept in-repo so the",
+  "* settings a record was produced under are versioned with the harness.",
+  "*",
+  "* Provenance: ported from 2AMLogic/sky130-bandgap's sim/spiceinit",
+  "* (commit 1f04e8524cc2d8c2c7154773749b1b2d3be2ce64) per CLAUDE.md's",
+  "* \"Harness bootstrap\" instruction -- byte-identical content, sky130's PDK",
+  "* ngspice init settings do not vary by consuming repo.",
+  "",
+  "set ngbehavior=hsa     ; HSPICE-ish compatibility, required to read PDK libs",
+  "set skywaterpdk        ; skip some checks for faster lib loading",
+  "set ng_nomodcheck      ; do not check model parameters",
+  "option noinit          ; do not dump operating point data into the log",
+  "option klu             ; KLU direct linear solver",
+  ""
+ ],
+ "deck_sha256": "14fcf1995b54c5b63eae69973792c8b76b239a06c7a78ef7f6064854c8965f99",
+ "committed_deck_sha256": "14fcf1995b54c5b63eae69973792c8b76b239a06c7a78ef7f6064854c8965f99",
+ "values_s": {
+  "t_settle_50": 2.78073e-09,
+  "t_settle_90": 6.47285e-09,
+  "t_settle_99": 1.05121e-08,
+  "vtop_confirm": 1.79992
+ },
+ "missing": [],
+ "log_sha256": "7d39be6f65d48d0b5921d15be4b52d73c555b1c9d3955c23fec3a7662718949f",
+ "warnings_errors": [
+  "Error opening code model \"/work/install/lib/ngspice/spice2poly.cm\": No such file or directory!",
+  "Error: Library /work/install/lib/ngspice/spice2poly.cm couldn't be loaded!",
+  "Error opening code model \"/work/install/lib/ngspice/analog.cm\": No such file or directory!",
+  "Error: Library /work/install/lib/ngspice/analog.cm couldn't be loaded!",
+  "Error opening code model \"/work/install/lib/ngspice/digital.cm\": No such file or directory!",
+  "Error: Library /work/install/lib/ngspice/digital.cm couldn't be loaded!",
+  "Error opening code model \"/work/install/lib/ngspice/xtradev.cm\": No such file or directory!",
+  "Error: Library /work/install/lib/ngspice/xtradev.cm couldn't be loaded!",
+  "Error opening code model \"/work/install/lib/ngspice/xtraevt.cm\": No such file or directory!",
+  "Error: Library /work/install/lib/ngspice/xtraevt.cm couldn't be loaded!",
+  "Error opening code model \"/work/install/lib/ngspice/table.cm\": No such file or directory!",
+  "Error: Library /work/install/lib/ngspice/table.cm couldn't be loaded!",
+  "Error opening code model \"/work/install/lib/ngspice/tlines.cm\": No such file or directory!",
+  "Error: Library /work/install/lib/ngspice/tlines.cm couldn't be loaded!",
+  "Warning: code models like analog.cm have not been loaded successfully."
+ ]
+}

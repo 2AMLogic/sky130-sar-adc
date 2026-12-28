@@ -27,11 +27,20 @@ freshness check follow the same pointers by the same rule, so a change to the
 layout report structure is one edit; a pointer that moved between a campaign
 and its check is what the freshness check reports.
 
+Provenance of each number: every artifact the writer PARSES -- each routed
+DEF, the compose request, the optional LEF -- is read exactly once
+(`read_once()`), and its recorded digest is taken from the bytes it parsed,
+so a `sha256:` in `sources` / `lef_sha256` can never describe a different
+file than the geometry beside it (#1363). The GDS is hashed only, streamed
+(`sha256_prefixed()`), as is the report checker's re-hash.
+
 Area is geometry-derived and does not vary with the electrical corner.
 """
 
 from __future__ import annotations
 
+import hashlib
+import io
 import json
 import re
 from dataclasses import dataclass
@@ -41,10 +50,24 @@ from harness.evidence import sha256_bytes_file
 
 
 def sha256_prefixed(path: Path) -> str:
-    """Binary-safe digest of the raw bytes, `sha256:`-prefixed. Deliberately not
-    named `sha256_file`: `harness.evidence.sha256_file` is the text-decoded,
-    unprefixed variant."""
+    """Binary-safe digest of the raw bytes, `sha256:`-prefixed, streamed.
+    Deliberately not named `sha256_file`: `harness.evidence.sha256_file` is
+    the text-decoded, unprefixed variant. For the hash-only reads -- the GDS
+    here, the report checker's re-hash; an artifact that is also parsed goes
+    through `read_once()` instead."""
     return "sha256:" + sha256_bytes_file(path)
+
+
+def read_once(path: Path) -> tuple[str, str]:
+    """(`text`, `sha256:`-prefixed raw-byte digest) of `path`, both from ONE
+    read of its bytes, so the digest names exactly the bytes the text was
+    parsed from (#1363): hashed and parsed through two separate opens, a file
+    replaced in between pairs one file's geometry with another's digest. The
+    text is decoded as `Path.read_text()` decodes it (the locale encoding,
+    universal newlines); the digest is of the bytes on disk, CRLF included."""
+    data = path.read_bytes()
+    with io.TextIOWrapper(io.BytesIO(data)) as fh:
+        return fh.read(), "sha256:" + hashlib.sha256(data).hexdigest()
 
 
 @dataclass
@@ -189,15 +212,17 @@ def derive(repo: Path, *, lef_path: Path | None = None) -> dict:
         rel = rdir.relative_to(repo).as_posix()
         p = rdir / fname
         g = rdir / fname.replace(".def", ".gds")
+        text, sha = read_once(p)
         srcs[macro] = {"report": rel, "def": f"{rel}/{fname}",
-                       "def_sha256": sha256_prefixed(p),
+                       "def_sha256": sha,
                        "gds": f"{rel}/{g.name}", "gds_sha256": sha256_prefixed(g)}
-        defs[macro] = parse_def(p.read_text())
+        defs[macro] = parse_def(text)
 
     creq = compose_request_path(repo)
+    text, sha = read_once(creq)
     srcs["composition"] = {"compose_request": creq.relative_to(repo).as_posix(),
-                           "compose_request_sha256": sha256_prefixed(creq)}
-    origins = json.loads(creq.read_text())["placement"]["origins_um"]
+                           "compose_request_sha256": sha}
+    origins = json.loads(text)["placement"]["origins_um"]
     srcs["composition"]["origins_um"] = {m: origins[m] for m in ("sar_sequencer", "top_glue")}
     placed: dict[str, Rect] = {}
     macros = {}
@@ -210,10 +235,11 @@ def derive(repo: Path, *, lef_path: Path | None = None) -> dict:
     out: dict = {"sources": srcs, "macros": macros, **compose_footprint(placed)}
     out["macro_area_um2"] = round(sum(m["macro_area_um2"] for m in macros.values()), 4)
     if lef_path is not None and lef_path.is_file():
-        sizes = parse_lef_sizes(lef_path.read_text())
+        text, sha = read_once(lef_path)
+        sizes = parse_lef_sizes(text)
         cells = {m: placed_cell_area(i, sizes) for m, i in defs.items()}
         out["cells"] = cells
-        out["lef_sha256"] = sha256_prefixed(lef_path)
+        out["lef_sha256"] = sha
         out["placed_cell_area_um2"] = round(sum(c["placed_cell_area_um2"] for c in cells.values()), 4)
         out["logic_cell_area_um2"] = round(sum(c["logic_cell_area_um2"] for c in cells.values()), 4)
     out["metric_notes"] = [

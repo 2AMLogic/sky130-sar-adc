@@ -862,24 +862,6 @@ def attributed_environment_lines(
     )
 
 
-def _copy_corner_logs(report: dict, corners_dir: Path) -> list[str]:
-    """Copy each unit's ngspice log out of the (scratch) artifacts dir into
-    `corners_dir` as committed raw evidence, returning the basenames."""
-    copied = []
-    for corner in report.get("corners") or []:
-        log = ((corner.get("artifacts") or {}).get("log")) or ""
-        if not log:
-            continue
-        source = Path(log)
-        if not source.is_file():
-            continue
-        target = corners_dir / f"{corner.get('slug') or source.parent.name}.ngspice.log"
-        if not target.exists():
-            target.write_bytes(source.read_bytes())
-        copied.append(target.name)
-    return sorted(copied)
-
-
 def _klt_run_lines(report: dict, request_rel: str, report_rel: str) -> list[str]:
     """The record's `## klt sim run` block: the batch job, the executing
     PDK/simulator, and where the committed request/report live."""
@@ -1374,7 +1356,7 @@ def run_row_evidence_campaign(
         except klt_sim.SubmitError as exc:
             print(f"Submission failed for {request_dir}: {exc}", file=sys.stderr)
             return 1
-        logs = _copy_corner_logs(report, corners_dir)
+        logs = klt_sim.copy_corner_logs(report, corners_dir)
 
     submitted = f"sha256:{evidence.sha256_text(body)}"
     measured = ((report.get("provenance") or {}).get("input") or {}).get("content_hash")

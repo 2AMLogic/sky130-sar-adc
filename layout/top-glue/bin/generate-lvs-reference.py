@@ -19,6 +19,11 @@ inverters. `_lvs_reference_common.emit_std_cell_lvs_reference()` already
 parameterizes on the cell-type tuple, so no new flattening code is needed
 here -- only this block's own configuration.
 
+Unlike that sibling, this block also fixes the per-cell-type instance count
+(`EXPECTED_CENSUS` below) and hands it to the same shared emitter, which
+asserts it against the one parse of the routed netlist it then flattens --
+never a separate, earlier read of the same file (issue #1357).
+
 Clean room: the topology being flattened is this repo's own
 `netlist/top_glue.v`, itself hand-derived from this repo's own captured
 `design/sar_adc_top.spice`, elaborated by this repo's own P&R run; the device
@@ -49,25 +54,11 @@ DEFAULT_NETLIST = os.path.join(
 )
 OUT_PATH = os.path.join(BLOCK_DIR, "reference", "top_glue.lvs-reference.spice")
 
-#: Every `sky130_fd_sc_hd` cell type `design/sar_adc_top.spice` instantiates
-#: at the top level, and therefore every type `netlist/top_glue.v` may
-#: contain. Kept in the same order as that netlist's own groups. A type
-#: missing from this tuple is silently *dropped* by
-#: `parse_verilog_netlist`'s instance regex rather than erroring, so the
-#: census assertion in `main()` below is what actually gates it.
-CELL_TYPES = (
-    "sky130_fd_sc_hd__inv_1",
-    "sky130_fd_sc_hd__and2_1",
-    "sky130_fd_sc_hd__and2b_1",
-    "sky130_fd_sc_hd__mux2_1",
-    "sky130_fd_sc_hd__xnor2_1",
-    "sky130_fd_sc_hd__xor2_1",
-)
-
 #: The instance census `design/sar_adc_top.spice` itself specifies, per cell
 #: type -- the same 33/6 census `docs/chipalooza/check_proposal_citations.py
-#: --stats` reports for the top level outside every sub-block. Asserted
-#: against the post-route netlist on every run, so a silently-dropped or
+#: --stats` reports for the top level outside every sub-block. Asserted by
+#: the shared emitter against the post-route netlist on every run, on the
+#: same single parse it flattens from, so a silently-dropped or
 #: silently-duplicated instance fails the flow instead of quietly minting a
 #: reference that agrees with a layout neither matches the schematic. This is
 #: the check that would have caught issue #387: the superseded glue's
@@ -81,6 +72,16 @@ EXPECTED_CENSUS = {
     "sky130_fd_sc_hd__xnor2_1": 1,
     "sky130_fd_sc_hd__xor2_1": 9,
 }
+
+#: Every `sky130_fd_sc_hd` cell type `design/sar_adc_top.spice` instantiates
+#: at the top level, and therefore every type `netlist/top_glue.v` may
+#: contain: exactly `EXPECTED_CENSUS`'s own keys, in its order (issue #1357)
+#: -- one list rather than two that could drift apart, and a census that by
+#: construction counts every type the parser recognizes. A type absent from
+#: both is silently *dropped* by `parse_verilog_netlist`'s instance regex
+#: rather than erroring, so `EXPECTED_CENSUS` above must list every type the
+#: schematic instantiates; that is what the census assertion gates.
+CELL_TYPES = tuple(EXPECTED_CENSUS)
 
 #: This block's own fixed port order -- the same order
 #: `netlist/top_glue.v`'s own module header declares, not whatever order
@@ -100,46 +101,8 @@ TOP_PORTS = (
 )
 
 
-def check_census(netlist_path: str) -> int:
-    """Fail loudly if the post-route netlist's own per-cell-type instance
-    census is not exactly `EXPECTED_CENSUS`.
-
-    Runs before the reference is emitted, so a drifted netlist never gets a
-    matching reference generated for it.
-    """
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "bin"))
-    from _lvs_reference_common import parse_verilog_netlist  # noqa: PLC0415
-
-    _, instances = parse_verilog_netlist(netlist_path, CELL_TYPES)
-    census: dict[str, int] = {}
-    for _, cell_type, _ in instances:
-        census[cell_type] = census.get(cell_type, 0) + 1
-    if census != EXPECTED_CENSUS:
-        print(
-            "generate-lvs-reference.py: instance census does not match "
-            "design/sar_adc_top.spice's own top-level glue\n"
-            f"  expected: {EXPECTED_CENSUS}\n"
-            f"  found:    {census}\n"
-            f"  netlist:  {netlist_path}",
-            file=sys.stderr,
-        )
-        return 1
-    return 0
-
-
 def main() -> int:
     netlist_path = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_NETLIST
-    if not os.path.isfile(netlist_path):
-        print(
-            f"generate-lvs-reference.py: netlist not found: {netlist_path}\n"
-            "  (run layout/top-glue/bin/run-flow.sh first, or pass an explicit path)",
-            file=sys.stderr,
-        )
-        return 1
-
-    census_status = check_census(netlist_path)
-    if census_status != 0:
-        return census_status
 
     header_lines = [
         "* LVS reference for the SAR ADC top-level standard-cell glue bank",
@@ -173,6 +136,8 @@ def main() -> int:
         TOP_PORTS,
         header_lines,
         run_flow_hint="layout/top-glue/bin/run-flow.sh",
+        expected_census=EXPECTED_CENSUS,
+        census_source="design/sar_adc_top.spice's own top-level glue",
     )
 
 

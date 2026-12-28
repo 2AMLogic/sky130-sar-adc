@@ -193,7 +193,11 @@ SkyWater's own release — not reverse-engineered), via the shared
 `layout/bin/_lvs_reference_common.py` core, widened here from one cell type to
 six. It additionally asserts its own per-cell-type instance census before
 emitting anything, so a silently-dropped instance fails rather than quietly
-minting a reference that matches a layout that matches nothing else.
+minting a reference that matches a layout that matches nothing else. Since
+issue #1357 the shared emitter parses the routed netlist exactly once, asserts
+that census on those instances and flattens those same instances, so the
+census cannot pass on one read of the file while a second read emits the
+reference.
 
 ## Running the flow
 

@@ -1,0 +1,36 @@
+
+Note: Compatibility modes selected: hs a
+
+
+Circuit: * klt sim -- generated corner deck, do not edit
+
+option SCALE: Scale is set to 1e-06 for instance and model parameters
+option SCALE: Scale is set to 1e-06 for instance and model parameters
+option SCALE: Scale is set to 1e-06 for instance and model parameters
+option SCALE: Scale is set to 1e-06 for instance and model parameters
+Reset re-loads circuit * klt sim -- generated corner deck, do not edit
+
+Circuit: * klt sim -- generated corner deck, do not edit
+
+option SCALE: Scale is set to 1e-06 for instance and model parameters
+option SCALE: Scale is set to 1e-06 for instance and model parameters
+option SCALE: Scale is set to 1e-06 for instance and model parameters
+option SCALE: Scale is set to 1e-06 for instance and model parameters
+Doing analysis at TEMP = 125.000000 and TNOM = 27.000000
+
+Using KLU as Direct Linear Solver
+
+No. of Data Rows : 16538
+
+  Measurements for Transient Analysis
+
+t_settle_p_50       =  1.55467e-09 targ=  1.61655e-07 trig=  1.60100e-07
+t_settle_p_90       =  9.40839e-09 targ=  1.69508e-07 trig=  1.60100e-07
+budget_p            =  1.60000e+00
+confirm_p           =  1.60000e+00
+t_settle_n_50       =  4.02599e-09 targ=  1.64126e-07 trig=  1.60100e-07
+t_settle_n_90       =  1.07435e-08 targ=  1.70844e-07 trig=  1.60100e-07
+budget_n            =  2.00000e-01
+confirm_n           =  2.00000e-01
+
+ngspice-47 done

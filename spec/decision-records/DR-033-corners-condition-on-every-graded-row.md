@@ -36,11 +36,12 @@ end (`sim/sar-sequencer-behavioral`, `sim/cdac-array-transfer`,
 those matrices, not the numbers.
 
 T1 item 5, "Full corner verification vs a ratified spec", is graded by
-`klt signoff` from `signoff/block-manifest.json`: a declared row is covered
-only by a cited envelope's limits-bearing measurement tagged with that row's
-`spec_row`, graded per corner (the derived-coverage form, klayout-tools#3778).
-The Corners row names no DUT quantity, so no measurement can be tagged with
-it, and the grader has no form that derives a row's verdict from the corner
+`klt signoff` from `signoff/block-manifest.json`. A declared row is **derived**
+covered by a cited envelope's limits-bearing measurement tagged with that row's
+`spec_row`, graded per corner (klayout-tools#3778). For a cited envelope that
+carries no such tags, the grader instead accepts the manifest's own `rows`
+list, reported as **asserted** coverage. The Corners row names no DUT quantity,
+so no measurement can be tagged with it, and the grader has no form that derives a row's verdict from the corner
 coverage of the *other* rows (klayout-tools#6969). PR #1028 (#1014) therefore
 declared `corners` a `gap` in `spec_rows."5.analog"` and asked the operator
 whether a row no tool could ever evidence belongs in the graded list at all.
@@ -109,18 +110,22 @@ from no sibling record, and this record did not read how
   other item's verdict, reason or citation moved; `signoff/t1-report.json` was
   re-rendered and `bash signoff/run-signoff.sh --check` passes.
 - **Nothing becomes easier or harder to meet.** Every graded row still needs
-  evidence across its required corner matrix. The one derived row today
-  declares all nine ratified points (9/9 PASS), so nothing cited is out of
-  conformance with Decision 3.
+  evidence across its required corner matrix. The one derived **analog** row
+  today declares all nine ratified points (9/9 PASS), so nothing cited for
+  analog item 5 is out of conformance with Decision 3. This says nothing about
+  the digital partition (see below).
 - **The bad consequence, stated plainly: item 5 has no row that checks corner
   completeness.** The grader grades the corner set each cited run *itself
   declared* — its `coverage.checked` lists one limit per declared corner — and
   does not compare that set with the ratified matrix. A future citation that
   declares a subset of a row's required corners would derive-cover that row on
   item 5 while being out of conformance with Decision 3. What stands between
-  that and a false `met` is `sim/check_spec_coverage.py`'s shape check on the
-  coverage table and reviewer discipline, not the grader. Under option `b`
-  this would have been a machine check.
+  that and a false `met` is reviewer discipline, not the grader: the reviewer
+  must compare each cited run's actual process, temperature and supply tuples
+  with that row's required set. `sim/check_spec_coverage.py` checks matrix shape
+  only on the three indexed methodology records, so it does not notice a signoff
+  citation replaced by a subset run. Under option `b` this would have been a
+  machine check.
 - **The digital partition is unaffected.** `spec_rows."5.digital"` never
   declared `corners`; its eight untimed PVT points are disclosed in
   `signoff/README.md` "Item 5, digital" and stay a separate gap under DR-003

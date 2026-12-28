@@ -1818,5 +1818,278 @@ class TestNoConsolidatedWriterResolvesTheExecutingEnvironmentItself(unittest.Tes
                         "executing_environment() (issue #1094)")
 
 
+class TestCopyCornerLogs(unittest.TestCase):
+    """Issue #1345: the raw corner-log copier the two sequencer campaigns had
+    each carried a private (and still identical) copy of, now one helper.
+
+    A `klt sim` report names each unit's log under `corners[i].artifacts.log`
+    as a path inside the campaign's scratch artifacts dir, which is gone
+    once the scratch context closes -- so the copy is the only place the raw
+    log survives, and what it returns is what the record's inventory lists.
+    """
+
+    @staticmethod
+    def _report(*corners: dict) -> dict:
+        return {"status": "pass", "corners": list(corners)}
+
+    def _unit_log(self, root: Path, unit: str, payload: bytes) -> Path:
+        """A worker's artifacts dir for one unit, shaped like `klt sim`'s:
+        `<out>/<unit>/ngspice.log`."""
+        unit_dir = root / "scratch" / "out" / unit
+        unit_dir.mkdir(parents=True)
+        log = unit_dir / "ngspice.log"
+        log.write_bytes(payload)
+        return log
+
+    def test_the_slug_names_the_file_and_the_bytes_are_raw(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Not valid UTF-8 and not newline-normalised: a text-mode copy
+            # would raise or silently rewrite it.
+            payload = b"** ngspice-47\n\xc3(\xff\xfe\r\nbinary tail\x00\n"
+            log = self._unit_log(root, "unit-0", payload)
+            dest = root / "evidence"
+            dest.mkdir()
+            names = klt_sim.copy_corner_logs(
+                self._report({"slug": "tt_27C_1v80", "artifacts": {"log": str(log)}}),
+                dest,
+            )
+            self.assertEqual(names, ["tt_27C_1v80.ngspice.log"])
+            self.assertEqual((dest / "tt_27C_1v80.ngspice.log").read_bytes(), payload)
+
+    def test_a_corner_without_a_slug_falls_back_to_the_source_parent_dir(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            log = self._unit_log(root, "unit-7", b"x\n")
+            dest = root / "evidence"
+            dest.mkdir()
+            # A missing, null or empty slug all fall back the same way.
+            for slug_case in ({}, {"slug": None}, {"slug": ""}):
+                with self.subTest(corner=slug_case):
+                    corner = {"artifacts": {"log": str(log)}, **slug_case}
+                    self.assertEqual(
+                        klt_sim.copy_corner_logs(self._report(corner), dest),
+                        ["unit-7.ngspice.log"],
+                    )
+                    self.assertEqual((dest / "unit-7.ngspice.log").read_bytes(), b"x\n")
+
+    def test_the_return_is_sorted_not_in_report_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            dest = root / "evidence"
+            dest.mkdir()
+            corners = []
+            for slug in ("ss_125C", "tt_27C", "ff_m40C"):
+                log = self._unit_log(root, slug, slug.encode() + b"\n")
+                corners.append({"slug": slug, "artifacts": {"log": str(log)}})
+            self.assertEqual(
+                klt_sim.copy_corner_logs(self._report(*corners), dest),
+                ["ff_m40C.ngspice.log", "ss_125C.ngspice.log", "tt_27C.ngspice.log"],
+            )
+
+    def test_a_missing_or_non_file_log_is_skipped_not_copied(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            dest = root / "evidence"
+            dest.mkdir()
+            (root / "a-dir-not-a-log").mkdir()
+            report = self._report(
+                {"slug": "no-artifacts-key", "status": "error"},
+                {"slug": "empty-artifacts", "artifacts": {}},
+                {"slug": "null-log", "artifacts": {"log": None}},
+                {"slug": "blank-log", "artifacts": {"log": ""}},
+                {"slug": "vanished", "artifacts": {"log": str(root / "scratch" / "gone" / "ngspice.log")}},
+                {"slug": "a-dir-not-a-log", "artifacts": {"log": str(root / "a-dir-not-a-log")}},
+            )
+            self.assertEqual(klt_sim.copy_corner_logs(report, dest), [])
+            self.assertEqual(sorted(p.name for p in dest.iterdir()), [])
+
+    def test_a_log_already_archived_at_the_target_is_kept_as_it_is(self):
+        """The evidence directory is append-only (CLAUDE.md): a log that is
+        already there is neither replaced nor dropped from the inventory."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            log = self._unit_log(root, "unit-0", b"a later run's bytes\n")
+            dest = root / "evidence"
+            dest.mkdir()
+            (dest / "tt_27C.ngspice.log").write_bytes(b"archived earlier\n")
+            names = klt_sim.copy_corner_logs(
+                self._report({"slug": "tt_27C", "artifacts": {"log": str(log)}}), dest
+            )
+            self.assertEqual(names, ["tt_27C.ngspice.log"])
+            self.assertEqual((dest / "tt_27C.ngspice.log").read_bytes(), b"archived earlier\n")
+
+    def test_repeated_slug_keeps_the_first_log_and_lists_both_rows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            logs = [self._unit_log(root, unit, unit.encode()) for unit in ("first", "second")]
+            report = self._report(*[{"slug": "tt", "artifacts": {"log": str(log)}} for log in logs])
+            names = klt_sim.copy_corner_logs(report, root)
+            self.assertEqual(names, ["tt.ngspice.log", "tt.ngspice.log"])
+            self.assertEqual((root / names[0]).read_bytes(), b"first")
+
+    def test_a_report_with_no_corners_list_copies_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp)
+            for report in ({}, {"corners": None}, {"corners": []}):
+                with self.subTest(report=report):
+                    self.assertEqual(klt_sim.copy_corner_logs(report, dest), [])
+            self.assertEqual(list(dest.iterdir()), [])
+
+
+class TestCopyCornerArtifacts(unittest.TestCase):
+    def test_archives_by_kind_with_sorted_names_and_keeps_existing_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            logs, decks = root / "logs", root / "decks"
+            corners = []
+            for unit in ("tt", "ff"):
+                scratch = root / "worker" / unit
+                scratch.mkdir(parents=True)
+                log, deck = scratch / "ngspice.log", scratch / "corner.cir"
+                log.write_bytes(b"worker log\r\n")
+                deck.write_bytes(b"worker deck\x00\xff")
+                corners.append({"process": unit, "slug": "worker-" + unit,
+                                "artifacts": {"log": str(log), "deck": str(deck)}})
+            # Missing sources are skipped independently for each kind.
+            (root / "worker" / "ff" / "ngspice.log").unlink()
+            decks.mkdir()
+            (decks / "tt.corner.cir").write_bytes(b"first deck")
+
+            inventory = klt_sim.copy_corner_artifacts(
+                {"corners": corners}, {"log": logs, "deck": decks},
+                unit_name=lambda corner: corner["process"],
+            )
+            self.assertEqual(inventory, {"log": ["tt.ngspice.log"],
+                                        "deck": ["ff.corner.cir", "tt.corner.cir"]})
+            self.assertEqual((logs / "tt.ngspice.log").read_bytes(), b"worker log\r\n")
+            self.assertEqual((decks / "ff.corner.cir").read_bytes(), b"worker deck\x00\xff")
+            self.assertEqual((decks / "tt.corner.cir").read_bytes(), b"first deck")
+            self.assertFalse((logs / "ff.ngspice.log").exists())
+
+    def test_duplicate_unit_name_rejects_the_report_before_copying(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "corner.cir"
+            source.write_bytes(b"deck")
+            corners = [{"slug": slug, "process": "tt", "artifacts": {"deck": str(source)}}
+                       for slug in ("first", "second")]
+            with self.assertRaisesRegex(ValueError, "two report corners name unit 'tt'"):
+                klt_sim.copy_corner_artifacts(
+                    {"corners": corners}, {"deck": root / "decks"},
+                    unit_name=lambda corner: corner["process"],
+                )
+            self.assertFalse((root / "decks" / "tt.corner.cir").exists())
+
+    def test_deck_only_falls_back_to_its_source_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "unit-7" / "corner.cir"
+            source.parent.mkdir()
+            source.write_bytes(b"deck")
+            inventory = klt_sim.copy_corner_artifacts(
+                {"corners": [{"artifacts": {"deck": str(source)}}]},
+                {"log": root / "logs", "deck": root / "decks"}, unit_name=lambda _: None,
+            )
+            self.assertEqual(inventory, {"log": [], "deck": ["unit-7.corner.cir"]})
+            self.assertEqual((root / "decks" / "unit-7.corner.cir").read_bytes(), b"deck")
+
+
+class TestNoCampaignModuleKeepsItsOwnCornerLogCopier(unittest.TestCase):
+    """Issue #1345: the raw corner-log copier lives in `harness.klt_sim.
+    copy_corner_logs()`; a campaign module re-copies it at its own risk.
+
+    The two private copies this replaced were still identical, down to the
+    docstring -- which is exactly the hazard: a correction to artifact
+    handling, filename fallback, or overwrite behaviour is one edit in the
+    harness and two edits across drivers, and the second is the one that
+    gets forgotten. This is the archival-side counterpart of the submit
+    guard (#865), the fragment-scan guard (#1030) and the OAT guard
+    (#1052).
+
+    Keyed on the artifacts lookup a private copy necessarily carries: the
+    helper is the only thing that reads a corner's `artifacts.log` path off
+    the report. `digital-partition`'s log copy reads the output TREE
+    (`glob("*/ngspice.log")`) rather than the report, so it is not a match
+    and not this helper's business.
+    """
+
+    #: The two campaigns #1345 consolidated; they must stay delegated forever.
+    CONSOLIDATED = ("sar-sequencer-behavioral", "sequencer-logic-delay")
+
+    #: What a private copy of the helper carries: a function named for it,
+    #: or the report's per-corner artifacts lookup.
+    DEFINITION_SUFFIX = "copy_corner_logs"
+    CONTENT_MARKERS = ('get("artifacts")', "get('artifacts')",
+                       '["artifacts"]', "['artifacts']")
+
+    @staticmethod
+    def _campaign_modules() -> list[Path]:
+        return [p for p in sorted(SIM_DIR.glob("*/*.py")) + sorted(SIM_DIR.glob("*/*/*.py"))
+                if p.parent.name not in ("harness", "tests")
+                and "harness/" not in p.as_posix()]
+
+    def test_every_consolidated_driver_delegates(self):
+        for name in self.CONSOLIDATED:
+            mods = [p for p in self._campaign_modules() if p.parent.name == name]
+            self.assertTrue(mods, f"no campaign modules found under {name}/")
+            for p in mods:
+                with self.subTest(module=f"{name}/{p.name}"):
+                    self.assertIn(
+                        "klt_sim.copy_corner_logs(", p.read_text(),
+                        f"{name}/{p.name} must call harness.klt_sim.copy_corner_logs() "
+                        "inside its scratch context (issue #1345)",
+                    )
+
+    def test_no_campaign_module_defines_a_corner_log_copier(self):
+        for p in self._campaign_modules():
+            names = [n.name for n in ast.parse(p.read_text()).body if isinstance(n, ast.FunctionDef)]
+            for name in names:
+                if name.endswith(self.DEFINITION_SUFFIX):
+                    self.fail(f"{p.parent.name}/{p.name} defines {name}() -- call harness.klt_sim."
+                              "copy_corner_logs() instead (issue #1345)")
+
+    def test_no_campaign_module_reads_the_log_artifact_off_the_report_itself(self):
+        for p in self._campaign_modules():
+            text = p.read_text()
+            for marker in self.CONTENT_MARKERS:
+                with self.subTest(module=f"{p.parent.name}/{p.name}", marker=marker):
+                    self.assertNotIn(
+                        marker, text,
+                        f"{p.parent.name}/{p.name} reads a corner's artifacts itself -- "
+                        "call harness.klt_sim.copy_corner_logs() instead (issue #1345)",
+                    )
+
+    def test_the_markers_are_what_a_private_copy_actually_carries(self):
+        """The content guard keys on text, so assert the markers against a
+        sketch of the two copies it was written for -- a marker that matched
+        neither would make the test above pass vacuously."""
+        private_copy = (
+            'def _copy_corner_logs(report: dict, corners_dir: Path) -> list[str]:\n'
+            '    copied = []\n'
+            '    for corner in report.get("corners") or []:\n'
+            '        log = ((corner.get("artifacts") or {}).get("log")) or ""\n'
+            '        if not log:\n'
+            '            continue\n'
+            '        source = Path(log)\n'
+            '        if not source.is_file():\n'
+            '            continue\n'
+            "        target = corners_dir / f\"{corner.get('slug') or source.parent.name}.ngspice.log\"\n"
+            '        if not target.exists():\n'
+            '            target.write_bytes(source.read_bytes())\n'
+            '        copied.append(target.name)\n'
+            '    return sorted(copied)\n'
+        )
+        self.assertIn(self.CONTENT_MARKERS[0], private_copy)
+        self.assertTrue(any(n.endswith(self.DEFINITION_SUFFIX)
+                            for n in [x.name for x in ast.parse(private_copy).body
+                                      if isinstance(x, ast.FunctionDef)]))
+        # ...and the glob-based copy digital-partition legitimately keeps
+        # is not a match, so it is not swept into this guard.
+        tree_copy = 'for log in sorted((d / "out").glob("*/ngspice.log")):\n    shutil.copy2(log, dest / f"{log.parent.name}.ngspice.log")\n'
+        for marker in self.CONTENT_MARKERS:
+            self.assertNotIn(marker, tree_copy)
+
+
 if __name__ == "__main__":
     unittest.main()
