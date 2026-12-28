@@ -1,0 +1,22 @@
+* klt sim -- generated corner deck, do not edit
+.lib /opt/pdk/sky130A/libs.tech/combined/sky130.lib.spice ff
+.include /tmp/issue-811-cdac-pvt/august/tb_body.spice
+.temp 27.0
+.meas tran vtop_p_0 FIND v(top_0p) AT=500n
+.meas tran vtop_n_0 FIND v(top_0n) AT=500n
+.meas tran vtop_p_128 FIND v(top_128p) AT=500n
+.meas tran vtop_n_128 FIND v(top_128n) AT=500n
+.meas tran vtop_p_256 FIND v(top_256p) AT=500n
+.meas tran vtop_n_256 FIND v(top_256n) AT=500n
+.meas tran vtop_p_384 FIND v(top_384p) AT=500n
+.meas tran vtop_n_384 FIND v(top_384n) AT=500n
+.meas tran vtop_p_511 FIND v(top_511p) AT=500n
+.meas tran vtop_n_511 FIND v(top_511n) AT=500n
+.control
+alterparam vdd_val=1.8
+reset
+save all
+tran 0.5n 500n
+quit
+.endc
+.end

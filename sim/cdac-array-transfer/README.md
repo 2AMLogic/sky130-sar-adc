@@ -156,6 +156,15 @@ corner logs, and its five-code transient. The August record uses 1.8988 µm
 plates and reports transfer error informationally. The October record uses
 1.9000 µm plates and grades sizing, monotonicity and polarity.
 
+Both replays landed on 2026-12-28: `20261228-161817-c98d27e1` supersedes
+`20260821-062504-433a294` (batch job `klt-sim-727161a7be0b`) and
+`20261228-162006-c98d27e1` supersedes `20261001-120402-d24f700` (batch job
+`klt-sim-945f45da7eda`). Each ran as one nine-unit job under open_pdks
+`f6eeac7` on ngspice-47, and all 90 top-plate readings per grid equal the
+predecessor's at their printed digits, so the two commands below now refuse
+as non-chain-heads. They stay as the worked example for a future re-run of
+the same two grids.
+
 Run from the repository root on a host configured for batch submission, with
 the pinned sky130A PDK available to the client. Both request expansions were
 verified with klt `0.10.15.dev183+ge5995b9c21b3`. Use one scratch directory

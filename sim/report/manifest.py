@@ -513,7 +513,7 @@ ROWS: tuple[Row, ...] = (
         ),
         sim_citations=(
             "sim/cdac-array-transfer/records/20261115-014818-7adcfe77.md",
-            "sim/cdac-array-transfer/records/20261001-120402-d24f700.md",
+            "sim/cdac-array-transfer/records/20261228-162006-c98d27e1.md",
         ),
     ),
     Row(
@@ -530,7 +530,7 @@ ROWS: tuple[Row, ...] = (
         ),
         verdict="PASS (structural + functional/monotonicity check, 9/9 corners)",
         notes="See spec/decision-records/DR-003-numeric-spec-derivation.md for the full derivation.",
-        sim_citations=("sim/cdac-array-transfer/records/20261001-120402-d24f700.md",),
+        sim_citations=("sim/cdac-array-transfer/records/20261228-162006-c98d27e1.md",),
     ),
     Row(
         id="lsb",
@@ -542,7 +542,7 @@ ROWS: tuple[Row, ...] = (
             "3.5156 mV differential; used as the reporting unit for the INL/DNL "
             "row above and the ENOB row's quantization-noise term."
         ),
-        sim_citations=("sim/cdac-array-transfer/records/20261001-120402-d24f700.md",),
+        sim_citations=("sim/cdac-array-transfer/records/20261228-162006-c98d27e1.md",),
     ),
     Row(
         id="sampling-cap",
@@ -578,7 +578,7 @@ ROWS: tuple[Row, ...] = (
             "post-resize re-run, whose 1.9000 um plate is exactly the "
             "schematic value and passes the 5 nm grid check."
         ),
-        sim_citations=("sim/cdac-array-transfer/records/20261001-120402-d24f700.md",),
+        sim_citations=("sim/cdac-array-transfer/records/20261228-162006-c98d27e1.md",),
         layout_citations=("layout/cdac-array/reports/20261001-133221-7487784/record.md",),
     ),
     # Reconciliation pointer (issue #1213): `sim/comparator-decision/records/
@@ -864,7 +864,7 @@ ROWS: tuple[Row, ...] = (
         notes="",
         sim_citations=(
             "sim/harness-corner-smoke/records/20260814-020959-98d9186.md",
-            "sim/cdac-array-transfer/records/20261001-120402-d24f700.md",
+            "sim/cdac-array-transfer/records/20261228-162006-c98d27e1.md",
             "sim/comparator-decision/records/20261228-055105-91919ee9.md",
             "sim/sar-sequencer-behavioral/records/20261226-100508-a6cd11f5.md",
         ),

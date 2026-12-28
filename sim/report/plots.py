@@ -105,7 +105,7 @@ CDAC_MC_PARSER = "sim/cdac-array-transfer/run_mc.py"
 MEASURE_PARSER = "sim/harness/measure.py"
 DYNAMIC_ENOB = "sim/full-conversion-transient/dynamic_enob.py"
 
-TRANSFER_CORNER_DIR = "sim/cdac-array-transfer/corners/20261001-120402-d24f700"
+TRANSFER_CORNER_DIR = "sim/cdac-array-transfer/corners/20261228-162006-c98d27e1"
 TRANSFER_CORNERS = (
     "tt_27c_1.80v",
     "ss_27c_1.80v",
@@ -140,7 +140,7 @@ PLOTS: tuple[PlotSpec, ...] = (
         spec_row="sampling-cap",
         title="CDAC transfer — 5-code spot check across the ratified PVT grid",
         what="measured differential top-plate level per code, all 9 corners",
-        source_record="sim/cdac-array-transfer/records/20261001-120402-d24f700.md",
+        source_record="sim/cdac-array-transfer/records/20261228-162006-c98d27e1.md",
         extra_inputs=tuple(
             f"{TRANSFER_CORNER_DIR}/{corner}.log" for corner in sorted(TRANSFER_CORNERS)
         ),
