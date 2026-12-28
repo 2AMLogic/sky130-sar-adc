@@ -2,7 +2,7 @@
   "schema_version": 1,
   "note": "Staleness manifest for the summary plots (issue #835). Written by `python3 sim/report/plots.py --render` and checked by `--check`, which `python3 sim/report/generate.py --check` (npm run check:report, part of npm run check:ci) calls. The SVGs beside this file are a regenerable DERIVED VIEW of committed evidence, never evidence themselves: nothing here is cited by signoff/block-manifest.json, and docs/plots/ is outside every path sim/check_append_only.py and signoff/check_evidence_hashes.py protect. Hashes are SHA-256 over raw bytes. The check does not re-render and compare bytes -- SVG output is not expected to be stable across matplotlib and font versions -- so rendering needs no CI dependency; see sim/report/plots-requirements.txt and sim/README.md 'Summary plots'.",
   "generator": "sim/report/plots.py",
-  "generator_sha256": "cfe83045ecb7fe922a8b33eeafff43c7be1801afeb3f6b5fef4bf2f0d1857b90",
+  "generator_sha256": "c0906146147838cd1ab950e7514602541cd4cf7353380391e403b6ce3b6cb140",
   "plots": {
     "enob-distribution": {
       "file": "docs/plots/enob-distribution.svg",
@@ -22,14 +22,14 @@
     "cdac-inl-distribution": {
       "file": "docs/plots/cdac-inl-distribution.svg",
       "title": "CDAC max|INL| and max|DNL| \u2014 mismatch Monte Carlo distributions",
-      "what": "per-draw worst-case |INL| and |DNL| against the DRAFT \u00b11 LSB target",
+      "what": "per-draw worst-case |INL| and |DNL| against the historical \u00b11 LSB replay limit",
       "spec_row": "inl-dnl",
       "spec_row_label": "INL / DNL \u2014 DRAFT (target value)",
       "source_record": "sim/cdac-array-transfer/records/20261228-204819-976fcee7.md",
       "source_record_id": "20261228-204819-976fcee7",
-      "output_sha256": "e6e9cfe68fcd7d4b74f148693f21138cedac791e5edeaa964e492dfefbf33a38",
+      "output_sha256": "bf629d94fa96a1de5eda407a284ed1030299549ab9688c0457e3e81595628fae",
       "inputs": {
-        "sim/cdac-array-transfer/records/20261228-204819-976fcee7.md": "33d4465d7d9ad98b809606c820bbfb1731be3b061c43656685f875708f8a6778",
+        "sim/cdac-array-transfer/records/20261228-204819-976fcee7.md": "1101c5a8a35bdb5425ad8d2616b3b7a7c00a0b49abd788dac212f9f05ceb852b",
         "sim/cdac-array-transfer/yield-reports/20261228-204819-976fcee7.json": "bb255a92add2b9784b8a0041c7f6348eb9e9276e8c30463186d06f840074e524",
         "sim/cdac-array-transfer/run_mc.py": "3922bb84c3c61131b994acfdb61661743383139c1cf4f81c462662a1cfda4a8f",
         "sim/harness/measure.py": "0da7201767ff85feda02cb55d77fb0f451cda5182a22b1de0d50eed53965bbe0",

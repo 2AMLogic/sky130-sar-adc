@@ -12,7 +12,7 @@ Aggregated, generated artifact tying every `spec/target-spec.md` Target-table ro
 | Resolution `N` | RATIFIED | PASS (9/9 corners) | 1 record(s), see detail below |
 | Sample rate | DRAFT | UNMEASURED as an end-to-end sample-rate figure (four mechanisms probed individually, not combined);… | 10 record(s), see detail below |
 | ENOB | DRAFT (target value) | DOES NOT MEET the DRAFT baseline target (>9.0 bit), informationally: 8.506 bit (mean-case CDAC mism… | 1 record(s), see detail below |
-| INL / DNL | DRAFT (target value) | DOES NOT MEET the DRAFT target (<= +-1 LSB, target_yield=0.99), informationally: empirical yield 0.… | 2 record(s), see detail below |
+| INL / DNL | DRAFT (target value) | Both yields fall short of 0.99 at the historical ±1 LSB limit (DNL 33/40, INL 37/40). The empirical… | 2 record(s), see detail below |
 | `V_REF` | RATIFIED | PASS (structural + functional/monotonicity check, 9/9 corners) | 1 record(s), see detail below |
 | LSB (differential) | RATIFIED | PASS (structural + functional/monotonicity check, 9/9 corners) | 1 record(s), see detail below |
 | Sampling cap (CDAC unit × array) | RATIFIED | PASS (sim structural check, 9/9 corners) + PASS (layout: DRC clean, LVS match, unit-cap count 1024… | 2 record(s), see detail below |
@@ -110,14 +110,14 @@ Aggregated, generated artifact tying every `spec/target-spec.md` Target-table ro
 
 - **Status**: DRAFT (target value)
 - **Conditions**: Monte Carlo: `tt_mm` corner, N=40, base seed=1, PVT point tt/27C/1.8V, 22-code reduced set covering every major-carry transition of the 9-bit sub-array. Combined with (not replacing) the deterministic structural/monotonicity PVT campaign for the same DUT, run across the full ratified 9-point corner set.
-- **Verdict**: DOES NOT MEET the DRAFT target (<= +-1 LSB, target_yield=0.99), informationally: empirical yield 0.8250 [0.6722, 0.9266] (DNL) / 0.9250 [0.7961, 0.9843] (INL) at 95% CI, N=40. klt yield's own sample-size verdict on both is 'insufficient' for a tight yield-fraction claim. Target not ratified.
-- **Notes**: The array-only 9-bit sub-array's own code step is 2x the ratified ADC LSB; DNL/INL are reported in ratified-LSB units per the cited record's own UNITS/scope note, not the array's native step.
+- **Verdict**: Both yields fall short of 0.99 at the historical ±1 LSB limit (DNL 33/40, INL 37/40). The empirical yields are 0.8250 (95% CI [0.6722, 0.9266]) for DNL and 0.9250 (95% CI [0.7961, 0.9843]) for INL. At the current, unratified DR-007 candidate of ±2.0 LSB, 40/40 draws fall within each limit. These are observed counts on the sampled codes. The cited yield envelope grades ±1 LSB.
+- **Notes**: With 40 draws the approximate relative standard error of the estimated standard deviation is 11.32%, above the 10% goal. The yield envelope also grades both sample sizes 'insufficient' for a tight yield estimate. The array-only 9-bit sub-array's own code step is 2x the ratified ADC LSB; DNL/INL are reported in ratified-LSB units per the cited record's own UNITS/scope note, not the array's native step.
 
 **Evidence:**
 
 - `sim/cdac-array-transfer/records/20261228-204819-976fcee7.md` (Record ID `20261228-204819-976fcee7`, Supersedes: 20261115-014818-7adcfe77)
-  - Overall: PASS (harness/negative-control validity; DNL/INL magnitude itself is reported informationally below against the DRAFT target, not gated as pass/fail -- the target row is not yet ratified)
-  - Claim: `spec/target-spec.md#target-table` -- DNL/INL DRAFT target row (`<= +-1 LSB`, target value, NOT ratified: target-spec.md's own "Not ratified by this record" list names ENOB/INL-DNL target values as still open pending th…
+  - Overall: PASS on the positive and negative controls. The DNL/INL yields below are informational.
+  - Claim: Mismatch-driven DNL/INL of the isolated 9-bit CDAC sub-array. The replay retains the historical ±1 LSB grading limit. The current DR-007 candidate in `spec/target-spec.md#target-table` is ±2.0 LSB and awaits ratificatio…
 - `sim/cdac-array-transfer/records/20261228-162006-c98d27e1.md` (Record ID `20261228-162006-c98d27e1`, Supersedes: 20261001-120402-d24f700)
   - Overall: PASS
   - Corner matrix run: process=['ff', 'fs', 'sf', 'ss', 'tt'], temperature_c=[-40.0, 27.0, 125.0], supply_v=[1.62, 1.8, 1.98] (9 points, one-at-a-time per sim/README.md)

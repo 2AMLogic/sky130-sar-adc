@@ -8759,8 +8759,8 @@ tracker already owns.
     [`enob-distribution.svg`](../plots/enob-distribution.svg) (per-draw ENOB
     against the DRAFT lower limit),
     [`cdac-inl-distribution.svg`](../plots/cdac-inl-distribution.svg) (per-draw
-    worst-case |INL| and |DNL|, one panel each, against the DRAFT ±1 LSB
-    target),
+    worst-case |INL| and |DNL|, one panel each, against the historical ±1 LSB
+    replay limit),
     [`cdac-transfer-spot-check.svg`](../plots/cdac-transfer-spot-check.svg)
     (measured differential level at 5 codes across all 9 ratified corners, plus
     the per-corner monotonicity margin),

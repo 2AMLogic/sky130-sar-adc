@@ -130,7 +130,7 @@ PLOTS: tuple[PlotSpec, ...] = (
         key="cdac-inl-distribution",
         spec_row="inl-dnl",
         title="CDAC max|INL| and max|DNL| — mismatch Monte Carlo distributions",
-        what="per-draw worst-case |INL| and |DNL| against the DRAFT ±1 LSB target",
+        what="per-draw worst-case |INL| and |DNL| against the historical ±1 LSB replay limit",
         source_record=f"sim/cdac-array-transfer/records/{CDAC_MC_RECORD_ID}.md",
         extra_inputs=(CDAC_MC_YIELD, CDAC_MC_PARSER, MEASURE_PARSER) + CDAC_MC_DRAW_LOGS,
     ),
@@ -386,9 +386,7 @@ def load_cdac_inl_distribution(rel_record: str) -> dict:
     `run_mc._parse_draw()`, the same pure parser `run_mc.reanalyze_from_logs()`
     and `sim/enob-estimate/run_enob.py` use, and the same computation that
     minted the record's table. The campaign's yield report supplies only the
-    DRAFT limit, the empirical yields and their Clopper-Pearson intervals; its
-    persisted `samples` path is a scratch file, but that costs this figure
-    nothing, because the per-draw values do not come from it.
+    historical grading limit, empirical yields and Clopper-Pearson intervals.
 
     `rel_record` is the figure's declared citation, passed in by the loader
     dispatch: the table this loader cross-checks against is read out of the
@@ -890,11 +888,11 @@ def draw_cdac_inl_distribution(plt, spec: PlotSpec, data: dict):
                 color="#c44e52",
                 linestyle="--",
                 linewidth=1.6,
-                label=f"DRAFT target = ±{entry['limit_max']:g} {unit} (not ratified)",
+                label=f"historical replay limit = ±{entry['limit_max']:g} {unit}",
             )
         low, high = entry["yield_ci"]["low"], entry["yield_ci"]["high"]
         axis.set_title(
-            f"{entry['label']} — within the DRAFT target in {entry['yield']:.1%} of draws "
+            f"{entry['label']} — within the replay limit in {entry['yield']:.1%} of draws "
             f"({entry['yield_confidence']:.0%} CI {low:.1%}–{high:.1%})",
             fontsize=9,
         )

@@ -18,6 +18,7 @@ All 80 ship as one `klt sim` deck-list request.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import math
 import os
@@ -48,6 +49,11 @@ UNIT_TIMEOUT_S = 40
 #: a deck list, so without this every unit runs into its time limit.
 THREAD_PIN = "set num_threads=1"
 KINDS = (("draw", "tt_mm"), ("negctrl", "tt"))
+REPLAY_LIMIT_LSB = 1.0  # Frozen grading limit in both archived yield envelopes.
+DR007_LIMIT_LSB = 2.0
+# Each nine-point PVT campaign checks the plate dimensions in its own frozen DUT.
+PVT_BY_GEOMETRY = {(1.8988, 1.8988): "20260827-213107-e13bc1e",
+                   (1.9000, 1.9000): "20261228-162006-c98d27e1"}
 #: Lines ngspice prints when the archived solver settings took effect.
 INIT_EVIDENCE = ("Compatibility modes selected: hs a", "Using KLU as Direct Linear Solver")
 
@@ -135,6 +141,28 @@ def worker_info(report):
     return info
 
 
+def unit_log(unit, out, deck):
+    """Read this unit's streams and match ngspice's circuit title to the submitted deck."""
+    uid = unit["id"]
+    unit_dir = out.resolve() / uid
+    streams = []
+    for stream in ("stdout", "stderr"):
+        name = unit.get(stream)
+        if not isinstance(name, str) or not name:
+            raise ValueError(f"{uid}: missing {stream} path")
+        path = (out / name).resolve()
+        if not path.is_relative_to(unit_dir) or not path.is_file():
+            raise ValueError(f"{uid}: expected {stream} in {unit_dir}")
+        streams.append(path)
+    if streams[0].samefile(streams[1]):
+        raise ValueError(f"{uid}: stdout and stderr name the same file")
+    text = "".join(path.read_text() for path in streams)
+    titles = [line.casefold() for line in text.splitlines() if line.casefold().startswith("circuit:")]
+    if titles != ["circuit: " + deck.split("\n", 1)[0].casefold()]:
+        raise ValueError(f"{uid}: circuit header differs from the submitted deck")
+    return text
+
+
 def read_draws(report, out, files):
     """Every requested unit, from the submitted deck, with all 44 levels read."""
     units = {u["id"]: u for u in report.get("units") or []}
@@ -146,9 +174,10 @@ def read_draws(report, out, files):
         unit = units[uid]
         if unit.get("status") != "pass" or unit.get("exit_code") != 0 or unit.get("timed_out"):
             raise ValueError(f"{uid}: unit did not complete ({unit.get('status')})")
-        if unit.get("deck_sha256") != evidence.sha256_text(files[f"{uid}.spice"]):
+        deck = files[f"{uid}.spice"]
+        if unit.get("deck_sha256") != evidence.sha256_text(deck):
             raise ValueError(f"{uid}: worker ran a different deck")
-        text = (out / unit["stdout"]).read_text() + (out / unit["stderr"]).read_text()
+        text = unit_log(unit, out, deck)
         if any(line not in text for line in INIT_EVIDENCE):
             raise ValueError(f"{uid}: log does not show the archived solver settings")
         draw = mc._parse_draw(seed, text)
@@ -186,12 +215,25 @@ def statistics_of(draws):
             for k, v in values.items()}
 
 
+def pvt_citation(deck):
+    """Select nine-point coverage for the replayed unit-cap geometry."""
+    geometries = set()
+    for line in deck.splitlines():
+        tokens = line.lower().split()
+        if tokens and tokens[0].startswith("x") and "sky130_fd_pr__cap_mim_m3_1" in tokens:
+            params = dict(token.split("=", 1) for token in tokens if "=" in token)
+            geometries.add((float(params["w"]), float(params["l"])))
+    if len(geometries) != 1 or next(iter(geometries)) not in PVT_BY_GEOMETRY:
+        raise ValueError(f"no matching PVT campaign for unit-cap geometries {sorted(geometries)}")
+    geometry = geometries.pop()
+    return f"[nine-point PVT record](../records/{PVT_BY_GEOMETRY[geometry]}.md) (W=L={geometry[0]:.4f} µm)"
+
+
 def carried_bullets(source):
-    """The campaign-definition bullets of the source record, verbatim."""
+    """Copy the source's netlist, measurement and unit definitions."""
     lines = (FAMILY / "records" / f"{source}.md").read_text().splitlines()
     out = []
-    for label in ("Claim", "Netlist provenance", "Statistical convention", "N justification",
-                  "Linearity methodology", "UNITS / scope note"):
+    for label in ("Netlist provenance", "Linearity methodology", "UNITS / scope note"):
         found = [line for line in lines if line.startswith(f"- **{label}**:")]
         if len(found) != 1:
             raise ValueError(f"{source}: expected one '{label}' bullet")
@@ -203,13 +245,27 @@ def empirical_yields(report):
     return {m["name"]: m["yield"]["empirical"]["estimate"] for m in report["measurements"]}
 
 
-def record_lines(target, record_id, result, comparison, old_stats, old_yields, yield_report):
+def record_lines(target, record_id, result, comparison, old_stats, old_yields, yield_report, deck):
     source = SOURCES[target]
     new, neg = statistics_of(result.draws), statistics_of(result.negctrl)
     negctrl_ok = neg["dnl"]["stdev"] == 0.0 and neg["inl"]["stdev"] == 0.0
     positive_ok = new["dnl"]["stdev"] > 0 and new["inl"]["stdev"] > 0
     ok = negctrl_ok and positive_ok
     L = [f"# Monte Carlo record {record_id}", "", f"- **Record ID**: {record_id}"]
+    L += [
+        ("- **Claim**: Mismatch-driven DNL/INL of the isolated 9-bit CDAC sub-array. "
+         f"The replay retains the historical ±{REPLAY_LIMIT_LSB:g} LSB grading limit. "
+         f"The current DR-007 candidate in `spec/target-spec.md#target-table` is ±{DR007_LIMIT_LSB:.1f} LSB "
+         "and awaits ratification. End-to-end ADC linearity requires a converter-level measurement."),
+        (f"- **Statistical convention**: mismatch corner `tt_mm`, N={N}, seeds {SEEDS[0]}–{SEEDS[-1]}, "
+         "PVT point process=tt temp=27.0C supply=1.8V. **Subset-corner justification**: mismatch "
+         f"was sampled at nominal PVT. The {pvt_citation(deck)} checks structural sizing and "
+         "monotonicity across PVT for this plate geometry."),
+        (f"- **N justification**: The replay preserves the source campaign's N={N}. For an "
+         f"approximately Gaussian per-draw statistic, SE(s)/s ≈ 1/√(2(N−1)) = "
+         f"{1 / math.sqrt(2 * (N - 1)):.2%}, above the 10% relative precision goal for the "
+         "estimated standard deviation. The formula requires at least 51 draws for that goal."),
+    ]
     L += carried_bullets(source)
     L += [
         (f"- **Negative control**: N={N} draws at the plain `tt` corner (mismatch DISABLED), same seed "
@@ -221,8 +277,7 @@ def record_lines(target, record_id, result, comparison, old_stats, old_yields, y
         (f"- **Replay**: {2 * N} new simulations of `{source}`'s campaign on the batch fleet. The decks are "
          f"rebuilt from that record's archived seed-1 deck (`netlist-snapshots/{source}.spice`), changing "
          "only the header comment, the `.lib` section, the `rndseed` value and the spelling of the PDK root. "
-         "The DUT is that archived deck's, not the current `design/` or generator. The bullets from **Claim** "
-         f"to **UNITS / scope note** above are copied verbatim from `{source}`."),
+         f"The DUT, netlist provenance, linearity methodology and units are those of `{source}`."),
     ]
     if target != source:
         L.append(
@@ -231,9 +286,8 @@ def record_lines(target, record_id, result, comparison, old_stats, old_yields, y
             "them and re-grades the new draws."
         )
     L += [
-        (f"- **Overall**: {'PASS' if ok else 'FAIL'} (harness/negative-control validity; DNL/INL magnitude "
-         "itself is reported informationally below against the DRAFT target, not gated as pass/fail -- the "
-         "target row is not yet ratified)"),
+        (f"- **Overall**: {'PASS' if ok else 'FAIL'} on the positive and negative controls. "
+         "The DNL/INL yields below are informational."),
         "",
         "## DNL/INL distributions (mismatch-enabled draws, worst-case per draw across the sampled code set)",
         "",
@@ -249,10 +303,8 @@ def record_lines(target, record_id, result, comparison, old_stats, old_yields, y
         L.append(f"| {label} | {N} | {neg[key]['mean']:.4f} | {neg[key]['stdev']:.6g} |")
     L += [
         "", "## Machine-checkable yield evidence (`klt yield`)", "",
-        ("Against spec/target-spec.md's DRAFT (not ratified) INL/DNL target row (`<= +-1 LSB`), "
-         "target_yield=0.99, 95% confidence -- reported here as INFORMATIONAL evidence, NOT a pass/fail "
-         "against a ratified line. Full JSON report: "
-         f"`sim/cdac-array-transfer/yield-reports/{record_id}.json`."),
+        (f"The yield table and its 95% confidence intervals use the historical ±{REPLAY_LIMIT_LSB:g} LSB "
+         f"limit and target yield of 0.99. [Full yield report](../yield-reports/{record_id}.json)."),
         "",
         "| measurement | n | yield (empirical, 95% CI) | Cpk | sigma-to-spec | sample-size verdict |",
         "|---|---|---|---|---|---|",
@@ -263,6 +315,12 @@ def record_lines(target, record_id, result, comparison, old_stats, old_yields, y
         L.append(f"| `{m['name']}` | {m['n']} | {emp['estimate']:.4f} [{ci['low']:.4f}, {ci['high']:.4f}] | "
                  f"{cap.get('cpk')} | {cap.get('sigma_to_spec')} | {ss.get('verdict')} "
                  f"(required_n_for_target={ss.get('required_n_for_target')}) |")
+    L.append("")
+    for label, limit in (("historical", REPLAY_LIMIT_LSB), ("DR-007 candidate", DR007_LIMIT_LSB)):
+        dnl_count = sum(d.dnl_max_lsb <= limit for d in result.draws)
+        inl_count = sum(d.inl_max_lsb <= limit for d in result.draws)
+        L.append(f"- At the {label} limit (±{limit:.1f} LSB), {dnl_count}/{N} draws are within "
+                 f"the DNL limit and {inl_count}/{N} within the INL limit.")
     L.append("")
     L += [f"- klt yield warning: {w}" for w in yield_report.get("warnings", [])]
     L += [f"- klt yield warning (`{m['name']}`): {w}"
@@ -321,42 +379,43 @@ def publish(target, work, files, report):
     archive = FAMILY / "corners" / record_id
     draws_dir = FAMILY / "mc-draws" / record_id
     yield_json = FAMILY / "yield-reports" / f"{record_id}.json"
-    created = [archive, draws_dir, yield_json, yield_json.with_name(f"{record_id}.samples.json"),
-               FAMILY / "netlist-snapshots" / f"{record_id}.spice", FAMILY / "records" / f"{record_id}.md"]
-    if any(path.exists() for path in created):
-        raise FileExistsError(record_id)
-    try:
-        draws_dir.mkdir()
+    snapshot_path = FAMILY / "netlist-snapshots" / f"{record_id}.spice"
+    record = FAMILY / "records" / f"{record_id}.md"
+    with transfer_replay.directory_lock(record.parent), contextlib.ExitStack() as rollback:
+        require_head(target)
+        for directory in (draws_dir, archive):
+            directory.mkdir()
+            rollback.callback(shutil.rmtree, directory)
+        # klt cites the final samples path. Claim both of its output files before invoking it.
+        for path in (yield_json, yield_json.with_suffix(".samples.json")):
+            path.touch(exist_ok=False)
+            rollback.callback(path.unlink, missing_ok=True)
         for uid, text in logs.items():
             (draws_dir / f"{uid}.log").write_text(text)
         samples = {"dnl_max_lsb": [d.dnl_max_lsb for d in result.draws],
                    "inl_max_lsb": [d.inl_max_lsb for d in result.draws]}
-        limit = mc.DRAFT_INL_DNL_TARGET_LSB
         yield_report = evidence.run_klt_yield(
             [{"name": name, "unit": "LSB", "samples": values,
-              "limits": {"min": -limit, "max": limit, "target_yield": 0.99}}
+              "limits": {"min": -REPLAY_LIMIT_LSB, "max": REPLAY_LIMIT_LSB, "target_yield": 0.99}}
              for name, values in samples.items()], yield_json)
         if yield_report is None:
             raise ValueError("klt yield produced no report (see sim/yield-requirements.txt)")
         lines, ok = record_lines(target, record_id, result, comparison, old_stats,
-                                 old_yield_values(target), yield_report)
+                                 old_yield_values(target), yield_report, snapshot)
         lines += environment + [""] + evidence.footer_lines(WRITER, target)
-        archive.mkdir()
         shutil.copyfile(work / "request.json", archive / "request.json")
         shutil.copyfile(work / "report.json", archive / "report.json")
         (archive / "compare.json").write_text(json.dumps(comparison, indent=2) + "\n")
-        (FAMILY / "netlist-snapshots" / f"{record_id}.spice").write_text(snapshot)
-        require_head(target)
-        with open(FAMILY / "records" / f"{record_id}.md", "x") as fh:
-            fh.write("\n".join(lines))
-    except BaseException:
-        for path in created:
-            if path.is_dir():
-                shutil.rmtree(path)
-            else:
-                path.unlink(missing_ok=True)
-        raise
-    print(FAMILY / "records" / f"{record_id}.md")
+        with snapshot_path.open("x") as fh:
+            rollback.callback(snapshot_path.unlink)
+            fh.write(snapshot)
+        # Linking a complete record last makes it visible in one step and refuses an existing ID.
+        with tempfile.TemporaryDirectory(dir=FAMILY) as stage:
+            staged_record = Path(stage) / "record.md"
+            staged_record.write_text("\n".join(lines))
+            os.link(staged_record, record)
+            rollback.pop_all()
+    print(record)
     return ok
 
 
@@ -369,20 +428,22 @@ def run(target, work, capacity_wait_s, prepare_only=False, yield_bin=None):
     work = work.resolve()
     if work.is_relative_to(FAMILY):
         raise ValueError("use a working directory outside the evidence archive")
-    klt_sim.write_inputs(work, files)
-    if prepare_only:
-        print(work / "request.json")
-        return 0
-    report = klt_sim.submit(work / "request.json", work / "out", backend="batch",
-                            capacity_wait_s=capacity_wait_s, label=target)
-    print(f"{target}: batch job {klt_sim.run_info(report)['job_id'] or '(unreported)'}", flush=True)
-    # `klt sim` above is the host's client; only the yield step uses the pinned build.
-    path = os.environ.get("PATH", "")
-    os.environ["PATH"] = f"{yield_bin.resolve()}{os.pathsep}{path}"
-    try:
-        return 0 if publish(target, work, files, report) else 1
-    finally:
-        os.environ["PATH"] = path
+    work.mkdir(parents=True, exist_ok=True)
+    with transfer_replay.directory_lock(work):
+        klt_sim.write_inputs(work, files)
+        if prepare_only:
+            print(work / "request.json")
+            return 0
+        report = klt_sim.submit(work / "request.json", work / "out", backend="batch",
+                                capacity_wait_s=capacity_wait_s, label=target)
+        print(f"{target}: batch job {klt_sim.run_info(report)['job_id'] or '(unreported)'}", flush=True)
+        # `klt sim` above is the host's client; only the yield step uses the pinned build.
+        path = os.environ.get("PATH", "")
+        os.environ["PATH"] = f"{yield_bin.resolve()}{os.pathsep}{path}"
+        try:
+            return 0 if publish(target, work, files, report) else 1
+        finally:
+            os.environ["PATH"] = path
 
 
 def main():
