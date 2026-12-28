@@ -86,8 +86,8 @@ z
    </g>
    <g id="patch_9">
     <path d="M 81 217.931258 
-L 139.657753 217.931258 
-L 139.657753 234.276974 
+L 139.838545 217.931258 
+L 139.838545 234.276974 
 L 81 234.276974 
 z
 " clip-path="url(#p58223f5c74)" style="fill: #4c72b0"/>
@@ -397,7 +397,7 @@ L 583.2 48.384
     <text style="font-size: 6.8px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start" x="149.180596" y="201.616433" transform="rotate(-0 149.180596 201.616433)">11.219 ns  (7.4× margin, bit 8/rise)</text>
    </g>
    <g id="text_27">
-    <text style="font-size: 6.8px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start" x="145.237753" y="227.980491" transform="rotate(-0 145.237753 227.980491)">10.512 ns  (7.9× margin, bit 8/rise)</text>
+    <text style="font-size: 6.8px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start" x="145.418545" y="227.980491" transform="rotate(-0 145.418545 227.980491)">10.544 ns  (7.9× margin, bit 8/rise)</text>
    </g>
    <g id="text_28">
     <text style="font-size: 6.8px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start" x="144.49561" y="254.34455" transform="rotate(-0 144.49561 254.34455)">10.379 ns  (8.0× margin, bit 8/rise)</text>
@@ -435,7 +435,7 @@ L 330.152344 287.433234
    </g>
   </g>
   <g id="text_32">
-   <text style="font-size: 6px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; fill: #333333" transform="translate(7.776 380.607225)">spec/target-spec.md row: Sample rate — DRAFT    |    source record 20261001-140017-7487784  (sim/cdac-bit-trial-settling/records/20261001-140017-7487784.md)</text>
+   <text style="font-size: 6px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; fill: #333333" transform="translate(7.776 380.607225)">spec/target-spec.md row: Sample rate — DRAFT    |    source record 20261228-034633-3bb89eb7  (sim/cdac-bit-trial-settling/records/20261228-034633-3bb89eb7.md)</text>
    <text style="font-size: 6px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; fill: #333333" transform="translate(7.776 388.860506)">Corner matrix run: process=['ff', 'fs', 'sf', 'ss', 'tt'], temperature_c=[-40, 27.0, 125], supply_v=[1.62, 1.8, 1.98] (9 points, one-at-a-time per sim/README.md)</text>
    <text style="font-size: 6px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; fill: #333333" transform="translate(7.776 397.113788)">Derived view of committed evidence — rendered by sim/report/plots.py; regenerable, not itself evidence. No simulation was run to draw it.</text>
   </g>
