@@ -304,7 +304,8 @@ def netlist_with_xschem(
 
 
 def deck_preamble(
-    corner: str, temp_c: float, title: str, *, extra_lines: list[str] | None = None
+    corner: str, temp_c: float, title: str, *, extra_lines: list[str] | None = None,
+    info: pdk.PdkInfo | None = None,
 ) -> list[str]:
     """Common leading lines of a hand-assembled (non sim/run_corners.py)
     transient deck: a title comment, `.lib <corner>`, `.temp`, any
@@ -316,8 +317,13 @@ def deck_preamble(
     sim/cdac-bit-trial-settling/run_bit_trial_settling.py added one extra
     `.model SWMOD ...` card, now expressed via `extra_lines` instead of a
     third near-duplicate copy.
+
+    `info` names the model-library install the `.lib` card points at; the
+    default is the resolved PDK, and a replay of archived decks passes their
+    own historical path so the generator is checked against what it built
+    (issue #811).
     """
-    info = pdk.resolve()
+    info = info or pdk.resolve()
     return [
         f"* {title}",
         f".lib {info.ngspice_lib} {corner}",
