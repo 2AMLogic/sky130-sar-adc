@@ -12,9 +12,13 @@ and writes
     sim/digital-sta/runs/<id>/inputs.sha256              GDS / DEF / spec inputs and every SPEF
     sim/digital-sta/records/<id>-sdf.md                  the record
 
-<id> = <UTC stamp>-<short HEAD>; an existing run is never touched. Needs the
-pinned klt (signoff/requirements.txt), an `openroad` on PATH, and the PDK whose
-revision the routed layout was minted under (open_pdks f6eeac7):
+<id> = <UTC stamp>-<short HEAD>; an existing run is never touched. Each
+`requests/<macro>.12mhz.json` and `corner-set.json` is read once, before the
+first `klt` call, and the bytes parsed are the bytes hashed into
+`inputs.sha256` (issue #1355): the DEF guard, the STA request and the inventory
+cannot disagree. Needs the pinned klt (signoff/requirements.txt), an `openroad`
+on PATH, and the PDK whose revision the routed layout was minted under
+(open_pdks f6eeac7):
 
     PDK=sky130A PDK_ROOT=~/.ciel KLT=.venv-signoff/bin/klt python3 -I sim/digital-sta/bin/run-sdf.py
 
@@ -42,10 +46,18 @@ def run(args, **kw):
     return r.stdout
 
 
+def read_once(path):
+    """Parse a JSON input once: (document, sha256 of the bytes parsed)."""
+    raw = path.read_bytes()
+    return json.loads(raw), hashlib.sha256(raw).hexdigest()
+
+
 def main():
     if not PDK_ROOT:
         sys.exit("set PDK_ROOT (dir holding sky130A, open_pdks f6eeac7)")
-    cs = json.loads((HERE / "corner-set.json").read_text())
+    cs_path = HERE / "corner-set.json"
+    cs, cs_sha = read_once(cs_path)
+    item5 = {m: read_once(HERE / "requests" / f"{m}.12mhz.json") for m in MACROS}
     head = subprocess.run(["git", "rev-parse", "--short=7", "HEAD"], capture_output=True, text=True, cwd=REPO).stdout.strip()
     rid = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M%S") + "-" + head
     out, rec = HERE / "runs" / rid, HERE / "records" / f"{rid}-sdf.md"
@@ -61,15 +73,14 @@ def main():
         pnr[m] = latest
         gds, deff = rdir / latest / f"{top}.gds", rdir / latest / f"{top}.def"
         spef = scratch / f"{top}.spef"
-        item5 = (HERE / "requests" / f"{m}.12mhz.json")
-        item5_def = (item5.parent / json.loads(item5.read_text())["def"]).resolve()
+        req, _ = item5[m]
+        item5_def = (HERE / "requests" / req["def"]).resolve()
         if sha(item5_def) != sha(deff):
             sys.exit(f"{m}: LATEST routed DEF differs from the DEF the item 5 STA request names ({item5_def}); "
                      "the SDF would not describe the geometry item 5 timed")
         run([KLT, "extract", str(gds), "--deck", "sky130", "--top", top, "--pdk", "sky130A", "--pdk-root", PDK_ROOT,
              "--parasitics", "--spef", str(spef), "--def-net-names", "--def-net-connections", str(deff),
              "-o", str(scratch / f"{top}.extract.spice"), "--format", "json"])
-        req = json.loads((HERE / "requests" / f"{m}.12mhz.json").read_text())
         if req["pdk"]["corners"] != cs["klt_sta_pdk_corners"]:
             sys.exit(f"{m}: pdk.corners differs from corner-set.json")
         req["def"], req["spef"], req["sdf"] = str(deff), str(spef), True
@@ -97,9 +108,9 @@ def main():
         (out / "executed-requests" / f"{m}.sdf.json").write_text(
             json.dumps(req, indent=2).replace(str(REPO), "<repo>").replace(str(scratch), "<scratch>") + "\n")
         rows[m] = (rep, sha(spef), spef.stat().st_size)
-        inputs += [gds, deff]
-    inputs += [HERE / "requests" / f"{m}.12mhz.json" for m in MACROS] + [HERE / "corner-set.json"]
-    lines = [f"{sha(p)}  {p.relative_to(REPO)}\n" for p in inputs]
+        inputs += [(sha(gds), gds), (sha(deff), deff)]
+    inputs += [(digest, HERE / "requests" / f"{m}.12mhz.json") for m, (_, digest) in item5.items()] + [(cs_sha, cs_path)]
+    lines = [f"{digest}  {p.relative_to(REPO)}\n" for digest, p in inputs]
     (out / "inputs.sha256").write_text("".join(lines))
     ver = lambda c: subprocess.run(c, capture_output=True, text=True).stdout.strip().splitlines()[0]
     first = rows["sar-sequencer"][0]
