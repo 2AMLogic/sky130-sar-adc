@@ -22,6 +22,7 @@ import io
 import json
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -1001,6 +1002,34 @@ class TestReplayWriter(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     rt.main()
             self.assertIn("error:", err.getvalue())
+
+
+class TestSettlingDiagnostic(unittest.TestCase):
+    record_id = "20261228-042707-988d7651"
+    evidence = _FAMILY / "diagnostics" / record_id
+
+    def test_archived_legs_reproduce_the_record_without_a_pdk(self):
+        record = (_FAMILY / "records" / f"{self.record_id}.md").read_text()
+        table = record.split("| leg |", 1)[1].split("\n\n", 1)[0]
+        output = subprocess.check_output(
+            [sys.executable, self.evidence / "summarize.py"], text=True
+        )
+        self.assertEqual(output.split("\n\n", 1)[0], "| leg |" + table)
+
+    def test_replay_and_single_unit_probe_have_distinct_worker_init(self):
+        replay = _FAMILY / "corners" / "20261228-034633-3bb89eb7"
+        report = json.loads((replay / "bit8_rise.report.json").read_text())
+        worker = report["environment"]["remote"]["worker_environment"]
+        self.assertEqual(worker["ngspice_init"]["lines"], ["set num_threads=1"])
+        probe = self.evidence / "ff_27c_1.80v.B1_klt-batch-no-init.summary.json"
+        summary = json.loads(probe.read_text())
+        self.assertEqual(summary["remote"]["worker_environment"]["ngspice_init"]["source"], "none")
+        corner = next(
+            c for c in report["corners"]
+            if c["process"] == "ff" and c["params"]["vdd_val"] == 1.8
+        )
+        t99 = next(m["value"] for m in corner["measurements"] if m["name"] == "t_settle_99")
+        self.assertEqual(t99, summary["values_s"]["t_settle_99"])
 
 
 def record_state(state: dict) -> tuple[bool, bool, str | None]:

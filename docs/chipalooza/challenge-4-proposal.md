@@ -7832,7 +7832,7 @@ tracker already owns.
      snapshot of the renamed DUT netlist that check 25 *does* see, which is
      why the deck count below still moves by one):
 
-     > across the **286** SPICE decks under `sim/`, **0** carry an inductor
+     > across the **306** SPICE decks under `sim/`, **0** carry an inductor
      > card
 
      (164 → **165** on 2026-10-03: issue #525's PR #533 added
@@ -7931,7 +7931,13 @@ tracker already owns.
      snapshot of `20261001-140017-7487784`, the CDAC-array reduction with ideal
      sources and switches, a deck already counted in kind; it carries no inductor
      card and models no ground-return path.
-     284 → **286** on 2026-12-28: issue #811's `comparator-decision` batch
+     284 → **304** the same day: issue #1361's diagnostic record
+     `20261228-042707-988d7651` committed twenty more `.spice` files under
+     `sim/cdac-bit-trial-settling/diagnostics/20261228-042707-988d7651/` --
+     seventeen single-corner probes of the predecessor's `ff_27c_1.80v` bit 8/rise
+     settling deck and three `.tb.spice` copies of the replay's bit 8/rise body.
+     These decks carry no inductor card and model no ground-return path.
+     304 → **306** on 2026-12-28: issue #811's `comparator-decision` batch
      replay record `20261228-055105-91919ee9` committed its one `klt sim` deck
      body (`sim/comparator-decision/corners/20261228-055105-91919ee9/requests/tb_body.spice`,
      byte-identical to the sign-off request's `testbench/klt/tb_body.spice`)
@@ -10954,7 +10960,7 @@ and is not claimed to be met.
   [citation gate](check_proposal_citations.py), whose rationale is in
   [`docs/citation-gate.md`](../citation-gate.md) — is what replaces it:
 
-  > **134** of the **139** records under `sim/*/records/` name both an `ngspice`
+  > **135** of the **140** records under `sim/*/records/` name both an `ngspice`
   > version and a 40-hex `open_pdks` commit, while of the **123** records under
   > `layout/*/reports/` and `layout/*/erc-reports/` **122** name a `klt`
   > version and **85** name the `open_pdks` commit
@@ -10965,9 +10971,26 @@ and is not claimed to be met.
   own decks as one `klt sim` batch job) names `ngspice-47` and the 40-hex
   `open_pdks` commit `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`, the pair its
   executing worker reported, with the worker's ngspice binary sha256 recorded;
-  the totals move from 133 of 138 to **134** of **139**, restated from
+  the totals move from 134 of 139 to **135** of **140**, restated from
   `--stats`. The flow's own earlier records already pinned both, so no flow
   newly pins the commit and no earlier record was rewritten.
+
+  **Update (2026-12-28, issue #1361):**
+  `sim/cdac-bit-trial-settling/records/20261228-042707-988d7651.md` (a
+  single-corner diagnostic that names the factor behind a batch replay's
+  `ff`-corner settling-time delta) names `ngspice-47`, `ngspice-46` and
+  `ngspice-42` and the 40-hex `open_pdks` commits
+  `c6d73a35f524070e85faff4a6a9eef49553ebc2b` and
+  `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7` for its probe legs, as its
+  committed logs and `klt sim` worker reports state them; the totals move from
+  133 of 138 to **134** of **139**, restated from `--stats`.
+
+  **Update (2026-12-28, issue #811):**
+  `sim/cdac-bit-trial-settling/records/20261228-034633-3bb89eb7.md` names
+  `ngspice-47` and the 40-hex `open_pdks` commit
+  `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7` reported by all six batch workers
+  for the settling replay. That record moved the totals from 132 of 137 to
+  **133** of **138** before the single-corner diagnostic.
 
   **Update (2026-12-27, issue #811):**
   `sim/top-plate-cpar/records/20261227-190923-ace0b254.md` (the top-plate
@@ -11159,14 +11182,14 @@ and is not claimed to be met.
   version also named the commit.
 
   **Current shortfall breakdown (reconciled 2026-12-13, guarded by
-  `sim/tests/test_proposal_census_prose.py`).** Currently **5** of the **139**
+  `sim/tests/test_proposal_census_prose.py`).** Currently **5** of the **140**
   `sim/` records fall short of the first column: **4** non-ngspice digital
   records (`sim/digital-functional/records/20261017-193811-9522693.md`,
   `sim/digital-functional/records/20261029-185640-5bb0e1e-sdf.md`,
   `sim/digital-sta/records/20261017-194050-9522693.md`, and
   `sim/digital-sta/records/20261029-185629-5bb0e1e-sdf.md`) plus **1** ngspice
   record without a 40-hex commit (`sim/cdac-array-transfer/records/20261106-190301-7bdf8c4.md`).
-  **134** of **135** ngspice records are pinned. On the `layout/` side,
+  **135** of **136** ngspice records are pinned. On the `layout/` side,
   **1** of **123** records names no `klt` version
   (`layout/comparator/reports/20260906-144802-eace0b6/record.md`,
   a comparator PEX timing-probe record) and **38** of 123 name no 40-hex
@@ -11196,12 +11219,16 @@ and is not claimed to be met.
   `ngspice-47` and the 40-hex `open_pdks` commit
   `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7` as its six executing batch
   workers reported them), so 137 → **138** records and 132 → **133** pinned;
-  the shortfall is unchanged at 5. Restated again 2026-12-28 (issue #811): one
+  the shortfall is unchanged at 5.
+  Restated the same day (issue #1361): the pinned single-corner diagnostic
+  `sim/cdac-bit-trial-settling/records/20261228-042707-988d7651.md` brings
+  138 → **139** records and 133 → **134** pinned. The shortfall stays at 5.
+  Restated again 2026-12-28 (issue #811): one
   more `sim/` record, pinned
   (`sim/comparator-decision/records/20261228-055105-91919ee9.md`, which names
   `ngspice-47` and the 40-hex `open_pdks` commit
   `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7` as its executing batch worker
-  reported them), so 138 → **139** records and 133 → **134** pinned; the
+  reported them), so 139 → **140** records and 134 → **135** pinned; the
   shortfall is unchanged at 5.
 
   **Both columns moved together at the 2026-10-01 re-composition (issue
