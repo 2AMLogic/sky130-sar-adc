@@ -69,6 +69,7 @@ from .common import (
 )
 from .noise_drive import DRIVE_SINGLE_ENDED, NGSPICE_INIT
 from harness import corners as corners_mod, evidence, klt_sim, pdk, toolchain
+from harness.evidence import parse_record_id, record_field, section  # noqa: E402
 from report.supersession import find_superseding_sibling
 
 #: What a replayed record names as its writer, and what its predecessor must.
@@ -113,7 +114,6 @@ TIMEOUT_S = 300.0
 PRINTED_DP = 4
 PRINTED_RESOLUTION_MV = 10.0 ** -PRINTED_DP
 
-_RECORD_ID_RE = re.compile(r"\d{8}-\d{6}-[0-9a-f]{7,}")
 _TITLE_RE = re.compile(r"corner=(\S+) temp=(-?[0-9.]+)c supply=([0-9.]+)v", re.IGNORECASE)
 _LOG_VALUE_RE = re.compile(r"^(v\(tail\)|v\(dip\)|v\(din\)|inoise_total|onoise_total) = (\S+)", re.IGNORECASE | re.M)
 _LOG_KEYS = {"v(tail)": "tail", "v(dip)": "dip", "v(din)": "din", "inoise_total": "se", "onoise_total": "on"}
@@ -165,30 +165,6 @@ def historical_deck(process: str, temp_c: float, supply_v: float) -> str:
         ngspice_lib=Path(HISTORICAL_LIB), open_pdks_commit_expected="", found=False,
     )
     return cd_noise._noise_deck(info, process, temp_c, supply_v, drive=DRIVE_SINGLE_ENDED)
-
-
-def parse_record_id(supersedes: str) -> str:
-    """The record ID out of `--supersedes`: a bare ID, a `records/<id>.md`
-    path, or the Markdown link a record's own text carries."""
-    reference = supersedes.partition(" -- ")[0].strip()
-    link = re.fullmatch(r"\[`?records/([^/]+)\.md`?\]\((?:records/)?\1\.md\)", reference)
-    value = link.group(1) if link else reference.strip("`")
-    record_id = value.removeprefix("records/").removesuffix(".md")
-    if not _RECORD_ID_RE.fullmatch(record_id) or value not in (record_id, f"records/{record_id}.md"):
-        raise ValueError("expected a record ID or a records/<id>.md reference")
-    return record_id
-
-
-def record_field(record_text: str, label: str) -> str | None:
-    """A record's `- **<label>**: <value>` or Environment `- <label>: <value>`
-    line, or None."""
-    match = re.search(rf"^- (?:\*\*{re.escape(label)}\*\*|{re.escape(label)}): (.+)$", record_text, re.M)
-    return match.group(1).strip() if match else None
-
-
-def section(record_text: str, title_prefix: str) -> str:
-    """The body of the `## <title_prefix>...` section, up to the next `## `."""
-    return record_text.partition(f"\n## {title_prefix}")[2].partition("\n## ")[0]
 
 
 def control_block(deck_text: str) -> list[str]:

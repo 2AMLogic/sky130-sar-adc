@@ -59,6 +59,11 @@ REPO_ROOT = SIM_DIR.parent
 sys.path.insert(0, str(SIM_DIR))
 
 from harness import corners as corners_mod, evidence, klt_sim, pdk, toolchain  # noqa: E402
+from harness.evidence import (  # noqa: E402
+    parse_record_id,
+    record_field as _record_field,
+    section as _section,
+)
 from report.supersession import find_superseding_sibling  # noqa: E402
 
 EXPERIMENT_DIR = Path(__file__).resolve().parent
@@ -593,39 +598,11 @@ REPLAY_TOLERANCE_CU = 1e-3
 #: prints as +-0.001 fF or less (a raw -0.0011 fF prints as -0.001 fF).
 CLOSURE_TOLERANCE_F = 1.5e-18
 
-_RECORD_ID_RE = re.compile(r"\d{8}-\d{6}-[0-9a-f]{7,}")
-
-
-def _record_field(record_text: str, label: str) -> str | None:
-    """A record's `- **<label>**: <value>` or Environment `- <label>: <value>`
-    line, or None."""
-    match = re.search(
-        rf"^- (?:\*\*{re.escape(label)}\*\*|{re.escape(label)}): (.+)$", record_text, re.M
-    )
-    return match.group(1).strip() if match else None
-
 
 def _writer_command(record_text: str) -> str | None:
     """The command a record's own ``Written by `...` `` footer names, or None."""
     match = re.search(r"^Written by `([^`]+)`", record_text, re.M)
     return match.group(1) if match else None
-
-
-def _section(record_text: str, title_prefix: str) -> str:
-    """The body of the `## <title_prefix>...` section, up to the next `## `."""
-    return record_text.partition(f"\n## {title_prefix}")[2].partition("\n## ")[0]
-
-
-def parse_record_id(supersedes: str) -> str:
-    """The record ID out of `--supersedes`: a bare ID, a `records/<id>.md`
-    path, or the Markdown link a record's own text carries."""
-    reference = supersedes.partition(" -- ")[0].strip()
-    link = re.fullmatch(r"\[`?records/([^/]+)\.md`?\]\((?:records/)?\1\.md\)", reference)
-    value = link.group(1) if link else reference.strip("`")
-    record_id = value.removeprefix("records/").removesuffix(".md")
-    if not _RECORD_ID_RE.fullmatch(record_id) or value not in (record_id, f"records/{record_id}.md"):
-        raise ValueError("expected a record ID or a records/<id>.md reference")
-    return record_id
 
 
 def check_archived_request(request: dict, cids: list[str], name: str) -> None:

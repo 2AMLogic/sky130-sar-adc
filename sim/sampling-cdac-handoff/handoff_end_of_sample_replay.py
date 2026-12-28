@@ -75,6 +75,7 @@ for _entry in (str(SIM_DIR), str(Path(__file__).resolve().parent)):
         sys.path.insert(0, _entry)
 import handoff_replay as hr  # noqa: E402
 from harness import evidence, klt_sim, toolchain  # noqa: E402
+from harness.evidence import parse_record_id, record_field, section  # noqa: E402
 #: What a replayed record names as its writer, and what its predecessor must.
 WRITER = "sim/sampling-cdac-handoff/run_handoff.py --replay-end-of-sample"
 PREDECESSOR_WRITER = "sim/sampling-cdac-handoff/run_handoff.py"
@@ -122,7 +123,6 @@ PRINTED_DP = 4
 PRINTED_RESOLUTION_MV = 10.0 ** -PRINTED_DP
 SETTLED_DP = 6
 CDAC_HEADER = "* cdac_array_dut.spice -- regenerated netlist FRAGMENT (devices only) for"
-_RECORD_ID_RE = hr._RECORD_ID_RE
 _ROW_RE = re.compile(
     r"^\| (?P<point>[a-z_]+) \| (?P<code>[a-z_]+) \| (?P<corner>tt|ss) \| (?P<vinp>[0-9.]+) \| "
     r"(?P<vinn>[0-9.]+) \| (?P<top_p>-?[0-9.]+) \| (?P<top_n>-?[0-9.]+) \| "
@@ -233,18 +233,6 @@ def split_snapshot(snapshot: str) -> tuple[str, str]:
     if fe_frag + marker + cdac_frag[len(CDAC_HEADER):] != snapshot:
         raise ValueError("the snapshot does not split into the two fragments")
     return fe_frag, cdac_frag
-
-
-def section(record_text: str, title_prefix: str) -> str:
-    return hr.section(record_text, title_prefix)
-
-
-def record_field(record_text: str, label: str) -> str | None:
-    return hr.record_field(record_text, label)
-
-
-def parse_record_id(supersedes: str) -> str:
-    return hr.parse_record_id(supersedes)
 
 
 def parse_predecessor_table(text: str) -> list[dict]:
