@@ -15,10 +15,13 @@ needs caught mechanically, not by inspection."""
 
 from __future__ import annotations
 
+import io
+import json
 import math
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -167,10 +170,14 @@ class TestSuccessorInputs(unittest.TestCase):
     """Issue #811: a composite record attributes each input to its own batch
     report and compares against the record it supersedes."""
 
+    PREDECESSOR = "20260828-005033-0c70212"
+    SUCCESSOR = "20261228-222245-36de747f"
+    CDAC_REPLAY = "20261228-204505-5db9aaa5"
+
     def test_input_provenance_from_committed_batch_reports(self):
         for record in (
             run_enob.COMPARATOR_NOISE_SOURCE_RECORD,
-            "sim/cdac-array-transfer/records/20261228-204505-5db9aaa5.md",
+            f"sim/cdac-array-transfer/records/{self.CDAC_REPLAY}.md",
         ):
             prov = run_enob.read_input_provenance(record)
             self.assertRegex(prov["binary_sha256"], r"^[0-9a-f]{64}$")
@@ -189,6 +196,28 @@ class TestSuccessorInputs(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     run_enob.read_input_provenance("exp/records/rec.md")
 
+    def test_digest_must_be_from_the_executing_worker_and_match_its_capture(self):
+        record = Path(run_enob.COMPARATOR_NOISE_SOURCE_RECORD)
+        report_rel = record.parent.parent / "corners" / record.stem / "report.json"
+        report = json.loads((run_enob.evidence.REPO_ROOT / report_rel).read_text())
+        env = report["environment"]
+        simulator = env["remote"]["worker_environment"]["simulator"]
+        with tempfile.TemporaryDirectory() as tmp:
+            changed_report = Path(tmp) / report_rel
+            changed_report.parent.mkdir(parents=True)
+            cases = (
+                ("local engine", env, {"engine_host": "local"}),
+                ("unknown digest", env["engine_build"], {"binary_sha256": "unknown"}),
+                ("mismatched digest", env["engine_build"], {"binary_sha256": "0" * 64}),
+                ("missing capture digest", simulator, {"binary_sha256": None}),
+            )
+            for name, section, changes in cases:
+                with self.subTest(name=name), mock.patch.dict(section, changes):
+                    changed_report.write_text(json.dumps(report))
+                    with mock.patch.object(run_enob.evidence, "REPO_ROOT", Path(tmp)):
+                        with self.assertRaisesRegex(ValueError, "executing worker binary SHA-256"):
+                            run_enob.read_input_provenance(str(record))
+
     def test_toolchain_lines_claim_only_an_agreed_pair(self):
         one = {"pdk": "open_pdks abc", "ngspice_version": "47"}
         pdk_line, ng_line = run_enob.toolchain_lines([one, dict(one)])
@@ -198,9 +227,57 @@ class TestSuccessorInputs(unittest.TestCase):
             self.assertTrue(run_enob.toolchain_lines(mixed)[0].startswith("no single value"))
 
     def test_reads_superseded_record(self):
-        old = run_enob.read_superseded("20260828-005033-0c70212")
-        self.assertEqual(old["headline"], {"mean": 8.491, "worst": 7.749})
-        self.assertEqual(old["inputs"]["comparator_noise_diff_v"], 0.0009591)
+        for ref in (self.PREDECESSOR, f"records/{self.PREDECESSOR}.md",
+                    f"[records/{self.PREDECESSOR}.md]({self.PREDECESSOR}.md)"):
+            with self.subTest(ref=ref):
+                old = run_enob.read_superseded(ref)
+                self.assertEqual(old["record_id"], self.PREDECESSOR)
+                self.assertEqual(old["headline"], {"mean": 8.491, "worst": 7.749})
+                self.assertEqual(old["inputs"]["comparator_noise_diff_v"], 0.0009591)
+
+    def test_retry_reports_existing_successor_without_writing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            family = Path(tmp)
+            paths = (
+                f"records/{self.PREDECESSOR}.md",
+                f"records/{self.SUCCESSOR}.md",
+                "records/LATEST",
+                f"yield-reports/{self.SUCCESSOR}.json",
+                f"yield-reports/{self.SUCCESSOR}.samples.json",
+            )
+            before = {path: (ENOB_DIR / path).read_bytes() for path in paths}
+            for path, data in before.items():
+                output = family / path
+                output.parent.mkdir(exist_ok=True)
+                output.write_bytes(data)
+            argv = ["run_enob.py", "--cdac-mc-record", self.CDAC_REPLAY,
+                    "--supersedes", self.PREDECESSOR, "--ktc-cu-ff", "8.65",
+                    "--keep-latest", "--record"]
+            stderr = io.StringIO()
+            with (mock.patch.object(sys, "argv", argv),
+                  mock.patch.object(run_enob, "EXPERIMENT_DIR", family),
+                  mock.patch.object(run_enob.evidence, "run_klt_yield", return_value=None) as run_yield,
+                  redirect_stdout(io.StringIO()), redirect_stderr(stderr)):
+                self.assertEqual(run_enob.main(), 1)
+            self.assertIn(f"{self.SUCCESSOR}.md already supersedes {self.PREDECESSOR}", stderr.getvalue())
+            run_yield.assert_not_called()
+            after = {str(path.relative_to(family)): path.read_bytes()
+                     for path in family.rglob("*") if path.is_file()}
+            self.assertEqual(after, before)
+
+    def test_invalid_capacitance_is_rejected_before_reading_inputs(self):
+        for capacitance in ("inf", "-inf", "nan", "0", "-1", "1e-320"):
+            argv = ["run_enob.py", "--cdac-mc-record", self.CDAC_REPLAY,
+                    f"--ktc-cu-ff={capacitance}", "--record"]
+            with (self.subTest(capacitance=capacitance),
+                  mock.patch.object(sys, "argv", argv),
+                  mock.patch.object(run_enob, "read_cdac_mc_inl") as read_cdac,
+                  redirect_stderr(io.StringIO()) as stderr):
+                with self.assertRaises(SystemExit) as exit_info:
+                    run_enob.main()
+                self.assertEqual(exit_info.exception.code, 2)
+                self.assertIn("--ktc-cu-ff must be finite and positive", stderr.getvalue())
+                read_cdac.assert_not_called()
 
 
 if __name__ == "__main__":

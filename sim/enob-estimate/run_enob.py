@@ -82,6 +82,8 @@ PATH must be the sim/yield-requirements.txt pin for the yield step:
 
     python3 sim/enob-estimate/run_enob.py --cdac-mc-record 20261228-204505-5db9aaa5 \
         --supersedes 20260828-005033-0c70212 --ktc-cu-ff 8.65 --keep-latest --record
+
+A retry reports the existing successor and exits before writing evidence.
 """
 
 from __future__ import annotations
@@ -93,12 +95,14 @@ import math
 import re
 import subprocess
 import sys
+from contextlib import ExitStack
 from pathlib import Path
 
 SIM_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SIM_DIR))
 
-from harness import evidence  # noqa: E402
+from harness import evidence, klt_sim  # noqa: E402
+from report.supersession import find_superseding_sibling  # noqa: E402
 
 EXPERIMENT_DIR = Path(__file__).resolve().parent
 COMPARATOR_DIR = SIM_DIR / "comparator-decision"
@@ -306,16 +310,22 @@ def read_input_provenance(record_path: str) -> dict | None:
     report_path = rec.parent.parent / "corners" / rec.stem / "report.json"
     if not report_path.is_file():
         return None
-    env = json.loads(report_path.read_text()).get("environment") or {}
-    remote = env.get("remote") or {}
+    report = json.loads(report_path.read_text())
+    info = klt_sim.run_info(report)
+    env = report.get("environment") or {}
+    remote = info["remote"] or {}
     worker = remote.get("worker_environment") or {}
+    digest = info["worker_ngspice_binary_sha256"]
+    captured_digest = (worker.get("simulator") or {}).get("binary_sha256")
+    if digest is None or digest != captured_digest:
+        raise ValueError(f"{report_path}: missing or inconsistent executing worker binary SHA-256")
     out = {
         "record_id": rec.stem,
         "report": str(report_path.relative_to(evidence.REPO_ROOT)),
         "job_id": remote.get("job_id"),
         "pdk": (worker.get("pdk") or {}).get("stamp_text"),
         "ngspice_version": env.get("engine_version"),
-        "binary_sha256": (env.get("engine_build") or {}).get("binary_sha256"),
+        "binary_sha256": digest,
         "klt_client": remote.get("client_klt_version"),
         "klt_runner": remote.get("runner_klt_version"),
     }
@@ -345,14 +355,15 @@ _MANIFEST_RE = re.compile(r"^- Composite-inputs manifest: `(\{.*\})`$", re.M)
 
 def read_superseded(ref: str) -> dict:
     """Headline ENOB values and composite-inputs manifest of the ENOB record a
-    new one supersedes (`ref` is a record-id or `records/<id>.md`)."""
-    path = EXPERIMENT_DIR / "records" / f"{Path(ref).stem}.md"
+    new one supersedes, using the shared record-reference syntax."""
+    record_id = evidence.parse_record_id(ref)
+    path = EXPERIMENT_DIR / "records" / f"{record_id}.md"
     text = path.read_text()
     headline = {k: float(v) for k, v in _HEADLINE_RE.findall(text)}
     manifest = _MANIFEST_RE.search(text)
     if set(headline) != {"mean", "worst"} or not manifest:
         raise ValueError(f"{path}: cannot read headline ENOB values and composite-inputs manifest")
-    return {"record_id": path.stem, "headline": headline, "inputs": json.loads(manifest.group(1))}
+    return {"record_id": record_id, "headline": headline, "inputs": json.loads(manifest.group(1))}
 
 
 def comparison_lines(old: dict, new_values: list[tuple[str, str, float, float, int]]) -> list[str]:
@@ -395,11 +406,31 @@ def main() -> int:
     )
     ap.add_argument("--keep-latest", action="store_true", help="do not move records/LATEST to the new record")
     args = ap.parse_args()
-    is_candidate = args.target_baseline_bit != 9.0 or args.target_stretch_bit != 9.5
+    c_u_f = args.ktc_cu_ff * 1e-15
+    if not math.isfinite(c_u_f) or c_u_f <= 0:
+        ap.error("--ktc-cu-ff must be finite and positive after conversion to farads")
 
+    try:
+        # Keep the predecessor check and publication in the same lock.
+        with evidence.directory_lock(EXPERIMENT_DIR), ExitStack() as rollback:
+            return _compose(args, c_u_f, rollback)
+    except (OSError, ValueError) as exc:
+        print(f"{ap.prog}: {exc}", file=sys.stderr)
+        return 1
+
+
+def _compose(args: argparse.Namespace, c_u_f: float, rollback: ExitStack) -> int:
+    records_dir = EXPERIMENT_DIR / "records"
+    superseded = read_superseded(args.supersedes) if args.supersedes else None
+    if superseded:
+        predecessor_id = superseded["record_id"]
+        successor = find_superseding_sibling(records_dir / f"{predecessor_id}.md")
+        if successor:
+            raise ValueError(f"{successor.name} already supersedes {predecessor_id}")
+
+    is_candidate = args.target_baseline_bit != 9.0 or args.target_stretch_bit != 9.5
     cdac = read_cdac_mc_inl(args.cdac_mc_record)
     sq = sigma_quant(LSB_V)
-    c_u_f = args.ktc_cu_ff * 1e-15
     sigma_ktc = sigma_ktc_differential(c_u_f)
     sigma_cmp = COMPARATOR_NOISE_DIFF_V
 
@@ -419,21 +450,24 @@ def main() -> int:
     enob_worst_case = achieved_enob(total_nonquant(inl_worst_v))
 
     # Read every input before anything is written.
-    provenance = {
-        "comparator noise": (COMPARATOR_NOISE_SOURCE_RECORD, read_input_provenance(COMPARATOR_NOISE_SOURCE_RECORD)),
-        "CDAC mismatch draws": (
-            str(cdac["record_path"].relative_to(evidence.REPO_ROOT)),
-            read_input_provenance(str(cdac["record_path"].relative_to(evidence.REPO_ROOT))),
-        ),
+    input_records = {
+        "comparator noise": COMPARATOR_NOISE_SOURCE_RECORD,
+        "CDAC mismatch draws": str(cdac["record_path"].relative_to(evidence.REPO_ROOT)),
     }
-    superseded = read_superseded(args.supersedes) if args.supersedes else None
+    provenance = {
+        label: (record, read_input_provenance(record)) for label, record in input_records.items()
+    }
 
     record_id = evidence.new_record_id()
-    records_dir = EXPERIMENT_DIR / "records"
-    records_dir.mkdir(parents=True, exist_ok=True)
     record_path = records_dir / f"{record_id}.md"
-
     yield_dir = EXPERIMENT_DIR / "yield-reports"
+    yield_report_path = yield_dir / f"{record_id}.json"
+    yield_samples_path = yield_dir / f"{record_id}.samples.json"
+    for path in (record_path, yield_report_path, yield_samples_path):
+        if path.exists() or path.is_symlink():
+            raise FileExistsError(f"{path} already exists for this record ID")
+    records_dir.mkdir(parents=True, exist_ok=True)
+
     yield_measurements = [
             {
                 "name": "enob_bit",
@@ -444,11 +478,9 @@ def main() -> int:
                 "limits": {"min": args.target_baseline_bit, "target_yield": args.target_yield},
             },
         ]
-    yield_report = evidence.run_klt_yield(
-        yield_measurements,
-        yield_dir / f"{record_id}.json",
-    )
-    yield_samples_path = yield_dir / f"{record_id}.samples.json"
+    rollback.callback(yield_report_path.unlink, missing_ok=True)
+    rollback.callback(yield_samples_path.unlink, missing_ok=True)
+    yield_report = evidence.run_klt_yield(yield_measurements, yield_report_path)
     if yield_report is None and not yield_samples_path.exists():
         # run_klt_yield() deletes the samples document when `klt yield` is
         # unavailable. The per-draw samples are the committed INPUT evidence
@@ -690,13 +722,17 @@ def main() -> int:
     lines.extend(evidence.footer_lines("sim/enob-estimate/run_enob.py", args.supersedes))
 
     if args.record:
-        record_path.write_text("\n".join(lines))
+        with record_path.open("x") as record_file:
+            rollback.callback(record_path.unlink)
+            record_file.write("\n".join(lines))
         if not args.keep_latest:
             evidence.write_latest_pointer(EXPERIMENT_DIR, record_id)
-        print(f"wrote {record_path}")
+        output = f"wrote {record_path}"
     else:
-        print("\n".join(lines))
+        output = "\n".join(lines)
+    rollback.pop_all()
 
+    print(output)
     print(f"achieved ENOB: mean-case={enob_mean_case:.3f} bit, worst-case={enob_worst_case:.3f} bit")
     return 0
 
