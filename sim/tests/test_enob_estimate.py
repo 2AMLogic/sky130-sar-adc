@@ -218,6 +218,63 @@ class TestSuccessorInputs(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError, "executing worker binary SHA-256"):
                             run_enob.read_input_provenance(str(record))
 
+    def test_version_and_job_must_agree_with_the_capture_and_record(self):
+        record = Path(run_enob.COMPARATOR_NOISE_SOURCE_RECORD)
+        report_rel = record.parent.parent / "corners" / record.stem / "report.json"
+        report = json.loads((run_enob.evidence.REPO_ROOT / report_rel).read_text())
+        env = report["environment"]
+        cases = (
+            ("report version", env, {"engine_version": "46"}, "ngspice version"),
+            ("build banner", env["engine_build"], {"version_banner": "** ngspice-46 :"}, "ngspice version"),
+            ("capture banner", env["remote"]["worker_environment"]["simulator"],
+             {"version_banner": ""}, "ngspice version"),
+            ("other job", env["remote"], {"job_id": "klt-sim-000000000000"}, "is not named by"),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            for rel in (record, report_rel):
+                (Path(tmp) / rel).parent.mkdir(parents=True, exist_ok=True)
+            (Path(tmp) / record).write_bytes((run_enob.evidence.REPO_ROOT / record).read_bytes())
+            for name, section, changes, message in cases:
+                with self.subTest(name=name), mock.patch.dict(section, changes):
+                    (Path(tmp) / report_rel).write_text(json.dumps(report))
+                    with mock.patch.object(run_enob.evidence, "REPO_ROOT", Path(tmp)):
+                        with self.assertRaisesRegex(ValueError, message):
+                            run_enob.read_input_provenance(str(record))
+
+    def test_missing_batch_report_publishes_nothing(self):
+        """A batch input without its report must not consume the predecessor's
+        one successor slot."""
+        root = run_enob.evidence.REPO_ROOT
+        comparator = Path(run_enob.COMPARATOR_NOISE_SOURCE_RECORD)
+        cdac = Path(f"sim/cdac-array-transfer/records/{self.CDAC_REPLAY}.md")
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            family = tree / "sim" / "enob-estimate"
+            predecessor = family / "records" / f"{self.PREDECESSOR}.md"
+            copies = {predecessor: ENOB_DIR / "records" / predecessor.name,
+                      tree / cdac: root / cdac, tree / comparator: root / comparator}
+            report_rel = comparator.parent.parent / "corners" / comparator.stem / "report.json"
+            copies[tree / report_rel] = root / report_rel
+            for output, source in copies.items():
+                output.parent.mkdir(parents=True, exist_ok=True)
+                output.write_bytes(source.read_bytes())
+            argv = ["run_enob.py", "--cdac-mc-record", self.CDAC_REPLAY,
+                    "--supersedes", self.PREDECESSOR, "--record"]
+            stderr = io.StringIO()
+            with (mock.patch.object(sys, "argv", argv),
+                  mock.patch.object(run_enob, "EXPERIMENT_DIR", family),
+                  mock.patch.object(run_enob, "CDAC_DIR", tree / cdac.parent.parent),
+                  mock.patch.object(run_enob.evidence, "REPO_ROOT", tree),
+                  mock.patch.object(run_enob, "load_cdac_draws",
+                                    return_value=[{"index": 0, "seed": 1, "inl_max_lsb": 0.7}]),
+                  mock.patch.object(run_enob.evidence, "run_klt_yield") as run_yield,
+                  redirect_stdout(io.StringIO()), redirect_stderr(stderr)):
+                self.assertEqual(run_enob.main(), 1)
+            self.assertIn("names a batch job", stderr.getvalue())
+            run_yield.assert_not_called()
+            self.assertEqual(list(predecessor.parent.iterdir()), [predecessor])
+            self.assertFalse((family / "yield-reports").exists())
+
     def test_toolchain_lines_claim_only_an_agreed_pair(self):
         one = {"pdk": "open_pdks abc", "ngspice_version": "47"}
         pdk_line, ng_line = run_enob.toolchain_lines([one, dict(one)])

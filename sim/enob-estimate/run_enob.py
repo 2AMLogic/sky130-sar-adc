@@ -300,15 +300,21 @@ def per_draw_enob(draws: list[dict], sigma_cmp_v: float, sigma_ktc_v: float, lsb
     return out
 
 
+_BATCH_JOB_RE = re.compile(r"\bklt-sim-[0-9a-f]{12}\b")
+
+
 def read_input_provenance(record_path: str) -> dict | None:
     """Executing-worker provenance of one input record, from the batch report
-    committed at `<experiment>/corners/<record-id>/report.json`. None if that
-    input has no batch report (a local-ngspice record). Raises ValueError if a
-    report exists but lacks any field, so a partial attribution is never
-    recorded."""
+    committed at `<experiment>/corners/<record-id>/report.json`. None only for a
+    record that names no batch job and has no report (a local-ngspice record).
+    Raises ValueError if a batch record's report is absent, lacks any field,
+    disagrees with its worker capture, or is for a job the record does not
+    name, so a partial or wrong attribution is never recorded."""
     rec = evidence.REPO_ROOT / record_path
     report_path = rec.parent.parent / "corners" / rec.stem / "report.json"
     if not report_path.is_file():
+        if _BATCH_JOB_RE.search(rec.read_text()):
+            raise ValueError(f"{record_path} names a batch job but {report_path} is missing")
         return None
     report = json.loads(report_path.read_text())
     info = klt_sim.run_info(report)
@@ -319,12 +325,19 @@ def read_input_provenance(record_path: str) -> dict | None:
     captured_digest = (worker.get("simulator") or {}).get("binary_sha256")
     if digest is None or digest != captured_digest:
         raise ValueError(f"{report_path}: missing or inconsistent executing worker binary SHA-256")
+    # The worker's own capture names the simulator that ran; the report's other
+    # version fields must not contradict it.
+    version = info["worker_ngspice"]
+    claimed = (f"ngspice-{env.get('engine_version')}",
+               klt_sim.ngspice_from_banner((env.get("engine_build") or {}).get("version_banner") or ""))
+    if version is None or any(c != version for c in claimed):
+        raise ValueError(f"{report_path}: missing or inconsistent executing worker ngspice version")
     out = {
         "record_id": rec.stem,
         "report": str(report_path.relative_to(evidence.REPO_ROOT)),
         "job_id": remote.get("job_id"),
         "pdk": (worker.get("pdk") or {}).get("stamp_text"),
-        "ngspice_version": env.get("engine_version"),
+        "ngspice_version": version.removeprefix("ngspice-"),
         "binary_sha256": digest,
         "klt_client": remote.get("client_klt_version"),
         "klt_runner": remote.get("runner_klt_version"),
@@ -332,6 +345,8 @@ def read_input_provenance(record_path: str) -> dict | None:
     missing = sorted(k for k, v in out.items() if not v)
     if missing:
         raise ValueError(f"{report_path}: missing provenance field(s) {missing}")
+    if out["job_id"] not in _BATCH_JOB_RE.findall(rec.read_text()):
+        raise ValueError(f"{report_path}: job {out['job_id']} is not named by {record_path}")
     return out
 
 
