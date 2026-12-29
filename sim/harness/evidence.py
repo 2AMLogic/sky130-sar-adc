@@ -17,12 +17,26 @@ import os
 import re
 import subprocess
 import sys
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
 from . import pdk, toolchain
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+
+
+@contextmanager
+def directory_lock(path: Path):
+    """Serialize writers on an existing directory without creating a lock file."""
+    import fcntl
+
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
 
 
 @dataclass

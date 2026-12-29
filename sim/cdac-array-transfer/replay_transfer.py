@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import fcntl
 import json
 import math
 import os
@@ -18,6 +17,7 @@ from pathlib import Path
 import compare_klt_envelope as pilot
 import run_transfer as transfer
 from harness import corners, evidence, klt_sim, measure
+from harness.evidence import directory_lock
 from report.supersession import find_superseding_sibling
 
 FAMILY = transfer.EXPERIMENT_DIR
@@ -202,16 +202,6 @@ def comparison_lines(target, record_id, comparison, baseline, report):
          f"[Pair comparison](../corners/{record_id}/compare.json)."),
         "",
     ]
-
-
-@contextlib.contextmanager
-def directory_lock(path):
-    fd = os.open(path, os.O_RDONLY)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
-        yield
-    finally:
-        os.close(fd)
 
 
 def publish(target, record_id, stage):

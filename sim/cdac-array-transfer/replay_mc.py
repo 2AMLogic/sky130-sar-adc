@@ -122,9 +122,7 @@ def worker_info(report):
         raise ValueError("expected a batch deck-list report")
     if job["state"] != "done" or str(job["exit_code"]) != "0" or report.get("error"):
         raise ValueError(f"batch job incomplete ({job['state']}, exit {job['exit_code']})")
-    for name in ("client_klt_version", "runner_klt_version"):
-        if str(job[name]).strip().lower() in ("", "unknown", "none"):
-            raise ValueError(f"missing {name}")
+    klt_sim.job_klt_versions(job)
     waited = (remote.get("capacity_wait") or {}).get("requested_s")
     if not klt_sim.finite(waited) or waited < 600:
         raise ValueError("missing batch capacity wait of at least 600 seconds")

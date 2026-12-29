@@ -358,6 +358,34 @@ def ngspice_from_banner(banner: str) -> str | None:
     return None
 
 
+def _reported_text(value: object) -> str | None:
+    """Return a batch metadata string, treating the producer's placeholders as absent."""
+    if isinstance(value, str):
+        text = value.strip()
+        if text.lower() not in ("", "unknown", "none"):
+            return text
+    return None
+
+
+def executed_pdk_stamp(pdk: object) -> str | None:
+    """Return the installed PDK stamp when the worker used those models."""
+    if (not isinstance(pdk, dict) or pdk.get("stamp_scope") != "executed"
+            or pdk.get("models_staged") is not False):
+        return None
+    return _reported_text(pdk.get("stamp_text"))
+
+
+def job_klt_versions(job: dict) -> tuple[str, str]:
+    """Read the client and runner versions required to attribute a batch job."""
+    def version(field: str) -> str:
+        text = _reported_text(job.get(field))
+        if text is None:
+            raise ValueError(f"batch job {job['job_id']}: missing {field}")
+        return text
+
+    return version("client_klt_version"), version("runner_klt_version")
+
+
 def run_info(report: dict) -> dict:
     """Run-level facts, from EITHER batch report shape.
 

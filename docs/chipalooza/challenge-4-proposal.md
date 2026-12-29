@@ -11093,10 +11093,17 @@ and is not claimed to be met.
   [citation gate](check_proposal_citations.py), whose rationale is in
   [`docs/citation-gate.md`](../citation-gate.md) — is what replaces it:
 
-  > **142** of the **147** records under `sim/*/records/` name both an `ngspice`
+  > **143** of the **148** records under `sim/*/records/` name both an `ngspice`
   > version and a 40-hex `open_pdks` commit, while of the **123** records under
   > `layout/*/reports/` and `layout/*/erc-reports/` **122** name a `klt`
   > version and **85** name the `open_pdks` commit
+
+  **Update (2026-12-28, issue #811, `enob-estimate`):**
+  `sim/enob-estimate/records/20261228-222245-36de747f.md` runs no simulation. Its
+  Environment block names the `ngspice-47` and 40-hex `open_pdks` `f6eeac7` pair
+  that the executing workers of both its inputs reported, labelled as theirs, so
+  the gate counts it as pinned: 142 → **143** and 147 → **148**. No flow newly
+  pins the commit and no earlier record was rewritten.
 
   **Update (2026-12-28, issue #811, `cdac-array-transfer` Monte Carlo):**
   `sim/cdac-array-transfer/records/20261228-204505-5db9aaa5.md` and
@@ -11370,14 +11377,14 @@ and is not claimed to be met.
   version also named the commit.
 
   **Current shortfall breakdown (reconciled 2026-12-13, guarded by
-  `sim/tests/test_proposal_census_prose.py`).** Currently **5** of the **147**
+  `sim/tests/test_proposal_census_prose.py`).** Currently **5** of the **148**
   `sim/` records fall short of the first column: **4** non-ngspice digital
   records (`sim/digital-functional/records/20261017-193811-9522693.md`,
   `sim/digital-functional/records/20261029-185640-5bb0e1e-sdf.md`,
   `sim/digital-sta/records/20261017-194050-9522693.md`, and
   `sim/digital-sta/records/20261029-185629-5bb0e1e-sdf.md`) plus **1** ngspice
   record without a 40-hex commit (`sim/cdac-array-transfer/records/20261106-190301-7bdf8c4.md`).
-  **142** of **143** ngspice records are pinned. On the `layout/` side,
+  **143** of **144** ngspice records are pinned. On the `layout/` side,
   **1** of **123** records names no `klt` version
   (`layout/comparator/reports/20260906-144802-eace0b6/record.md`,
   a comparator PEX timing-probe record) and **38** of 123 name no 40-hex
