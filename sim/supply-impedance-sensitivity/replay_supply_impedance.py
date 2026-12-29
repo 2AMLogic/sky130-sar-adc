@@ -6,8 +6,8 @@
 
 The submitted decks are the predecessor's committed `corners/<record>/*.cir`,
 with only the two PDK library roots redirected to the worker's `$PDK_ROOT` and
-a replay title line prepended. One `klt sim` deck-list job is submitted per
-corner point. `records/LATEST` is not moved: it names a run of a later netlist.
+a replay title line prepended. The units go to the fleet as a few `klt sim`
+deck-list jobs, each holding up to three corner points. `records/LATEST` is not moved: it names a run of a later netlist.
 """
 
 from __future__ import annotations
@@ -41,6 +41,7 @@ CAPACITY_WAIT_S = 3600
 #: stated directly instead of the fully-serial sum of the unit budgets.
 JOB_TIMEOUT_S = 3600
 UNIT_TIMEOUT_S = 3000
+CORNERS_PER_JOB = 3
 HISTORICAL_LIB = re.compile(r"^(\.(?:lib|include)) \S+?/sky130A/", re.MULTILINE)
 # The five sim/spiceinit settings the predecessors ran under, plus one solver
 # thread per deck because a worker runs several transients at once.
@@ -71,6 +72,16 @@ def campaign_units(target: str) -> list[tuple[str, str]]:
     return [(arm, cid) for arm in arms for cid in cids]
 
 
+def campaign_jobs(target: str) -> dict[str, list[tuple[str, str]]]:
+    """Units of each batch job, keyed by job name."""
+    units = campaign_units(target)
+    cids = list(dict.fromkeys(cid for _arm, cid in units))
+    jobs: dict[str, list[tuple[str, str]]] = {}
+    for arm, cid in units:
+        jobs.setdefault(f"job{cids.index(cid) // CORNERS_PER_JOB + 1}", []).append((arm, cid))
+    return jobs
+
+
 def unit_id(arm: str, cid: str) -> str:
     return f"{arm}__{cid}"
 
@@ -84,7 +95,7 @@ def snapshot_text(target: str) -> str:
 
 
 def make_inputs(target: str) -> dict[str, dict[str, str]]:
-    """Input files of each job, keyed by corner-id."""
+    """Input files of each job, keyed by job name."""
     body = common.patch_dut_ground(snapshot_text(target))[0]
     archive = FAMILY / "corners" / target
     units = campaign_units(target)
@@ -94,7 +105,7 @@ def make_inputs(target: str) -> dict[str, dict[str, str]]:
             raise ValueError(f"{target}: requested units differ from the archived .{suffix} set")
 
     jobs: dict[str, dict[str, str]] = {}
-    for arm, cid in units:
+    for job, (arm, cid) in ((job, u) for job, members in campaign_jobs(target).items() for u in members):
         uid = unit_id(arm, cid)
         archived = (archive / f"{uid}.cir").read_text()
         if body not in archived:
@@ -102,7 +113,7 @@ def make_inputs(target: str) -> dict[str, dict[str, str]]:
         deck, hits = HISTORICAL_LIB.subn(r"\1 $PDK_ROOT/sky130A/", archived)
         if hits != 2:
             raise ValueError(f"{uid}: expected two PDK library cards, found {hits}")
-        files = jobs.setdefault(cid, {"spiceinit": SPICEINIT})
+        files = jobs.setdefault(job, {"spiceinit": SPICEINIT})
         files[f"{uid}.cir"] = f"* replay {target} {uid}\n" + deck
     for files in jobs.values():
         request = {
@@ -137,16 +148,16 @@ def decode(log: str, deck: str, arm: str, cid: str) -> dict:
     return point
 
 
-def read_job(target: str, cid: str, files: dict, report: dict, out: Path, version: str):
-    """`(old points, new points, logs)` of one corner's job, or raise."""
-    arms = [arm for arm, c in campaign_units(target) if c == cid]
-    expected = {unit_id(arm, cid) for arm in arms}
+def read_job(target: str, job: str, files: dict, report: dict, out: Path, version: str):
+    """`(old points, new points, logs)` of one job, or raise."""
+    members = campaign_jobs(target)[job]
+    expected = {unit_id(*u) for u in members}
     units = {u["id"]: u for u in report.get("units", [])}
     if (report.get("engine") != "ngspice" or report.get("unit_count") != len(expected)
             or len(report["units"]) != len(expected) or units.keys() != expected):
-        raise ValueError(f"{cid}: batch report differs from the requested unit list")
+        raise ValueError(f"{job}: batch report differs from the requested unit list")
     old, new, logs = [], [], {}
-    for arm in arms:
+    for arm, cid in members:
         uid = unit_id(arm, cid)
         unit, name = units[uid], f"{uid}.cir"
         deck = files[name]
@@ -290,12 +301,13 @@ def record_text(target: str, record_id: str, old: list, new: list, jobs: dict, s
         "attributable to any one of them.",
         "- `records/LATEST` is not moved: it names a run of a later netlist.", "",
         "## Batch jobs", "",
-        "| corner-id | job | instance | request | report |", "|---|---|---|---|---|",
+        "| corner-ids | job | instance | request | report |", "|---|---|---|---|---|",
     ]
-    for cid, info in jobs.items():
+    for name, info in jobs.items():
         job = info["jobs"][0]
-        lines.append(f"| `{cid}` | `{job['job_id']}` | {job['instance_type']} | "
-                     f"[request]({path}/request-{cid}.json) | [report]({path}/report-{cid}.json) |")
+        members = ", ".join(f"`{c}`" for c in dict.fromkeys(c for _a, c in campaign_jobs(target)[name]))
+        lines.append(f"| {members} | `{job['job_id']}` | {job['instance_type']} | "
+                     f"[request]({path}/request-{name}.json) | [report]({path}/report-{name}.json) |")
     lines.append("")
     lines.extend(evidence.environment_block(
         first["worker_pdk"], first["worker_ngspice"], evidence.sha256_text(snapshot), extra={
@@ -317,20 +329,21 @@ def publish(target: str, work: Path, inputs: dict, reports: dict) -> Path:
     if inputs != make_inputs(target):
         raise ValueError("replay inputs differ from the archived campaign")
     infos, points, logs = {}, {}, {}
-    for cid, files in inputs.items():
-        info = deck_replay.worker_info(reports[cid], "sky130A", OPEN_PDKS)
+    for job, files in inputs.items():
+        info = deck_replay.worker_info(reports[job], "sky130A", OPEN_PDKS)
         old, new, job_logs = read_job(
-            target, cid, files, reports[cid], work / cid / "out", info["worker_ngspice"])
-        infos[cid] = info
+            target, job, files, reports[job], work / job / "out", info["worker_ngspice"])
+        infos[job] = info
         logs.update(job_logs)
         for before, after in zip(old, new, strict=True):
-            points[(after["arm"], cid)] = (before, after)
+            points[(after["arm"], after["corner_id"])] = (before, after)
     for key in ("worker_pdk", "worker_ngspice", "worker_ngspice_binary_sha256"):
         if len({info[key] for info in infos.values()}) != 1:
             raise ValueError(f"jobs disagree on {key}")
     old, new = zip(*(points[u] for u in campaign_units(target)), strict=True)
     # Tables read corner by corner, arms in campaign order.
-    order = sorted(range(len(new)), key=lambda i: list(inputs).index(new[i]["corner_id"]))
+    cids = list(dict.fromkeys(cid for _arm, cid in campaign_units(target)))
+    order = sorted(range(len(new)), key=lambda i: cids.index(new[i]["corner_id"]))
     old, new = [old[i] for i in order], [new[i] for i in order]
     snapshot = snapshot_text(target)
     record_id = evidence.new_record_id()
@@ -343,12 +356,12 @@ def publish(target: str, work: Path, inputs: dict, reports: dict) -> Path:
         data = stage / "archive"
         data.mkdir()
         (data / "spiceinit").write_text(SPICEINIT)
-        for cid, files in inputs.items():
+        for job, files in inputs.items():
             for name, content in files.items():
                 if name.endswith(".cir"):
                     (data / name).write_text(content)
-            (data / f"request-{cid}.json").write_text(files["request.json"])
-            (data / f"report-{cid}.json").write_text(json.dumps(reports[cid], indent=2) + "\n")
+            (data / f"request-{job}.json").write_text(files["request.json"])
+            (data / f"report-{job}.json").write_text(json.dumps(reports[job], indent=2) + "\n")
         for name, content in logs.items():
             (data / name).write_text(content)
         (stage / "snapshot.spice").write_text(snapshot)
@@ -375,27 +388,26 @@ def run(target: str, work_dir: Path, capacity_wait_s: float, prepare_only: bool 
     if work.is_relative_to(FAMILY):
         raise ValueError("choose a working directory outside the experiment")
     inputs = make_inputs(target)
-    for cid, files in inputs.items():
-        (work / cid).mkdir(parents=True, exist_ok=True)
-        klt_sim.write_inputs(work / cid, files)
+    for job, files in inputs.items():
+        (work / job).mkdir(parents=True, exist_ok=True)
+        klt_sim.write_inputs(work / job, files)
     if prepare_only:
         print(work)
         return
 
-    def submit(cid: str) -> dict:
-        report = klt_sim.submit(work / cid / "request.json", work / cid / "out", backend="batch",
-                                capacity_wait_s=capacity_wait_s, label=f"{target} {cid}")
-        print(f"{target} {cid}: job {klt_sim.run_info(report)['jobs'] and klt_sim.run_info(report)['job_id']}",
-              flush=True)
+    def submit(job: str) -> dict:
+        report = klt_sim.submit(work / job / "request.json", work / job / "out", backend="batch",
+                                capacity_wait_s=capacity_wait_s, label=f"{target} {job}")
+        print(f"{target} {job}: job {klt_sim.run_info(report)['job_id']}", flush=True)
         return report
 
     with evidence.directory_lock(work):
         with ThreadPoolExecutor(max_workers=len(inputs)) as pool:
-            futures = {cid: pool.submit(submit, cid) for cid in inputs}
-        failures = {cid: f.exception() for cid, f in futures.items() if f.exception()}
+            futures = {job: pool.submit(submit, job) for job in inputs}
+        failures = {job: f.exception() for job, f in futures.items() if f.exception()}
         if failures:
-            raise RuntimeError("; ".join(f"{cid}: {exc}" for cid, exc in failures.items()))
-        publish(target, work, inputs, {cid: f.result() for cid, f in futures.items()})
+            raise RuntimeError("; ".join(f"{job}: {exc}" for job, exc in failures.items()))
+        publish(target, work, inputs, {job: f.result() for job, f in futures.items()})
 
 
 def main() -> int:
