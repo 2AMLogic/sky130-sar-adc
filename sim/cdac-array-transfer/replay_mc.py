@@ -31,7 +31,8 @@ from pathlib import Path
 
 import replay_transfer as transfer_replay
 import run_mc as mc
-from harness import evidence, klt_sim
+from harness import deck_replay, evidence, klt_sim
+from harness.deck_replay import unit_log
 from report.supersession import find_superseding_sibling
 
 FAMILY = mc.EXPERIMENT_DIR
@@ -113,54 +114,8 @@ def build_inputs(target):
 
 
 def worker_info(report):
-    """Run-level facts of one complete batch job on the target PDK, or raise."""
-    info = klt_sim.run_info(report)
-    if info["resolved_backend"] not in ("batch", None) or info["sharded"] or not info["job_id"]:
-        raise ValueError("expected a single batch job with a job ID")
-    job, remote = info["jobs"][0], info["remote"]
-    if remote.get("provider") != "aws-batch-fleet" or report.get("mode") != "decks":
-        raise ValueError("expected a batch deck-list report")
-    if job["state"] != "done" or str(job["exit_code"]) != "0" or report.get("error"):
-        raise ValueError(f"batch job incomplete ({job['state']}, exit {job['exit_code']})")
-    for name in ("client_klt_version", "runner_klt_version"):
-        if str(job[name]).strip().lower() in ("", "unknown", "none"):
-            raise ValueError(f"missing {name}")
-    waited = (remote.get("capacity_wait") or {}).get("requested_s")
-    if not klt_sim.finite(waited) or waited < 600:
-        raise ValueError("missing batch capacity wait of at least 600 seconds")
-    worker = remote["worker_environment"]
-    if info["worker_pdk"] != TARGET_PDK or worker["pdk"].get("stamp_scope") != "executed":
-        raise ValueError(f"expected executing PDK {TARGET_PDK}, got {info['worker_pdk']}")
-    digest = info["worker_ngspice_binary_sha256"]
-    if not digest or digest != worker["simulator"].get("binary_sha256"):
-        raise ValueError("missing or inconsistent executing worker binary SHA-256")
-    version = info["worker_ngspice"]
-    floor = json.loads((mc.SIM_DIR / "toolchain.json").read_text())["ngspice_min_major"]
-    if not re.fullmatch(r"ngspice-\d+", version or "") or int(version.split("-")[1]) < floor:
-        raise ValueError("missing or unsupported executing ngspice version")
-    return info
-
-
-def unit_log(unit, out, deck):
-    """Read this unit's streams and match ngspice's circuit title to the submitted deck."""
-    uid = unit["id"]
-    unit_dir = out.resolve() / uid
-    streams = []
-    for stream in ("stdout", "stderr"):
-        name = unit.get(stream)
-        if not isinstance(name, str) or not name:
-            raise ValueError(f"{uid}: missing {stream} path")
-        path = (out / name).resolve()
-        if not path.is_relative_to(unit_dir) or not path.is_file():
-            raise ValueError(f"{uid}: expected {stream} in {unit_dir}")
-        streams.append(path)
-    if streams[0].samefile(streams[1]):
-        raise ValueError(f"{uid}: stdout and stderr name the same file")
-    text = "".join(path.read_text() for path in streams)
-    titles = [line.casefold() for line in text.splitlines() if line.casefold().startswith("circuit:")]
-    if titles != ["circuit: " + deck.split("\n", 1)[0].casefold()]:
-        raise ValueError(f"{uid}: circuit header differs from the submitted deck")
-    return text
+    variant, commit = TARGET_PDK.split(" @ ")
+    return deck_replay.worker_info(report, variant, commit)
 
 
 def read_draws(report, out, files):

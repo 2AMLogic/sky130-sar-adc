@@ -116,6 +116,41 @@ def write_record(
     )
     a("")
 
+    lines.extend(result_lines(points, binding))
+
+    lines.extend(
+        evidence.environment_block(
+            pdk_line=prov.pdk_line,
+            ngspice_line=prov.ng_version,
+            netlist_sha256=prov.netlist_sha,
+            extra={
+                "tran step": f"{tb.TRAN_STEP_NS} ns",
+                "simulated span": f"{tb.t_stop_ns():.1f} ns per corner point",
+                "testbench fragment sha256": f"`{evidence.sha256_file(tb.FRAGMENT_PATH)}`",
+                "simulator options": solver_settings_text(solver_profile),
+            },
+        )
+    )
+    a("")
+    if control:
+        written_by = "sim/full-conversion-transient/run_conversion.py"
+        if len(points) > 1:
+            written_by += " --corners"
+        written_by += f" --record --solver-profile {solver_profile}"
+    else:
+        written_by = "sim/full-conversion-transient/run_conversion.py --corners --record"
+    lines.extend(evidence.footer_lines(written_by, supersedes))
+
+    path = evidence.close_record(prov, lines, "Solver-control record" if control else "Record")
+    if not control:
+        evidence.write_latest_pointer(common.EXPERIMENT_DIR, prov.record_id)
+    return path
+
+
+def result_lines(points: list[dict], binding: dict) -> list[str]:
+    """Tables for the DC corner verdict, code, margin and power measurements."""
+    lines = []
+    a = lines.append
     a("## Per-corner summary")
     a("")
     a(
@@ -204,7 +239,7 @@ def write_record(
     )
     a("")
 
-    if not overall_ok:
+    if not all(p["all_ok"] for p in points):
         a("## Findings")
         a("")
         wrong = [p["corner_id"] for p in points if p["n_code_ok"] < p["n_conversions"]]
@@ -228,30 +263,4 @@ def write_record(
         )
         a("")
 
-    lines.extend(
-        evidence.environment_block(
-            pdk_line=prov.pdk_line,
-            ngspice_line=prov.ng_version,
-            netlist_sha256=prov.netlist_sha,
-            extra={
-                "tran step": f"{tb.TRAN_STEP_NS} ns",
-                "simulated span": f"{tb.t_stop_ns():.1f} ns per corner point",
-                "testbench fragment sha256": f"`{evidence.sha256_file(tb.FRAGMENT_PATH)}`",
-                "simulator options": solver_settings_text(solver_profile),
-            },
-        )
-    )
-    a("")
-    if control:
-        written_by = "sim/full-conversion-transient/run_conversion.py"
-        if len(points) > 1:
-            written_by += " --corners"
-        written_by += f" --record --solver-profile {solver_profile}"
-    else:
-        written_by = "sim/full-conversion-transient/run_conversion.py --corners --record"
-    lines.extend(evidence.footer_lines(written_by, supersedes))
-
-    path = evidence.close_record(prov, lines, "Solver-control record" if control else "Record")
-    if not control:
-        evidence.write_latest_pointer(common.EXPERIMENT_DIR, prov.record_id)
-    return path
+    return lines

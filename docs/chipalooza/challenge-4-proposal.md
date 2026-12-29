@@ -11037,10 +11037,21 @@ and is not claimed to be met.
   [citation gate](check_proposal_citations.py), whose rationale is in
   [`docs/citation-gate.md`](../citation-gate.md) — is what replaces it:
 
-  > **147** of the **152** records under `sim/*/records/` name both an `ngspice`
+  > **148** of the **153** records under `sim/*/records/` name both an `ngspice`
   > version and a 40-hex `open_pdks` commit, while of the **123** records under
   > `layout/*/reports/` and `layout/*/erc-reports/` **122** name a `klt`
   > version and **85** name the `open_pdks` commit
+
+  **Update (2026-12-29, PR #1049):** All five CDAC transfer records added
+  by this PR count toward the pinned total. Each names an `ngspice` version
+  and a 40-hex `open_pdks` commit.
+
+  **Update (2026-12-28, issue #811, `enob-estimate`):**
+  `sim/enob-estimate/records/20261228-222245-36de747f.md` runs no simulation. Its
+  Environment block names the `ngspice-47` and 40-hex `open_pdks` `f6eeac7` pair
+  that the executing workers of both its inputs reported, labelled as theirs, so
+  the gate counts it as pinned: 142 → **143** and 147 → **148**. No flow newly
+  pins the commit and no earlier record was rewritten.
 
   **Update (2026-12-28, issue #811, `cdac-array-transfer` Monte Carlo):**
   `sim/cdac-array-transfer/records/20261228-204505-5db9aaa5.md` and
@@ -11123,10 +11134,6 @@ and is not claimed to be met.
   `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7` reported by all six batch workers
   for the settling replay. That record moved the totals from 132 of 137 to
   **133** of **138** before the single-corner diagnostic.
-
-  **Update (2026-12-28, PR #1049):** The five CDAC transfer records
-  each name an `ngspice` version and a 40-hex `open_pdks` commit.
-  Including them moves the census from 142 of 147 to **147** of **152**.
 
   **Update (2026-12-27, issue #811):**
   `sim/top-plate-cpar/records/20261227-190923-ace0b254.md` (the top-plate
@@ -11326,14 +11333,14 @@ and is not claimed to be met.
   version also named the commit.
 
   **Current shortfall breakdown (reconciled 2026-12-13, guarded by
-  `sim/tests/test_proposal_census_prose.py`).** Currently **5** of the **152**
+  `sim/tests/test_proposal_census_prose.py`).** Currently **5** of the **153**
   `sim/` records fall short of the first column: **4** non-ngspice digital
   records (`sim/digital-functional/records/20261017-193811-9522693.md`,
   `sim/digital-functional/records/20261029-185640-5bb0e1e-sdf.md`,
   `sim/digital-sta/records/20261017-194050-9522693.md`, and
   `sim/digital-sta/records/20261029-185629-5bb0e1e-sdf.md`) plus **1** ngspice
   record without a 40-hex commit (`sim/cdac-array-transfer/records/20261106-190301-7bdf8c4.md`).
-  **147** of **148** ngspice records are pinned. On the `layout/` side,
+  **148** of **149** ngspice records are pinned. On the `layout/` side,
   **1** of **123** records names no `klt` version
   (`layout/comparator/reports/20260906-144802-eace0b6/record.md`,
   a comparator PEX timing-probe record) and **38** of 123 name no 40-hex

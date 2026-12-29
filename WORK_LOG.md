@@ -9,10 +9,50 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 
 ## Entries
 
+### 2026-12-29
+
+- **PR #1382**: Replay the two archived full-conversion campaigns on batch
+- **PR #1379**: chore(loom): resync installed Loom to v0.20.200
+
+### 2026-12-28
+
+- **PR #1378**: chore(loom): resync installed Loom to v0.20.199
+- **PR #1376**: sim(cdac-array-transfer): supersede the two mismatch Monte Carlo records with batch replays under f6eeac7 (#811)
+- **PR #1347**: spec: record DR-033, Corners as a condition on every graded row (#1022)
+- **PR #1375**: sim(cdac-array-transfer): supersede the two archived PVT transfer grids with batch replays under f6eeac7 (#811)
+- **PR #1374**: sim(harness): share predecessor-record parsing across the replay runners (#1370)
+- **PR #1372**: chore(loom): resync installed Loom to v0.20.196
+- **PR #1334**: docs: propose the legacy MiM basis for the DR-003 matching floor
+- **PR #1371**: feat: replay archived CDAC transfer grids on batch
+- **PR #1369**: sim(sampling-cdac-handoff): supersede the pre-#236 end-of-SAMPLE check with a batch replay under f6eeac7 (#811, target 2 of 2)
+- **PR #1368**: sim(sampling-cdac-handoff): supersede the mechanism-(d) assembled-load grid record with a batch replay under f6eeac7 (#811, target 1 of 2)
+- **PR #1367**: sim(sampling-acquisition-settling): supersede the corners record with a batch replay under f6eeac7 (#811, family 6/11)
+- **PR #1366**: sim(digital-partition): read each parsed area input once for geometry and digest
+- **PR #1365**: sim(comparator-decision): supersede the noise-corners record with a batch replay under f6eeac7 (#811, family 5/11)
+- **PR #1364**: sim(cdac-bit-trial-settling): attribute the ff_27c_1.80v replay delta to set ng_nomodcheck (#1361)
+- **PR #1362**: sim: supersede the cdac-bit-trial-settling grid record with a batch replay under f6eeac7 (#811, family 4/11)
+- **PR #1359**: refactor(layout): parse the routed netlist once for the top-glue LVS census and reference
+- **PR #1358**: sim: read each post-route SDF request once for validation, STA and provenance (#1355)
+- **PR #1356**: sim: add a batch replay mode for the cdac-bit-trial-settling corners record (#811, family tooling; replay unmeasured)
+- **Issue #1022** (closed): T1 item 5: Corners (methodology row) has no machine-gradable evidence path - operator ruling needed
+- **Issue #1370** (closed): Share predecessor-record parsing across four simulation replay runners
+- **Issue #1330** (closed): spec: decide the dimension/model basis that grades DR-003's MiM matching floor (sigma_u <= 1.4746 %)
+- **Issue #1363** (closed): Read digital-partition area inputs once for geometry and hashes
+- **Issue #1361** (closed): cdac-bit-trial-settling replay: `ff_27c_1.80v` worst-case settling reads +0.03240 ns (+0.31%) vs 20261001-140017-7487784; cause unattributed
+- **Issue #1357** (closed): Use one netlist parse for the top-glue LVS census and reference
+- **Issue #1355** (closed): Read each post-route SDF request once for validation, STA and provenance
+
 ### 2026-12-27
 
+- **PR #1349**: sim: supersede the top-plate-cpar C_par record with a batch replay under f6eeac7 (#811, family 3/11)
+- **PR #1352**: sim: pin the digital-partition campaign to the netlist it reads at startup (#1350)
+- **PR #1354**: sim: read the functional SDF corners from the selected STA run's saved requests (#1348)
+- **PR #1353**: refactor(sim): share the raw corner log copier between the sequencer klt campaigns
 - **PR #1346**: sim: supersede the sequencer-logic-delay corners record with a batch replay under f6eeac7 (#811, family 2/11)
 - **PR #1344**: chore(loom): resync installed Loom to v0.20.192
+- **Issue #1350** (closed): Pin the digital-partition campaign to the netlist it reads at startup
+- **Issue #1348** (closed): Read functional SDF corners from the saved STA requests
+- **Issue #1345** (closed): Share the raw corner log copier between the sequencer klt campaigns
 
 ### 2026-12-26
 

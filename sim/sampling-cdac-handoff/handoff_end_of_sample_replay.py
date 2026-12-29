@@ -548,11 +548,10 @@ def replay_shortfalls(report: dict, req: Request, target: str, point: dict) -> l
         # image stamp describes a different source from the models that ran.
         worker = (info["remote"] or {}).get("worker_environment") or {}
         pdk = worker.get("pdk") or {}
-        stamp_scope, models_staged = pdk.get("stamp_scope"), pdk.get("models_staged")
-        if stamp_scope != "executed" or models_staged is not False:
+        if klt_sim.executed_pdk_stamp(pdk) is None:
             problems.append(
                 f"{tag}: worker PDK stamp does not establish the executed PDK pin "
-                f"(stamp_scope={stamp_scope!r}, models_staged={models_staged!r})"
+                f"(stamp_scope={pdk.get('stamp_scope')!r}, models_staged={pdk.get('models_staged')!r})"
             )
     if not info["worker_ngspice"]:
         problems.append(f"{tag}: no single executing-worker ngspice version (seen: {info['worker_ngspice_seen'] or 'none'})")

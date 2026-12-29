@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Behavioral-accelerated ENOB estimate -- issue #29's third statistical
-row (spec/target-spec.md's DRAFT "ENOB > 9.0 bit (target), stretch > 9.5"
-row), combining real evidence from three ALREADY-RUN experiments rather than
+row (graded by default against the historical August 2026 DRAFT thresholds,
+ENOB > 9.0 bit and stretch > 9.5; the current target-table row lists the
+DR-007 candidates > 7.5 and > 8.0), combining real evidence from three ALREADY-RUN experiments rather than
 a fresh full-chip transient FFT simulation:
 
   1. Ideal quantization noise -- analytic, from the ratified LSB
@@ -9,8 +10,9 @@ a fresh full-chip transient FFT simulation:
   2. Comparator input-referred noise -- the WORST-CASE (binding-corner)
      value from issue #28's ratified full-PVT-corner campaign, re-run
      against DR-004 Amendment A's amended comparator device set
-     (sim/comparator-decision/records/20260906-065109-eedd532.md,
-     `tt_125c_1.80v`, 0.8643 mV rms differential). That record supersedes
+     (sim/comparator-decision/records/20261228-055105-91919ee9.md, the batch
+     replay of 20260906-065109-eedd532 under issue #811, same figure:
+     `tt_125c_1.80v`, 0.8643 mV rms differential). eedd532 supersedes
      20260827-212404-e13bc1e, whose 0.9591 mV rms figure measured the
      9-device topology issue #175 replaced.
   3. CDAC unit-cap mismatch-driven nonlinearity -- issue #29's own Monte
@@ -29,8 +31,7 @@ together) run for a coherent-sampled input tone, repeated per Monte Carlo
 draw -- orders of magnitude more expensive than the per-block experiments
 above (each already-run block experiment costs ~15-30 ngspice invocations;
 a full-chip transient FFT campaign at a comparable Monte Carlo N would cost
-that same N *again*, PER DRAW, for a single top-level testbench that does
-not exist yet). sim/README.md's "Linearity methodology" field explicitly
+that same N *again*, PER DRAW; no such campaign has been run). sim/README.md's "Linearity methodology" field explicitly
 lists `behavioral-accelerated` as a valid alternative to a dynamic-test
 (FFT) methodology precisely for this reason; this script IS that
 alternative, composing noise contributors in quadrature via the SAME
@@ -60,8 +61,8 @@ than silently picking "the latest" (append-only evidence, sim/README.md).
 --target-baseline-bit / --target-stretch-bit / --target-yield (issue #129)
 let this SAME already-composed estimate be re-scored against a CANDIDATE
 REVISED ENOB target (e.g. spec/decision-records/DR-007-revised-enob-inl-dnl-targets.md's
-proposal) without re-deriving the noise budget -- default to the DRAFT spec
-row's 9.0/9.5/0.99 so an unqualified `--record` run is unchanged:
+proposal) without re-deriving the noise budget -- default to the historical
+August DRAFT 9.0/9.5/0.99 so an unqualified `--record` run is unchanged:
 
     python3 sim/enob-estimate/run_enob.py --cdac-mc-record <record-id> \
         --target-baseline-bit 7.5 --target-stretch-bit 8.0 --record
@@ -72,6 +73,19 @@ docstring by sim/check_spec_coverage.py -- run it after the one-time
 bootstrap in docs/environment-setup.md and `source sim/env.sh`):
 
     python3 sim/enob-estimate/run_enob.py --cdac-mc-record 20260828-005006-0c70212 --record
+
+SUCCESSOR OF THE AUGUST ESTIMATE (issue #811). With 20260828-005033-0c70212
+as the chain head, this command reproduces the numerical results. The published
+record also used `--note` to describe the comparator redesign and the change in
+yield sample set. `--ktc-cu-ff 8.65` keeps the unit cap of the 1.8988 um plates
+in the August CDAC draws. `--keep-latest` leaves records/LATEST on the separate
+resized-plate chain. For the yield step, put the klt version pinned in
+sim/yield-requirements.txt on PATH.
+
+    python3 sim/enob-estimate/run_enob.py --cdac-mc-record 20261228-204505-5db9aaa5 \
+        --supersedes 20260828-005033-0c70212 --ktc-cu-ff 8.65 --keep-latest --record
+
+A retry reports the existing successor and exits before writing evidence.
 """
 
 from __future__ import annotations
@@ -81,13 +95,16 @@ import hashlib
 import json
 import math
 import re
+import subprocess
 import sys
+from contextlib import ExitStack
 from pathlib import Path
 
 SIM_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SIM_DIR))
 
-from harness import evidence, pdk, toolchain  # noqa: E402
+from harness import evidence, klt_sim  # noqa: E402
+from report.supersession import find_superseding_sibling  # noqa: E402
 
 EXPERIMENT_DIR = Path(__file__).resolve().parent
 COMPARATOR_DIR = SIM_DIR / "comparator-decision"
@@ -126,7 +143,9 @@ LSB_V = 2 * V_REF / (2 ** N_BITS)  # 3.5156 mV, ratified
 # unchanged at `0.8643e-3` (conservative; CDAC mismatch dominates the RSS so
 # mean/worst ENOB would move by only +0.034/+0.012 bit, 8.507 -> 8.541 and
 # 7.755 -> 7.767 bit) until `DR-029` is ratified.
-COMPARATOR_NOISE_SOURCE_RECORD = "sim/comparator-decision/records/20260906-065109-eedd532.md"
+# Issue #811: now cites the f6eeac7 batch replay of 20260906-065109-eedd532
+# (identical readings).
+COMPARATOR_NOISE_SOURCE_RECORD = "sim/comparator-decision/records/20261228-055105-91919ee9.md"
 COMPARATOR_NOISE_BINDING_CORNER = "tt_125c_1.80v"
 COMPARATOR_NOISE_DIFF_V = 0.8643e-3  # V rms, differential, worst-case (125C)
 
@@ -154,12 +173,12 @@ def sigma_quant(lsb_v: float) -> float:
     return lsb_v / math.sqrt(12)
 
 
-def sigma_ktc_differential() -> float:
+def sigma_ktc_differential(c_u_f: float = C_U_F) -> float:
     """Differential-referred kT/C sampling-noise rms at the 125C worst-case
     corner, same `v_n,rms = sqrt(2kT/C)` (per side) + sqrt(2)x
     differential-doubling convention spec/dr-003-support/calc.py and
     sim/comparator-decision/run.py's noise methodology both already use."""
-    c_side = ARRAY_SIDE * C_U_F
+    c_side = ARRAY_SIDE * c_u_f
     kt_hot = K_B * T_HOT_K
     sigma_side = math.sqrt(2 * kt_hot / c_side)
     return math.sqrt(2) * sigma_side
@@ -283,6 +302,117 @@ def per_draw_enob(draws: list[dict], sigma_cmp_v: float, sigma_ktc_v: float, lsb
     return out
 
 
+_BATCH_JOB_RE = re.compile(r"\bklt-sim-[0-9a-f]{12}\b")
+_RECORD_PDK_RE = re.compile(r"^- PDK: (\S+ @ [0-9a-f]{40})$", re.M)
+
+
+def read_input_provenance(record_path: str) -> dict | None:
+    """Executing-worker provenance of one input record, from the batch report
+    committed at `<experiment>/corners/<record-id>/report.json`. None only for a
+    record that names no batch job and has no report (a local-ngspice record).
+    Raises ValueError if a batch record's report is absent, lacks any field,
+    disagrees with its worker capture, is for a job the record does not name,
+    did not complete, or ran a PDK variant or commit other than the record's, so a partial or wrong attribution is never recorded."""
+    rec = evidence.REPO_ROOT / record_path
+    report_path = rec.parent.parent / "corners" / rec.stem / "report.json"
+    if not report_path.is_file():
+        if _BATCH_JOB_RE.search(rec.read_text()):
+            raise ValueError(f"{record_path} names a batch job but {report_path} is missing")
+        return None
+    report = json.loads(report_path.read_text())
+    env = report.get("environment") or {}
+    worker = (env.get("remote") or {}).get("worker_environment") or {}
+    stamp = klt_sim.executed_pdk_stamp(worker.get("pdk"))
+    if stamp is None:
+        raise ValueError(f"{report_path}: worker PDK stamp requires stamp_text, "
+                         "stamp_scope='executed' and models_staged=false")
+    info = klt_sim.run_info(report)
+    job_id = info["job_id"]
+    if info["sharded"] or not job_id:
+        raise ValueError(f"{report_path}: expected a single batch job with a job ID")
+    digest = info["worker_ngspice_binary_sha256"]
+    captured_digest = (worker.get("simulator") or {}).get("binary_sha256")
+    if digest is None or digest != captured_digest:
+        raise ValueError(f"{report_path}: missing or inconsistent executing worker binary SHA-256")
+    # The worker's own capture names the simulator that ran; the report's other
+    # version fields must not contradict it.
+    version = info["worker_ngspice"]
+    version_number = (version or "").removeprefix("ngspice-")
+    claimed = (f"ngspice-{env.get('engine_version')}",
+               klt_sim.ngspice_from_banner((env.get("engine_build") or {}).get("version_banner") or ""))
+    if not version_number or any(c != version for c in claimed):
+        raise ValueError(f"{report_path}: missing or inconsistent executing worker ngspice version")
+    if job_id not in _BATCH_JOB_RE.findall(rec.read_text()):
+        raise ValueError(f"{report_path}: job {job_id} is not named by {record_path}")
+    job = info["jobs"][0]
+    if (job["state"] != "done" or str(job["exit_code"]) != "0"
+            or report.get("error") or report.get("status") != "pass"):
+        raise ValueError(f"{report_path}: batch job incomplete (job {job['state']}, exit {job['exit_code']}, "
+                         f"report status {report.get('status')})")
+    recorded_pdks = _RECORD_PDK_RE.findall(rec.read_text())
+    if recorded_pdks != [info["worker_pdk"]]:
+        raise ValueError(f"{report_path}: executed PDK {info['worker_pdk']} differs from "
+                         f"the PDK {recorded_pdks} of {record_path}")
+    client_version, runner_version = klt_sim.job_klt_versions(job)
+    return {
+        "record_id": rec.stem,
+        "report": str(report_path.relative_to(evidence.REPO_ROOT)),
+        "job_id": job_id,
+        "pdk": stamp,
+        "ngspice_version": version_number,
+        "binary_sha256": digest,
+        "klt_client": client_version,
+        "klt_runner": runner_version,
+    }
+
+
+def toolchain_lines(provenances: list[dict | None]) -> tuple[str, str]:
+    """Environment-block PDK and ngspice lines of a record that runs no
+    simulation: the pair every input's executing worker reported, labelled as
+    such. If an input has no batch report, or the inputs disagree, no single
+    pair is claimed."""
+    pairs = {(p["pdk"], p["ngspice_version"]) if p else None for p in provenances}
+    if len(pairs) != 1 or None in pairs:
+        none = "no single value; this record runs no simulation (see Input provenance)"
+        return none, none
+    pdk_stamp, version = pairs.pop()
+    label = "(executing workers of the inputs; this record runs no simulation)"
+    return f"{pdk_stamp} {label}", f"ngspice-{version} {label}"
+
+
+_HEADLINE_RE = re.compile(r"achieved ENOB \((mean|worst)-case CDAC mismatch\) = \*\*([0-9.]+) bit\*\*")
+_MANIFEST_RE = re.compile(r"^- Composite-inputs manifest: `(\{.*\})`$", re.M)
+
+
+def read_superseded(ref: str) -> dict:
+    """Headline ENOB values and composite-inputs manifest of the ENOB record a
+    new one supersedes, using the shared record-reference syntax."""
+    record_id = evidence.parse_record_id(ref)
+    path = EXPERIMENT_DIR / "records" / f"{record_id}.md"
+    text = path.read_text()
+    headline = {k: float(v) for k, v in _HEADLINE_RE.findall(text)}
+    manifest = _MANIFEST_RE.search(text)
+    if set(headline) != {"mean", "worst"} or not manifest:
+        raise ValueError(f"{path}: cannot read headline ENOB values and composite-inputs manifest")
+    return {"record_id": record_id, "headline": headline, "inputs": json.loads(manifest.group(1))}
+
+
+def comparison_lines(old: dict, new_values: list[tuple[str, str, float, float, int]]) -> list[str]:
+    """Old-vs-new table; `new_values` rows are (metric, unit, old, new, decimals)."""
+    out = [
+        f"## Comparison with the superseded record (`{old['record_id']}`)",
+        "",
+        "This estimate is informational and has no campaign tolerance. ENOB values are compared "
+        "at the 0.001 bit the records print; a difference is listed, not graded.",
+        "",
+        "| metric | unit | old | new | delta |",
+        "|---|---|---:|---:|---:|",
+    ]
+    for metric, unit, a, b, nd in new_values:
+        out.append(f"| {metric} | {unit} | {a:.{nd}f} | {b:.{nd}f} | {round(b, nd) - round(a, nd):+.{nd}f} |")
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Behavioral-accelerated ENOB estimate (issue #29)")
     ap.add_argument("--cdac-mc-record", required=True, help="sim/cdac-array-transfer/ Monte Carlo record-id (run_mc.py) to draw the CDAC-mismatch contribution from")
@@ -291,22 +421,48 @@ def main() -> int:
     evidence.add_supersedes_argument(ap)
     ap.add_argument(
         "--target-baseline-bit", type=float, default=9.0,
-        help="candidate ENOB baseline target in bits (default: the DRAFT spec row's 9.0; issue #129's DR-007 evaluates a candidate revised value here)",
+        help="candidate ENOB baseline target in bits (default: the historical August DRAFT 9.0; issue #129's DR-007 evaluates a candidate revised value here)",
     )
     ap.add_argument(
         "--target-stretch-bit", type=float, default=9.5,
-        help="candidate ENOB stretch target in bits (default: the DRAFT spec row's 9.5)",
+        help="candidate ENOB stretch target in bits (default: the historical August DRAFT 9.5)",
     )
     ap.add_argument(
         "--target-yield", type=float, default=0.99,
-        help="target_yield passed to klt yield (default: 0.99, matching the DRAFT spec row's convention)",
+        help="target_yield passed to klt yield (default: 0.99, matching the August DRAFT row's convention)",
     )
+    ap.add_argument(
+        "--ktc-cu-ff", type=float, default=C_U_F * 1e15,
+        help="unit capacitance (fF) for the analytic kT/C term (default: the current plate's 8.664)",
+    )
+    ap.add_argument("--keep-latest", action="store_true", help="do not move records/LATEST to the new record")
     args = ap.parse_args()
-    is_candidate = args.target_baseline_bit != 9.0 or args.target_stretch_bit != 9.5
+    c_u_f = args.ktc_cu_ff * 1e-15
+    if not math.isfinite(c_u_f) or c_u_f <= 0:
+        ap.error("--ktc-cu-ff must be finite and positive after conversion to farads")
 
+    try:
+        # Keep the predecessor check and publication in the same lock.
+        with evidence.directory_lock(EXPERIMENT_DIR), ExitStack() as rollback:
+            return _compose(args, c_u_f, rollback)
+    except (OSError, ValueError) as exc:
+        print(f"{ap.prog}: {exc}", file=sys.stderr)
+        return 1
+
+
+def _compose(args: argparse.Namespace, c_u_f: float, rollback: ExitStack) -> int:
+    records_dir = EXPERIMENT_DIR / "records"
+    superseded = read_superseded(args.supersedes) if args.supersedes else None
+    if superseded:
+        predecessor_id = superseded["record_id"]
+        successor = find_superseding_sibling(records_dir / f"{predecessor_id}.md")
+        if successor:
+            raise ValueError(f"{successor.name} already supersedes {predecessor_id}")
+
+    is_candidate = args.target_baseline_bit != 9.0 or args.target_stretch_bit != 9.5
     cdac = read_cdac_mc_inl(args.cdac_mc_record)
     sq = sigma_quant(LSB_V)
-    sigma_ktc = sigma_ktc_differential()
+    sigma_ktc = sigma_ktc_differential(c_u_f)
     sigma_cmp = COMPARATOR_NOISE_DIFF_V
 
     # One conditional analytical ENOB estimate per REAL CDAC MC draw, loaded
@@ -324,12 +480,25 @@ def main() -> int:
     enob_mean_case = achieved_enob(total_nonquant(inl_mean_v))
     enob_worst_case = achieved_enob(total_nonquant(inl_worst_v))
 
-    record_id = evidence.new_record_id()
-    records_dir = EXPERIMENT_DIR / "records"
-    records_dir.mkdir(parents=True, exist_ok=True)
-    record_path = records_dir / f"{record_id}.md"
+    # Read every input before anything is written.
+    input_records = {
+        "comparator noise": COMPARATOR_NOISE_SOURCE_RECORD,
+        "CDAC mismatch draws": str(cdac["record_path"].relative_to(evidence.REPO_ROOT)),
+    }
+    provenance = {
+        label: (record, read_input_provenance(record)) for label, record in input_records.items()
+    }
 
+    record_id = evidence.new_record_id()
+    record_path = records_dir / f"{record_id}.md"
     yield_dir = EXPERIMENT_DIR / "yield-reports"
+    yield_report_path = yield_dir / f"{record_id}.json"
+    yield_samples_path = yield_dir / f"{record_id}.samples.json"
+    for path in (record_path, yield_report_path, yield_samples_path):
+        if path.exists() or path.is_symlink():
+            raise FileExistsError(f"{path} already exists for this record ID")
+    records_dir.mkdir(parents=True, exist_ok=True)
+
     yield_measurements = [
             {
                 "name": "enob_bit",
@@ -340,11 +509,9 @@ def main() -> int:
                 "limits": {"min": args.target_baseline_bit, "target_yield": args.target_yield},
             },
         ]
-    yield_report = evidence.run_klt_yield(
-        yield_measurements,
-        yield_dir / f"{record_id}.json",
-    )
-    yield_samples_path = yield_dir / f"{record_id}.samples.json"
+    rollback.callback(yield_report_path.unlink, missing_ok=True)
+    rollback.callback(yield_samples_path.unlink, missing_ok=True)
+    yield_report = evidence.run_klt_yield(yield_measurements, yield_report_path)
     if yield_report is None and not yield_samples_path.exists():
         # run_klt_yield() deletes the samples document when `klt yield` is
         # unavailable. The per-draw samples are the committed INPUT evidence
@@ -359,10 +526,11 @@ def main() -> int:
         "cdac_inl_mean_lsb": cdac["mean_lsb"],
         "cdac_inl_max_lsb": cdac["max_lsb"],
         "cdac_draws": [[d["index"], d["seed"], d["inl_max_lsb"]] for d in draws],
+        "ktc_c_u_ff": args.ktc_cu_ff,
+        "input_worker_binary_sha256": {k: p["binary_sha256"] if p else None for k, (_, p) in provenance.items()},
     }, sort_keys=True)
     inputs_sha = hashlib.sha256(inputs_manifest.encode()).hexdigest()
 
-    info = pdk.resolve()
     lines: list[str] = []
     a = lines.append
     a(f"# Record {record_id}")
@@ -383,10 +551,10 @@ def main() -> int:
         )
     else:
         a(
-            "- **Claim**: `spec/target-spec.md#target-table` -- ENOB DRAFT target row "
-            "(`> 9.0 bit` baseline / `> 9.5 bit` stretch, target value, NOT ratified: "
-            "target-spec.md's own \"Not ratified by this record\" list names ENOB/INL-DNL "
-            "target values as still open pending this Monte-Carlo campaign, issue #29). "
+            "- **Claim**: `spec/target-spec.md#target-table` -- ENOB row, graded against the "
+            "HISTORICAL August 2026 DRAFT thresholds (`> 9.0 bit` baseline / `> 9.5 bit` stretch, "
+            "never ratified). They are not the current target-table row, which lists the DR-007 "
+            "candidates `> 7.5 bit` / `> 8.0 bit` (DRAFT, ratification open). "
             "This record supplies a BEHAVIORAL-ACCELERATED ENOB estimate (not a dynamic-test "
             "FFT measurement -- see Methodology) composed from three already-run experiments' "
             "OWN evidence, combined in quadrature via the standard "
@@ -412,7 +580,7 @@ def main() -> int:
         f"  - Comparator input-referred noise: {sigma_cmp * 1000:.4f} mV rms -- worst-case "
         f"binding corner `{COMPARATOR_NOISE_BINDING_CORNER}` from `{COMPARATOR_NOISE_SOURCE_RECORD}` "
         "(issue #28's ratified full-PVT-corner campaign; NOT re-simulated here)\n"
-        f"  - kT/C sampling noise (analytic, 125C worst-case, ratified C_u={C_U_F * 1e15:.3f} fF, "
+        f"  - kT/C sampling noise (analytic, 125C worst-case, C_u={c_u_f * 1e15:.3f} fF, "
         f"{ARRAY_SIDE}/side): {sigma_ktc * 1000:.4f} mV rms\n"
         f"  - CDAC mismatch-driven nonlinearity (from `{args.cdac_mc_record}`'s max\\|INL\\| "
         f"distribution, N={cdac['n']}): mean-case {inl_mean_v * 1000:.4f} mV rms "
@@ -430,11 +598,12 @@ def main() -> int:
     a(
         "- **LIMITATIONS (named, flagged simplifications, not something this record relaxes "
         "to force a pass)**: (1) no dynamic effects (settling, slewing, aperture jitter, "
-        "reference-droop) are modeled -- those need a real transient FFT campaign against "
-        "design/sar_adc_top.spice, future work once a top-level testbench exists; "
+        "reference-droop) are modeled -- this composition has no per-draw dynamic FFT campaign "
+        "(the whole-chip coherent-sine capture `sim/full-conversion-transient/records/"
+        "20261011-110009-320dbc6.md` is a single noise-free, mismatch-free tt run); "
         "(2) the CDAC INL contribution is combined as an rms noise-like term, a simplification "
         "of what is really an input-correlated (harmonic distortion) error, not white noise "
-        "-- a rigorous SFDR/THD figure needs the same future FFT campaign; (3) the comparator "
+        "-- a rigorous SFDR/THD figure needs such a per-draw FFT campaign; (3) the comparator "
         "noise term reuses issue #28's REDUCED SUB-MODEL noise measurement (see that record's "
         "own flagged limitation); (4) comparator OFFSET is deliberately excluded (a static, "
         "code-independent bias in a non-redundant SAR search does not by itself add in-band "
@@ -443,7 +612,7 @@ def main() -> int:
     )
     if args.note:
         a(f"- **Note**: {args.note}")
-    target_label = "DR-007 candidate" if is_candidate else "DRAFT"
+    target_label = "DR-007 candidate" if is_candidate else "historical DRAFT"
     a(
         f"- **Measured value(s)**: achieved ENOB (mean-case CDAC mismatch) = "
         f"**{enob_mean_case:.3f} bit**; achieved ENOB (worst-case CDAC mismatch) = "
@@ -537,14 +706,48 @@ def main() -> int:
         )
     else:
         a(
-            "No spec row is relaxed to make this result pass or fail -- the DRAFT targets above "
-            "are quoted verbatim from spec/target-spec.md and explicitly labeled DRAFT throughout, "
-            "per CLAUDE.md's 'do not invent settled numbers to replace the drafts' rule."
+            "No spec row is relaxed to make this result pass or fail -- the thresholds above are "
+            "the historical August 2026 DRAFT values, kept so this estimate grades like the August "
+            "one. The current spec/target-spec.md ENOB row lists the DR-007 candidates `> 7.5 bit` "
+            "/ `> 8.0 bit`, still DRAFT."
         )
     a("")
+    a("## Input provenance (executing workers)")
+    a("")
+    a("No simulation runs for this record. Each simulated input is attributed to its own batch report "
+      "(`environment.engine_build.binary_sha256` is the worker's ngspice binary).")
+    a("")
+    a("| input | record | batch job | PDK | ngspice | worker binary SHA-256 | klt client / runner | report |")
+    a("|---|---|---|---|---|---|---|---|")
+    for label, (rec, p) in provenance.items():
+        if p is None:
+            a(f"| {label} | `{Path(rec).stem}` | no batch report committed | - | - | - | - | - |")
+        else:
+            a(f"| {label} | `{p['record_id']}` | `{p['job_id']}` | {p['pdk']} | {p['ngspice_version']} | "
+              f"`{p['binary_sha256']}` | {p['klt_client']} / {p['klt_runner']} | `{p['report']}` |")
+    a("")
+    klt_version = subprocess.run(["klt", "--version"], capture_output=True, text=True).stdout.strip() if yield_report is not None else ""
+    if klt_version:
+        a(f"The `klt yield` step ran locally with {klt_version}.")
+        a("")
+    if superseded:
+        old_in = superseded["inputs"]
+        lines.extend(comparison_lines(superseded, [
+            ("ENOB, mean-case CDAC mismatch", "bit", superseded["headline"]["mean"], enob_mean_case, 3),
+            ("ENOB, worst-case CDAC mismatch", "bit", superseded["headline"]["worst"], enob_worst_case, 3),
+            ("comparator input-referred noise", "mV rms", old_in["comparator_noise_diff_v"] * 1000, sigma_cmp * 1000, 4),
+            ("CDAC max\\|INL\\| mean", "LSB", old_in["cdac_inl_mean_lsb"], cdac["mean_lsb"], 4),
+            ("CDAC max\\|INL\\| maximum", "LSB", old_in["cdac_inl_max_lsb"], cdac["max_lsb"], 4),
+        ]))
+        a("")
+        a(f"Inputs changed: comparator noise came from `{Path(old_in['comparator_noise_record']).stem}` and now "
+          f"comes from `{Path(COMPARATOR_NOISE_SOURCE_RECORD).stem}`; CDAC mismatch came from "
+          f"`{Path(old_in['cdac_mc_record']).stem}` and now comes from `{args.cdac_mc_record}`.")
+        a("")
+    pdk_line, ngspice_line = toolchain_lines([p for _, p in provenance.values()])
     lines.extend(evidence.environment_block(
-        pdk_line=f"{info.variant} @ {pdk.resolved_commit(info)}" if info.found else "not resolved (post-processing record, no ngspice run)",
-        ngspice_line=toolchain._ngspice_version() or "unknown",
+        pdk_line=pdk_line,
+        ngspice_line=ngspice_line,
         netlist_sha256=inputs_sha,
         extra={"Composite-inputs manifest": f"`{inputs_manifest}`"},
     ))
@@ -552,12 +755,17 @@ def main() -> int:
     lines.extend(evidence.footer_lines("sim/enob-estimate/run_enob.py", args.supersedes))
 
     if args.record:
-        record_path.write_text("\n".join(lines))
-        evidence.write_latest_pointer(EXPERIMENT_DIR, record_id)
-        print(f"wrote {record_path}")
+        with record_path.open("x") as record_file:
+            rollback.callback(record_path.unlink)
+            record_file.write("\n".join(lines))
+        if not args.keep_latest:
+            evidence.write_latest_pointer(EXPERIMENT_DIR, record_id)
+        output = f"wrote {record_path}"
     else:
-        print("\n".join(lines))
+        output = "\n".join(lines)
+    rollback.pop_all()
 
+    print(output)
     print(f"achieved ENOB: mean-case={enob_mean_case:.3f} bit, worst-case={enob_worst_case:.3f} bit")
     return 0
 
