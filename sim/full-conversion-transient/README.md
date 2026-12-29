@@ -73,8 +73,9 @@ python3 sim/full-conversion-transient/run_conversion.py --solver-audit --record
 #   transients; set SIM_NGSPICE_TIMEOUT_S=5400). Off-host on the pinned
 #   toolchain: dispatch CI with full_conversion_solver_audit=true.
 python3 sim/full-conversion-transient/run_conversion.py --corners --record --solver-profile reltol-gear
-# ^ the current reference campaign (records/LATEST = 20261226-163824-9b7df16,
-#   issue #757; before it 20261011-112119-188e94c, issue #638), profile named
+# ^ the current reference campaign (records/LATEST = 20261229-144715-9dadbdb0,
+#   the #811 batch replay; before it 20261226-163824-9b7df16, issue #757),
+#   profile named
 #   explicitly; set SIM_NGSPICE_TIMEOUT_S=3600.
 #   Off-host on the pinned toolchain: dispatch CI with
 #   full_conversion_reference_campaign=true (job

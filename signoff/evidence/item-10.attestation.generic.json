@@ -18,7 +18,7 @@
       "path": "README.md",
       "passed": true,
       "executed": true,
-      "content_hash": "sha256:6319bd8611f45ad5493f2677bcde224fae31dbf7771a9a3184a065c896232edf"
+      "content_hash": "sha256:728867b1fe7fc917a6750d4ac83efd29701bc5a81e8cfd47cce10b04f1a2a730"
     },
     {
       "check": "present",
