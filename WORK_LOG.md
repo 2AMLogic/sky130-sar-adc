@@ -11,6 +11,7 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 
 ### 2026-12-29
 
+- **PR #1382**: Replay the two archived full-conversion campaigns on batch
 - **PR #1379**: chore(loom): resync installed Loom to v0.20.200
 
 ### 2026-12-28
