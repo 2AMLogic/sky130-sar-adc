@@ -350,7 +350,7 @@ L 583.2 48.384
 " style="fill: none; stroke: #000000; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
    </g>
    <g id="text_16">
-    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: middle" x="332.1" y="42.384" transform="rotate(-0 332.1 42.384)">max|INL| — within the DRAFT target in 92.5% of draws (95% CI 79.6%–98.4%)</text>
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: middle" x="332.1" y="42.384" transform="rotate(-0 332.1 42.384)">max|INL| — within the replay limit in 92.5% of draws (95% CI 79.6%–98.4%)</text>
    </g>
    <g id="legend_1">
     <g id="patch_19">
@@ -393,7 +393,7 @@ L 338.49675 76.404094
 " style="fill: none; stroke-dasharray: 5.92,2.56; stroke-dashoffset: 0; stroke: #c44e52; stroke-width: 1.6"/>
     </g>
     <g id="text_19">
-     <text style="font-size: 6.6px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start" x="343.77675" y="78.714094" transform="rotate(-0 343.77675 78.714094)">DRAFT target = ±1 LSB (not ratified)</text>
+     <text style="font-size: 6.6px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start" x="343.77675" y="78.714094" transform="rotate(-0 343.77675 78.714094)">historical replay limit = ±1 LSB</text>
     </g>
    </g>
   </g>
@@ -683,7 +683,7 @@ L 583.2 195.068826
 " style="fill: none; stroke: #000000; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
    </g>
    <g id="text_34">
-    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: middle" x="332.1" y="189.068826" transform="rotate(-0 332.1 189.068826)">max|DNL| — within the DRAFT target in 82.5% of draws (95% CI 67.2%–92.7%)</text>
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: middle" x="332.1" y="189.068826" transform="rotate(-0 332.1 189.068826)">max|DNL| — within the replay limit in 82.5% of draws (95% CI 67.2%–92.7%)</text>
    </g>
    <g id="legend_2">
     <g id="patch_38">
@@ -726,7 +726,7 @@ L 338.49675 223.08892
 " style="fill: none; stroke-dasharray: 5.92,2.56; stroke-dashoffset: 0; stroke: #c44e52; stroke-width: 1.6"/>
     </g>
     <g id="text_37">
-     <text style="font-size: 6.6px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start" x="343.77675" y="225.39892" transform="rotate(-0 343.77675 225.39892)">DRAFT target = ±1 LSB (not ratified)</text>
+     <text style="font-size: 6.6px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start" x="343.77675" y="225.39892" transform="rotate(-0 343.77675 225.39892)">historical replay limit = ±1 LSB</text>
     </g>
    </g>
   </g>
@@ -747,13 +747,13 @@ Q 5.606 367.066 7.776 367.066
 z
 " style="fill: #f4f4f4; stroke: #cccccc; stroke-linejoin: miter"/>
    </g>
-   <text style="font-size: 6.2px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; fill: #333333" transform="translate(7.776 346.549812)">Both distributions are re-derived from this campaign's own 40 committed raw draw logs (sim/cdac-array-transfer/mc-draws/20261115-014818-7adcfe77/draw_*.log),</text>
+   <text style="font-size: 6.2px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; fill: #333333" transform="translate(7.776 346.549812)">Both distributions are re-derived from this campaign's own 40 committed raw draw logs (sim/cdac-array-transfer/mc-draws/20261228-204819-976fcee7/draw_*.log),</text>
    <text style="font-size: 6.2px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; fill: #333333" transform="translate(7.776 355.078203)">parsed by its own run_mc._parse_draw() — the computation that minted the record's table, which each number above is checked against</text>
    <text style="font-size: 6.2px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; fill: #333333" transform="translate(7.776 363.606594)">before the figure is drawn. The record grades both sample sizes "insufficient" for a ±1 percentage-point yield estimate at 95% confidence: read the yields as indicative.</text>
   </g>
   <g id="text_40">
-   <text style="font-size: 6px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; fill: #333333" transform="translate(7.776 380.247225)">spec/target-spec.md row: INL / DNL — DRAFT (target value)    |    source record 20261115-014818-7adcfe77  (sim/cdac-array-transfer/records/20261115-014818-7adcfe77.md)</text>
-   <text style="font-size: 6px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; fill: #333333" transform="translate(7.776 388.860506)">Statistical convention: mismatch corner `tt_mm`, N=40, seed=1 (draws use seed, seed+1, ..., seed+N-1), PVT point process=tt temp=27.0C supply=1.8V. **Subset-corner justification**: nominal PVT…</text>
+   <text style="font-size: 6px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; fill: #333333" transform="translate(7.776 380.247225)">spec/target-spec.md row: INL / DNL — DRAFT (target value)    |    source record 20261228-204819-976fcee7  (sim/cdac-array-transfer/records/20261228-204819-976fcee7.md)</text>
+   <text style="font-size: 6px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; fill: #333333" transform="translate(7.776 388.860506)">Statistical convention: mismatch corner `tt_mm`, N=40, seeds 1–40, PVT point process=tt temp=27.0C supply=1.8V. **Subset-corner justification**: mismatch was sampled at nominal PVT. The [nine-p…</text>
    <text style="font-size: 6px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; fill: #333333" transform="translate(7.776 397.113788)">Derived view of committed evidence — rendered by sim/report/plots.py; regenerable, not itself evidence. No simulation was run to draw it.</text>
   </g>
  </g>

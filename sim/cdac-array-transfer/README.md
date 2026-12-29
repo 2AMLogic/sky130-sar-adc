@@ -271,3 +271,14 @@ the 20 µV pilot tolerance writes its measured record and exits 1. File and
 link the discrepancy using the corner and measurement names in `compare.json`.
 When a cited record is superseded, update its report, plot, signoff and
 proposal references in the same evidence PR.
+
+## Monte Carlo batch replays (issue #811)
+
+`replay_mc.py` re-simulates an archived mismatch campaign (40 `tt_mm` draws and
+40 mismatch-off `tt` draws, seeds 1-40) as one `klt sim` deck-list job, using the
+source record's archived seed-1 deck rather than the current `design/` or
+generator. Records `20261228-204505-5db9aaa5` (supersedes
+`20260828-005006-0c70212`) and `20261228-204819-976fcee7` (supersedes
+`20261115-014818-7adcfe77`) were minted this way. Each target can be superseded
+once, so the runner now refuses both. The yield step needs the pin in
+`sim/yield-requirements.txt`, passed as `--yield-bin`.

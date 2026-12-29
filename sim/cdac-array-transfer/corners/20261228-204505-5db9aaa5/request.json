@@ -1,0 +1,889 @@
+{
+  "backend": "batch",
+  "models": {
+    "pdk": "sky130A"
+  },
+  "decks": [
+    {
+      "id": "draw_0_seed1",
+      "deck": "draw_0_seed1.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_1_seed2",
+      "deck": "draw_1_seed2.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_2_seed3",
+      "deck": "draw_2_seed3.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_3_seed4",
+      "deck": "draw_3_seed4.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_4_seed5",
+      "deck": "draw_4_seed5.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_5_seed6",
+      "deck": "draw_5_seed6.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_6_seed7",
+      "deck": "draw_6_seed7.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_7_seed8",
+      "deck": "draw_7_seed8.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_8_seed9",
+      "deck": "draw_8_seed9.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_9_seed10",
+      "deck": "draw_9_seed10.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_10_seed11",
+      "deck": "draw_10_seed11.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_11_seed12",
+      "deck": "draw_11_seed12.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_12_seed13",
+      "deck": "draw_12_seed13.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_13_seed14",
+      "deck": "draw_13_seed14.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_14_seed15",
+      "deck": "draw_14_seed15.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_15_seed16",
+      "deck": "draw_15_seed16.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_16_seed17",
+      "deck": "draw_16_seed17.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_17_seed18",
+      "deck": "draw_17_seed18.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_18_seed19",
+      "deck": "draw_18_seed19.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_19_seed20",
+      "deck": "draw_19_seed20.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_20_seed21",
+      "deck": "draw_20_seed21.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_21_seed22",
+      "deck": "draw_21_seed22.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_22_seed23",
+      "deck": "draw_22_seed23.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_23_seed24",
+      "deck": "draw_23_seed24.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_24_seed25",
+      "deck": "draw_24_seed25.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_25_seed26",
+      "deck": "draw_25_seed26.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_26_seed27",
+      "deck": "draw_26_seed27.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_27_seed28",
+      "deck": "draw_27_seed28.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_28_seed29",
+      "deck": "draw_28_seed29.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_29_seed30",
+      "deck": "draw_29_seed30.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_30_seed31",
+      "deck": "draw_30_seed31.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_31_seed32",
+      "deck": "draw_31_seed32.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_32_seed33",
+      "deck": "draw_32_seed33.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_33_seed34",
+      "deck": "draw_33_seed34.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_34_seed35",
+      "deck": "draw_34_seed35.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_35_seed36",
+      "deck": "draw_35_seed36.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_36_seed37",
+      "deck": "draw_36_seed37.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_37_seed38",
+      "deck": "draw_37_seed38.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_38_seed39",
+      "deck": "draw_38_seed39.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "draw_39_seed40",
+      "deck": "draw_39_seed40.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_0_seed1",
+      "deck": "negctrl_0_seed1.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_1_seed2",
+      "deck": "negctrl_1_seed2.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_2_seed3",
+      "deck": "negctrl_2_seed3.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_3_seed4",
+      "deck": "negctrl_3_seed4.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_4_seed5",
+      "deck": "negctrl_4_seed5.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_5_seed6",
+      "deck": "negctrl_5_seed6.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_6_seed7",
+      "deck": "negctrl_6_seed7.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_7_seed8",
+      "deck": "negctrl_7_seed8.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_8_seed9",
+      "deck": "negctrl_8_seed9.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_9_seed10",
+      "deck": "negctrl_9_seed10.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_10_seed11",
+      "deck": "negctrl_10_seed11.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_11_seed12",
+      "deck": "negctrl_11_seed12.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_12_seed13",
+      "deck": "negctrl_12_seed13.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_13_seed14",
+      "deck": "negctrl_13_seed14.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_14_seed15",
+      "deck": "negctrl_14_seed15.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_15_seed16",
+      "deck": "negctrl_15_seed16.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_16_seed17",
+      "deck": "negctrl_16_seed17.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_17_seed18",
+      "deck": "negctrl_17_seed18.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_18_seed19",
+      "deck": "negctrl_18_seed19.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_19_seed20",
+      "deck": "negctrl_19_seed20.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_20_seed21",
+      "deck": "negctrl_20_seed21.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_21_seed22",
+      "deck": "negctrl_21_seed22.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_22_seed23",
+      "deck": "negctrl_22_seed23.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_23_seed24",
+      "deck": "negctrl_23_seed24.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_24_seed25",
+      "deck": "negctrl_24_seed25.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_25_seed26",
+      "deck": "negctrl_25_seed26.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_26_seed27",
+      "deck": "negctrl_26_seed27.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_27_seed28",
+      "deck": "negctrl_27_seed28.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_28_seed29",
+      "deck": "negctrl_28_seed29.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_29_seed30",
+      "deck": "negctrl_29_seed30.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_30_seed31",
+      "deck": "negctrl_30_seed31.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_31_seed32",
+      "deck": "negctrl_31_seed32.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_32_seed33",
+      "deck": "negctrl_32_seed33.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_33_seed34",
+      "deck": "negctrl_33_seed34.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_34_seed35",
+      "deck": "negctrl_34_seed35.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_35_seed36",
+      "deck": "negctrl_35_seed36.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_36_seed37",
+      "deck": "negctrl_36_seed37.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_37_seed38",
+      "deck": "negctrl_37_seed38.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_38_seed39",
+      "deck": "negctrl_38_seed39.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    },
+    {
+      "id": "negctrl_39_seed40",
+      "deck": "negctrl_39_seed40.spice",
+      "timeout_s": 40,
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ]
+    }
+  ],
+  "options": {}
+}

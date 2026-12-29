@@ -65,7 +65,7 @@ ROWS: tuple[Row, ...] = (
             "every bound corner. The CDAC array's own 9-bit sub-array realizes "
             "only 512 positions/side; the 10th (sign) bit comes from the "
             "top-level differential structure, per "
-            "`sim/cdac-array-transfer/records/20261001-124049-5207381.md`'s own "
+            "`sim/cdac-array-transfer/records/20261228-204819-976fcee7.md`'s own "
             "'UNITS / scope note' -- not independently re-verified by this row's "
             "own citation."
         ),
@@ -500,19 +500,23 @@ ROWS: tuple[Row, ...] = (
             "same DUT, run across the full ratified 9-point corner set."
         ),
         verdict=(
-            "DOES NOT MEET the DRAFT target (<= +-1 LSB, target_yield=0.99), "
-            "informationally: empirical yield 0.8250 [0.6722, 0.9266] (DNL) / "
-            "0.9250 [0.7961, 0.9843] (INL) at 95% CI, N=40. klt yield's own "
-            "sample-size verdict on both is 'insufficient' for a tight yield-"
-            "fraction claim. Target not ratified."
+            "Both yields fall short of 0.99 at the historical ±1 LSB limit "
+            "(DNL 33/40, INL 37/40). The empirical yields are 0.8250 "
+            "(95% CI [0.6722, 0.9266]) for DNL and 0.9250 (95% CI [0.7961, "
+            "0.9843]) for INL. At the current, unratified DR-007 candidate of ±2.0 LSB, "
+            "40/40 draws fall within each limit. These are observed counts "
+            "on the sampled codes. The cited yield envelope grades ±1 LSB."
         ),
         notes=(
+            "With 40 draws the approximate relative standard error of the estimated "
+            "standard deviation is 11.32%, above the 10% goal. The yield envelope "
+            "also grades both sample sizes 'insufficient' for a tight yield estimate. "
             "The array-only 9-bit sub-array's own code step is 2x the ratified "
             "ADC LSB; DNL/INL are reported in ratified-LSB units per the cited "
             "record's own UNITS/scope note, not the array's native step."
         ),
         sim_citations=(
-            "sim/cdac-array-transfer/records/20261115-014818-7adcfe77.md",
+            "sim/cdac-array-transfer/records/20261228-204819-976fcee7.md",
             "sim/cdac-array-transfer/records/20261228-162006-c98d27e1.md",
         ),
     ),
