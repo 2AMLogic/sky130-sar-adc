@@ -285,6 +285,25 @@ python3 sim/supply-impedance-sensitivity/run_supply_impedance.py --record \
     --log-cache .cache/supply-impedance
 ```
 
+### Batch replay of the two September 26 corner records (issue #811)
+
+`replay_supply_impedance.py` submits the committed decks of
+`20260926-050045-8e62675` (45 units, three jobs) or `20260926-012944-a966fdf`
+(4 units, one job) to the batch fleet, changing only the two PDK library roots
+and the title line, and writes a successor record once every job qualifies. It
+does not move `records/LATEST`. Neither target has a successor yet.
+
+```sh
+python3 sim/supply-impedance-sensitivity/replay_supply_impedance.py \
+    --supersedes 20260926-012944-a966fdf --work-dir /tmp/supply-replay
+python3 sim/supply-impedance-sensitivity/replay_supply_impedance.py \
+    --supersedes 20260926-050045-8e62675 --work-dir /tmp/supply-replay
+```
+
+A rerun with the same `--work-dir` reuses the reports of jobs that finished.
+All jobs of one record must report the same worker PDK, ngspice version and
+binary digest, so use a fresh directory if the fleet image changed in between.
+
 ### `--log-cache`: because one arm outlives most process supervisors
 
 A single arm here is a tens-of-minutes whole-ADC transient, and four or five in
