@@ -254,7 +254,7 @@ def publish(target, work, files, report):
     """Validate the whole campaign before installing any evidence or moving LATEST."""
     if files != make_inputs(target):
         raise ValueError("replay inputs differ from the archived campaign")
-    info = deck_replay.worker_info(report, f"sky130A @ {OPEN_PDKS}")
+    info = deck_replay.worker_info(report, WORKER_PDK.name, OPEN_PDKS)
     old, new, logs = read_results(target, files, report, work / "out", info["worker_ngspice"])
     snapshot = archived_text(require_head(target), "DUT netlist sha256",
                              FAMILY / "netlist-snapshots" / f"{target}.spice")

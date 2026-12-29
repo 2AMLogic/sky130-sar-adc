@@ -9,7 +9,7 @@ from pathlib import Path
 from . import evidence, klt_sim, toolchain
 
 
-def worker_info(report: dict, expected_pdk: str) -> dict:
+def worker_info(report: dict, pdk_variant: str, open_pdks_commit: str) -> dict:
     """Run-level facts of one complete batch job on the target PDK, or raise."""
     info = klt_sim.run_info(report)
     if info["resolved_backend"] not in ("batch", None) or info["sharded"] or not info["job_id"]:
@@ -26,10 +26,9 @@ def worker_info(report: dict, expected_pdk: str) -> dict:
     if not klt_sim.finite(waited) or waited < 600:
         raise ValueError("missing batch capacity wait of at least 600 seconds")
     worker = remote["worker_environment"]
-    variant, commit = expected_pdk.split(" @ ")
     pdk = worker.get("pdk") or {}
-    if pdk.get("variant") != variant or klt_sim.executed_pdk_stamp(pdk) != f"open_pdks {commit}":
-        raise ValueError(f"expected executing PDK {expected_pdk}, got {info['worker_pdk']}")
+    if pdk.get("variant") != pdk_variant or klt_sim.executed_pdk_stamp(pdk) != f"open_pdks {open_pdks_commit}":
+        raise ValueError(f"expected executing PDK {pdk_variant} @ {open_pdks_commit}, got {info['worker_pdk']}")
     digest = info["worker_ngspice_binary_sha256"]
     if not digest or digest != worker["simulator"].get("binary_sha256"):
         raise ValueError("missing or inconsistent executing worker binary SHA-256")

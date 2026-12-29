@@ -114,7 +114,8 @@ def build_inputs(target):
 
 
 def worker_info(report):
-    return deck_replay.worker_info(report, TARGET_PDK)
+    variant, commit = TARGET_PDK.split(" @ ")
+    return deck_replay.worker_info(report, variant, commit)
 
 
 def read_draws(report, out, files):
