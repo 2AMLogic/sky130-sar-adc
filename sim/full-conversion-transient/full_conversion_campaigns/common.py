@@ -50,6 +50,7 @@ import gen_full_conversion_tb as tb  # noqa: E402  (this experiment's own testbe
 
 REPO_ROOT = evidence.REPO_ROOT
 DUT_NETLIST = REPO_ROOT / "design" / "sar_adc_top.spice"
+STDCELL_SPICE = "libs.ref/sky130_fd_sc_hd/spice/sky130_fd_sc_hd.spice"
 
 # --- Ratified corner-set axes (spec/target-spec.md "Numeric rows --
 # RATIFIED 2026-08-19"; V_REF = V_DD = 1.8 V per DR-003 Item 1). -----------
@@ -239,13 +240,24 @@ def assemble_deck(
     the same position issue #621's coherent-sine control used, so that
     control's deck is reproduced unchanged.
     """
-    solver_lines = solver_profile_deck_lines(solver_profile)  # validates the name first
-    stdcell_spice = (
-        pdk_info.variant_dir / "libs.ref" / "sky130_fd_sc_hd" / "spice" / "sky130_fd_sc_hd.spice"
-    )
+    solver_lines = solver_profile_deck_lines(solver_profile)
+    stdcell_spice = pdk_info.variant_dir / STDCELL_SPICE
     if not stdcell_spice.is_file():
         raise RuntimeError(f"sky130_fd_sc_hd combined SPICE deck not found at {stdcell_spice}")
 
+    return render_deck(
+        dut_netlist_text, pdk_info.ngspice_lib, stdcell_spice, process_corner, temp_c, supply_v,
+        tb.FRAGMENT_PATH.read_text() if fragment is None else fragment, solver_lines, extra_meas,
+    )
+
+
+
+def render_deck(
+    dut_netlist_text: str, model_lib: Path, stdcell_spice: Path,
+    process_corner: str, temp_c: float, supply_v: float,
+    fragment: str, solver_lines: list[str], extra_meas: list[str] | None = None,
+) -> str:
+    """Render the same transient with host-resolved or worker-relative library paths."""
     dut_lines = [ln for ln in dut_netlist_text.splitlines() if ln.strip().lower() != ".end"]
 
     lines = [
@@ -254,7 +266,7 @@ def assemble_deck(
         "* sim/full-conversion-transient/run_conversion.py; NOT routed through",
         "* sim/run_corners.py (its shared .control block is .op-only).",
         f"* corner={process_corner} temp={temp_c}C supply={supply_v}V",
-        f".lib {pdk_info.ngspice_lib} {process_corner}",
+        f".lib {model_lib} {process_corner}",
         f".temp {temp_c}",
         f".param vdd_val = {supply_v}",
         f".include {stdcell_spice}",
@@ -264,7 +276,7 @@ def assemble_deck(
         "",
         *dut_lines,
         "",
-        tb.FRAGMENT_PATH.read_text() if fragment is None else fragment,
+        fragment,
         *solver_lines,
         *(extra_meas or []),
         ".end",
