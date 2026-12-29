@@ -1,0 +1,55 @@
+{
+  "backend": "batch",
+  "batch": {
+    "capacity_wait_s": 1800
+  },
+  "models": {
+    "pdk": "sky130A"
+  },
+  "decks": [
+    {
+      "id": "decision-margin-as-committed-tt_27c_1.80v",
+      "deck": "decision-margin-as-committed-tt_27c_1.80v.cir",
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ],
+      "timeout_s": 850
+    },
+    {
+      "id": "decision-margin-as-committed-tt_27c_1.62v",
+      "deck": "decision-margin-as-committed-tt_27c_1.62v.cir",
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ],
+      "timeout_s": 850
+    },
+    {
+      "id": "decision-margin-unbalanced-control-tt_27c_1.80v",
+      "deck": "decision-margin-unbalanced-control-tt_27c_1.80v.cir",
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ],
+      "timeout_s": 850
+    },
+    {
+      "id": "decision-margin-unbalanced-control-tt_27c_1.62v",
+      "deck": "decision-margin-unbalanced-control-tt_27c_1.62v.cir",
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ],
+      "timeout_s": 850
+    }
+  ]
+}
