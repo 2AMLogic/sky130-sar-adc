@@ -9,6 +9,7 @@ import json
 import math
 import os
 import re
+import shlex
 import shutil
 import sys
 import tempfile
@@ -107,17 +108,23 @@ def worker_info(report, request, body):
     return info
 
 
-def check_deck(deck, request, coords):
-    """Bind the worker's PVT controls, measurement window and probes to the archived deck."""
+def check_deck(deck, request, coords, body_names=None):
+    """Check the executed cards and return the deck with portable input paths."""
     process, temp, supply = coords
-    cards = [line.split() for line in deck.read_text().splitlines()
-             if line.strip() and not line.lstrip().startswith("*")]
-    lib, include, temperature = cards[:3]
+    contents = deck.read_text().splitlines(keepends=True)
+    cards = [i for i, line in enumerate(contents) if line.strip() and not line.lstrip().startswith("*")]
+    lines = [contents[i] for i in cards]
+    if len(lines) < 3:
+        raise ValueError(f"{deck.name}: incomplete worker deck")
+    lib, include = (shlex.split(line) for line in lines[:2])
+    temperature = lines[2].split()
     model = request["models"]
+    library = f"/{model['pdk']}/{model['lib']}"
     if (len(lib) != 3 or lib[0].lower() != ".lib" or lib[2] != process
-            or not lib[1].endswith(f"/{model['pdk']}/{model['lib']}")):
-        raise ValueError(f"{deck.name}: wrong model library or process")
-    if (len(include) != 2 or include[0].lower() != ".include" or Path(include[1]).name != request["netlist"]
+            or not lib[1].endswith(library)):
+        raise ValueError(f"{deck.name}: expected one .lib selecting {library} {process}")
+    if (len(include) != 2 or include[0].lower() != ".include"
+            or Path(include[1]).name not in (body_names or (request["netlist"],))
             or len(temperature) != 2 or temperature[0].lower() != ".temp" or float(temperature[1]) != temp):
         raise ValueError(f"{deck.name}: wrong DUT body or temperature")
 
@@ -125,8 +132,11 @@ def check_deck(deck, request, coords):
         ".control", f"alterparam vdd_val={supply:g}", "reset", "save all",
         f"tran {request['analysis']['args']}", "quit", ".endc", ".end",
     ]
-    if [" ".join(card).lower() for card in cards[3:]] != [s.lower() for s in expected]:
+    if [" ".join(line.lower().split()) for line in lines[3:]] != [s.lower() for s in expected]:
         raise ValueError(f"{deck.name}: worker deck differs from the requested {coords} transient")
+    contents[cards[0]] = f'.lib "<pdk-root>{library}" {process}\n'
+    contents[cards[1]] = f'.include "<staged-input>/{Path(include[1]).name}"\n'
+    return "".join(contents)
 
 
 def read_points(report, out, baseline, request, archive):
@@ -142,8 +152,8 @@ def read_points(report, out, baseline, request, archive):
         remaining.remove(coords)
         cid = corners.corner_id(*coords)
         readings = row["measurements"]
-        if (row.get("status") != "pass" or str(row.get("engine_exit_code")) != "0" or row.get("engine_killed_by_signal")
-                or klt_sim.corner_error_codes(row)
+        klt_sim.require_corner_engine_success(row)
+        if (row.get("status") != "pass"
                 or sorted(m["name"] for m in readings) != sorted(pilot.NAMES)
                 or any(m.get("unit") != "V" or m.get("status") != "pass"
                        or not klt_sim.finite(m.get("value")) for m in readings)):

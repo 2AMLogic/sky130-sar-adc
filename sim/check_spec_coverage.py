@@ -20,6 +20,11 @@ described in prose:
                 least one committed evidence record. The one class permitted to
                 have no bench ("unbenched") is permitted only on a DRAFT row, so
                 RATIFYING a row mechanically forces a bench to exist for it.
+                A RATIFIED row whose named quantity no committed record
+                grades is "ratified-gap": benches and records still
+                exist, and `gap_owner` names the decision record or issue
+                that owns closing the gap, so the row can never silently
+                read as a full PASS (issue #1021).
 
   COLD START    each bench's documented invocation appears VERBATIM in the file
                 the index says documents it (a runner docstring or an experiment
@@ -76,16 +81,22 @@ TOOLCHAIN_REL = "sim/toolchain.json"
 
 TARGET_TABLE_HEADING = "## Target table"
 
-# claim_class -> (needs at least one bench?, must the row be DRAFT?)
+# claim_class -> needs at least one bench?
 CLAIM_CLASSES = {
     "ratified-measured": True,
     "draft-informational": True,
     "methodology": True,
     "structural": True,
+    "ratified-gap": True,
     "unbenched": False,
 }
 # Classes whose records must cite the spec file in their own Claim field.
 CLASSES_CITING_SPEC = {"ratified-measured", "draft-informational"}
+
+# A declared gap must name the decision vehicle that owns closing it: a
+# decision record (DR-NNN) or a tracking issue (#N). An open-ended gap with
+# no named owner is how a row silently stops being worked on.
+RE_GAP_OWNER = re.compile(r"DR-[0-9]{3}|#[1-9][0-9]*")
 
 RE_PDK_LINE = re.compile(r"^- PDK:\s*(\S+)\s*@\s*([0-9a-fA-F]{7,40})\s*$", re.M)
 # `ngspice --version` reports "ngspice-<major>", which sim/harness/toolchain.py
@@ -326,6 +337,26 @@ class CoverageCheck:
                 f"claim_class={claim_class!r} is not one of {sorted(CLAIM_CLASSES)}",
             )
             return
+
+        if claim_class == "ratified-gap":
+            # A bench can verify its stimulus or provide informational figures
+            # while the row still lacks a DUT observable or ratified pass condition.
+            if spec_status != "RATIFIED":
+                self.fail(
+                    "gap-row-not-ratified",
+                    param,
+                    "claim_class 'ratified-gap' is for RATIFIED rows whose "
+                    "full claim lacks graded evidence -- a DRAFT row "
+                    "is 'draft-informational' or 'unbenched', not a gap",
+                )
+            owner = row.get("gap_owner")
+            if not isinstance(owner, str) or not RE_GAP_OWNER.fullmatch(owner):
+                self.fail(
+                    "gap-row-missing-decision-ref",
+                    param,
+                    "claim_class 'ratified-gap' requires 'gap_owner' to be a "
+                    "DR-NNN decision record or a #N tracking issue",
+                )
 
         benches = row.get("benches", [])
 
@@ -858,6 +889,8 @@ def render_markdown(index: dict) -> str:
         out.append("")
         out.append(f"- **Status**: {row.get('status', '')}")
         out.append(f"- **Claim class**: `{row.get('claim_class', '')}`")
+        if row.get("gap_owner"):
+            out.append(f"- Gap owner: {row['gap_owner']}")
         if row.get("note"):
             out.append(f"- **Note**: {row['note']}")
         if row.get("reason"):

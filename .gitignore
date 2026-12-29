@@ -9,6 +9,8 @@ __pycache__/
 # they escape the *.log rule above.
 !sim/*/corners/**/*.log
 !sim/*/mc-draws/**/*.log
+# Batch worker logs named by published klt sim reports are evidence.
+!sim/cdac-array-transfer/klt-sim/**/ngspice.log
 # sim/sar-sequencer-behavioral/ (issue #55): a standalone behavioral
 # testbench outside the shared PVT/MC harness (see that experiment's own
 # run_testbench.py module docstring), whose raw ngspice transient log is

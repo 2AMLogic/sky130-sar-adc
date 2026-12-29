@@ -1317,6 +1317,13 @@ class TestProvenanceProse(unittest.TestCase):
         misses = check_section8_provenance_prose(doc, _sample_provenance_state())
         self.assertTrue(any("shortfall summary" in m for m in misses), misses)
 
+    def test_stale_ngspice_counts_fail_even_when_the_shortfall_is_correct(self) -> None:
+        doc = _valid_section8_proposal().replace(
+            "**127** of **128** ngspice records", "**126** of **127** ngspice records"
+        )
+        misses = check_section8_provenance_prose(doc, _sample_provenance_state())
+        self.assertTrue(any("shortfall summary" in m for m in misses), misses)
+
     def test_wrong_two_census_comparison_fails(self) -> None:
         doc = _valid_section8_proposal().replace("**84 of 122**", "**80 of 122**")
         misses = check_section8_provenance_prose(doc, _sample_provenance_state())
