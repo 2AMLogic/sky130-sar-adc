@@ -260,6 +260,12 @@ class TestSuccessorInputs(unittest.TestCase):
             (remote, {"runner_klt_version": " NoNe "}, "runner_klt_version"),
             (remote, {"client_klt_version": "  "}, "client_klt_version"),
             (remote, {"runner_klt_version": 10}, "runner_klt_version"),
+            (remote, {"state": "failed"}, "batch job incomplete"),
+            (remote, {"exit_code": "1"}, "batch job incomplete"),
+            (report, {"error": "job failed"}, "batch job incomplete"),
+            (report, {"status": "error"}, "batch job incomplete"),
+            (pdk, {"variant": "sky130B"}, "executed PDK"),
+            (pdk, {"stamp_text": "open_pdks " + "0" * 40}, "executed PDK"),
         ):
             with self.subTest(changes=changes), mock.patch.dict(section, changes):
                 self._assert_corrected_retry(source, report, message)

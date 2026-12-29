@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Behavioral-accelerated ENOB estimate -- issue #29's third statistical
-row (spec/target-spec.md's DRAFT "ENOB > 9.0 bit (target), stretch > 9.5"
-row), combining real evidence from three ALREADY-RUN experiments rather than
+row (graded by default against the historical August 2026 DRAFT thresholds,
+ENOB > 9.0 bit and stretch > 9.5; the current target-table row lists the
+DR-007 candidates > 7.5 and > 8.0), combining real evidence from three ALREADY-RUN experiments rather than
 a fresh full-chip transient FFT simulation:
 
   1. Ideal quantization noise -- analytic, from the ratified LSB
@@ -30,8 +31,7 @@ together) run for a coherent-sampled input tone, repeated per Monte Carlo
 draw -- orders of magnitude more expensive than the per-block experiments
 above (each already-run block experiment costs ~15-30 ngspice invocations;
 a full-chip transient FFT campaign at a comparable Monte Carlo N would cost
-that same N *again*, PER DRAW, for a single top-level testbench that does
-not exist yet). sim/README.md's "Linearity methodology" field explicitly
+that same N *again*, PER DRAW; no such campaign has been run). sim/README.md's "Linearity methodology" field explicitly
 lists `behavioral-accelerated` as a valid alternative to a dynamic-test
 (FFT) methodology precisely for this reason; this script IS that
 alternative, composing noise contributors in quadrature via the SAME
@@ -61,8 +61,8 @@ than silently picking "the latest" (append-only evidence, sim/README.md).
 --target-baseline-bit / --target-stretch-bit / --target-yield (issue #129)
 let this SAME already-composed estimate be re-scored against a CANDIDATE
 REVISED ENOB target (e.g. spec/decision-records/DR-007-revised-enob-inl-dnl-targets.md's
-proposal) without re-deriving the noise budget -- default to the DRAFT spec
-row's 9.0/9.5/0.99 so an unqualified `--record` run is unchanged:
+proposal) without re-deriving the noise budget -- default to the historical
+August DRAFT 9.0/9.5/0.99 so an unqualified `--record` run is unchanged:
 
     python3 sim/enob-estimate/run_enob.py --cdac-mc-record <record-id> \
         --target-baseline-bit 7.5 --target-stretch-bit 8.0 --record
@@ -303,6 +303,7 @@ def per_draw_enob(draws: list[dict], sigma_cmp_v: float, sigma_ktc_v: float, lsb
 
 
 _BATCH_JOB_RE = re.compile(r"\bklt-sim-[0-9a-f]{12}\b")
+_RECORD_PDK_RE = re.compile(r"^- PDK: (\S+ @ [0-9a-f]{40})$", re.M)
 
 
 def read_input_provenance(record_path: str) -> dict | None:
@@ -310,8 +311,8 @@ def read_input_provenance(record_path: str) -> dict | None:
     committed at `<experiment>/corners/<record-id>/report.json`. None only for a
     record that names no batch job and has no report (a local-ngspice record).
     Raises ValueError if a batch record's report is absent, lacks any field,
-    disagrees with its worker capture, or is for a job the record does not
-    name, so a partial or wrong attribution is never recorded."""
+    disagrees with its worker capture, is for a job the record does not name,
+    did not complete, or ran a PDK variant or commit other than the record's, so a partial or wrong attribution is never recorded."""
     rec = evidence.REPO_ROOT / record_path
     report_path = rec.parent.parent / "corners" / rec.stem / "report.json"
     if not report_path.is_file():
@@ -343,7 +344,16 @@ def read_input_provenance(record_path: str) -> dict | None:
         raise ValueError(f"{report_path}: missing or inconsistent executing worker ngspice version")
     if job_id not in _BATCH_JOB_RE.findall(rec.read_text()):
         raise ValueError(f"{report_path}: job {job_id} is not named by {record_path}")
-    client_version, runner_version = klt_sim.job_klt_versions(info["jobs"][0])
+    job = info["jobs"][0]
+    if (job["state"] != "done" or str(job["exit_code"]) != "0"
+            or report.get("error") or report.get("status") != "pass"):
+        raise ValueError(f"{report_path}: batch job incomplete (job {job['state']}, exit {job['exit_code']}, "
+                         f"report status {report.get('status')})")
+    recorded_pdks = _RECORD_PDK_RE.findall(rec.read_text())
+    if recorded_pdks != [info["worker_pdk"]]:
+        raise ValueError(f"{report_path}: executed PDK {info['worker_pdk']} differs from "
+                         f"the PDK {recorded_pdks} of {record_path}")
+    client_version, runner_version = klt_sim.job_klt_versions(job)
     return {
         "record_id": rec.stem,
         "report": str(report_path.relative_to(evidence.REPO_ROOT)),
@@ -411,15 +421,15 @@ def main() -> int:
     evidence.add_supersedes_argument(ap)
     ap.add_argument(
         "--target-baseline-bit", type=float, default=9.0,
-        help="candidate ENOB baseline target in bits (default: the DRAFT spec row's 9.0; issue #129's DR-007 evaluates a candidate revised value here)",
+        help="candidate ENOB baseline target in bits (default: the historical August DRAFT 9.0; issue #129's DR-007 evaluates a candidate revised value here)",
     )
     ap.add_argument(
         "--target-stretch-bit", type=float, default=9.5,
-        help="candidate ENOB stretch target in bits (default: the DRAFT spec row's 9.5)",
+        help="candidate ENOB stretch target in bits (default: the historical August DRAFT 9.5)",
     )
     ap.add_argument(
         "--target-yield", type=float, default=0.99,
-        help="target_yield passed to klt yield (default: 0.99, matching the DRAFT spec row's convention)",
+        help="target_yield passed to klt yield (default: 0.99, matching the August DRAFT row's convention)",
     )
     ap.add_argument(
         "--ktc-cu-ff", type=float, default=C_U_F * 1e15,
@@ -541,10 +551,10 @@ def _compose(args: argparse.Namespace, c_u_f: float, rollback: ExitStack) -> int
         )
     else:
         a(
-            "- **Claim**: `spec/target-spec.md#target-table` -- ENOB DRAFT target row "
-            "(`> 9.0 bit` baseline / `> 9.5 bit` stretch, target value, NOT ratified: "
-            "target-spec.md's own \"Not ratified by this record\" list names ENOB/INL-DNL "
-            "target values as still open pending this Monte-Carlo campaign, issue #29). "
+            "- **Claim**: `spec/target-spec.md#target-table` -- ENOB row, graded against the "
+            "HISTORICAL August 2026 DRAFT thresholds (`> 9.0 bit` baseline / `> 9.5 bit` stretch, "
+            "never ratified). They are not the current target-table row, which lists the DR-007 "
+            "candidates `> 7.5 bit` / `> 8.0 bit` (DRAFT, ratification open). "
             "This record supplies a BEHAVIORAL-ACCELERATED ENOB estimate (not a dynamic-test "
             "FFT measurement -- see Methodology) composed from three already-run experiments' "
             "OWN evidence, combined in quadrature via the standard "
@@ -588,11 +598,12 @@ def _compose(args: argparse.Namespace, c_u_f: float, rollback: ExitStack) -> int
     a(
         "- **LIMITATIONS (named, flagged simplifications, not something this record relaxes "
         "to force a pass)**: (1) no dynamic effects (settling, slewing, aperture jitter, "
-        "reference-droop) are modeled -- those need a real transient FFT campaign against "
-        "design/sar_adc_top.spice, future work once a top-level testbench exists; "
+        "reference-droop) are modeled -- this composition has no per-draw dynamic FFT campaign "
+        "(the whole-chip coherent-sine capture `sim/full-conversion-transient/records/"
+        "20261011-110009-320dbc6.md` is a single noise-free, mismatch-free tt run); "
         "(2) the CDAC INL contribution is combined as an rms noise-like term, a simplification "
         "of what is really an input-correlated (harmonic distortion) error, not white noise "
-        "-- a rigorous SFDR/THD figure needs the same future FFT campaign; (3) the comparator "
+        "-- a rigorous SFDR/THD figure needs such a per-draw FFT campaign; (3) the comparator "
         "noise term reuses issue #28's REDUCED SUB-MODEL noise measurement (see that record's "
         "own flagged limitation); (4) comparator OFFSET is deliberately excluded (a static, "
         "code-independent bias in a non-redundant SAR search does not by itself add in-band "
@@ -601,7 +612,7 @@ def _compose(args: argparse.Namespace, c_u_f: float, rollback: ExitStack) -> int
     )
     if args.note:
         a(f"- **Note**: {args.note}")
-    target_label = "DR-007 candidate" if is_candidate else "DRAFT"
+    target_label = "DR-007 candidate" if is_candidate else "historical DRAFT"
     a(
         f"- **Measured value(s)**: achieved ENOB (mean-case CDAC mismatch) = "
         f"**{enob_mean_case:.3f} bit**; achieved ENOB (worst-case CDAC mismatch) = "
@@ -695,9 +706,10 @@ def _compose(args: argparse.Namespace, c_u_f: float, rollback: ExitStack) -> int
         )
     else:
         a(
-            "No spec row is relaxed to make this result pass or fail -- the DRAFT targets above "
-            "are quoted verbatim from spec/target-spec.md and explicitly labeled DRAFT throughout, "
-            "per CLAUDE.md's 'do not invent settled numbers to replace the drafts' rule."
+            "No spec row is relaxed to make this result pass or fail -- the thresholds above are "
+            "the historical August 2026 DRAFT values, kept so this estimate grades like the August "
+            "one. The current spec/target-spec.md ENOB row lists the DR-007 candidates `> 7.5 bit` "
+            "/ `> 8.0 bit`, still DRAFT."
         )
     a("")
     a("## Input provenance (executing workers)")
