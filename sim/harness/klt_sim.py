@@ -453,6 +453,8 @@ def run_info(report: dict) -> dict:
     return {
         "status": report.get("status"),
         "jobs": jobs,
+        # Jobs the report accounts for, including lost shards that `jobs` omits.
+        "job_count": len(entries),
         "job_id": jobs[0]["job_id"] if len(jobs) == 1 else None,
         "sharded": bool(isinstance(shards, list) and shards),
         "remote": remote or None,
@@ -809,6 +811,41 @@ def require_unit_artifacts(
             raise ValueError(f"{tag}: the {kind} is missing")
         sources[kind] = source
     return sources
+
+
+def portable_text(text: str, root: Path) -> str:
+    """Make paths under the checkout at `root` repo-relative."""
+    for prefix in dict.fromkeys((f"{root}/", f"{root.resolve()}/")):
+        text = text.replace(prefix, "")
+    return text
+
+
+def portable_report(report: dict, root: Path, out_dir: Path) -> dict:
+    """A publishable copy of a live report, replayable from another checkout.
+
+    Paths under `root` become repo-relative. A value that is still an absolute
+    path names the submitting host's or the worker's install, so it becomes
+    null (versions and digests are separate fields and stay). A corner's log
+    is kept only if it is a file inside `out_dir`, else recorded as null.
+    """
+    def portable(value):
+        if isinstance(value, dict):
+            return {key: portable(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [portable(item) for item in value]
+        if isinstance(value, str):
+            value = portable_text(value, root)
+            return None if value.startswith("/") else value
+        return value
+
+    published = portable(report)
+    for corner, row in zip(report.get("corners") or [], published.get("corners") or []):
+        try:
+            require_unit_artifacts(corner, out_dir, ("log",), "corner", relative_root=root)
+        except ValueError:
+            if row.get("artifacts"):
+                row["artifacts"]["log"] = None
+    return published
 
 
 def copy_corner_logs(report: dict, corners_dir: Path) -> list[str]:

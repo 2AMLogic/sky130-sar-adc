@@ -3,8 +3,10 @@
 import copy
 import io
 import json
+import os
 import shutil
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -131,6 +133,11 @@ class GradedRecordTest(unittest.TestCase):
 
         def live(out):
             report = populate(out)
+            environment = report["environment"]
+            environment["ngspice_binary"] = "/usr/local/bin/ngspice"
+            worker = environment["remote"]["worker_environment"]
+            worker["simulator"]["selected_path"] = "/usr/local/bin/ngspice"
+            worker["pdk"]["root"] = "/opt/pdk"
             for corner in report["corners"]:
                 log = Path(corner["artifacts"]["deck"]).with_name("ngspice.log")
                 corner["artifacts"]["log"] = str(log)
@@ -145,6 +152,24 @@ class GradedRecordTest(unittest.TestCase):
         first = self.work.parents[1]
         published = (self.work / "klt-sim" / raw_id / "report.json").read_text()
         self.assertNotIn(str(first), published)
+        environment = json.loads(published)["environment"]
+        worker = environment["remote"]["worker_environment"]
+        self.assertIsNone(environment["ngspice_binary"])
+        self.assertIsNone(worker["simulator"]["selected_path"])
+        self.assertIsNone(worker["pdk"]["root"])
+        self.assertEqual(worker["simulator"]["version_banner"],
+                         self.report["environment"]["remote"]["worker_environment"]
+                         ["simulator"]["version_banner"])
+        # CI's publication lint. The headless job installs no klt, so the
+        # field assertions above are what always run.
+        klt = shutil.which(os.environ.get("KLT") or "klt")
+        if klt:
+            lint = subprocess.run(
+                [klt, "env-provenance", "lint-envelope", "--format", "json", "--",
+                 str(self.work / "klt-sim" / raw_id / "report.json")],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(lint.returncode, 0, lint.stdout + lint.stderr)
         logs = [c["artifacts"]["log"] for c in json.loads(published)["corners"]]
         self.assertEqual(sum(log is not None for log in logs), 1)
 
@@ -159,6 +184,34 @@ class GradedRecordTest(unittest.TestCase):
         ):
             status = graded.main(["--reanalyze", raw_id])
         self.assertEqual(status, 0, stdout.getvalue())
+
+    def test_unsuccessful_batch_job_prevents_an_overall_pass(self):
+        remote = self.report["environment"]["remote"]
+        raw_id = self.record_id = "20260101-000000-abcdef0"
+        for change in ({"state": "failed"}, {"exit_code": "1"}, {"job_id": None}):
+            with self.subTest(change=change):
+                self.report["environment"]["remote"] = {**remote, **change}
+                self.record()
+                submitted = (self.work / "records" / f"{raw_id}.md").read_text()
+                self.assertEqual(self.status, 1, self.stdout.getvalue())
+                with (
+                    patch.object(graded, "EXPERIMENT_DIR", self.work),
+                    patch.object(graded.evidence, "new_record_id", return_value="replayed"),
+                    redirect_stdout(io.StringIO()) as stdout,
+                ):
+                    status = graded.main(["--reanalyze", raw_id])
+                self.assertEqual(status, 1, stdout.getvalue())
+                for record in (submitted, (self.work / "records/replayed.md").read_text()):
+                    self.assertIn("**Overall**: FAIL", record)
+                    self.assertIn("**Batch execution**: FAIL", record)
+
+    def test_every_shard_must_succeed_for_an_overall_pass(self):
+        remote = self.report["environment"]["remote"]
+        for second in ({**remote, "job_id": "second", "state": "failed"}, None):
+            with self.subTest(second=second and second["job_id"]):
+                self.report["environment"]["remote"] = {"fleet": [remote, second]}
+                self.record()
+                self.assertNotEqual(self.status, 0, self.stdout.getvalue())
 
     def test_replay_requires_the_archived_request_and_dut(self):
         with patch.object(graded, "_graded_request_sha256", return_value="different"):

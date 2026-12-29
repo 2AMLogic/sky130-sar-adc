@@ -257,35 +257,33 @@ def _check_conditions(corner: dict, deck: Path, request: dict) -> None:
 
 
 def _publish_report(report: dict, raw_run_id: str) -> None:
-    """Archive a live report that stays replayable from another checkout.
-
-    Paths under this checkout become repo-relative. A log the run did not
-    deliver is recorded as unavailable instead of naming a missing file.
-    """
+    """Archive a live report that stays replayable from another checkout."""
     root = EXPERIMENT_DIR.parents[1]
-    prefixes = tuple(dict.fromkeys((f"{root}/", f"{root.resolve()}/")))
-
-    def relative(value):
-        if isinstance(value, dict):
-            return {key: relative(item) for key, item in value.items()}
-        if isinstance(value, list):
-            return [relative(item) for item in value]
-        if isinstance(value, str):
-            for prefix in prefixes:
-                value = value.replace(prefix, "")
-        return value
-
-    published = relative(report)
-    for corner in published["corners"]:
-        log = corner["artifacts"].get("log")
-        if log and not (root / log).is_file():
-            corner["artifacts"]["log"] = None
     archive = EXPERIMENT_DIR / "klt-sim" / raw_run_id
+    published = klt_sim.portable_report(report, root, archive / "out")
     archive.mkdir(parents=True, exist_ok=True)
     (archive / "report.json").write_text(json.dumps(published, indent=1) + "\n")
     stderr = archive / "client-stderr.txt"
     if stderr.is_file():
-        stderr.write_text(relative(stderr.read_text()))
+        stderr.write_text(klt_sim.portable_text(stderr.read_text(), root))
+
+
+def _unsuccessful_jobs(info: dict) -> list[str]:
+    """Why batch execution does not support a PASS; empty when every job does.
+
+    A shard that reported no job ID is missing from `info["jobs"]`, so the
+    job count is checked against the fleet's size.
+    """
+    jobs = info.get("jobs") or []
+    expected = info["job_count"]
+    problems = [
+        f"job `{job['job_id']}` state `{job['state']}` exit `{job['exit_code']}`"
+        for job in jobs
+        if job["state"] != "done" or str(job["exit_code"]) != "0"
+    ]
+    if len(jobs) != expected:
+        problems.append(f"{len(jobs)} of {expected} batch job(s) reported")
+    return problems
 
 
 def run(backend: str | None, request: Path, record_id: str, stderr_path: Path):
@@ -461,7 +459,9 @@ def write_record(
         m["status"] == "pass" for _, _, m in _measurements(report, "report", STEP_BOUNDS)
     ) and all(row["m"][name]["status"] == "pass" for row in rows for name in STEP_BOUNDS)
     report_pass = report.get("status") == "pass" and passed == len(corners)
-    overall_ok = report_pass and stimulus_ok and steps_ok and functional_ok and struct_ok
+    job_problems = _unsuccessful_jobs(info)
+    overall_ok = (report_pass and not job_problems and stimulus_ok and steps_ok
+                  and functional_ok and struct_ok)
 
     # ---- baseline-agreement probe (issue #564's comparator; #811's gate, informational here)
     from compare_klt_envelope import load_baseline, compare
@@ -572,6 +572,8 @@ def write_record(
             f"`{name}` at {locations} (max deviation from {target}{unit} = {max_error:.6g}{unit})"
         )
     a("- **Binding corner**: " + ". ".join(binding_corners) + ".")
+    if job_problems:
+        a(f"- **Batch execution**: FAIL -- {'; '.join(job_problems)}.")
     a(
         f"- **Overall**: {'PASS' if overall_ok else 'FAIL'} for the stimulus, plate census and five-code "
         f"transfer checks only (envelope status "
