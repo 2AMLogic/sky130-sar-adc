@@ -161,6 +161,12 @@ def run_decision_margin_point(
     )
     log_text = common._run_ngspice(deck, scratch, f"decision_margin_{tag}_{cid}")
     parsed = measure.parse(log_text, names, anchored=False)
+    point = decode_margin(parsed, cid, supply_v, tag)
+    return dict(point, missing=measure.missing(parsed, names), log_text=log_text)
+
+
+def decode_margin(parsed: dict, cid: str, supply_v: float, tag: str) -> dict:
+    """Decode one local or batch trace with the same polarity and noise-band rules."""
     threshold = tb.DIGITAL_THRESHOLD_FRACTION * supply_v
     lsb_v = 2.0 * supply_v / (2**tb.N_BITS)
 
@@ -218,8 +224,6 @@ def run_decision_margin_point(
         supply_v=supply_v,
         lsb_mv=lsb_v * 1e3,
         conversions=conversions,
-        missing=measure.missing(parsed, names),
-        log_text=log_text,
     )
 
 
@@ -302,6 +306,66 @@ def run_decision_margin_trace(
     return out, netlist_text
 
 
+def margin_table_lines(points: dict[str, dict]) -> list[str]:
+    lines = []
+    a = lines.append
+    for key, point in points.items():
+        a(f"## `{key}`")
+        a("")
+        bad = _decision_mismatches(point)
+        margin = _worst_correct_margin_lsb(point)
+        ties = _noise_band_trials(point)
+        a(
+            f"- decisions disagreeing with the sign of the comparator's own "
+            f"input: **{len(bad)} of "
+            f"{len(DECISION_MARGIN_CONVERSIONS) * tb.N_BITS}**"
+        )
+        a(
+            f"- trials inside DR-004's input-referred noise band "
+            f"(|input| < {_DECISION_MARGIN_NOISE_BAND_MV:g} mV), reported but "
+            f"NOT graded: **{len(ties)}**"
+        )
+        a(
+            "- smallest correctly-resolved input: "
+            + ("n/a" if margin is None else f"**{margin:.2f} LSB**")
+        )
+        a(f"- LSB at this corner: {point['lsb_mv']:.4f} mV")
+        a("")
+        a("| conversion | bit | comparator input (mV) | (LSB) | top-plate CM (mV) | decision | sign of input | captured bit |")
+        a("|---|---|---|---|---|---|---|---|")
+        for conv in point["conversions"]:
+            for tr in conv["trials"]:
+                if tr["missing"]:
+                    a(
+                        f"| `{conv['fraction']:+.2f}*V_REF` | {tr['bit']} | "
+                        "MISSING | | | | | |"
+                    )
+                    continue
+                if tr["in_noise_band"]:
+                    flag = " *(noise band, not graded)*"
+                elif tr["decision"] != tr["expected"]:
+                    flag = " **<-**"
+                else:
+                    flag = ""
+                a(
+                    f"| `{conv['fraction']:+.2f}*V_REF` | {tr['bit']} | "
+                    f"{tr['v_in_mv']:.3f} | {tr['v_in_lsb']:+.2f} | "
+                    f"{tr['v_cm_mv']:.1f} | {tr['decision']} | "
+                    f"{tr['expected']}{flag} | {tr['dout']} |"
+                )
+        a("")
+        a("| conversion | ideal code | captured code | error (LSB) |")
+        a("|---|---|---|---|")
+        for conv in point["conversions"]:
+            a(
+                f"| `{conv['fraction']:+.2f}*V_REF` | {conv['ideal_code']} | "
+                f"{conv['code']} | {conv['code'] - conv['ideal_code']:+d} |"
+            )
+        a("")
+
+    return lines
+
+
 def write_decision_margin_record(
     points: dict[str, dict], netlist_text: str,
     solver_profile: str = REFERENCE_SOLVER_PROFILE,
@@ -370,59 +434,7 @@ def write_decision_margin_record(
     )
     a("")
 
-    for key, point in points.items():
-        a(f"## `{key}`")
-        a("")
-        bad = _decision_mismatches(point)
-        margin = _worst_correct_margin_lsb(point)
-        ties = _noise_band_trials(point)
-        a(
-            f"- decisions disagreeing with the sign of the comparator's own "
-            f"input: **{len(bad)} of "
-            f"{len(DECISION_MARGIN_CONVERSIONS) * tb.N_BITS}**"
-        )
-        a(
-            f"- trials inside DR-004's input-referred noise band "
-            f"(|input| < {_DECISION_MARGIN_NOISE_BAND_MV:g} mV), reported but "
-            f"NOT graded: **{len(ties)}**"
-        )
-        a(
-            "- smallest correctly-resolved input: "
-            + ("n/a" if margin is None else f"**{margin:.2f} LSB**")
-        )
-        a(f"- LSB at this corner: {point['lsb_mv']:.4f} mV")
-        a("")
-        a("| conversion | bit | comparator input (mV) | (LSB) | top-plate CM (mV) | decision | sign of input | captured bit |")
-        a("|---|---|---|---|---|---|---|---|")
-        for conv in point["conversions"]:
-            for tr in conv["trials"]:
-                if tr["missing"]:
-                    a(
-                        f"| `{conv['fraction']:+.2f}*V_REF` | {tr['bit']} | "
-                        "MISSING | | | | | |"
-                    )
-                    continue
-                if tr["in_noise_band"]:
-                    flag = " *(noise band, not graded)*"
-                elif tr["decision"] != tr["expected"]:
-                    flag = " **<-**"
-                else:
-                    flag = ""
-                a(
-                    f"| `{conv['fraction']:+.2f}*V_REF` | {tr['bit']} | "
-                    f"{tr['v_in_mv']:.3f} | {tr['v_in_lsb']:+.2f} | "
-                    f"{tr['v_cm_mv']:.1f} | {tr['decision']} | "
-                    f"{tr['expected']}{flag} | {tr['dout']} |"
-                )
-        a("")
-        a("| conversion | ideal code | captured code | error (LSB) |")
-        a("|---|---|---|---|")
-        for conv in point["conversions"]:
-            a(
-                f"| `{conv['fraction']:+.2f}*V_REF` | {conv['ideal_code']} | "
-                f"{conv['code']} | {conv['code'] - conv['ideal_code']:+d} |"
-            )
-        a("")
+    lines.extend(margin_table_lines(points))
 
     a("## Findings")
     a("")

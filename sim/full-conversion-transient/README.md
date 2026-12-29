@@ -124,6 +124,37 @@ below.
 `--jobs N` runs N corner points concurrently (independent ngspice processes;
 it changes runtime only, never results).
 
+## Replay the archived full-conversion campaigns (#811)
+
+From the repository root on a host configured for KLT batch submission, run
+each command once. Both use the predecessor’s frozen DUT and hash-checked
+stimulus. The capacity wait defaults to 1,800 seconds.
+
+```sh
+work=$(mktemp -d)
+python3 sim/full-conversion-transient/replay_conversion.py \
+    --supersedes 20261011-112119-188e94c --work-dir "$work"
+python3 sim/full-conversion-transient/replay_conversion.py \
+    --supersedes 20260912-011519-9aaf1ca --work-dir "$work"
+```
+
+| Target | Batch units | Solver settings | Recorded comparison |
+|---|---|---|---|
+| October DC grid | Nine archived PVT points | Gear, `reltol=1e-4` | Five captured codes per corner, 12-period phase sequences, digital margin and average core power. Each corner must resolve all five codes within ±1 LSB of ideal with correct phase sequences. |
+| September decision-margin trace | As-committed and unbalanced control, each at tt/27 °C and 1.80 V or 1.62 V | Original ngspice defaults | Sign disagreements and resolved inputs for 30 bit trials per unit. Inputs inside the original 1.0148 mV noise band are counted separately. |
+
+Both requests stage the original ngspice initialization settings plus one
+solver thread per deck. Add `--prepare-only` to print the request path for
+inspection. KLT can validate its staging and job budget with
+`klt sim REQUEST --backend batch --dry-run --format json`.
+
+The runner writes a successor after all units supply the expected deck hashes,
+worker provenance and complete measurement logs. A completed DC replay can
+publish a **FAIL** circuit verdict. Only the DC grid advances `records/LATEST`.
+Keep the per-target work directory to reuse a completed report. Use a fresh
+directory to submit again after an incomplete job. Once a successor is
+published, refresh its characterization and proposal citations in the same PR.
+
 ## Timing schedule (DR-006)
 
 `spec/decision-records/DR-006-sar-sequencer-bit-count-and-timing-budget.md`
