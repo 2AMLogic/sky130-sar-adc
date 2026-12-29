@@ -457,6 +457,11 @@ jobs:
           /tmp/venv-signoff/bin/pip install --quiet -r signoff/requirements.txt
           /tmp/venv-signoff/bin/klt --version
 
+      - name: Check provenance and replay of a freshly published CDAC batch fixture
+        env:
+          KLT: /tmp/venv-signoff/bin/klt
+        run: python3 -m unittest sim.tests.test_cdac_klt_graded.GradedRecordTest.test_fresh_record_replays_from_another_checkout
+
       # On pull_request, checkout has the trial merge at HEAD and the target
       # branch at its first parent. Scan the evidence this PR would change.
       - name: Check path provenance in changed simulation evidence

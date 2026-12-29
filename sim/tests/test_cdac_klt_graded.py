@@ -38,6 +38,7 @@ class GradedRecordTest(unittest.TestCase):
         self.work = self.scratch
         self.record_id = "test"
         self.report = untagged_report()
+        self.client_stderr = ""
         self.decks = {
             c["artifacts"]["deck"]: (graded.REPO_ROOT / c["artifacts"]["deck"]).read_text()
             for c in self.report["corners"]
@@ -52,20 +53,21 @@ class GradedRecordTest(unittest.TestCase):
         if mode == "--reanalyze":
             archive = self.work / "klt-sim" / args[0]
             archive.mkdir(parents=True)
+            report = self.populate_decks(archive / "out")
             if args[0] == ARCHIVE.parent.name:
                 (archive / "report.json").write_bytes(ARCHIVE.read_bytes())
             else:
-                (archive / "report.json").write_text(json.dumps(self.report))
+                (archive / "report.json").write_text(json.dumps(report))
                 (archive / "request-graded.json").write_bytes(graded.REQUEST.read_bytes())
-            self.populate_decks(archive / "out")
 
-        def submit_batch(request, out, **kwargs):
-            return self.populate_decks(out)
+        def submit_batch(argv):
+            out = Path(argv[argv.index("-o") + 1])
+            return 0, json.dumps(self.populate_decks(out)), self.client_stderr
 
         self.stdout = io.StringIO()
         with (
             patch.object(graded, "EXPERIMENT_DIR", self.work),
-            patch.object(graded.klt_sim, "submit", side_effect=submit_batch) as submit,
+            patch.object(graded.klt_sim, "default_runner", side_effect=submit_batch) as submit,
             patch.object(graded.evidence, "new_record_id", return_value=self.record_id),
             redirect_stdout(self.stdout),
         ):
@@ -87,6 +89,7 @@ class GradedRecordTest(unittest.TestCase):
         self.assertEqual(self.status, 3, self.stdout.getvalue())
         self.assertFalse((self.work / "records/test.md").exists())
         self.assertFalse((self.work / "netlist-snapshots").exists())
+        self.assertFalse((self.work / "klt-sim" / self.record_id).exists())
 
     def test_replay_reproduces_archived_figures_without_submitting(self):
         raw_id = ARCHIVE.parent.name
@@ -131,10 +134,23 @@ class GradedRecordTest(unittest.TestCase):
         populate = self.populate_decks
         logged = self.report["corners"][0]["corner_id"]
 
+        self.client_stderr = (
+            "klt: warning: read /home/client/.ciel/sky130A, skipped /home/client/.volare/sky130A.\n"
+            "klt: submitting to s3://example-private-bucket/jobs/batch-id\n"
+            "klt sim: batch job batch-id: done\n"
+        )
+        for path, deck in self.decks.items():
+            self.decks[path] = (deck.replace("<pdk-root>", "/opt/worker-pdk")
+                                    .replace("<staged-input>", "/home/worker/staged inputs"))
+        cloud = {"instance_id": "i-example-private", "ami_id": "ami-example-private",
+                 "availability_zone": "example-private-zone"}
+
         def live(out):
             report = populate(out)
             environment = report["environment"]
             environment["ngspice_binary"] = "/usr/local/bin/ngspice"
+            environment["remote"].update(cloud)
+            (out / "batch-receipt.json").write_text(json.dumps({"job_id": "batch-id", **cloud}))
             worker = environment["remote"]["worker_environment"]
             worker["simulator"]["selected_path"] = "/usr/local/bin/ngspice"
             worker["pdk"]["root"] = "/opt/pdk"
@@ -142,7 +158,7 @@ class GradedRecordTest(unittest.TestCase):
                 log = Path(corner["artifacts"]["deck"]).with_name("ngspice.log")
                 corner["artifacts"]["log"] = str(log)
                 if corner["corner_id"] == logged:
-                    log.write_text("log\n")
+                    log.write_text("loaded /home/worker/staged-input/netlist.cir\nv_vdd = 1.8\n")
             return report
 
         raw_id = self.record_id = "20260101-000000-abcdef0"
@@ -150,9 +166,16 @@ class GradedRecordTest(unittest.TestCase):
             self.record()
         self.assertEqual(self.status, 0, self.stdout.getvalue())
         first = self.work.parents[1]
-        published = (self.work / "klt-sim" / raw_id / "report.json").read_text()
+        archive = self.work / "klt-sim" / raw_id
+        published = (archive / "report.json").read_text()
         self.assertNotIn(str(first), published)
-        environment = json.loads(published)["environment"]
+        report = json.loads(published)
+        self.assertEqual(report["measurements"], self.report["measurements"])
+        self.assertEqual([c["measurements"] for c in report["corners"]],
+                         [c["measurements"] for c in self.report["corners"]])
+        environment = report["environment"]
+        self.assertEqual(environment["engine_build"], self.report["environment"]["engine_build"])
+        self.assertTrue(cloud.keys().isdisjoint(environment["remote"]))
         worker = environment["remote"]["worker_environment"]
         self.assertIsNone(environment["ngspice_binary"])
         self.assertIsNone(worker["simulator"]["selected_path"])
@@ -160,17 +183,30 @@ class GradedRecordTest(unittest.TestCase):
         self.assertEqual(worker["simulator"]["version_banner"],
                          self.report["environment"]["remote"]["worker_environment"]
                          ["simulator"]["version_banner"])
-        # CI's publication lint. The headless job installs no klt, so the
-        # field assertions above are what always run.
-        klt = shutil.which(os.environ.get("KLT") or "klt")
+        files = sorted(path for path in archive.rglob("*") if path.is_file())
+        files.append(self.work / "records" / f"{raw_id}.md")
+        for path in files:
+            contents = path.read_text()
+            for private in ("/home/client", "/home/worker", "/opt/worker-pdk",
+                            "example-private-bucket", *cloud.values()):
+                self.assertNotIn(private, contents, path.name)
+        self.assertIn("batch job batch-id: done", (archive / "client-stderr.txt").read_text())
+        for deck in archive.rglob("corner.cir"):
+            self.assertIn('"<pdk-root>/sky130A/libs.tech/combined/sky130.lib.spice"', deck.read_text())
+            self.assertIn('"<staged-input>/netlist.cir"', deck.read_text())
+        self.assertEqual(json.loads((archive / "out/batch-receipt.json").read_text()), {"job_id": "batch-id"})
+        self.assertIn("v_vdd = 1.8", next(archive.rglob("ngspice.log")).read_text())
+
+        # CI's signoff job runs both commands with its pinned grader.
+        klt = os.environ.get("KLT") or shutil.which("klt")
         if klt:
-            lint = subprocess.run(
-                [klt, "env-provenance", "lint-envelope", "--format", "json", "--",
-                 str(self.work / "klt-sim" / raw_id / "report.json")],
-                capture_output=True, text=True,
-            )
-            self.assertEqual(lint.returncode, 0, lint.stdout + lint.stderr)
-        logs = [c["artifacts"]["log"] for c in json.loads(published)["corners"]]
+            for command, inputs in (("scan", files), ("lint-envelope", [archive / "report.json"])):
+                check = subprocess.run(
+                    [klt, "env-provenance", command, "--format", "json", "--", *inputs],
+                    capture_output=True, text=True,
+                )
+                self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+        logs = [c["artifacts"]["log"] for c in report["corners"]]
         self.assertEqual(sum(log is not None for log in logs), 1)
 
         second = self.scratch / "second-checkout"
@@ -212,6 +248,50 @@ class GradedRecordTest(unittest.TestCase):
                 self.report["environment"]["remote"] = {"fleet": [remote, second]}
                 self.record()
                 self.assertNotEqual(self.status, 0, self.stdout.getvalue())
+
+    def test_every_worker_must_attest_the_models_it_executed(self):
+        raw_id = "20260101-000000-abcdef0"
+        original = self.report["environment"]["remote"]
+        for sharded in (False, True):
+            for change in ({"stamp_scope": "image", "models_staged": True},
+                           {"stamp_scope": "executed", "models_staged": True},
+                           {"stamp_scope": None}, {"models_staged": None},
+                           {"variant": "sky130B"}, {"stamp_text": "open_pdks different"}):
+                worker = copy.deepcopy(original)
+                worker["worker_environment"]["pdk"].update(change)
+                if sharded:
+                    worker["job_id"] = "second"
+                self.report["environment"]["remote"] = {"fleet": [original, worker]} if sharded else worker
+                for mode, args in (("--record", ()), ("--reanalyze", (raw_id,))):
+                    with self.subTest(sharded=sharded, change=change, mode=mode):
+                        self.record(*args, mode=mode)
+                        self.assert_refused()
+                        self.assertIn("executed PDK", self.stdout.getvalue())
+
+    def test_executed_stamps_and_warning_diagnostics_allow_a_valid_fleet(self):
+        remote = self.report["environment"]["remote"]
+        self.report["environment"]["remote"] = {"fleet": [remote, {**remote, "job_id": "second"}]}
+        self.report["corners"][0]["diagnostics"] = [{"code": "model_warning", "severity": "warning"}]
+        self.record()
+        self.assertEqual(self.status, 0, self.stdout.getvalue())
+
+    def test_failed_corner_engine_cannot_supply_graded_measurements(self):
+        raw_id = "20260101-000000-abcdef0"
+        for change, reason in (
+            ({"engine_exit_code": 1}, "exit"),
+            ({"engine_exit_code": None}, "exit"),
+            ({"engine_killed_by_signal": "SIGTERM"}, "SIGTERM"),
+            ({"diagnostics": [{"severity": "error", "code": "aborted"}]}, "aborted"),
+        ):
+            self.report = untagged_report()
+            corner = self.report["corners"][-1]
+            corner.update(change)
+            for mode, args in (("--record", ()), ("--reanalyze", (raw_id,))):
+                with self.subTest(change=change, mode=mode):
+                    self.record(*args, mode=mode)
+                    self.assert_refused()
+                    self.assertIn(corner["corner_id"], self.stdout.getvalue())
+                    self.assertIn(reason, self.stdout.getvalue())
 
     def test_replay_requires_the_archived_request_and_dut(self):
         with patch.object(graded, "_graded_request_sha256", return_value="different"):
@@ -410,7 +490,8 @@ class GradedRecordTest(unittest.TestCase):
 
     def test_record_defaults_to_batch(self):
         submit = self.record()
-        self.assertEqual(submit.call_args.kwargs["backend"], "batch")
+        argv, = submit.call_args.args
+        self.assertEqual(argv[argv.index("--backend") + 1], "batch")
 
     def test_debug_request_refused_before_submission(self):
         quick = self.work / "quick.json"

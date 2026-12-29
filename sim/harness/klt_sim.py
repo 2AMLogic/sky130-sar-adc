@@ -407,7 +407,7 @@ def run_info(report: dict) -> dict:
     shards = remote.get("fleet")
     entries = shards if isinstance(shards, list) and shards else [remote]
     jobs = []
-    pdks, ngs, features = set(), set(), set()
+    pdks, executed_pdks, ngs, features = set(), set(), set(), set()
     for entry in entries:
         # A LOST shard reports as a null fleet entry (a real campaign hit
         # this: 5 of 9 corners `lost_shard`, and reading the report crashed
@@ -416,8 +416,13 @@ def run_info(report: dict) -> dict:
         if not isinstance(entry, dict):
             entry = {}
         worker = entry.get("worker_environment") or {}
-        pdk_stamp = ((worker.get("pdk") or {}).get("stamp_text") or "").strip()
-        variant = (worker.get("pdk") or {}).get("variant")
+        worker_pdk = worker.get("pdk")
+        worker_pdk = worker_pdk if isinstance(worker_pdk, dict) else {}
+        stamp_text = worker_pdk.get("stamp_text")
+        pdk_stamp = stamp_text.strip() if isinstance(stamp_text, str) else ""
+        variant = worker_pdk.get("variant")
+        executed_stamp = executed_pdk_stamp(worker_pdk)
+        executed_pdks.add((variant, executed_stamp) if isinstance(variant, str) and executed_stamp else None)
         ng = ngspice_from_banner((worker.get("simulator") or {}).get("version_banner") or "")
         pdk = f"{variant} @ {pdk_stamp.split()[-1]}" if variant and pdk_stamp else pdk_stamp
         pdks.add(pdk or None)
@@ -462,6 +467,9 @@ def run_info(report: dict) -> dict:
         # Only when every shard agrees; a mixed fleet reports None rather than
         # letting one shard's environment stand for the whole run.
         "worker_pdk": next(iter(pdks)) if len(pdks) == 1 else None,
+        # Image stamps are useful inventory, but only an executed stamp from
+        # every worker can attribute the simulation to a pinned model.
+        "worker_executed_pdk": next(iter(executed_pdks)) if len(executed_pdks) == 1 else None,
         "worker_ngspice": next(iter(ngs)) if len(ngs) == 1 else None,
         "worker_pdks_seen": sorted(pdks - {None}),
         "worker_ngspice_seen": sorted(ngs - {None}),
@@ -643,6 +651,16 @@ def corner_error_codes(corner: dict) -> list[str]:
     ]
 
 
+def require_corner_engine_success(corner: dict) -> None:
+    """Only completed solves can supply evidence, even when a job reports PASS."""
+    exit_code = corner.get("engine_exit_code")
+    signal = corner.get("engine_killed_by_signal")
+    errors = corner_error_codes(corner)
+    if str(exit_code) != "0" or signal or errors:
+        raise ValueError(f"{corner.get('corner_id')}: simulator exit {exit_code!r}, "
+                         f"signal {signal!r}, error diagnostics {errors}")
+
+
 def measurements_by_corner(
     report: dict, supply_key: str, *, null_error_corners: bool = True
 ) -> tuple[dict[str, dict[str, float | None]], dict]:
@@ -813,32 +831,60 @@ def require_unit_artifacts(
     return sources
 
 
-def portable_text(text: str, root: Path) -> str:
-    """Make paths under the checkout at `root` repo-relative."""
+# Match quoted paths (which may contain spaces) or unquoted path tokens in
+# diagnostics. A slash inside a URL, a relative path or v(a)/v(b) is data.
+_ABSOLUTE_PATH = r"(?:/(?=[\w.])|[A-Za-z]:[\\/])"
+_DIAGNOSTIC_PATH = re.compile(
+    rf"""(?<![\w./~$>)])
+         (?:
+            "{_ABSOLUTE_PATH}[^"\n]*"     # double-quoted path
+          | '{_ABSOLUTE_PATH}[^'\n]*'     # single-quoted path
+          | {_ABSOLUTE_PATH}[^\s,;()'"`]+  # unquoted token
+         )""",
+    re.VERBOSE,
+)
+_CLOUD_FIELDS = {"instance_id", "ami_id", "availability_zone"}
+
+
+def _relative_text(text: str, root: Path) -> str:
     for prefix in dict.fromkeys((f"{root}/", f"{root.resolve()}/")):
         text = text.replace(prefix, "")
     return text
 
 
-def portable_report(report: dict, root: Path, out_dir: Path) -> dict:
-    """A publishable copy of a live report, replayable from another checkout.
+def _public_locations(text: str) -> str:
+    text = re.sub(r"s3://[^/\s]+", "s3://<bucket>", text)
+    return _DIAGNOSTIC_PATH.sub("<external-path>", text)
 
-    Paths under `root` become repo-relative. A value that is still an absolute
-    path names the submitting host's or the worker's install, so it becomes
-    null (versions and digests are separate fields and stay). A corner's log
-    is kept only if it is a file inside `out_dir`, else recorded as null.
-    """
+
+def portable_text(text: str, root: Path) -> str:
+    """Publish diagnostic text without install paths or the batch storage location."""
+    return _public_locations(_relative_text(text, root))
+
+
+def portable_metadata(metadata, root: Path, out_dir: Path, publish_to: Path):
+    """Make batch metadata refer to its final archive and omit host and fleet locations."""
+    staged = f"{out_dir.relative_to(root)}/"
+    published_out = f"{publish_to.relative_to(root)}/"
+
     def portable(value):
         if isinstance(value, dict):
-            return {key: portable(item) for key, item in value.items()}
+            return {key: portable(item) for key, item in value.items() if key not in _CLOUD_FIELDS}
         if isinstance(value, list):
             return [portable(item) for item in value]
         if isinstance(value, str):
-            value = portable_text(value, root)
-            return None if value.startswith("/") else value
+            value = _relative_text(value, root).replace(staged, published_out)
+            if value.startswith("/") or re.match(r"^[A-Za-z]:[\\/]", value):
+                return None
+            return _public_locations(value)
         return value
 
-    published = portable(report)
+    return portable(metadata)
+
+
+def portable_report(report: dict, root: Path, out_dir: Path, *, publish_to: Path | None = None) -> dict:
+    """Keep a log reference only when it resolves to an archived worker log."""
+    published = portable_metadata(report, root, out_dir, publish_to or out_dir)
     for corner, row in zip(report.get("corners") or [], published.get("corners") or []):
         try:
             require_unit_artifacts(corner, out_dir, ("log",), "corner", relative_root=root)

@@ -203,14 +203,21 @@ uvx --from "klayout-tools==0.9.0" klt sim sim/cdac-array-transfer/testbench/klt/
 ```
 
 The record command selects the batch backend by default and passes
-`--wait-for-capacity 600`. It saves the raw report under
-`klt-sim/<record-id>/report.json`. Once a run passes validation, that file
-is rewritten with repository-relative paths so it replays from another
-checkout. The nine worker logs of the 2026-11-22 batch are unavailable; see
+`--wait-for-capacity 600`. It collects worker output in the git-ignored
+`sim/.work/cdac-array-transfer/<record-id>/` directory. After validation it
+publishes the batch under `klt-sim/<record-id>/`. The report uses
+repository-relative artifact paths. The decks retain the selected model library,
+process and DUT filename with placeholders for the external roots. Published
+diagnostics omit host paths and storage bucket names, and the batch metadata
+omits cloud instance, image and availability-zone identifiers.
+The nine worker logs of the 2026-11-22 batch are unavailable; see
 `klt-sim/20261122-103440-000e61e7/ARTIFACTS.md`. Retrying after an interruption with a new
 record ID submits a new job, even if the previous report was saved.
-The runner refuses to mint a record whose worker PDK/ngspice stamps drift
-from `sim/pdk.json` / `sim/toolchain.json`. The PDK revision includes both
+
+Recording and replay require a zero simulator exit code, no terminating signal
+and no error-severity diagnostic at every corner. Every worker must report the
+pinned PDK with `stamp_scope="executed"` and `models_staged=false`, and meet
+the ngspice version floor from `sim/toolchain.json`. The PDK revision includes both
 legacy and combined MiM libraries. Before submission the runner checks the request against
 `sim/pdk.json`’s `variant` and `ngspice_lib`. For both submission and replay,
 it checks the combined library path and process section in each worker deck

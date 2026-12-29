@@ -39,7 +39,7 @@ Usage:
     python3 sim/cdac-array-transfer/run_klt_graded.py --reanalyze 20261122-103440-000e61e7
 
 The record command selects the batch backend with `--wait-for-capacity 600`.
-Raw results are saved in `klt-sim/<record-id>/`. Rerunning after an
+Validated results are published in `klt-sim/<record-id>/`. Rerunning after an
 interruption with a new timestamped record ID submits a new job, even if
 the previous report was saved.
 """
@@ -50,7 +50,6 @@ import argparse
 import hashlib
 import json
 import re
-import shlex
 import sys
 from contextlib import ExitStack
 from pathlib import Path
@@ -174,22 +173,6 @@ def _check_definitions(container: dict, source: str) -> None:
             raise ValueError(f"{source} {name} must use limits {limits}")
 
 
-def _check_worker_library(corner: dict, out: Path, pins: dict) -> Path:
-    """The same open_pdks revision ships both legacy and combined MiM cards."""
-    tag = corner.get("corner_id") or "unnamed corner"
-    # Archived reports publish repo-relative deck paths, live reports use absolute paths.
-    path = klt_sim.require_unit_artifacts(
-        corner, out, ("deck",), tag, relative_root=EXPERIMENT_DIR.parents[1],
-    )["deck"]
-    cards = [shlex.split(line) for line in path.read_text().splitlines()
-             if re.match(r"^\s*\.lib\b", line, re.IGNORECASE)]
-    expected = f"/{pins['variant']}/{pins['ngspice_lib']}"
-    if (len(cards) != 1 or len(cards[0]) != 3 or not cards[0][1].endswith(expected)
-            or cards[0][2] != corner.get("process")):
-        raise ValueError(f"{tag}: expected one .lib selecting {expected} {corner.get('process')}")
-    return path
-
-
 def _graded_request_sha256() -> str:
     text = REQUEST.read_text()
     request = json.loads(text)
@@ -236,7 +219,7 @@ def _check_results(corner: dict) -> None:
                 raise ValueError(f"{source} {name} reports pass without a finite nonnegative margin")
 
 
-def _check_conditions(corner: dict, deck: Path, request: dict) -> None:
+def _check_conditions(corner: dict, deck: Path, request: dict) -> str:
     """Require the deck and measured rail to match the corner the report names.
 
     The grid census reads the report's coordinates, so those coordinates must
@@ -249,23 +232,37 @@ def _check_conditions(corner: dict, deck: Path, request: dict) -> None:
         raise ValueError(f"{tag}: the report requires a finite temperature and vdd_val")
     # The batch worker stages the DUT body as netlist.cir; its content is
     # bound separately by the reported netlist closure.
-    check_deck(deck, request, (corner.get("process"), temp, supply),
-               body_names=(request["netlist"], "netlist.cir"))
+    try:
+        portable_deck = check_deck(deck, request, (corner.get("process"), temp, supply),
+                                   body_names=(request["netlist"], "netlist.cir"))
+    except ValueError as exc:
+        raise ValueError(f"{tag}: {exc}") from exc
     measured = {m["name"]: m["value"] for m in corner["measurements"]}["v_vdd"]
     if abs(measured - supply) > RAIL_TOLERANCE_V:
         raise ValueError(f"{tag}: measured v_vdd {measured} V differs from the {supply} V corner")
+    return portable_deck
 
 
-def _publish_report(report: dict, raw_run_id: str) -> None:
-    """Archive a live report that stays replayable from another checkout."""
+def _prepare_archive(report: dict, stage: Path, archive: Path, decks: dict[Path, str]) -> None:
+    """Prepare the validated batch in the ignored staging area before publishing it."""
     root = EXPERIMENT_DIR.parents[1]
-    archive = EXPERIMENT_DIR / "klt-sim" / raw_run_id
-    published = klt_sim.portable_report(report, root, archive / "out")
-    archive.mkdir(parents=True, exist_ok=True)
-    (archive / "report.json").write_text(json.dumps(published, indent=1) + "\n")
-    stderr = archive / "client-stderr.txt"
-    if stderr.is_file():
-        stderr.write_text(klt_sim.portable_text(stderr.read_text(), root))
+    out = stage / "out"
+    published = klt_sim.portable_report(report, root, out, publish_to=archive / "out")
+    (stage / "report.json").write_text(json.dumps(published, indent=1) + "\n")
+    for path in [stage / "client-stderr.txt", *out.rglob("*")]:
+        if not path.resolve().is_relative_to(stage.resolve()):
+            raise ValueError(f"batch artifact {path.name} is outside the submission directory")
+        if not path.is_file():
+            continue
+        if path.suffix == ".json":
+            metadata = json.loads(path.read_text())
+            portable = klt_sim.portable_metadata(metadata, root, out, archive / "out")
+            if metadata != portable:
+                path.write_text(json.dumps(portable, indent=2) + "\n")
+        elif path in decks:
+            path.write_text(klt_sim.portable_text(decks[path], root))
+        elif path.suffix in {".log", ".txt"} or path.name in {".spiceinit", "bsim4v5.out"}:
+            path.write_text(klt_sim.portable_text(path.read_text(), root))
 
 
 def _unsuccessful_jobs(info: dict) -> list[str]:
@@ -286,21 +283,17 @@ def _unsuccessful_jobs(info: dict) -> list[str]:
     return problems
 
 
-def run(backend: str | None, request: Path, record_id: str, stderr_path: Path):
-    """Submit the request and return (report, run_facts)."""
-    outdir = EXPERIMENT_DIR / "klt-sim" / record_id / "out"
-    report_path = EXPERIMENT_DIR / "klt-sim" / record_id / "report.json"
-
+def run(backend: str | None, request: Path, stage: Path) -> dict:
+    """Submit into a git-ignored staging directory, keeping raw diagnostics for triage."""
     def tee_runner(argv):
         rc, out, err = klt_sim.default_runner(argv)
-        stderr_path.write_text(err)
+        (stage / "client-stderr.txt").write_text(err)
         return rc, out, err
 
-    report = klt_sim.submit(
-        request, outdir, backend=backend, report_path=report_path,
+    return klt_sim.submit(
+        request, stage / "out", backend=backend, report_path=stage / "report.json",
         label="cdac-graded", runner=tee_runner,
     )
-    return report, klt_sim.run_info(report)
 
 
 def load_archived_report(raw_run_id: str, request_sha256: str) -> tuple[dict, str]:
@@ -332,7 +325,7 @@ def load_archived_report(raw_run_id: str, request_sha256: str) -> tuple[dict, st
 
 def write_record(
     report: dict,
-    info: dict,
+    source: Path,
     record_id: str,
     *,
     request_sha256: str,
@@ -341,6 +334,7 @@ def write_record(
     note: str = "",
     supersedes: str = "",
 ) -> tuple[Path, bool, str]:
+    info = klt_sim.run_info(report)
     corners = report.get("corners", [])
 
     # Check the submission, full-grid census and worker pins before writing evidence.
@@ -354,20 +348,22 @@ def write_record(
             problems.append("graded request differs from the submission")
         closure = report.get("environment", {}).get("netlist_closure", [])
         archived = {entry["path"]: entry["sha256"] for entry in closure if entry.get("scope") == "repo"}
-        for source in (TB_BODY, FRAGMENT):
-            if archived.get(str(source.relative_to(REPO_ROOT))) != evidence.sha256_file(source):
-                problems.append(f"{source.name} differs from the reported netlist closure")
+        for netlist in (TB_BODY, FRAGMENT):
+            if archived.get(str(netlist.relative_to(REPO_ROOT))) != evidence.sha256_file(netlist):
+                problems.append(f"{netlist.name} differs from the reported netlist closure")
         _check_definitions(report, "report")
-        out = EXPERIMENT_DIR / "klt-sim" / raw_run_id / "out"
-        decks = set()
+        out = source / "out"
+        decks = {}
         request = json.loads(REQUEST.read_text())
         for corner in corners:
+            klt_sim.require_corner_engine_success(corner)
             _check_results(corner)
-            deck = _check_worker_library(corner, out, pdk_raw)
+            deck = klt_sim.require_unit_artifacts(
+                corner, out, ("deck",), corner["corner_id"], relative_root=EXPERIMENT_DIR.parents[1],
+            )["deck"]
             if deck in decks:
                 raise ValueError(f"multiple corners cite the same worker deck: {deck}")
-            decks.add(deck)
-            _check_conditions(corner, deck, request)
+            decks[deck] = _check_conditions(corner, deck, request)
     except ValueError as exc:
         problems.append(str(exc))
     expected = corners_mod.ratified_oat_grid(
@@ -384,17 +380,11 @@ def write_record(
     if report.get("corner_count") != len(corners) or report.get("passed") != passed:
         problems.append("reported corner counts disagree with per-corner statuses")
 
-    if not worker_pdk:
-        problems.append("worker PDK stamp not reported (or shards disagree)")
-    else:
-        variant, _, commit = worker_pdk.partition(" @ ")
-        if variant != pdk_raw.get("variant") or commit.lower() != str(
-            pdk_raw.get("open_pdks_commit", "")
-        ).lower():
-            problems.append(
-                f"worker PDK stamp {worker_pdk!r} != sim/pdk.json pin "
-                f"({pdk_raw.get('variant')} @ {pdk_raw.get('open_pdks_commit')})"
-            )
+    variant, stamp = info["worker_executed_pdk"] or (None, "")
+    expected_stamp = f"open_pdks {pdk_raw['open_pdks_commit']}"
+    if variant != pdk_raw["variant"] or stamp.lower() != expected_stamp.lower():
+        problems.append(f"every worker must report the executed PDK {pdk_raw['variant']} @ "
+                        f"{expected_stamp} with staging disabled; agreed stamp: {info['worker_executed_pdk']!r}")
     if not worker_ng:
         problems.append("worker ngspice banner not reported (or shards disagree)")
     else:
@@ -407,8 +397,9 @@ def write_record(
     if problems:
         return (EXPERIMENT_DIR / "records" / f"{record_id}.md"), False, "; ".join(problems)
 
+    archive = EXPERIMENT_DIR / "klt-sim" / raw_run_id
     if not replay:
-        _publish_report(report, raw_run_id)
+        _prepare_archive(report, source, archive, decks)
 
     # ---- structural census (the sampling-cap row's exact, corner-invariant part)
     struct_ok, struct_problems = run_transfer.check_structural_sizing()
@@ -664,6 +655,9 @@ def write_record(
                 rollback.callback(snapshot.unlink)
                 netlist.write(FRAGMENT.read_text())
             record.write("\n".join(lines))
+        if not replay:
+            archive.parent.mkdir(parents=True, exist_ok=True)
+            source.rename(archive)
         rollback.pop_all()
     return record_path, overall_ok, ""
 
@@ -700,19 +694,22 @@ def main(argv: list[str] | None = None) -> int:
         return 3
     record_id = evidence.new_record_id()
     raw_run_id = args.reanalyze or record_id
+    archive = EXPERIMENT_DIR / "klt-sim" / raw_run_id
     try:
         if args.reanalyze:
+            source = archive
             report, provenance = load_archived_report(raw_run_id, request_sha256)
-            info = klt_sim.run_info(report)
             note = " ".join(filter(None, (provenance, args.note)))
         else:
-            archive = EXPERIMENT_DIR / "klt-sim" / record_id
-            archive.mkdir(parents=True, exist_ok=False)
-            (archive / "request-graded.json").write_bytes(request.read_bytes())
-            report, info = run(args.backend, request, record_id, archive / "client-stderr.txt")
+            source = EXPERIMENT_DIR.parent / ".work" / EXPERIMENT_DIR.name / record_id
+            if archive.exists():
+                raise FileExistsError(f"batch archive already exists: {archive}")
+            source.mkdir(parents=True, exist_ok=False)
+            (source / "request-graded.json").write_bytes(request.read_bytes())
+            report = run(args.backend, request, source)
             note = args.note
         record_path, ok, problem = write_record(
-            report, info, record_id, request_sha256=request_sha256, raw_run_id=raw_run_id,
+            report, source, record_id, request_sha256=request_sha256, raw_run_id=raw_run_id,
             replay=bool(args.reanalyze), note=note, supersedes=args.supersedes,
         )
     except (OSError, ValueError) as exc:
@@ -720,8 +717,7 @@ def main(argv: list[str] | None = None) -> int:
         return 3
     if problem:
         print(f"REFUSING to mint {record_path}: {problem}")
-        print(f"raw outputs kept under sim/cdac-array-transfer/klt-sim/{raw_run_id}/ "
-              "for hand triage (do not commit an unpinnable record)")
+        print(f"batch outputs for triage: {source}")
         return 3
     print(f"wrote {record_path}")
     print("PASS" if ok else "FAIL")
