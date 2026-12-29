@@ -147,7 +147,7 @@ class TestCampaignRecord(unittest.TestCase):
     def write_log(self, stem, corner, precision):
         body = run_mc_klt.CONTROL_BODY if stem == "mc_mf" else run_mc_klt.FIXED_BODY
         marker = (self.inputs / body).read_text().splitlines()[-1].split()[2]
-        lines = []
+        lines = [f"Doing analysis at TEMP = {corner['temperature_c']:f} and TNOM = 27.000000"]
         for m in corner["measurements"]:
             token = format(m["value"], precision)
             lines.append(f"{m['name']} = {token}")
@@ -174,6 +174,24 @@ class TestCampaignRecord(unittest.TestCase):
         for path in (self.run / "mc_fixed", self.run / "mc_mf", self.run / "mc_zero", self.yields,
                      self.root / "records", self.root / "netlist-snapshots"):
             self.assertFalse(path.exists(), path)
+
+    def test_log_analysis_temperature_must_match_the_reported_corner(self):
+        corner = next(c for c in self.reports["mc_zero"]["corners"] if c["temperature_c"] == 125)
+        log = Path(corner["artifacts"]["log"])
+        original = log.read_text()
+        banner, body = original.split("\n", 1)
+        other = banner.replace("TEMP = 125.000000", "TEMP = 27.000000")
+        # The wrapper and reported voltages stay correct; only the log's TEMP differs.
+        for text, message in (
+            (f"{other}\n{body}", "differs from the reported corner"),
+            (f"{banner}\n{other}\n{body}", "differs from the reported corner"),
+            (body, "does not state its analysis TEMP"),
+        ):
+            with self.subTest(text=text.splitlines()[:2]):
+                log.write_text(text)
+                self.assert_refused(f"125C/mc.*{message}")
+        log.write_text(original)
+        self.assertEqual(self.record(), 0)
 
     def test_requires_original_single_array_inputs_even_if_report_matches_legacy_body(self):
         self.inputs.rename(self.run / "unrelated")

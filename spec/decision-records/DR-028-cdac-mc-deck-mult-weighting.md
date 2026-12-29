@@ -337,6 +337,19 @@ statistic and the evidence available for a sizing decision.
    `3.962 C_u`/side at nominal, step attenuation `512/515.962`) and deterministic
    DNL at that carry in the sign-gated converter, which remains unmeasured.
    The operator's plate decision is on PR #1036.
+4. **Sizing ceiling.** The sibling's sizing memo sets 3σ DNL ceilings on
+   unit mismatch of 1.474 % for its `< 1 LSB` baseline and 0.737 % for its
+   `< 0.5 LSB` stretch, and at `17d1d5d` it records two successive unit
+   capacitors inside the stretch ceiling: 17.24 fF, sized to that ceiling
+   (historical), then 35.6528 fF (`sigma_u = 0.5000 %`), sized to its
+   gain-error row under DR-0019.
+   [Sibling sizing memo](https://github.com/2AMLogic/gf180-sar-adc/blob/17d1d5d/spec/cdac-sizing-memo.md).
+   SKY130's DR-019 plate (`sigma_u = 1.4737 %` on the drawn-side assumption)
+   sits at the baseline ceiling: 3σ against 1 LSB, against the roughly 6σ
+   that the sibling's stretch-ceiling sizing gives against the same 1 LSB.
+   No SKY130 decision record justifies accepting that smaller margin, and
+   this record does not accept it. Whether to accept it or resize is part of
+   the operator's plate decision on PR #1036.
 
 ## Open items
 

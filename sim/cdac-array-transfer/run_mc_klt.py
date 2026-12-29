@@ -48,6 +48,7 @@ import argparse
 import io
 import json
 import math
+import re
 import shlex
 import shutil
 import statistics
@@ -89,6 +90,7 @@ GRADING_LSB_V = 2 * SUPPLY_V / (2 ** 10)  # 3.515625 mV exact ratified formula (
 DEFAULT_N = 368
 DEFAULT_SEED = 1
 TARGET_LIMIT_LSB = run_mc.CAMPAIGN_LIMIT_LSB
+LOG_TEMP_RE = re.compile(r"^Doing analysis at TEMP = (\S+)", re.M)
 # Allow up to one quarter of the campaign's 1 LSB limit for deterministic error.
 ZERO_PEAK_LIMIT_LSB = 0.25
 TARGET_YIELD = 0.99
@@ -435,6 +437,20 @@ def verify_corner_deck(text: str, corner: dict, body: str, settings: dict,
     return Path(inc[1])
 
 
+def verify_log_temperature(log: str, corner: dict) -> None:
+    """Require every analysis temperature ngspice printed to equal the reported corner."""
+    temps = LOG_TEMP_RE.findall(log)
+    point = f'{corner["temperature_c"]:g}C/mc{corner["monte_carlo"]["sample_index"]}'
+    if not temps:
+        raise ValueError(f"{point}: executed log does not state its analysis TEMP")
+    try:
+        matches = all(float(t) == corner["temperature_c"] for t in temps)
+    except ValueError:
+        matches = False
+    if not matches:
+        raise ValueError(f"{point}: executed log analysis TEMP {', '.join(temps)} differs from the reported corner")
+
+
 def execution_archive(report: dict, report_path: Path, body: str, deck: str, settings: dict,
                       limit_lsb: float, *, correction: bool) -> tuple[bytes, list[dict]]:
     """Verify each passing draw from its worker files or a published member archive."""
@@ -473,7 +489,9 @@ def execution_archive(report: dict, report_path: Path, body: str, deck: str, set
             if (published is None and included.is_absolute() and included.is_file()
                     and included.read_bytes() != deck.encode("utf-8")):
                 raise ValueError(f"{point}: executed CDAC body differs from the saved deck")
-            logged = measure.parse_tokens(log.decode(errors="replace"), [*names, marker])
+            text = log.decode(errors="replace")
+            verify_log_temperature(text, corner)
+            logged = measure.parse_tokens(text, [*names, marker])
             if marker not in logged or float(logged[marker]) != SUPPLY_V:
                 raise ValueError(f"{point}: executed log lacks the saved CDAC body's measurement")
             reported = {m["name"]: m.get("value") for m in corner["measurements"]}
