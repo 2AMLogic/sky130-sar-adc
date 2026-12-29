@@ -18,6 +18,7 @@ from __future__ import annotations
 import io
 import json
 import math
+import os
 import sys
 import tempfile
 import unittest
@@ -241,39 +242,70 @@ class TestSuccessorInputs(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError, message):
                             run_enob.read_input_provenance(str(record))
 
-    def test_missing_batch_report_publishes_nothing(self):
-        """A batch input without its report must not consume the predecessor's
-        one successor slot."""
-        root = run_enob.evidence.REPO_ROOT
-        comparator = Path(run_enob.COMPARATOR_NOISE_SOURCE_RECORD)
-        cdac = Path(f"sim/cdac-array-transfer/records/{self.CDAC_REPLAY}.md")
+    def test_rejected_batch_reports_leave_the_predecessor_available_for_retry(self):
+        source = run_enob.CDAC_DIR / "corners" / self.CDAC_REPLAY / "report.json"
+        report = json.loads(source.read_text())
+        remote = report["environment"]["remote"]
+        pdk = remote["worker_environment"]["pdk"]
+        with self.subTest(report="missing"):
+            self._assert_corrected_retry(source, None, "names a batch job")
+        for section, changes, message in (
+            (pdk, {"stamp_scope": "image", "models_staged": True}, "PDK stamp"),
+            (pdk, {"stamp_scope": "image"}, "PDK stamp"),
+            (pdk, {"models_staged": True}, "PDK stamp"),
+            (pdk, {"models_staged": None}, "PDK stamp"),
+            (pdk, {"models_staged": 0}, "PDK stamp"),
+            (pdk, {"stamp_text": "  "}, "PDK stamp"),
+            (remote, {"client_klt_version": "unknown"}, "client_klt_version"),
+            (remote, {"runner_klt_version": " NoNe "}, "runner_klt_version"),
+            (remote, {"client_klt_version": "  "}, "client_klt_version"),
+            (remote, {"runner_klt_version": 10}, "runner_klt_version"),
+        ):
+            with self.subTest(changes=changes), mock.patch.dict(section, changes):
+                self._assert_corrected_retry(source, report, message)
+
+    def _assert_corrected_retry(self, source, invalid_report, message):
         with tempfile.TemporaryDirectory() as tmp:
             tree = Path(tmp)
-            family = tree / "sim" / "enob-estimate"
+            family = tree / "sim" / ENOB_DIR.name
             predecessor = family / "records" / f"{self.PREDECESSOR}.md"
-            copies = {predecessor: ENOB_DIR / "records" / predecessor.name,
-                      tree / cdac: root / cdac, tree / comparator: root / comparator}
-            report_rel = comparator.parent.parent / "corners" / comparator.stem / "report.json"
-            copies[tree / report_rel] = root / report_rel
-            for output, source in copies.items():
-                output.parent.mkdir(parents=True, exist_ok=True)
-                output.write_bytes(source.read_bytes())
+            predecessor.parent.mkdir(parents=True)
+            predecessor.write_bytes((ENOB_DIR / "records" / predecessor.name).read_bytes())
+
+            # Only the CDAC report and ENOB outputs vary. Read the real input
+            # records, parser and draw logs from the checkout.
+            cdac = tree / "sim" / run_enob.CDAC_DIR.name
+            report_path = cdac / source.relative_to(run_enob.CDAC_DIR)
+            report_path.parent.mkdir(parents=True)
+            for name in ("records", "mc-draws", "run_mc.py", "gen_fragment.py"):
+                (cdac / name).symlink_to(run_enob.CDAC_DIR / name)
+            (tree / "sim" / run_enob.COMPARATOR_DIR.name).symlink_to(run_enob.COMPARATOR_DIR)
+            if invalid_report is not None:
+                report_path.write_text(json.dumps(invalid_report))
+
             argv = ["run_enob.py", "--cdac-mc-record", self.CDAC_REPLAY,
-                    "--supersedes", self.PREDECESSOR, "--record"]
-            stderr = io.StringIO()
+                    "--supersedes", self.PREDECESSOR, "--ktc-cu-ff", "8.65",
+                    "--keep-latest", "--record"]
             with (mock.patch.object(sys, "argv", argv),
                   mock.patch.object(run_enob, "EXPERIMENT_DIR", family),
-                  mock.patch.object(run_enob, "CDAC_DIR", tree / cdac.parent.parent),
+                  mock.patch.object(run_enob, "CDAC_DIR", cdac),
                   mock.patch.object(run_enob.evidence, "REPO_ROOT", tree),
-                  mock.patch.object(run_enob, "load_cdac_draws",
-                                    return_value=[{"index": 0, "seed": 1, "inl_max_lsb": 0.7}]),
-                  mock.patch.object(run_enob.evidence, "run_klt_yield") as run_yield,
-                  redirect_stdout(io.StringIO()), redirect_stderr(stderr)):
+                  mock.patch.object(run_enob.evidence, "new_record_id", return_value=self.SUCCESSOR),
+                  mock.patch.object(run_enob.evidence, "git_info",
+                                    return_value=run_enob.evidence.GitInfo("abc1234", "test", False)),
+                  mock.patch.dict(os.environ, {"PATH": str(tree / "no-klt")}),
+                  redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as stderr):
                 self.assertEqual(run_enob.main(), 1)
-            self.assertIn("names a batch job", stderr.getvalue())
-            run_yield.assert_not_called()
-            self.assertEqual(list(predecessor.parent.iterdir()), [predecessor])
-            self.assertFalse((family / "yield-reports").exists())
+                self.assertIn(message, stderr.getvalue())
+                self.assertEqual(list(predecessor.parent.iterdir()), [predecessor])
+                self.assertFalse((family / "yield-reports").exists())
+
+                report_path.write_bytes(source.read_bytes())
+                self.assertEqual(run_enob.main(), 0, stderr.getvalue())
+                self.assertEqual(run_enob.find_superseding_sibling(predecessor),
+                                 predecessor.parent / f"{self.SUCCESSOR}.md")
+                samples = Path("yield-reports") / f"{self.SUCCESSOR}.samples.json"
+                self.assertEqual((family / samples).read_bytes(), (ENOB_DIR / samples).read_bytes())
 
     def test_toolchain_lines_claim_only_an_agreed_pair(self):
         one = {"pdk": "open_pdks abc", "ngspice_version": "47"}

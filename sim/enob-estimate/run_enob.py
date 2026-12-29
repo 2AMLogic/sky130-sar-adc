@@ -74,11 +74,13 @@ bootstrap in docs/environment-setup.md and `source sim/env.sh`):
 
     python3 sim/enob-estimate/run_enob.py --cdac-mc-record 20260828-005006-0c70212 --record
 
-SUCCESSOR OF THE AUGUST ESTIMATE (issue #811). The exact invocation that
-superseded 20260828-005033-0c70212. `--ktc-cu-ff 8.65` keeps the unit cap of
-the 1.8988 um plates the August CDAC draws simulate, and `--keep-latest`
-leaves records/LATEST on the separate resized-plate estimate chain. `klt` on
-PATH must be the sim/yield-requirements.txt pin for the yield step:
+SUCCESSOR OF THE AUGUST ESTIMATE (issue #811). With 20260828-005033-0c70212
+as the chain head, this command reproduces the numerical results. The published
+record also used `--note` to describe the comparator redesign and the change in
+yield sample set. `--ktc-cu-ff 8.65` keeps the unit cap of the 1.8988 um plates
+in the August CDAC draws. `--keep-latest` leaves records/LATEST on the separate
+resized-plate chain. For the yield step, put the klt version pinned in
+sim/yield-requirements.txt on PATH.
 
     python3 sim/enob-estimate/run_enob.py --cdac-mc-record 20261228-204505-5db9aaa5 \
         --supersedes 20260828-005033-0c70212 --ktc-cu-ff 8.65 --keep-latest --record
@@ -317,10 +319,16 @@ def read_input_provenance(record_path: str) -> dict | None:
             raise ValueError(f"{record_path} names a batch job but {report_path} is missing")
         return None
     report = json.loads(report_path.read_text())
-    info = klt_sim.run_info(report)
     env = report.get("environment") or {}
-    remote = info["remote"] or {}
-    worker = remote.get("worker_environment") or {}
+    worker = (env.get("remote") or {}).get("worker_environment") or {}
+    stamp = klt_sim.executed_pdk_stamp(worker.get("pdk"))
+    if stamp is None:
+        raise ValueError(f"{report_path}: worker PDK stamp requires stamp_text, "
+                         "stamp_scope='executed' and models_staged=false")
+    info = klt_sim.run_info(report)
+    job_id = info["job_id"]
+    if info["sharded"] or not job_id:
+        raise ValueError(f"{report_path}: expected a single batch job with a job ID")
     digest = info["worker_ngspice_binary_sha256"]
     captured_digest = (worker.get("simulator") or {}).get("binary_sha256")
     if digest is None or digest != captured_digest:
@@ -328,26 +336,24 @@ def read_input_provenance(record_path: str) -> dict | None:
     # The worker's own capture names the simulator that ran; the report's other
     # version fields must not contradict it.
     version = info["worker_ngspice"]
+    version_number = (version or "").removeprefix("ngspice-")
     claimed = (f"ngspice-{env.get('engine_version')}",
                klt_sim.ngspice_from_banner((env.get("engine_build") or {}).get("version_banner") or ""))
-    if version is None or any(c != version for c in claimed):
+    if not version_number or any(c != version for c in claimed):
         raise ValueError(f"{report_path}: missing or inconsistent executing worker ngspice version")
-    out = {
+    if job_id not in _BATCH_JOB_RE.findall(rec.read_text()):
+        raise ValueError(f"{report_path}: job {job_id} is not named by {record_path}")
+    client_version, runner_version = klt_sim.job_klt_versions(info["jobs"][0])
+    return {
         "record_id": rec.stem,
         "report": str(report_path.relative_to(evidence.REPO_ROOT)),
-        "job_id": remote.get("job_id"),
-        "pdk": (worker.get("pdk") or {}).get("stamp_text"),
-        "ngspice_version": version.removeprefix("ngspice-"),
+        "job_id": job_id,
+        "pdk": stamp,
+        "ngspice_version": version_number,
         "binary_sha256": digest,
-        "klt_client": remote.get("client_klt_version"),
-        "klt_runner": remote.get("runner_klt_version"),
+        "klt_client": client_version,
+        "klt_runner": runner_version,
     }
-    missing = sorted(k for k, v in out.items() if not v)
-    if missing:
-        raise ValueError(f"{report_path}: missing provenance field(s) {missing}")
-    if out["job_id"] not in _BATCH_JOB_RE.findall(rec.read_text()):
-        raise ValueError(f"{report_path}: job {out['job_id']} is not named by {record_path}")
-    return out
 
 
 def toolchain_lines(provenances: list[dict | None]) -> tuple[str, str]:
