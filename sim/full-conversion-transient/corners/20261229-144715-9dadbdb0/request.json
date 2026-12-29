@@ -1,0 +1,110 @@
+{
+  "backend": "batch",
+  "batch": {
+    "capacity_wait_s": 1800
+  },
+  "models": {
+    "pdk": "sky130A"
+  },
+  "decks": [
+    {
+      "id": "tt_27c_1.80v",
+      "deck": "tt_27c_1.80v.cir",
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ],
+      "timeout_s": 380
+    },
+    {
+      "id": "ss_27c_1.80v",
+      "deck": "ss_27c_1.80v.cir",
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ],
+      "timeout_s": 380
+    },
+    {
+      "id": "ff_27c_1.80v",
+      "deck": "ff_27c_1.80v.cir",
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ],
+      "timeout_s": 380
+    },
+    {
+      "id": "sf_27c_1.80v",
+      "deck": "sf_27c_1.80v.cir",
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ],
+      "timeout_s": 380
+    },
+    {
+      "id": "fs_27c_1.80v",
+      "deck": "fs_27c_1.80v.cir",
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ],
+      "timeout_s": 380
+    },
+    {
+      "id": "tt_-40c_1.80v",
+      "deck": "tt_-40c_1.80v.cir",
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ],
+      "timeout_s": 380
+    },
+    {
+      "id": "tt_125c_1.80v",
+      "deck": "tt_125c_1.80v.cir",
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ],
+      "timeout_s": 380
+    },
+    {
+      "id": "tt_27c_1.62v",
+      "deck": "tt_27c_1.62v.cir",
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ],
+      "timeout_s": 380
+    },
+    {
+      "id": "tt_27c_1.98v",
+      "deck": "tt_27c_1.98v.cir",
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ],
+      "timeout_s": 380
+    }
+  ]
+}

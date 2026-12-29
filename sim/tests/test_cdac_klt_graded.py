@@ -3,6 +3,7 @@
 import copy
 import io
 import json
+import shutil
 import re
 import sys
 import tempfile
@@ -33,6 +34,7 @@ class GradedRecordTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.scratch = Path(tmp.name)
         self.work = self.scratch
+        self.record_id = "test"
         self.report = untagged_report()
         self.decks = {
             c["artifacts"]["deck"]: (graded.REPO_ROOT / c["artifacts"]["deck"]).read_text()
@@ -62,7 +64,7 @@ class GradedRecordTest(unittest.TestCase):
         with (
             patch.object(graded, "EXPERIMENT_DIR", self.work),
             patch.object(graded.klt_sim, "submit", side_effect=submit_batch) as submit,
-            patch.object(graded.evidence, "new_record_id", return_value="test"),
+            patch.object(graded.evidence, "new_record_id", return_value=self.record_id),
             redirect_stdout(self.stdout),
         ):
             self.status = graded.main([mode, *args])
@@ -101,6 +103,62 @@ class GradedRecordTest(unittest.TestCase):
             values = [float(row[column]) for row in rows]
             self.assertEqual((min(values), max(values)), expected)
         self.assertEqual((self.work / "klt-sim" / raw_id / "report.json").read_bytes(), ARCHIVE.read_bytes())
+
+    def test_each_worker_deck_must_run_the_reported_conditions(self):
+        hot = next(c for c in self.report["corners"] if c["temperature_c"] == 125)
+        deck = hot["artifacts"]["deck"]
+        original = self.decks[deck]
+        for old, new in ((".temp 125", ".temp 27"),
+                         ("alterparam vdd_val=1.8", "alterparam vdd_val=1.62"),
+                         ("tran 0.05n 500n", "tran 0.5n 500n")):
+            for mode, args in (("--record", ()), ("--reanalyze", ("20260101-000000-abcdef0",))):
+                with self.subTest(new=new, mode=mode):
+                    self.assertIn(old, original)
+                    self.decks[deck] = original.replace(old, new)
+                    self.record(*args, mode=mode)
+                    self.assert_refused()
+
+    def test_measured_rail_must_match_the_corner_supply(self):
+        low = next(c for c in self.report["corners"] if c["params"]["vdd_val"] == 1.62)
+        next(m for m in low["measurements"] if m["name"] == "v_vdd")["value"] = 1.8
+        self.record()
+        self.assert_refused()
+        self.assertIn("measured v_vdd", self.stdout.getvalue())
+
+    def test_fresh_record_replays_from_another_checkout(self):
+        populate = self.populate_decks
+        logged = self.report["corners"][0]["corner_id"]
+
+        def live(out):
+            report = populate(out)
+            for corner in report["corners"]:
+                log = Path(corner["artifacts"]["deck"]).with_name("ngspice.log")
+                corner["artifacts"]["log"] = str(log)
+                if corner["corner_id"] == logged:
+                    log.write_text("log\n")
+            return report
+
+        raw_id = self.record_id = "20260101-000000-abcdef0"
+        with patch.object(self, "populate_decks", side_effect=live):
+            self.record()
+        self.assertEqual(self.status, 0, self.stdout.getvalue())
+        first = self.work.parents[1]
+        published = (self.work / "klt-sim" / raw_id / "report.json").read_text()
+        self.assertNotIn(str(first), published)
+        logs = [c["artifacts"]["log"] for c in json.loads(published)["corners"]]
+        self.assertEqual(sum(log is not None for log in logs), 1)
+
+        second = self.scratch / "second-checkout"
+        shutil.copytree(first, second, symlinks=True)
+        shutil.rmtree(first)
+        work = second / "sim/cdac-array-transfer"
+        with (
+            patch.object(graded, "EXPERIMENT_DIR", work),
+            patch.object(graded.evidence, "new_record_id", return_value="replayed"),
+            redirect_stdout(io.StringIO()) as stdout,
+        ):
+            status = graded.main(["--reanalyze", raw_id])
+        self.assertEqual(status, 0, stdout.getvalue())
 
     def test_replay_requires_the_archived_request_and_dut(self):
         with patch.object(graded, "_graded_request_sha256", return_value="different"):

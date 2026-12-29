@@ -63,6 +63,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from harness import corners as corners_mod  # noqa: E402
 from harness import evidence, klt_sim, pdk  # noqa: E402
 import run_transfer  # noqa: E402
+from replay_transfer import check_deck  # noqa: E402
 
 EXPERIMENT_DIR = Path(__file__).resolve().parent
 REQUEST = EXPERIMENT_DIR / "testbench" / "klt" / "request-graded.json"
@@ -113,6 +114,9 @@ SWITCHED_UNITS_EQ = sum(
     sw * (1 - sw / 512.0) + (511 - sw) * (1 - (511 - sw) / 512.0)
     for sw in CODES
 )
+
+#: Allowed difference between a corner's supply and its sampled `v(vdd)`.
+RAIL_TOLERANCE_V = 1e-5
 
 BASELINE_RECORD = "20261001-120402-d24f700"
 
@@ -232,6 +236,58 @@ def _check_results(corner: dict) -> None:
                 raise ValueError(f"{source} {name} reports pass without a finite nonnegative margin")
 
 
+def _check_conditions(corner: dict, deck: Path, request: dict) -> None:
+    """Require the deck and measured rail to match the corner the report names.
+
+    The grid census reads the report's coordinates, so those coordinates must
+    be tied to the temperature, supply override and transient that ran.
+    """
+    tag = corner.get("corner_id") or "unnamed corner"
+    temp = corner.get("temperature_c")
+    supply = (corner.get("params") or {}).get("vdd_val")
+    if not klt_sim.finite(temp) or not klt_sim.finite(supply):
+        raise ValueError(f"{tag}: the report requires a finite temperature and vdd_val")
+    # The batch worker stages the DUT body as netlist.cir; its content is
+    # bound separately by the reported netlist closure.
+    check_deck(deck, request, (corner.get("process"), temp, supply),
+               body_names=(request["netlist"], "netlist.cir"))
+    measured = {m["name"]: m["value"] for m in corner["measurements"]}["v_vdd"]
+    if abs(measured - supply) > RAIL_TOLERANCE_V:
+        raise ValueError(f"{tag}: measured v_vdd {measured} V differs from the {supply} V corner")
+
+
+def _publish_report(report: dict, raw_run_id: str) -> None:
+    """Archive a live report that stays replayable from another checkout.
+
+    Paths under this checkout become repo-relative. A log the run did not
+    deliver is recorded as unavailable instead of naming a missing file.
+    """
+    root = EXPERIMENT_DIR.parents[1]
+    prefixes = tuple(dict.fromkeys((f"{root}/", f"{root.resolve()}/")))
+
+    def relative(value):
+        if isinstance(value, dict):
+            return {key: relative(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [relative(item) for item in value]
+        if isinstance(value, str):
+            for prefix in prefixes:
+                value = value.replace(prefix, "")
+        return value
+
+    published = relative(report)
+    for corner in published["corners"]:
+        log = corner["artifacts"].get("log")
+        if log and not (root / log).is_file():
+            corner["artifacts"]["log"] = None
+    archive = EXPERIMENT_DIR / "klt-sim" / raw_run_id
+    archive.mkdir(parents=True, exist_ok=True)
+    (archive / "report.json").write_text(json.dumps(published, indent=1) + "\n")
+    stderr = archive / "client-stderr.txt"
+    if stderr.is_file():
+        stderr.write_text(relative(stderr.read_text()))
+
+
 def run(backend: str | None, request: Path, record_id: str, stderr_path: Path):
     """Submit the request and return (report, run_facts)."""
     outdir = EXPERIMENT_DIR / "klt-sim" / record_id / "out"
@@ -306,12 +362,14 @@ def write_record(
         _check_definitions(report, "report")
         out = EXPERIMENT_DIR / "klt-sim" / raw_run_id / "out"
         decks = set()
+        request = json.loads(REQUEST.read_text())
         for corner in corners:
             _check_results(corner)
             deck = _check_worker_library(corner, out, pdk_raw)
             if deck in decks:
                 raise ValueError(f"multiple corners cite the same worker deck: {deck}")
             decks.add(deck)
+            _check_conditions(corner, deck, request)
     except ValueError as exc:
         problems.append(str(exc))
     expected = corners_mod.ratified_oat_grid(
@@ -350,6 +408,9 @@ def write_record(
             )
     if problems:
         return (EXPERIMENT_DIR / "records" / f"{record_id}.md"), False, "; ".join(problems)
+
+    if not replay:
+        _publish_report(report, raw_run_id)
 
     # ---- structural census (the sampling-cap row's exact, corner-invariant part)
     struct_ok, struct_problems = run_transfer.check_structural_sizing()

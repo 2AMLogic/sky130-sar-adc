@@ -413,7 +413,12 @@ ROWS: tuple[Row, ...] = (
             "solver-sensitive observations of the old policy: "
             "`-0.78*V_REF` at `ff_27c_1.80v` 205 -> 204 and `sf_27c_1.80v` "
             "201 -> 200, and `+0.00*V_REF` 512 -> 511 at `sf_27c_1.80v`, "
-            "`tt_-40c_1.80v` and `tt_125c_1.80v`."
+            "`tt_-40c_1.80v` and `tt_125c_1.80v`. "
+            "UPDATE (issue #811): the record cited below is now "
+            "`20261229-144715-9dadbdb0`, a batch replay of `20261011-112119-188e94c` "
+            "on the current PDK pin (`open_pdks` `f6eeac7`). All 175 measurements "
+            "at each of the nine corners are identical to the superseded record's "
+            "logs, so no figure or verdict in this note changes."
         ),
         sim_citations=(
             "sim/cdac-bit-trial-settling/records/20260905-220919-bbf06dd.md",
@@ -425,7 +430,7 @@ ROWS: tuple[Row, ...] = (
             "sim/sampling-acquisition-settling/records/20261228-075355-1e55e9e9.md",
             "sim/sampling-cdac-handoff/records/20261228-090332-48830138.md",
             "sim/full-conversion-transient/records/20260910-190240-2d1d196.md",
-            "sim/full-conversion-transient/records/20261011-112119-188e94c.md",
+            "sim/full-conversion-transient/records/20261229-144715-9dadbdb0.md",
         ),
     ),
     Row(
@@ -763,7 +768,7 @@ ROWS: tuple[Row, ...] = (
             "check. The C_par composition is an estimate, not a measurement "
             "(DR-022 Open item 1)."
         ),
-        sim_citations=("sim/full-conversion-transient/records/20260912-011519-9aaf1ca.md",),
+        sim_citations=("sim/full-conversion-transient/records/20261229-134758-65a22c49.md",),
     ),
     Row(
         id="power",
@@ -883,11 +888,16 @@ ROWS: tuple[Row, ...] = (
             "issue #637's audit (20261011-064547-a6dcdd7) found it null, so "
             "the 0.3-6.4% is a combined solver-plus-version shift, not a "
             "measured integration-setting uncertainty. No per-corner verdict "
-            "moves, and this row stays UNMEASURED for the same reason as before."
+            "moves, and this row stays UNMEASURED for the same reason as before. "
+            "UPDATE (issue #811): the record cited below is now "
+            "`20261229-144715-9dadbdb0`, a batch replay of `20261011-112119-188e94c` "
+            "on the current PDK pin (`open_pdks` `f6eeac7`). All 175 measurements "
+            "at each of the nine corners are identical to the superseded record's "
+            "logs, so no figure or verdict in this note changes."
         ),
         sim_citations=(
             "sim/full-conversion-transient/records/20260910-190240-2d1d196.md",
-            "sim/full-conversion-transient/records/20261011-112119-188e94c.md",
+            "sim/full-conversion-transient/records/20261229-144715-9dadbdb0.md",
         ),
     ),
     Row(

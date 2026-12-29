@@ -204,14 +204,19 @@ uvx --from "klayout-tools==0.9.0" klt sim sim/cdac-array-transfer/testbench/klt/
 
 The record command selects the batch backend by default and passes
 `--wait-for-capacity 600`. It saves the raw report under
-`klt-sim/<record-id>/report.json`. Retrying after an interruption with a new
+`klt-sim/<record-id>/report.json`. Once a run passes validation, that file
+is rewritten with repository-relative paths so it replays from another
+checkout. The nine worker logs of the 2026-11-22 batch are unavailable; see
+`klt-sim/20261122-103440-000e61e7/ARTIFACTS.md`. Retrying after an interruption with a new
 record ID submits a new job, even if the previous report was saved.
 The runner refuses to mint a record whose worker PDK/ngspice stamps drift
 from `sim/pdk.json` / `sim/toolchain.json`. The PDK revision includes both
 legacy and combined MiM libraries. Before submission the runner checks the request against
 `sim/pdk.json`’s `variant` and `ngspice_lib`. For both submission and replay,
 it checks the combined library path and process section in each worker deck
-before reporting the modeled capacitance. A full-grid record requires the
+before reporting the modeled capacitance. It also
+requires each deck's temperature, supply override and transient to match the
+reported corner, and the sampled `v(vdd)` to match that supply. A full-grid record requires the
 committed graded request and one result for each ratified process, temperature
 and supply combination in the OAT grid. Run a subset request directly with
 `klt sim` for debugging. The corrected record is

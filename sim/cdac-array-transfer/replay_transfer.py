@@ -107,7 +107,7 @@ def worker_info(report, request, body):
     return info
 
 
-def check_deck(deck, request, coords):
+def check_deck(deck, request, coords, body_names=None):
     """Bind the worker's PVT controls, measurement window and probes to the archived deck."""
     process, temp, supply = coords
     cards = [line.split() for line in deck.read_text().splitlines()
@@ -115,9 +115,9 @@ def check_deck(deck, request, coords):
     lib, include, temperature = cards[:3]
     model = request["models"]
     if (len(lib) != 3 or lib[0].lower() != ".lib" or lib[2] != process
-            or not lib[1].endswith(f"/{model['pdk']}/{model['lib']}")):
+            or not lib[1].strip('"').endswith(f"/{model['pdk']}/{model['lib']}")):
         raise ValueError(f"{deck.name}: wrong model library or process")
-    if (len(include) != 2 or include[0].lower() != ".include" or Path(include[1]).name != request["netlist"]
+    if (len(include) != 2 or include[0].lower() != ".include" or Path(include[1].strip('"')).name not in (body_names or (request["netlist"],))
             or len(temperature) != 2 or temperature[0].lower() != ".temp" or float(temperature[1]) != temp):
         raise ValueError(f"{deck.name}: wrong DUT body or temperature")
 
