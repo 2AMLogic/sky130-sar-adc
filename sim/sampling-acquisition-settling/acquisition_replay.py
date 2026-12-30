@@ -1146,7 +1146,6 @@ def run_replay(
 
 def _run_job(old: Predecessor, replay: Replay, prov: evidence.ProvenanceInfo,
              corners_dir: Path, capacity_wait_s: float, quiet: bool) -> int:
-    record_id = prov.record_id
     write_request_inputs(corners_dir, replay)
     with tempfile.TemporaryDirectory(prefix="acquisition-replay-") as scratch:
         stage = Path(scratch)

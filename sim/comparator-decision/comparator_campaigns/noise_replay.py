@@ -623,11 +623,6 @@ def comparison_lines(old: Predecessor, new: dict[str, dict[str, float]], record_
     return lines
 
 
-def _klt_versions(infos: list[dict], field: str) -> str:
-    versions = {job.get(field) or "unknown" for info in infos for job in (info["jobs"] or [{}])}
-    return ", ".join(sorted(versions))
-
-
 def difference_lines(old: Predecessor, info: dict, record_id: str) -> list[str]:
     """The predecessor's environment against this run's, from its record and
     this run's report."""
@@ -918,7 +913,6 @@ def run_noise_corners_replay(supersedes: str, backend: str | None = None,
 
 def _replay(old: Predecessor, prov: evidence.ProvenanceInfo, corners_dir: Path,
             request: dict, capacity_wait_s: float) -> None:
-    record_id = prov.record_id
     write_request_inputs(corners_dir, old, request)
     with tempfile.TemporaryDirectory(prefix="comparator-noise-replay-") as scratch:
         stage = Path(scratch)

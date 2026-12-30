@@ -1402,7 +1402,6 @@ def run_replay(
 
 def _run_jobs(old: Predecessor, requests: list[Request], prov: evidence.ProvenanceInfo,
               corners_dir: Path, capacity_wait_s: float, quiet: bool) -> int:
-    record_id = prov.record_id
     target = target_pdk_line(requests[0].request)
     points: list[dict] = []
     reports: dict[str, dict] = {}
@@ -1410,7 +1409,7 @@ def _run_jobs(old: Predecessor, requests: list[Request], prov: evidence.Provenan
     shortfalls: list[str] = []
     archived: dict[str, dict] = {}
     for req in requests:
-        requests_dir = write_request_inputs(corners_dir / "requests", req)
+        write_request_inputs(corners_dir / "requests", req)
         with tempfile.TemporaryDirectory(prefix="handoff-replay-") as scratch:
             stage = Path(scratch)
             (stage / BODY_NAME).write_text(req.body)

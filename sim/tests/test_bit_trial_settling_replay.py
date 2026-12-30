@@ -20,7 +20,6 @@ import contextlib
 import copy
 import io
 import json
-import re
 import shutil
 import subprocess
 import sys
@@ -164,7 +163,7 @@ class TestPredecessorTable(unittest.TestCase):
 
 class TestLoadPredecessor(unittest.TestCase):
     def test_loads_the_committed_october_set(self):
-        with _PdkFixture(tempfile.mkdtemp()) as fx:
+        with _PdkFixture(tempfile.mkdtemp()):
             old = rt.load_predecessor(OLD_RECORD)
             self.assertEqual(old.record_id, OLD_RECORD)
             self.assertEqual(old.pdk_line, "sky130A @ c6d73a35f524070e85faff4a6a9eef49553ebc2b")
