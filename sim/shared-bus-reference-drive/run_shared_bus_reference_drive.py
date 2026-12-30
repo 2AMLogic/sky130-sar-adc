@@ -216,28 +216,9 @@ def bus_network_lines() -> list[str]:
 
 
 def patch_reference_sources(fragment_body: str) -> str:
-    """Re-point the committed fragment's own `VVREFP`/`VVREFN` source cards
-    at a drive-side node and insert the bus network between them and the die.
-
-    The source INSTANCE names are unchanged, so the fragment's own
-    `.meas tran i_vrefp avg i(vvrefp)` cards still measure the current the
-    source delivers. Every other line of the fragment -- the clock, the
-    reset, the input schedule, `VCM` and all four supply terminals -- is
-    used verbatim."""
-    text = fragment_body
-    patched_refp = VREFP_CARD.replace(" VREFP 0 ", f" {VREFP_DRIVE_NODE} 0 ", 1)
-    patched_refn = VREFN_CARD.replace(" VREFN 0 ", f" {VREFN_DRIVE_NODE} 0 ", 1)
-    for old, new in ((VREFP_CARD, patched_refp), (VREFN_CARD, patched_refn)):
-        if text.count(old) != 1:
-            raise RuntimeError(
-                f"expected exactly one `{old}` card in the committed fragment, found "
-                f"{text.count(old)} -- the fragment changed shape; re-derive this campaign's "
-                "reference re-pointing."
-            )
-        text = text.replace(old, new, 1)
-    return text.replace(
-        patched_refn, "\n".join([patched_refn, "", *bus_network_lines()]), 1
-    )
+    """This campaign's network: the bus between each drive node and the die
+    (re-pointing shared with #841, `rdb.splice_reference_network()`)."""
+    return rdb.splice_reference_network(fragment_body, bus_network_lines())
 
 
 def build_body(dut_text: str, fragment_text: str, *,
@@ -248,32 +229,23 @@ def build_body(dut_text: str, fragment_text: str, *,
     control values because `corners.params` addresses an existing top-level
     `.param`."""
     frag_body, _meas, _tran = split_fragment(fragment_text)
-    frag_body = patch_reference_sources(frag_body)
-    dut_lines = [ln for ln in dut_text.splitlines() if ln.strip().lower() != ".end"]
-    lines = [
-        "* sim/shared-bus-reference-drive -- VREFP/VREFN behind a shared",
-        "* analog bus (switch r_sw <= 5 Ohm, bus capacitance c_bus, bus-side",
-        "* source impedance r_src) driving design/sar_adc_top.spice (issue",
-        f"* #836). Assembled by {RUNNER_REL}.",
-        "* Circuit body only: klt sim supplies the .lib corner section, .temp,",
-        "* the .meas cards, the .tran analysis and the .control wrapper.",
-        "* The stimulus/measurement fragment is sim/full-conversion-transient's,",
-        "* used verbatim except for the two reference source cards.",
-        f".param {VDD_PARAM} = {NOMINAL_SUPPLY_V:g}",
-        f".param {R_SW_PARAM} = {CONTROL_R_SW_OHM:g}",
-        f".param {R_SRC_PARAM} = {CONTROL_R_SRC_OHM:g}",
-        f".param {C_BUS_PARAM} = {CONTROL_C_BUS_F:g}",
-        f".include {stdcell_include}",
-        "* VPWR/VGND have no schematic-graph node inside sar_sequencer (see",
-        "* design/sar_adc_top.sch's header); the testbench ties them here.",
-        ".global VPWR VGND",
-        "",
-        *dut_lines,
-        "",
-        frag_body,
-        *fc.solver_profile_deck_lines(SOLVER_PROFILE),
-    ]
-    return "\n".join(lines) + "\n"
+    return rdb.assemble_body(
+        dut_text,
+        patch_reference_sources(frag_body),
+        title_lines=[
+            "* sim/shared-bus-reference-drive -- VREFP/VREFN behind a shared",
+            "* analog bus (switch r_sw <= 5 Ohm, bus capacitance c_bus, bus-side",
+            "* source impedance r_src) driving design/sar_adc_top.spice (issue",
+            f"* #836). Assembled by {RUNNER_REL}.",
+        ],
+        params=[
+            (VDD_PARAM, NOMINAL_SUPPLY_V),
+            (R_SW_PARAM, CONTROL_R_SW_OHM),
+            (R_SRC_PARAM, CONTROL_R_SRC_OHM),
+            (C_BUS_PARAM, CONTROL_C_BUS_F),
+        ],
+        stdcell_include=stdcell_include,
+    )
 
 
 # --------------------------------------------------------------------------
