@@ -158,7 +158,6 @@ class TestRealPredecessor(unittest.TestCase):
                          ["v(tail)", "v(dip)", "v(din)", "inoise_total", "onoise_total"])
 
     def test_every_deck_reduces_to_the_sign_off_body(self):
-        old = self.old
         body = m.body_circuit(m.KLT_BODY.read_text())
         self.assertEqual(len(body), 9)
         for cid, process, temp, sup in m.corner_points():

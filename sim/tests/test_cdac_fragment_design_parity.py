@@ -22,7 +22,6 @@ Pure text parsing; no ngspice or PDK needed.
 from __future__ import annotations
 
 import re
-import sys
 import unittest
 from pathlib import Path
 

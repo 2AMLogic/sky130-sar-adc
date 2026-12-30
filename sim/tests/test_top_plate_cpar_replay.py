@@ -47,7 +47,6 @@ def _report(pdk_stamp: str = f"open_pdks {TARGET_PIN}", banner: str = NG47_BANNE
             digest: str | None = DIGEST, deck_sha: str | None = None, variant: str = "as-committed") -> dict:
     """A `klt sim` batch report for the 13-corner as-committed request: every
     measurement finite, every worker fact filled in unless a test blanks it."""
-    w = 2 * 3.141592653589793 * m.FREQ_HZ
     cids = m.corner_ids()
     corners = []
     for i, cid in enumerate(cids):
