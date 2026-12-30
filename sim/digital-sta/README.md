@@ -10,9 +10,13 @@ over a declared Liberty corner set, at the DR-006 12 MHz clock:
 
 `requests/<macro>.12mhz.json` is the claim; `requests/<macro>.negative-control-6ghz.json`
 is the same request at an over-fast clock (T = 0.16667 ns, the SPICE campaign's own
-too-fast value) and must fail setup at every corner. `bin/run-record.py` runs all
-four, **refuses to write a record unless the positive runs are clean and the
-negative controls fail**, and mints `runs/<id>/` + `records/<id>.md`.
+too-fast value) and must fail setup at every corner. Before invoking `klt`,
+`bin/run-record.py` checks that each pair matches in every field except the
+values of `constraints.clock_period_ns`, `constraints.input_delay_ns`, and
+`constraints.output_delay_ns`. When a macro is rerouted, update `def` in both
+requests. The runner stages the DEF once per macro and writes `runs/<id>/` and
+`records/<id>.md` only if both 12 MHz runs pass setup and hold and both controls
+fail setup at every corner.
 
 ## Corner set: one committed place
 
