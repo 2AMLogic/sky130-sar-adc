@@ -21,6 +21,7 @@ from .common import (
     ARMS_BY_NAME,
     Arm,
     BASELINE_CORNER,
+    CODE_COMPARISON_NOTE,
     CONTROL_ARM,
     DECAP_DEVICES,
     DECAP_TIE_RECORD,
@@ -541,7 +542,7 @@ def decap_esr_findings_lines(
             f"die-side rail excursion from **{worst_0 * 1e3:.3f} mV** to "
             f"**{worst_1 * 1e3:.3f} mV** peak-to-peak "
             f"({worst_1 / worst_0:.3f}x), per rail {ratios}, at a stated reading band "
-            f"of +-{verdict['band'] * 100:g} %. Worst mid-scale |delta code| between "
+            f"of +-{verdict['band'] * 100:g} %. Worst |delta code| at ±0.25·V_REF between "
             "the two rungs = "
             + ("n/a" if verdict["code_delta"] is None else f"**{verdict['code_delta']} LSB**")
             + f". Direction: **{verdict['direction']}**."
@@ -567,20 +568,16 @@ def decap_esr_findings_lines(
                 moved.append((m, delta))
         if moved:
             out.append(
-                "- **A mid-scale captured code moves on this ladder** (against the "
+                "- **A code at ±0.25·V_REF moves on this ladder** (against the "
                 f"`{CONTROL_ARM}` control): "
                 + ", ".join(f"`{m:g}x` = {d} LSB" for m, d in moved)
-                + f"; {len(moved)} of {len(mults)} rungs move at least one mid-scale "
+                + f"; {len(moved)} of {len(mults)} rungs move at least one off-boundary mid-scale "
                 "code."
             )
         else:
             out.append(
-                f"- **No mid-scale captured code moves on this ladder.** Every rung "
-                f"reproduces the `{CONTROL_ARM}` control's mid-scale codes exactly "
-                "(worst |delta code| = **0 LSB**), so the tie resistance changes the "
-                "rails' own excursion without changing a captured code at this "
-                "corner -- a bounded null result on the code axis, not a null on the "
-                "excursion axis."
+                f"- **Every rung reproduces the `{CONTROL_ARM}` codes at ±0.25·V_REF** "
+                "(worst |delta code| = **0 LSB**) at this corner."
             )
 
     missing_points = [p["point_id"] for p in points if p["missing"]]
@@ -799,13 +796,7 @@ def write_decap_esr_record(
     a("")
     lines.extend(_captured_code_table_lines(points, control, "rung"))
     a("")
-    a(
-        "The two `+-0.78*V_REF` columns are reported but EXCLUDED from the worst-delta "
-        "column: `sim/full-conversion-transient/records/20260912-002315-9aaf1ca.md` "
-        "already records them as wrong by ~100 LSB at every corner (issue #267, "
-        "common-mode saturation at large differential input, still open), so a change "
-        "there could not be attributed to a decoupling tie."
-    )
+    a(CODE_COMPARISON_NOTE)
     a("")
 
     a("## Average rail current per rung")

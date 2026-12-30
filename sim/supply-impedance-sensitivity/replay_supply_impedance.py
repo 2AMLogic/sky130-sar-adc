@@ -183,8 +183,12 @@ def read_job(target: str, job: str, files: dict, report: dict, out: Path, versio
 
 def metrics(point: dict) -> dict:
     """`(metric, unit) -> value` for the old-vs-new comparison."""
-    out = {(f"Code at {cv['fraction']:+.2f}·V_REF", "code"): cv["code"]
-           for cv in point["conversions"]}
+    out = {}
+    for cv in point["conversions"]:
+        label = f"Code at {cv['fraction']:+.2f}·V_REF"
+        if cv["fraction"] == 0:
+            label += f" (MSB boundary observation, {common.DR018})"
+        out[(label, "code")] = cv["code"]
     for probe, _node, _label in common.RAIL_PROBES:
         value = point["extras"].get(f"{probe}_pp")
         out[(f"{probe} peak-to-peak", "mV")] = None if value is None else value * 1e3
@@ -226,7 +230,7 @@ def point_tables(points: list[dict]) -> list[str]:
     lines = ["## Captured code per arm", "",
              "| corner-id | arm | " + " | ".join(
                  f"`{f:+.2f}*V_REF` (ideal {common.tb.ideal_code(f)})" for f in fractions)
-             + " | worst \\|delta code\\| vs `ideal` (mid-scale) |",
+             + " | worst \\|delta code\\| vs `ideal` at ±0.25·V_REF |",
              "|---" * (len(fractions) + 3) + "|"]
     for p in points:
         control = controls[p["corner_id"]]
@@ -237,8 +241,7 @@ def point_tables(points: list[dict]) -> list[str]:
             for cv in p["conversions"]]
         worst = "-- (control)" if p is control else common.worst_mid_scale_delta(p, control)
         lines.append(f"| `{p['corner_id']}` | `{p['arm']}` | " + " | ".join(cells) + f" | {worst} |")
-    lines += ["", "The ±0.78·V_REF columns are excluded from the worst-delta column, as in the "
-              "predecessor (issue #267).", "",
+    lines += ["", common.CODE_COMPARISON_NOTE, "",
               "## Die-side rail excursion and average current", "",
               "| corner-id | arm | gnd_die pp (mV) | vgnd_die pp (mV) | vdd_die pp (mV) | "
               "vpwr_die pp (mV) | I(VDD) (uA) | I(VPWR) (uA) | I(GND) (uA) | I(VREFP) (uA) | "

@@ -7942,8 +7942,13 @@ tracker already owns.
      snapshot of the renamed DUT netlist that check 25 *does* see, which is
      why the deck count below still moves by one):
 
-     > across the **336** SPICE decks under `sim/`, **0** carry an inductor
+     > across the **338** SPICE decks under `sim/`, **0** carry an inductor
      > card
+
+     (336 → **338** on 2026-12-30: issue #811's two
+     `supply-impedance-sensitivity` replay records each committed a copy of
+     their predecessor's DUT netlist snapshot. As above, the `R + L` networks
+     are in the `.cir` decks, which this count does not scan.)
 
      (164 → **165** on 2026-10-03: issue #525's PR #533 added
      `sim/comparator-decision/testbench/comparator_core_extracted.spice`, a
@@ -11070,10 +11075,18 @@ and is not claimed to be met.
   [citation gate](check_proposal_citations.py), whose rationale is in
   [`docs/citation-gate.md`](../citation-gate.md) — is what replaces it:
 
-  > **150** of the **156** records under `sim/*/records/` name both an `ngspice`
+  > **152** of the **158** records under `sim/*/records/` name both an `ngspice`
   > version and a 40-hex `open_pdks` commit, while of the **123** records under
   > `layout/*/reports/` and `layout/*/erc-reports/` **122** name a `klt`
   > version and **85** name the `open_pdks` commit
+
+  **Update (2026-12-30, issue #811, `supply-impedance-sensitivity`):**
+  `sim/supply-impedance-sensitivity/records/20261230-005543-01f4ef36.md` and
+  `sim/supply-impedance-sensitivity/records/20261230-010710-01f4ef36.md` each
+  name the executing worker's `ngspice-47` and 40-hex `open_pdks` `f6eeac7`
+  commit, bringing the pinned count from 150 to **152** and the total from
+  156 to **158**. No flow newly pins the commit and no earlier record was
+  rewritten.
 
   **Update (2026-12-29, issue #811, `full-conversion-transient`):**
   `sim/full-conversion-transient/records/20261229-134758-65a22c49.md` and
@@ -11373,7 +11386,7 @@ and is not claimed to be met.
   version also named the commit.
 
   **Current shortfall breakdown (reconciled 2026-12-13, guarded by
-  `sim/tests/test_proposal_census_prose.py`).** Currently **6** of the **156**
+  `sim/tests/test_proposal_census_prose.py`).** Currently **6** of the **158**
   `sim/` records fall short of the first column: **5** non-ngspice
   records (`sim/digital-functional/records/20261017-193811-9522693.md`,
   `sim/digital-functional/records/20261029-185640-5bb0e1e-sdf.md`,
@@ -11381,7 +11394,7 @@ and is not claimed to be met.
   `sim/digital-sta/records/20261029-185629-5bb0e1e-sdf.md`, and
   `sim/cdac-array-transfer/records/20261230-015624-d36e885a.md`) plus **1** ngspice
   record without a 40-hex commit (`sim/cdac-array-transfer/records/20261106-190301-7bdf8c4.md`).
-  **150** of **151** ngspice records are pinned. On the `layout/` side,
+  **152** of **153** ngspice records are pinned. On the `layout/` side,
   **1** of **123** records names no `klt` version
   (`layout/comparator/reports/20260906-144802-eace0b6/record.md`,
   a comparator PEX timing-probe record) and **38** of 123 name no 40-hex
@@ -11460,6 +11473,11 @@ and is not claimed to be met.
   **156** records, shortfall 5 → **6**, pinned count unchanged. Its campaign is
   an ngspice one, so the record is declared in `non_spice_records` of
   `sim/spec-coverage.json`, which keeps it out of the ngspice population.
+  Restated again 2026-12-30 (issue #811): the two supply-impedance batch replays
+  (`sim/supply-impedance-sensitivity/records/20261230-005543-01f4ef36.md` and
+  `sim/supply-impedance-sensitivity/records/20261230-010710-01f4ef36.md`), both
+  pinned, bring 156 → **158** records and 150 → **152** pinned; the shortfall is
+  unchanged at 6.
 
   **Both columns moved together at the 2026-10-01 re-composition (issue
   #501)**, which is what #420's fix looks like from here: that pass minted one

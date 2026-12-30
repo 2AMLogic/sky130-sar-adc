@@ -35,7 +35,7 @@ import run_conversion as fc
 # --------------------------------------------------------------------------
 # The mid-scale boundary probe (issue #455)
 # --------------------------------------------------------------------------
-# This campaign's code comparison is read on three mid-scale inputs, and on one
+# The September grid compared codes on three mid-scale inputs, and on one
 # of them -- `+0.00*V_REF` -- the `package-r-only` arm at `fs_27c_1.80v` was
 # recorded 6 LSB away from the control (505 against 511) while the two arms with
 # ~200x its die-side ground excursion read the control's code exactly. A

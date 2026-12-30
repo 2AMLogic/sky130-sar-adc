@@ -152,7 +152,7 @@ must hold or nothing else here means anything:
 | Average rail current / power | the fragment's own `i_vdd`/`i_vpwr`/`i_vrefp`/`i_vcm`/`i_vrefn` cards, unchanged |
 | Wall clock per run | reported per arm, because the bonded arms' cost *is* a finding (below) and because it is the input to the corner-subset justification |
 
-**The code comparison is read on the three mid-scale inputs only.** The two
+**Arm-to-arm code comparisons use the two off-boundary inputs, ±0.25·V_REF.** The two
 near-full-scale inputs (`±0.78·V_REF`) are already wrong by ~100 LSB at every
 corner in
 [`sim/full-conversion-transient/records/20260912-002315-9aaf1ca.md`](../full-conversion-transient/records/20260912-002315-9aaf1ca.md)
@@ -161,8 +161,7 @@ so a change there cannot be attributed to supply impedance. They are still
 printed in full in every record: excluded from the comparison, not from the
 evidence.
 
-**And of those three, the `+0.00·V_REF` code is not a sensitivity metric
-either** — issue #455, settled by
+**The `+0.00·V_REF` code is a boundary observation.** Issue #455 was settled by
 [DR-018](../../spec/decision-records/DR-018-midscale-code-metastable-msb.md) and
 the probe record it rests on
 ([`records/20260926-162049-476a8ab.md`](records/20260926-162049-476a8ab.md), see
@@ -291,7 +290,10 @@ python3 sim/supply-impedance-sensitivity/run_supply_impedance.py --record \
 `20260926-050045-8e62675` (45 units, three jobs) or `20260926-012944-a966fdf`
 (4 units, one job) to the batch fleet, changing only the two PDK library roots
 and the title line, and writes a successor record once every job qualifies. It
-does not move `records/LATEST`. Neither target has a successor yet.
+does not move `records/LATEST`. Both targets have successors, run under
+open_pdks `f6eeac7`: `20261230-010710-01f4ef36` supersedes the 45-unit grid and
+`20261230-005543-01f4ef36` the 4-unit pair. The commands below are the ones that
+produced them; the runner now refuses both targets as already superseded.
 
 ```sh
 python3 sim/supply-impedance-sensitivity/replay_supply_impedance.py \

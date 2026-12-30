@@ -426,7 +426,7 @@ class TestGroundPadAblation(unittest.TestCase):
     def test_the_ablation_is_reported_when_both_arms_ran(self) -> None:
         points = [
             self._point("package", "tt_27c_1.80v", [10, 20, 30, 40, 50], 37.0e-3),
-            self._point("no-gnd-pad", "tt_27c_1.80v", [10, 20, 33, 40, 50], 74.0e-3),
+            self._point("no-gnd-pad", "tt_27c_1.80v", [10, 23, 30, 40, 50], 74.0e-3),
         ]
         lines = si_arm.gnd_pad_ablation_lines(points, ["package", "no-gnd-pad"], ["tt_27c_1.80v"])
         self.assertEqual(len(lines), 1)
@@ -516,24 +516,22 @@ class TestCodeComparison(unittest.TestCase):
             ]
         }
 
-    def test_near_full_scale_inputs_are_excluded_from_the_delta(self) -> None:
-        """They are already wrong by ~100 LSB at every corner (issue #267), so a
-        change there cannot be attributed to supply impedance."""
+    def test_boundary_probe_keeps_all_three_mid_scale_observations(self) -> None:
         point = self._point([0] * len(si_common.tb.INPUT_FRACTIONS))
         kept = {cv["fraction"] for cv in si_common.mid_scale_conversions(point)}
-        self.assertTrue(all(abs(f) <= 0.5 for f in kept))
-        self.assertTrue(any(abs(f) > 0.5 for f in si_common.tb.INPUT_FRACTIONS))
+        self.assertEqual(kept, {-0.25, 0, 0.25})
 
     def test_worst_mid_scale_delta_ignores_the_excluded_columns(self) -> None:
-        control = self._point([100 if abs(f) > 0.5 else 500 for f in si_common.tb.INPUT_FRACTIONS])
-        point = self._point(
-            [900 if abs(f) > 0.5 else 502 for f in si_common.tb.INPUT_FRACTIONS]
-        )
-        self.assertEqual(si_common.worst_mid_scale_delta(point, control), 2)
+        control = self._point([100, 383, 512, 641, 900])
+        for off_boundary_codes in ((381, 641), (383, 643)):
+            with self.subTest(codes=off_boundary_codes):
+                low, high = off_boundary_codes
+                point = self._point([200, low, 505, high, 1000])
+                self.assertEqual(si_common.worst_mid_scale_delta(point, control), 2)
 
     def test_a_missing_code_is_reported_as_none_not_as_zero(self) -> None:
         control = self._point([500] * len(si_common.tb.INPUT_FRACTIONS))
-        point = self._point([None] * len(si_common.tb.INPUT_FRACTIONS))
+        point = self._point([500, None, 500, None, 500])
         self.assertIsNone(si_common.worst_mid_scale_delta(point, control))
 
 
@@ -1288,7 +1286,7 @@ class TestNullOptionLadderFindings(unittest.TestCase):
         for r in si_null_sweep.NULL_SWEEP_RSUBX_OHM:
             codes = list(base)
             if mover is not None and r >= mover:
-                codes[2] += 3
+                codes[1] += 3
             points.append(self._point(r, 0.001 * r, codes))
         return points, control
 
@@ -1366,7 +1364,7 @@ class TestSweepFindings(unittest.TestCase):
             for r in si_sweep.SWEEP_RSUBX_OHM:
                 codes = list(base)
                 if mover is not None and (m, r) >= mover:
-                    codes[2] += 4
+                    codes[3] += 4
                 points.append(self._point(m, r, 0.001 + m * 0.037, codes))
         return points, control
 
@@ -1512,7 +1510,7 @@ class TestSharedRecordTableHelpers(unittest.TestCase):
 
 
 def _fixture_record_digest(write: Callable[[], tuple[Path, Path]]) -> str:
-    """Compare complete Markdown against pre-refactor bytes with fixed git provenance."""
+    """Pin the complete Markdown with fixed git provenance."""
     evidence = si_common.evidence
     with patch.object(
         evidence, "git_info", return_value=evidence.GitInfo("fixture", "main", False)
@@ -1594,7 +1592,7 @@ class TestSweepRecordIsNotTheCampaignsCurrentRecord(unittest.TestCase):
     def test_complete_record_bytes(self) -> None:
         self.assertEqual(
             _fixture_record_digest(self._write),
-            "e9e8a51ed40ec8e53c3576d068c19bc07e650e794e2de742103430a46e9edb50",
+            "e93611fd2fc34b6cc1d4668c54e4d72cf2b2d12163ded2f6541d478bd45d8948",
         )
 
     def test_the_latest_pointer_is_not_moved(self) -> None:
@@ -1611,7 +1609,7 @@ class TestSweepRecordIsNotTheCampaignsCurrentRecord(unittest.TestCase):
         path, _tmp = self._write()
         text = path.read_text()
         self.assertIn("## Die-side analog-ground excursion over the swept box", text)
-        self.assertIn("## Worst mid-scale |delta code| vs the control, over the swept box", text)
+        self.assertIn("## Worst |delta code| at ±0.25·V_REF vs the control, over the swept box", text)
         self.assertIn("## What this sweep does not cover", text)
         self.assertIn("## Subset-corner justification", text)
         # The two elements the sweep does NOT move must be named, not implied.
@@ -1738,7 +1736,7 @@ class TestCornerSliceRecordDoesNotMoveThePointer(unittest.TestCase):
     def test_complete_record_bytes(self) -> None:
         self.assertEqual(
             _fixture_record_digest(lambda: self._write(["tt_27c_1.80v", "ss_27c_1.80v"])),
-            "b4f0e99fe130cfd4115b70d667ec92b71890050fa034c2d0f66b512eafbbaced",
+            "97e8796791cc4891dd5facca6cd1cf1ab90296ff5376a73512b99efc1aa3ffed",
         )
 
     def test_a_baseline_corner_record_still_moves_the_pointer(self) -> None:
@@ -1829,7 +1827,7 @@ class TestNullOptionRecordIsNotTheCampaignsCurrentRecord(unittest.TestCase):
     def test_complete_record_bytes(self) -> None:
         self.assertEqual(
             _fixture_record_digest(self._write),
-            "d43a742da4d1fdd4c9384b5857afa39147175285f7658d179a4fdfec21788b5d",
+            "4b228b735cbebb328dd9864cf778cada8977258c8fe2176c623ac9cd4d28d393",
         )
 
     def test_the_latest_pointer_is_not_moved(self) -> None:
@@ -2807,7 +2805,7 @@ class TestDecapEsrRecordDoesNotMoveThePointer(unittest.TestCase):
     def test_complete_record_bytes(self) -> None:
         self.assertEqual(
             _fixture_record_digest(self._write),
-            "6fa88f66a6466e32200f90f7e0d230d49070812e860b589ff045983d4687e120",
+            "7170a99edc05a8c5908799f1c0877f8efabd066c1c101ef8e3a1781ecca17931",
         )
 
     def test_the_latest_pointer_is_not_moved(self) -> None:

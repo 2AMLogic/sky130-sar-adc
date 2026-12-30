@@ -19,6 +19,7 @@ from .common import (
     ARMS_BY_NAME,
     Arm,
     Bond,
+    CODE_COMPARISON_NOTE,
     CONTROL_ARM,
     GND_DIE,
     NOMINAL_SUPPLY_V,
@@ -294,20 +295,19 @@ def sweep_findings_lines(
         if moved:
             first = min(moved, key=lambda t: (t[0], t[1]))
             out.append(
-                "- **A mid-scale captured code moves inside this box.** The "
+                "- **A code at ±0.25·V_REF moves inside this box.** The "
                 f"smallest point at which it does is `L = {first[0]:g}x`, "
                 f"`R_SUBX = {first[1]:g} Ohm` (worst mid-scale |delta code| = "
                 f"**{first[2]} LSB** vs the `{CONTROL_ARM}` control); "
                 f"{len(moved)} of {len(l_mults) * len(rsubx_values)} grid points "
-                "move at least one mid-scale code. So the mechanism has a "
+                "move at least one off-boundary mid-scale code. So the mechanism has a "
                 "threshold within the swept magnitudes, and DR-015's assumption "
                 "point is on one side of it at this corner."
             )
         else:
             out.append(
-                "- **No mid-scale captured code moves anywhere in this box.** Every "
-                f"grid point reproduces the `{CONTROL_ARM}` control's mid-scale "
-                "codes exactly (worst |delta code| = **0 LSB**), out to "
+                f"- **Every grid point reproduces the `{CONTROL_ARM}` codes at "
+                "±0.25·V_REF** (worst |delta code| = **0 LSB**), out to "
                 f"`L = {max(l_mults):g}x` DR-015's bond inductance and "
                 f"`R_SUBX` from {min(rsubx_values):g} to {max(rsubx_values):g} Ohm. "
                 "That is a **bounded null result**: the threshold this sweep went "
@@ -484,7 +484,7 @@ def write_sweep_record(
     )
     a("")
 
-    a("## Worst mid-scale |delta code| vs the control, over the swept box")
+    a("## Worst |delta code| at ±0.25·V_REF vs the control, over the swept box")
     a("")
     lines.extend(
         sweep_matrix_lines(
@@ -499,14 +499,7 @@ def write_sweep_record(
         )
     )
     a("")
-    a(
-        "The two `+-0.78*V_REF` inputs are EXCLUDED from this matrix (they are "
-        "reported per point in the table below): "
-        "`sim/full-conversion-transient/records/20260912-002315-9aaf1ca.md` already "
-        "records them as wrong by ~100 LSB at every corner (issue #267, "
-        "common-mode saturation at large differential input, still open), so a "
-        "change there could not be attributed to supply impedance."
-    )
+    a(CODE_COMPARISON_NOTE)
     a("")
 
     a("## Captured code per point")
