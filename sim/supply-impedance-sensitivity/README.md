@@ -291,7 +291,10 @@ python3 sim/supply-impedance-sensitivity/run_supply_impedance.py --record \
 `20260926-050045-8e62675` (45 units, three jobs) or `20260926-012944-a966fdf`
 (4 units, one job) to the batch fleet, changing only the two PDK library roots
 and the title line, and writes a successor record once every job qualifies. It
-does not move `records/LATEST`. Neither target has a successor yet.
+does not move `records/LATEST`. Both targets have successors, run under
+open_pdks `f6eeac7`: `20261230-010710-01f4ef36` supersedes the 45-unit grid and
+`20261230-005543-01f4ef36` the 4-unit pair. The commands below are the ones that
+produced them; the runner now refuses both targets as already superseded.
 
 ```sh
 python3 sim/supply-impedance-sensitivity/replay_supply_impedance.py \

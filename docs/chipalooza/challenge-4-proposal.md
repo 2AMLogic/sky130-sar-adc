@@ -7936,8 +7936,13 @@ tracker already owns.
      snapshot of the renamed DUT netlist that check 25 *does* see, which is
      why the deck count below still moves by one):
 
-     > across the **336** SPICE decks under `sim/`, **0** carry an inductor
+     > across the **338** SPICE decks under `sim/`, **0** carry an inductor
      > card
+
+     (336 → **338** on 2026-12-30: issue #811's two
+     `supply-impedance-sensitivity` replay records each committed a copy of
+     their predecessor's DUT netlist snapshot. As above, the `R + L` networks
+     are in the `.cir` decks, which this count does not scan.)
 
      (164 → **165** on 2026-10-03: issue #525's PR #533 added
      `sim/comparator-decision/testbench/comparator_core_extracted.spice`, a
@@ -11064,10 +11069,17 @@ and is not claimed to be met.
   [citation gate](check_proposal_citations.py), whose rationale is in
   [`docs/citation-gate.md`](../citation-gate.md) — is what replaces it:
 
-  > **150** of the **155** records under `sim/*/records/` name both an `ngspice`
+  > **152** of the **157** records under `sim/*/records/` name both an `ngspice`
   > version and a 40-hex `open_pdks` commit, while of the **123** records under
   > `layout/*/reports/` and `layout/*/erc-reports/` **122** name a `klt`
   > version and **85** name the `open_pdks` commit
+
+  **Update (2026-12-30, issue #811, `supply-impedance-sensitivity`):**
+  `sim/supply-impedance-sensitivity/records/20261230-005543-01f4ef36.md` and
+  `sim/supply-impedance-sensitivity/records/20261230-010710-01f4ef36.md` each
+  name the executing worker's `ngspice-47` and 40-hex `open_pdks` `f6eeac7`
+  commit, so both count as pinned: 150 → **152** and 155 → **157**. No flow
+  newly pins the commit and no earlier record was rewritten.
 
   **Update (2026-12-29, issue #811, `full-conversion-transient`):**
   `sim/full-conversion-transient/records/20261229-134758-65a22c49.md` and

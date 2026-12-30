@@ -1,0 +1,177 @@
+{
+  "backend": "batch",
+  "batch": {
+    "capacity_wait_s": 3600,
+    "job_timeout_s": 3600
+  },
+  "models": {
+    "pdk": "sky130A"
+  },
+  "decks": [
+    {
+      "id": "ideal__sf_27c_1.80v",
+      "deck": "ideal__sf_27c_1.80v.cir",
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ],
+      "timeout_s": 3000
+    },
+    {
+      "id": "ideal__fs_27c_1.80v",
+      "deck": "ideal__fs_27c_1.80v.cir",
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ],
+      "timeout_s": 3000
+    },
+    {
+      "id": "ideal__tt_-40c_1.80v",
+      "deck": "ideal__tt_-40c_1.80v.cir",
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ],
+      "timeout_s": 3000
+    },
+    {
+      "id": "package-r-only__sf_27c_1.80v",
+      "deck": "package-r-only__sf_27c_1.80v.cir",
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ],
+      "timeout_s": 3000
+    },
+    {
+      "id": "package-r-only__fs_27c_1.80v",
+      "deck": "package-r-only__fs_27c_1.80v.cir",
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ],
+      "timeout_s": 3000
+    },
+    {
+      "id": "package-r-only__tt_-40c_1.80v",
+      "deck": "package-r-only__tt_-40c_1.80v.cir",
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ],
+      "timeout_s": 3000
+    },
+    {
+      "id": "package__sf_27c_1.80v",
+      "deck": "package__sf_27c_1.80v.cir",
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ],
+      "timeout_s": 3000
+    },
+    {
+      "id": "package__fs_27c_1.80v",
+      "deck": "package__fs_27c_1.80v.cir",
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ],
+      "timeout_s": 3000
+    },
+    {
+      "id": "package__tt_-40c_1.80v",
+      "deck": "package__tt_-40c_1.80v.cir",
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ],
+      "timeout_s": 3000
+    },
+    {
+      "id": "substrate__sf_27c_1.80v",
+      "deck": "substrate__sf_27c_1.80v.cir",
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ],
+      "timeout_s": 3000
+    },
+    {
+      "id": "substrate__fs_27c_1.80v",
+      "deck": "substrate__fs_27c_1.80v.cir",
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ],
+      "timeout_s": 3000
+    },
+    {
+      "id": "substrate__tt_-40c_1.80v",
+      "deck": "substrate__tt_-40c_1.80v.cir",
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ],
+      "timeout_s": 3000
+    },
+    {
+      "id": "no-gnd-pad__sf_27c_1.80v",
+      "deck": "no-gnd-pad__sf_27c_1.80v.cir",
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ],
+      "timeout_s": 3000
+    },
+    {
+      "id": "no-gnd-pad__fs_27c_1.80v",
+      "deck": "no-gnd-pad__fs_27c_1.80v.cir",
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ],
+      "timeout_s": 3000
+    },
+    {
+      "id": "no-gnd-pad__tt_-40c_1.80v",
+      "deck": "no-gnd-pad__tt_-40c_1.80v.cir",
+      "inputs": [
+        {
+          "path": "spiceinit",
+          "name": ".spiceinit"
+        }
+      ],
+      "timeout_s": 3000
+    }
+  ]
+}
