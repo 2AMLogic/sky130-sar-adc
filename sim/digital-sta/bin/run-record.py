@@ -20,11 +20,45 @@ REPO = HERE.parent.parent
 KLT = os.environ.get("KLT", "klt")
 MACROS = ("sar-sequencer", "top-glue")
 CASES = ("12mhz", "negative-control-6ghz")
+TIMING_FIELDS = ("clock_period_ns", "input_delay_ns", "output_delay_ns")
 
 
 # python3 -I ignores the script dir and PYTHONPATH, so add sim/ explicitly.
 sys.path.insert(0, str(REPO / "sim"))
 from harness.evidence import sha256_bytes_file as sha  # noqa: E402
+
+
+def normalize_numbers(value):
+    # One spelling per JSON number (1.0 -> 1); booleans are not floats.
+    if isinstance(value, dict):
+        return {key: normalize_numbers(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [normalize_numbers(item) for item in value]
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    return value
+
+
+def shared_settings(request):
+    # Mask only the three values; the keys themselves must still match.
+    constraints = {key: None if key in TIMING_FIELDS else value
+                   for key, value in request["constraints"].items()}
+    # Serialize so true stays distinct from 1 (Python equality conflates them).
+    return json.dumps(normalize_numbers({**request, "constraints": constraints}), sort_keys=True)
+
+
+def read_request_pair(macro, corners):
+    pair = {}
+    for case in CASES:
+        path = HERE / "requests" / f"{macro}.{case}.json"
+        doc = json.loads(path.read_text())
+        if doc["pdk"]["corners"] != corners:
+            sys.exit(f"{path.name}: pdk.corners differs from corner-set.json")
+        pair[case] = doc
+    if shared_settings(pair["12mhz"]) != shared_settings(pair["negative-control-6ghz"]):
+        sys.exit(f"{macro}: 12mhz and negative-control-6ghz requests may differ only "
+                 f"in constraints values for {', '.join(TIMING_FIELDS)}")
+    return pair
 
 
 def main():
@@ -34,6 +68,7 @@ def main():
     run, rec = HERE / "runs" / rid, HERE / "records" / f"{rid}.md"
     if run.exists() or rec.exists():
         sys.exit(f"{rid} already exists; records are append-only")
+    pairs = {m: read_request_pair(m, cs["klt_sta_pdk_corners"]) for m in MACROS}
     # klt records `def_path` as an ABSOLUTE path, and `klt signoff` re-hashes
     # whatever that path names when it grades. Handing it the DEF inside this
     # (soon deleted) worktree would make the committed grading differ between
@@ -45,25 +80,21 @@ def main():
     # re-hashes the real DEF. The staged copy is asserted identical below.
     stage = Path(tempfile.mkdtemp(prefix="klt-sta-"))
     res, executed = {}, {}
-    for m in MACROS:
-        for c in CASES:
-            req = HERE / "requests" / f"{m}.{c}.json"
-            doc = json.loads(req.read_text())
-            if doc["pdk"]["corners"] != cs["klt_sta_pdk_corners"]:
-                sys.exit(f"{req.name}: pdk.corners differs from corner-set.json")
-            real = (req.parent / doc["def"]).resolve()
-            staged = stage / real.relative_to(REPO)
-            staged.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(real, staged)
-            assert sha(real) == sha(staged)
+    for m, pair in pairs.items():
+        real = (HERE / "requests" / pair["12mhz"]["def"]).resolve()
+        staged = stage / real.relative_to(REPO)
+        staged.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(real, staged)
+        assert sha(real) == sha(staged)
+        for c, doc in pair.items():
             doc["def"] = str(staged)
-            sreq = stage / "requests" / req.name
+            sreq = stage / "requests" / f"{m}.{c}.json"
             sreq.parent.mkdir(exist_ok=True)
             sreq.write_text(json.dumps(doc, indent=2) + "\n")
-            executed[req.name] = doc
+            executed[sreq.name] = doc
             r = subprocess.run([KLT, "sta", str(sreq), "--format", "json"], capture_output=True, text=True, cwd=REPO)
             if r.returncode != 0:
-                sys.exit(f"klt sta {req.name} failed rc={r.returncode}\n{r.stdout}\n{r.stderr}")
+                sys.exit(f"klt sta {sreq.name} failed rc={r.returncode}\n{r.stdout}\n{r.stderr}")
             res[m, c] = json.loads(r.stdout)
     for (m, c), d in res.items():
         for k in d["corners"]:
