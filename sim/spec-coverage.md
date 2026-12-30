@@ -283,7 +283,7 @@ followed by the per-bench command in the table below. Each of those commands is 
 - **Status**: RATIFIED
 - **Claim class**: `ratified-gap`
 - Gap owner: #1021
-- **Note**: DR-003 ratifies V_REF = V_DD (1.8 V nominal). Ideal sources set VREFP, VREFN and VDD in this bench. Reading them back verifies the applied stimulus at each corner. Issue #1021 tracks the missing evidence of the reference delivered to the DUT.
+- **Note**: DR-003 ratifies V_REF = V_DD (1.8 V nominal). Ideal sources set VREFP, VREFN and VDD in this bench. Reading them back verifies the applied stimulus at each corner. Issue #1021 tracks the missing evidence of the reference delivered to the DUT. spec/decision-records/DR-036-vref-delivery-budget.md drafts a delivery budget (source model, decision-instant sampling, error allocation); it is proposed, so no pass condition applies.
 
 **`sim/cdac-array-transfer`** — Ratified V_REF / LSB / CDAC sizing campaign across the full ratified corner set (issue #28).
 
@@ -307,7 +307,7 @@ followed by the per-bench command in the table below. Each of those commands is 
 - **Status**: RATIFIED
 - **Claim class**: `ratified-gap`
 - Gap owner: DR-034
-- **Note**: LSB = 2*V_REF/2^N = 3.5156 mV, RATIFIED (DR-003 via #27). GAP (declared by issue #1021): the five complementary 9-bit CDAC codes measure isolated array levels. One ideal subarray increment is two ADC LSBs. Maximum sampled level error is 1.1656 mV in the baseline and 1.1556 mV in the graded batch. The four intervals span 256, 256, 256 and 254 ideal ADC LSBs. No adjacent converter thresholds were measured. Proposed spec/decision-records/DR-034-cdac-row-tolerance-decisions.md asks whether to grade the ideal scale by derivation or require physical code-width evidence. The isolated-array results remain informational.
+- **Note**: LSB = 2*V_REF/2^N = 3.5156 mV, RATIFIED (DR-003 via #27). GAP (declared by issue #1021): the five complementary 9-bit CDAC codes measure isolated array levels. One ideal subarray increment is two ADC LSBs. Maximum sampled level error is 1.1656 mV in the baseline and 1.1556 mV in the graded batch. The four intervals span 256, 256, 256 and 254 ideal ADC LSBs. No adjacent converter thresholds were measured. Proposed spec/decision-records/DR-034-cdac-row-tolerance-decisions.md asks whether to grade the ideal scale by derivation or require physical code-width evidence. The isolated-array results remain informational. The nominal scale is checked by derivation in sim/cdac-array-transfer/records/20261230-015624-d36e885a.md (DR-034 option 1, DR-034 still proposed); that is not converter code-width evidence.
 
 **`sim/cdac-array-transfer`** — Ratified V_REF / LSB / CDAC sizing campaign across the full ratified corner set (issue #28).
 
@@ -331,7 +331,7 @@ followed by the per-bench command in the table below. Each of those commands is 
 - **Status**: RATIFIED
 - **Claim class**: `ratified-gap`
 - Gap owner: DR-034
-- **Note**: C_u ~= 8.66 fF (1.9000 um square plate, 5 nm-grid-legal), 2^9 = 512 positions/side, RATIFIED (DR-003 via #27; plate resized to a grid-legal side by DR-019 via #496). GAP (declared by issue #1021): the exact structural values are machine-checked (run_transfer.check_structural_sizing() inside both indexed records: cap_mim_m3_1 W=L=1.9000 um, weights 1..256 + termination = 512/side), but the ELECTRICAL observable has no ratified tolerance -- the graded envelope's reference-charge observable cu_elec (8.59-9.54 fF across the 9 corners) is a 500 ns charge-transfer figure, not a per-corner unit capacitance (the pinned deck's MiM unit is 8.4050 fF at every corner and temperature; the ratified approx-8.66 fF is the legacy drawn-area estimate, not the deck's device), and is informational only and carries no spec_row tag. The tolerance (or a structural-only grade) decision is owned by spec/decision-records/DR-034-cdac-row-tolerance-decisions.md (proposed); until it is ratified (or superseded), this row must not be read as a full PASS.
+- **Note**: C_u ~= 8.66 fF (1.9000 um square plate, 5 nm-grid-legal), 2^9 = 512 positions/side, RATIFIED (DR-003 via #27; plate resized to a grid-legal side by DR-019 via #496). GAP (declared by issue #1021): the exact structural values are machine-checked (run_transfer.check_structural_sizing() inside both indexed records: cap_mim_m3_1 W=L=1.9000 um, weights 1..256 + termination = 512/side), but the ELECTRICAL observable has no ratified tolerance -- the graded envelope's reference-charge observable cu_elec (8.59-9.54 fF across the 9 corners) is a 500 ns charge-transfer figure, not a per-corner unit capacitance (the pinned deck's MiM unit is 8.4050 fF at every corner and temperature; the ratified approx-8.66 fF is the legacy drawn-area estimate, not the deck's device), and is informational only and carries no spec_row tag. The tolerance (or a structural-only grade) decision is owned by spec/decision-records/DR-034-cdac-row-tolerance-decisions.md (proposed); until it is ratified (or superseded), this row must not be read as a full PASS. The 1.9000 um plate side and 512 positions per side are recorded as a structural-only grade in sim/cdac-array-transfer/records/20261230-015624-d36e885a.md (DR-034 option 1, DR-034 still proposed); electrical capacitance and matching remain open.
 
 **`sim/cdac-array-transfer`** — Ratified V_REF / LSB / CDAC sizing campaign across the full ratified corner set (issue #28).
 
@@ -528,6 +528,12 @@ Evidence that is not an ngspice run, so it carries no ngspice pin, SPICE deck or
 - Cold start: `KLT=.venv-signoff/bin/klt python3 -I sim/digital-sta/bin/run-record.py`
 - Documented in: `sim/digital-sta/README.md`
 - Evidence: `sim/digital-sta/records/20261017-194050-9522693.md`
+
+## Non-simulation records in SPICE campaigns
+
+Single records that ran no simulation, so they are outside the ngspice provenance population although their campaign is a SPICE one.
+
+- `sim/cdac-array-transfer/records/20261230-015624-d36e885a.md` — Derivation and structural text check written by sim/cdac-array-transfer/grade_derivation.py: it runs no simulation, so it has no ngspice version or PDK commit to stamp (issue #1021).
 
 ## Pinning
 

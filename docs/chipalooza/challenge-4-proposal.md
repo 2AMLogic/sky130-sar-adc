@@ -2718,7 +2718,7 @@ here rather than argued to be the same one:
 
 Check 18 counts the row/flow pairs and lists the campaigns that lack a pointer.
 
-> of the **39** (spec row, evidence flow) citation pairs in Section 4's table, **27** cite flows whose `LATEST` pointer check 3 verifies. The remaining **12** cite flows without a pointer — `sim/cdac-array-transfer` (**20** records), `sim/comparator-decision` (**21** records), `sim/digital-functional` (**2** records), `sim/digital-sta` (**2** records), `sim/harness-corner-smoke` (**1** record), `sim/mc-smoke` (**1** record), `sim/sampling-frontend` (**4** records). Check 3 also follows explicit `Supersedes` links in `sim/` flows in either group.
+> of the **39** (spec row, evidence flow) citation pairs in Section 4's table, **27** cite flows whose `LATEST` pointer check 3 verifies. The remaining **12** cite flows without a pointer — `sim/cdac-array-transfer` (**21** records), `sim/comparator-decision` (**21** records), `sim/digital-functional` (**2** records), `sim/digital-sta` (**2** records), `sim/harness-corner-smoke` (**1** record), `sim/mc-smoke` (**1** record), `sim/sampling-frontend` (**4** records). Check 3 also follows explicit `Supersedes` links in `sim/` flows in either group.
 
 (30 → **31** pairs and 21 → **22** checked against a pointer on 2026-11-13,
 issue #841: the **Sample rate** row's new `sim/reference-drive-budget`
@@ -3186,8 +3186,8 @@ table is re-graded by it**: on 2026-09-18 all ten records then on disk reported
 the same statuses this document assumed — DR-001 and DR-003 `accepted`, the
 other eight `proposed`. Reconciled against the live directory (guarded by
 `sim/tests/test_proposal_census_prose.py`), `spec/decision-records/` holds
-**33** decision records: **5** `accepted` (`DR-001`, `DR-003`, `DR-022`,
-`DR-031`, `DR-033`) and **28** `proposed` — so the two DR-007-gated rows (ENOB, INL/DNL)
+**34** decision records: **5** `accepted` (`DR-001`, `DR-003`, `DR-022`,
+`DR-031`, `DR-033`) and **29** `proposed` — so the two DR-007-gated rows (ENOB, INL/DNL)
 stay *Informational only*, exactly as before. What changes is that DR-007's
 eventual ratification now fails CI at the moment the record moves, rather than
 at the later moment someone edits `spec/target-spec.md`.
@@ -6122,6 +6122,10 @@ tracker already owns.
    > (`spec/decision-records/DR-034-cdac-row-tolerance-decisions.md`) is
    > **proposed** (issue #1021: grading options for the ideal ADC LSB and
    > sampling capacitance).
+   > **DR-036**
+   > (`spec/decision-records/DR-036-vref-delivery-budget.md`) is
+   > **proposed** (issue #1021: draft `V_REF` delivery budget; no pass
+   > condition applies until it is ratified).
 
    **Two facts that readout surfaces, which this item had not stated.** First,
    `spec/decision-records/` carries **two DR-004s** and **two DR-007s** — the
@@ -11069,7 +11073,7 @@ and is not claimed to be met.
   [citation gate](check_proposal_citations.py), whose rationale is in
   [`docs/citation-gate.md`](../citation-gate.md) — is what replaces it:
 
-  > **152** of the **157** records under `sim/*/records/` name both an `ngspice`
+  > **152** of the **158** records under `sim/*/records/` name both an `ngspice`
   > version and a 40-hex `open_pdks` commit, while of the **123** records under
   > `layout/*/reports/` and `layout/*/erc-reports/` **122** name a `klt`
   > version and **85** name the `open_pdks` commit
@@ -11379,14 +11383,15 @@ and is not claimed to be met.
   version also named the commit.
 
   **Current shortfall breakdown (reconciled 2026-12-13, guarded by
-  `sim/tests/test_proposal_census_prose.py`).** Currently **5** of the **155**
-  `sim/` records fall short of the first column: **4** non-ngspice digital
+  `sim/tests/test_proposal_census_prose.py`).** Currently **6** of the **158**
+  `sim/` records fall short of the first column: **5** non-ngspice
   records (`sim/digital-functional/records/20261017-193811-9522693.md`,
   `sim/digital-functional/records/20261029-185640-5bb0e1e-sdf.md`,
-  `sim/digital-sta/records/20261017-194050-9522693.md`, and
-  `sim/digital-sta/records/20261029-185629-5bb0e1e-sdf.md`) plus **1** ngspice
+  `sim/digital-sta/records/20261017-194050-9522693.md`,
+  `sim/digital-sta/records/20261029-185629-5bb0e1e-sdf.md`, and
+  `sim/cdac-array-transfer/records/20261230-015624-d36e885a.md`) plus **1** ngspice
   record without a 40-hex commit (`sim/cdac-array-transfer/records/20261106-190301-7bdf8c4.md`).
-  **150** of **151** ngspice records are pinned. On the `layout/` side,
+  **152** of **153** ngspice records are pinned. On the `layout/` side,
   **1** of **123** records names no `klt` version
   (`layout/comparator/reports/20260906-144802-eace0b6/record.md`,
   a comparator PEX timing-probe record) and **38** of 123 name no 40-hex
@@ -11459,7 +11464,17 @@ and is not claimed to be met.
   (`sim/full-conversion-transient/records/20261229-134758-65a22c49.md` and
   `sim/full-conversion-transient/records/20261229-144715-9dadbdb0.md`), both
   pinned, bring 148 → **150** records and 143 → **145** pinned; the shortfall is
-  unchanged at 5.
+  unchanged at 5. Restated 2026-12-30 (issue #1021):
+  `sim/cdac-array-transfer/records/20261230-015624-d36e885a.md` is a derivation and structural check that
+  runs no simulation, so it names no `ngspice` or `open_pdks` pin: 155 →
+  **156** records, shortfall 5 → **6**, pinned count unchanged. Its campaign is
+  an ngspice one, so the record is declared in `non_spice_records` of
+  `sim/spec-coverage.json`, which keeps it out of the ngspice population.
+  Restated again 2026-12-30 (issue #811): the two supply-impedance batch replays
+  (`sim/supply-impedance-sensitivity/records/20261230-005543-01f4ef36.md` and
+  `sim/supply-impedance-sensitivity/records/20261230-010710-01f4ef36.md`), both
+  pinned, bring 156 → **158** records and 150 → **152** pinned; the shortfall is
+  unchanged at 6.
 
   **Both columns moved together at the 2026-10-01 re-composition (issue
   #501)**, which is what #420's fix looks like from here: that pass minted one
