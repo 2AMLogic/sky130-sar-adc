@@ -2487,32 +2487,6 @@ def build_replay_request(row: ReplayRow, *, timeout_s: float = KLT_TIMEOUT_S) ->
     return request
 
 
-def _replay_measurements(corner: dict, cid: str, names: set[str]) -> dict[str, float | None]:
-    """Read each requested .meas exactly once, retaining explicitly null crossings."""
-    measurements = corner.get("measurements")
-    if not isinstance(measurements, list):
-        raise ValueError(f"{cid}: missing measurements array")
-    values = {}
-    for measurement in measurements:
-        if not isinstance(measurement, dict):
-            raise ValueError(f"{cid}: invalid measurement {measurement!r}")
-        name = measurement.get("name")
-        if not isinstance(name, str) or name not in names:
-            raise ValueError(f"{cid}: unrequested measurement {name!r}")
-        if name in values:
-            raise ValueError(f"{cid}: duplicate measurement {name}")
-        if "value" not in measurement:
-            raise ValueError(f"{cid}: measurement {name} has no value field")
-        value = measurement["value"]
-        if value is not None and not klt_sim.finite(value):
-            raise ValueError(f"{cid}: invalid value for {name}: {value!r}")
-        values[name] = value
-    missing = names - values.keys()
-    if missing:
-        raise ValueError(f"{cid}: missing measurements: {', '.join(sorted(missing))}")
-    return values
-
-
 def decode_replay_report(report: dict, row: ReplayRow) -> dict[str, dict[str, float | None]]:
     """Match raw units to the exact requested coordinates before indexing by corner ID."""
     requested = {(proc, temp, vdd): cid for proc, temp, vdd, cid in replay_points()}
@@ -2542,7 +2516,7 @@ def decode_replay_report(report: dict, row: ReplayRow) -> dict[str, dict[str, fl
             )
         if str(corner.get("engine_exit_code")) != "0":
             raise ValueError(f"{cid}: transient engine exit {corner.get('engine_exit_code')!r}")
-        results[cid] = _replay_measurements(corner, cid, names)
+        results[cid] = klt_sim.strict_corner_measurements(corner, cid, names)
     missing = set(requested.values()) - results.keys()
     if missing:
         raise ValueError(f"report corners do not match the request (missing: {sorted(missing)})")
