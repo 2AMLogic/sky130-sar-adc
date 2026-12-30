@@ -51,6 +51,18 @@ monotonicity / polarity checks and states those gaps. The census reads the
 bench fragment; `sim/tests/test_cdac_fragment_design_parity.py` compares that
 fragment's capacitors with `design/sar_adc_top.spice`.
 
+**Nominal LSB and sampling-cap structure (#1021).** A second runner records
+DR-034's first-ranked options without simulating: the LSB derived from the
+ratified span and resolution, and the plate side and array positions checked in
+the bench fragment, the design netlist and the layout record:
+
+```sh
+python3 sim/cdac-array-transfer/grade_derivation.py --record
+```
+
+DR-034 and the `V_REF` budget drafted in DR-036 are both `proposed`, so all
+three rows remain declared gaps.
+
 That is the cold-start invocation `sim/spec-coverage.json` indexes for those
 three spec rows; `sim/check_spec_coverage.py` checks this file still
 documents it verbatim.
