@@ -208,21 +208,20 @@ def series_reference_lines() -> list[str]:
     ]
 
 
-def patch_reference_sources(fragment_body: str) -> str:
+def splice_reference_network(fragment_body: str, network_lines: list[str]) -> str:
     """Re-point the committed fragment's own `VVREFP`/`VVREFN` source cards
-    at a drive-side node and put `R_ref` between them and the die.
+    at a drive-side node and splice `network_lines` in after the negative one.
 
-    The source INSTANCE names are unchanged, so the fragment's own
-    `.meas tran i_vrefp avg i(vvrefp)` cards still measure the current
-    delivered from the drive side. Every other line of the fragment -- the
-    clock, the reset, the input schedule, `VCM` and all four supply
-    terminals -- is used verbatim."""
+    Shared with `sim/shared-bus-reference-drive/`: each campaign supplies its
+    own network between the drive nodes and the die. The source INSTANCE names
+    are unchanged, so the fragment's own `.meas tran i_vrefp avg i(vvrefp)`
+    cards still measure the current delivered from the drive side. Every other
+    line of the fragment -- the clock, the reset, the input schedule, `VCM`
+    and all four supply terminals -- is used verbatim."""
     text = fragment_body
+    patched_refp = VREFP_CARD.replace(" VREFP 0 ", f" {VREFP_DRIVE_NODE} 0 ", 1)
     patched_refn = VREFN_CARD.replace(" VREFN 0 ", f" {VREFN_DRIVE_NODE} 0 ", 1)
-    for old, new in (
-        (VREFP_CARD, VREFP_CARD.replace(" VREFP 0 ", f" {VREFP_DRIVE_NODE} 0 ", 1)),
-        (VREFN_CARD, patched_refn),
-    ):
+    for old, new in ((VREFP_CARD, patched_refp), (VREFN_CARD, patched_refn)):
         if text.count(old) != 1:
             raise RuntimeError(
                 f"expected exactly one `{old}` card in the committed fragment, found "
@@ -231,8 +230,42 @@ def patch_reference_sources(fragment_body: str) -> str:
             )
         text = text.replace(old, new, 1)
     return text.replace(
-        patched_refn, "\n".join([patched_refn, "", *series_reference_lines()]), 1
+        patched_refn, "\n".join([patched_refn, "", *network_lines]), 1
     )
+
+
+def patch_reference_sources(fragment_body: str) -> str:
+    """This campaign's network: `R_ref` between each drive node and the die."""
+    return splice_reference_network(fragment_body, series_reference_lines())
+
+
+def assemble_body(dut_text: str, patched_fragment_body: str, *,
+                  title_lines: list[str], params: list[tuple[str, float]],
+                  stdcell_include: str) -> str:
+    """The circuit-body layout common to both reference-drive campaigns.
+
+    The caller supplies its identifying comment lines, the `.param`
+    declarations its `corners.params` sweep addresses, and the fragment body
+    already re-pointed by its own `patch_reference_sources()`."""
+    dut_lines = [ln for ln in dut_text.splitlines() if ln.strip().lower() != ".end"]
+    lines = [
+        *title_lines,
+        "* Circuit body only: klt sim supplies the .lib corner section, .temp,",
+        "* the .meas cards, the .tran analysis and the .control wrapper.",
+        "* The stimulus/measurement fragment is sim/full-conversion-transient's,",
+        "* used verbatim except for the two reference source cards.",
+        *[f".param {name} = {value:g}" for name, value in params],
+        f".include {stdcell_include}",
+        "* VPWR/VGND have no schematic-graph node inside sar_sequencer (see",
+        "* design/sar_adc_top.sch's header); the testbench ties them here.",
+        ".global VPWR VGND",
+        "",
+        *dut_lines,
+        "",
+        patched_fragment_body,
+        *fc.solver_profile_deck_lines(SOLVER_PROFILE),
+    ]
+    return "\n".join(lines) + "\n"
 
 
 def build_body(dut_text: str, fragment_text: str, *,
@@ -243,29 +276,17 @@ def build_body(dut_text: str, fragment_text: str, *,
     from the request; `vdd_val` and `r_ref` are declared here because
     `corners.params` addresses an existing top-level `.param`."""
     frag_body, _meas, _tran = split_fragment(fragment_text)
-    frag_body = patch_reference_sources(frag_body)
-    dut_lines = [ln for ln in dut_text.splitlines() if ln.strip().lower() != ".end"]
-    lines = [
-        "* sim/reference-drive-budget -- VREFP/VREFN drive-impedance budget of",
-        "* design/sar_adc_top.spice (issue #841). Assembled by",
-        f"* {RUNNER_REL}.",
-        "* Circuit body only: klt sim supplies the .lib corner section, .temp,",
-        "* the .meas cards, the .tran analysis and the .control wrapper.",
-        "* The stimulus/measurement fragment is sim/full-conversion-transient's,",
-        "* used verbatim except for the two reference source cards.",
-        f".param {VDD_PARAM} = {NOMINAL_SUPPLY_V:g}",
-        f".param {R_REF_PARAM} = {CONTROL_R_OHM:g}",
-        f".include {stdcell_include}",
-        "* VPWR/VGND have no schematic-graph node inside sar_sequencer (see",
-        "* design/sar_adc_top.sch's header); the testbench ties them here.",
-        ".global VPWR VGND",
-        "",
-        *dut_lines,
-        "",
-        frag_body,
-        *fc.solver_profile_deck_lines(SOLVER_PROFILE),
-    ]
-    return "\n".join(lines) + "\n"
+    return assemble_body(
+        dut_text,
+        patch_reference_sources(frag_body),
+        title_lines=[
+            "* sim/reference-drive-budget -- VREFP/VREFN drive-impedance budget of",
+            "* design/sar_adc_top.spice (issue #841). Assembled by",
+            f"* {RUNNER_REL}.",
+        ],
+        params=[(VDD_PARAM, NOMINAL_SUPPLY_V), (R_REF_PARAM, CONTROL_R_OHM)],
+        stdcell_include=stdcell_include,
+    )
 
 
 # --------------------------------------------------------------------------
