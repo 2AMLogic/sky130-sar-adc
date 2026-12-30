@@ -28,12 +28,23 @@ sys.path.insert(0, str(REPO / "sim"))
 from harness.evidence import sha256_bytes_file as sha  # noqa: E402
 
 
+def normalize_numbers(value):
+    # One spelling per JSON number (1.0 -> 1); booleans are not floats.
+    if isinstance(value, dict):
+        return {key: normalize_numbers(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [normalize_numbers(item) for item in value]
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    return value
+
+
 def shared_settings(request):
     # Mask only the three values; the keys themselves must still match.
     constraints = {key: None if key in TIMING_FIELDS else value
                    for key, value in request["constraints"].items()}
-    # Compare JSON types as well (Python dict equality treats true as 1).
-    return json.dumps({**request, "constraints": constraints}, sort_keys=True)
+    # Serialize so true stays distinct from 1 (Python equality conflates them).
+    return json.dumps(normalize_numbers({**request, "constraints": constraints}), sort_keys=True)
 
 
 def read_request_pair(macro, corners):

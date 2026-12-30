@@ -138,6 +138,22 @@ class DigitalStaRecordTest(unittest.TestCase):
                 self.assert_refused("sar-sequencer: 12mhz and negative-control-6ghz requests")
                 self.assertFalse(self.log.exists())
 
+    def test_shared_numbers_compare_by_value_but_not_with_booleans(self):
+        base, control = (self.requests / name for name in NAMES[2:])
+        for path, load in ((base, 1), (control, 1.0)):
+            doc = json.loads(path.read_text())
+            doc["constraints"]["output_load_pf"] = load
+            path.write_text(json.dumps(doc))
+        self.assert_replay()
+
+        self.log.unlink()
+        shutil.rmtree(self.sta / "runs")
+        shutil.rmtree(self.sta / "records")
+        doc["constraints"]["output_load_pf"] = True
+        control.write_text(json.dumps(doc))
+        self.assert_refused("top-glue: 12mhz and negative-control-6ghz requests")
+        self.assertFalse(self.log.exists())
+
     def test_matching_requests_still_require_the_declared_corner_order(self):
         for name in NAMES[2:]:
             path = self.requests / name
