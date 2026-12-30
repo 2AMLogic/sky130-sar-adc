@@ -37,7 +37,7 @@ class DigitalStaRecordTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.tmp = Path(tmp.name)
+        self.tmp = Path(tmp.name).resolve()
         self.root = self.tmp / "repo"
         self.sta = self.root / "sim/digital-sta"
         self.requests = self.sta / "requests"
@@ -172,3 +172,19 @@ class DigitalStaRecordTest(unittest.TestCase):
                 doc["corners"][-1][key] = 0
                 report.write_text(json.dumps(doc))
                 self.assert_refused("unexpected outcome top-glue negative-control-6ghz")
+
+
+class DigitalStaTempdirTest(unittest.TestCase):
+    def test_replay_with_symlinked_tmpdir(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            physical = Path(tmp) / "scratch"
+            physical.mkdir()
+            alias = Path(tmp) / "linked-tmp"
+            alias.symlink_to(physical, target_is_directory=True)
+            result = subprocess.run(
+                [sys.executable, "-m", "unittest",
+                 "test_digital_sta_record.DigitalStaRecordTest.test_checked_in_request_pairs"],
+                cwd=SIM / "tests", env={**os.environ, "TMPDIR": str(alias)},
+                text=True, capture_output=True,
+            )
+        self.assertEqual(result.returncode, 0, result.stderr)
