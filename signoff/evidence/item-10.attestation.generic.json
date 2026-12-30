@@ -42,7 +42,7 @@
       "path": ".github/workflows/ci.yml",
       "passed": true,
       "executed": true,
-      "content_hash": "sha256:d93b1de3855b7328ccc31aea7ac51f67ef54cb927c6873ed3a3d648931b57c6c"
+      "content_hash": "sha256:67e85ce91ba5f4877585f226963711fd027c2708765547f1c0da19a4c45267cd"
     },
     {
       "check": "ci-workflow-runs",

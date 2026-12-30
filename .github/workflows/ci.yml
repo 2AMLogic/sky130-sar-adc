@@ -466,17 +466,11 @@ jobs:
       # branch at its first parent. Scan the evidence this PR would change.
       - name: Check path provenance in changed simulation and signoff files
         if: github.event_name == 'pull_request'
+        env:
+          KLT: /tmp/venv-signoff/bin/klt
         run: |
-          set -euo pipefail
-          git diff --name-only -z --diff-filter=ACMT --no-renames HEAD^1 HEAD -- \
-            ':(glob)sim/*/records/*.md' ':(glob)sim/*/klt-sim/**' \
-            ':(glob)sim/*/netlist-snapshots/**' ':(glob)signoff/**' \
-            | xargs -0 -r /tmp/venv-signoff/bin/klt env-provenance scan --format json -- \
-            | jq -c '{status, leak_count, files: [.files[]? | select(.leaks | length > 0) | .file]}'
-          git diff --name-only -z --diff-filter=ACMT --no-renames HEAD^1 HEAD -- \
-            ':(glob)sim/*/klt-sim/**/report.json' \
-            | xargs -0 -r /tmp/venv-signoff/bin/klt env-provenance lint-envelope --format json -- \
-            | jq -c '{status, finding_count, files: [.files[]? | select(.findings | length > 0) | {file, fields: [.findings[].field]}]}'
+          python3 -m unittest sim.tests.test_changed_provenance
+          bash signoff/check-changed-provenance.sh
 
       # `klt signoff --check` rather than a byte-diff of a fresh render: the
       # report's `build` block names how an install was provisioned, so two
