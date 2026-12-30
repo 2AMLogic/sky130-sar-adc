@@ -248,6 +248,11 @@ fail proves nothing):
   carries its DUT netlist SHA-256 (the per-record, xschem-side provenance —
   stage 2's rule that an xschem version difference is a warning while the
   netlist hash is the real pin).
+- A single record that ran no simulation inside a SPICE campaign (a derivation
+  or a text check) is declared in `non_spice_records` with a reason. It carries
+  no ngspice or PDK pin and is left out of the ngspice provenance population. A
+  record naming an `ngspice` version cannot be declared. Campaigns that never run
+  ngspice are listed in `non_spice_campaigns` instead.
 - The two harness proofs above are never counted, and any experiment directory
   that has minted records but appears nowhere in the index is reported as an
   **orphan** — a bench indexed by nothing is the same gap as a row benched by
