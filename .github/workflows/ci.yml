@@ -464,12 +464,13 @@ jobs:
 
       # On pull_request, checkout has the trial merge at HEAD and the target
       # branch at its first parent. Scan the evidence this PR would change.
-      - name: Check path provenance in changed simulation evidence
+      - name: Check path provenance in changed simulation and signoff files
         if: github.event_name == 'pull_request'
         run: |
           set -euo pipefail
           git diff --name-only -z --diff-filter=ACMT --no-renames HEAD^1 HEAD -- \
             ':(glob)sim/*/records/*.md' ':(glob)sim/*/klt-sim/**' \
+            ':(glob)sim/*/netlist-snapshots/**' ':(glob)signoff/**' \
             | xargs -0 -r /tmp/venv-signoff/bin/klt env-provenance scan --format json -- \
             | jq -c '{status, leak_count, files: [.files[]? | select(.leaks | length > 0) | .file]}'
           git diff --name-only -z --diff-filter=ACMT --no-renames HEAD^1 HEAD -- \

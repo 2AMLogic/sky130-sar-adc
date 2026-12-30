@@ -3186,8 +3186,8 @@ table is re-graded by it**: on 2026-09-18 all ten records then on disk reported
 the same statuses this document assumed — DR-001 and DR-003 `accepted`, the
 other eight `proposed`. Reconciled against the live directory (guarded by
 `sim/tests/test_proposal_census_prose.py`), `spec/decision-records/` holds
-**33** decision records: **5** `accepted` (`DR-001`, `DR-003`, `DR-022`,
-`DR-031`, `DR-033`) and **28** `proposed` — so the two DR-007-gated rows (ENOB, INL/DNL)
+**34** decision records: **6** `accepted` (`DR-001`, `DR-003`, `DR-022`,
+`DR-031`, `DR-033`, `DR-035`) and **28** `proposed` — so the two DR-007-gated rows (ENOB, INL/DNL)
 stay *Informational only*, exactly as before. What changes is that DR-007's
 eventual ratification now fails CI at the moment the record moves, rather than
 at the later moment someone edits `spec/target-spec.md`.
@@ -6122,6 +6122,8 @@ tracker already owns.
    > (`spec/decision-records/DR-034-cdac-row-tolerance-decisions.md`) is
    > **proposed** (issue #1021: grading options for the ideal ADC LSB and
    > sampling capacitance).
+   > **DR-035**
+   > (`spec/decision-records/DR-035-historical-host-paths.md`) is **accepted**.
 
    **Two facts that readout surfaces, which this item had not stated.** First,
    `spec/decision-records/` carries **two DR-004s** and **two DR-007s** — the
