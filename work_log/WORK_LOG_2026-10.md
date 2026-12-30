@@ -2,6 +2,12 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-29
+
+- **PR #683**: feat: digital partition STA and functional-verification evidence for T1 item 5
+- **Issue #678** (closed): Digital partition, item 5: multi-corner klt sta plus a bit-exact klt functional-verification suite
+- **Issue #351** (closed): README: embed the fleet burndown chart (one line)
+
 ### 2026-10-27
 
 - **PR #728**: chore(deps): bump klayout-tools signoff/ERC/yield pins to 0.8.0
