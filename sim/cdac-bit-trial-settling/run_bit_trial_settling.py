@@ -209,7 +209,6 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import fcntl
 import json
 import math
 import os
@@ -226,6 +225,7 @@ EXPERIMENT_DIR = Path(__file__).resolve().parent
 
 sys.path.insert(0, str(SIM_DIR))
 from harness import corners as corners_mod, evidence, klt_sim, measure, pdk, toolchain  # noqa: E402
+from harness.evidence import table_rows as _table_rows  # noqa: E402
 from report.supersession import find_superseding_sibling  # noqa: E402
 
 VDD = 1.8
@@ -2107,28 +2107,6 @@ def parse_deck_title(deck: str) -> dict:
     }
 
 
-def _table_rows(text: str, header_contains: str) -> list[list[str]]:
-    """The body rows of the first Markdown table whose header row contains
-    `header_contains`, each row as a list of stripped cells."""
-    rows: list[list[str]] = []
-    in_table = False
-    for line in text.split("\n"):
-        stripped = line.strip()
-        if not stripped.startswith("|"):
-            if in_table:
-                break
-            continue
-        cells = [cell.strip() for cell in stripped.strip("|").split("|")]
-        if not in_table:
-            if header_contains in stripped:
-                in_table = True
-            continue
-        if all(re.fullmatch(r":?-{2,}:?", cell) for cell in cells):
-            continue
-        rows.append(cells)
-    return rows
-
-
 def _record_line(text: str, label: str, *, bold: bool = False) -> str | None:
     """A record's `- <label>: <value>` line; `bold` reads the
     `- **<label>**: <value>` field form."""
@@ -3277,10 +3255,7 @@ def _publish_replay_record(prov: evidence.ProvenanceInfo, lines: list[str], supe
     snapshot = Path("netlist-snapshots") / f"{prov.record_id}.spice"
     record = Path("records") / prov.record_path.name
     records_dir = EXPERIMENT_DIR / record.parent
-    records_dir.mkdir(exist_ok=True)
-    fd = os.open(records_dir, os.O_RDONLY)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
+    with evidence.publication_lock(records_dir):
         _require_chain_head(supersedes)
         (EXPERIMENT_DIR / snapshot.parent).mkdir(exist_ok=True)
         with contextlib.ExitStack() as rollback:
@@ -3290,8 +3265,6 @@ def _publish_replay_record(prov: evidence.ProvenanceInfo, lines: list[str], supe
                 rollback.callback(destination.unlink)
             latest.replace(records_dir / "LATEST")
             rollback.pop_all()
-    finally:
-        os.close(fd)
     path = EXPERIMENT_DIR / record
     print(f"\nRecord written: {os.path.relpath(path, REPO_ROOT)}")
     return path

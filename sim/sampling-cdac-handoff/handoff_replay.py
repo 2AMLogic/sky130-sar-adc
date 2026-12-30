@@ -49,7 +49,6 @@ without `klt`, the PDK or the fleet.
 """
 from __future__ import annotations
 import contextlib
-import fcntl
 import hashlib
 import json
 import math
@@ -65,7 +64,13 @@ for _entry in (str(SIM_DIR), str(Path(__file__).resolve().parent)):
         sys.path.insert(0, _entry)
 import run_handoff as rh  # noqa: E402
 from harness import corners as corners_mod, evidence, klt_sim, pdk, toolchain  # noqa: E402
-from harness.evidence import parse_record_id, record_field, section  # noqa: E402
+from harness.evidence import (  # noqa: E402
+    parse_record_id,
+    record_field,
+    section,
+    table_rows as _table_rows,
+)
+from harness.klt_sim import replay_info  # noqa: E402
 from report.supersession import find_superseding_sibling  # noqa: E402
 #: What a replayed record names as its writer, and what its predecessor must.
 WRITER = "sim/sampling-cdac-handoff/run_handoff.py --replay"
@@ -178,28 +183,6 @@ def harness_init_lines() -> list[str]:
         line for line in (SIM_DIR / "spiceinit").read_text().split("\n")
         if line and not line.startswith("*")
     ]
-
-
-def _table_rows(text: str, header_contains: str) -> list[list[str]]:
-    """The body rows of the first Markdown table whose header row contains
-    `header_contains`, each row as a list of stripped cells."""
-    rows: list[list[str]] = []
-    in_table = False
-    for line in text.split("\n"):
-        stripped = line.strip()
-        if not stripped.startswith("|"):
-            if in_table:
-                break
-            continue
-        cells = [cell.strip() for cell in stripped.strip("|").split("|")]
-        if not in_table:
-            if header_contains in stripped:
-                in_table = True
-            continue
-        if all(re.fullmatch(r":?-{2,}:?", cell) for cell in cells):
-            continue
-        rows.append(cells)
-    return rows
 
 
 def parse_predecessor_table(text: str) -> dict[str, dict]:
@@ -638,28 +621,6 @@ def point_from_rows(unit: Unit, rows: list[dict]) -> dict:
 
 def decode_points(readings: dict[str, dict[str, float | None]], units: list[Unit]) -> list[dict]:
     return [point_from_rows(u, point_rows(readings[u.key])) for u in units]
-
-
-def replay_info(report: dict) -> dict:
-    """`klt_sim.run_info()` with the worker digest kept only when the
-    report's own three captures of it agree."""
-    info = klt_sim.run_info(report)
-    build = (report.get("environment") or {}).get("engine_build") or {}
-    banner = klt_sim.ngspice_from_banner(build.get("version_banner")) if isinstance(build, dict) else None
-    capture = ((info["remote"] or {}).get("worker_environment") or {}).get("simulator") or {}
-    captured_digest = capture.get("binary_sha256")
-    worker = info["worker_ngspice"]
-    digest = info["worker_ngspice_binary_sha256"]
-    if banner and worker and banner != worker:
-        info["worker_ngspice_binary_sha256"] = None
-        info["worker_ngspice_binary_sha256_reason"] = f"engine_build identifies {banner}, worker reports {worker}"
-    elif digest is not None and digest != captured_digest:
-        info["worker_ngspice_binary_sha256"] = None
-        info["worker_ngspice_binary_sha256_reason"] = (
-            "worker capture has no binary_sha256" if captured_digest is None
-            else "engine_build digest differs from the worker capture"
-        )
-    return info
 
 
 def worker_init(report: dict) -> dict | None:
@@ -1260,20 +1221,8 @@ def record_lines(old: Predecessor, points: list[dict], requests: list[Request], 
 # ---------------------------------------------------------------------------
 
 
-@contextlib.contextmanager
-
-
 def publication_lock():
-    """Exclusive advisory lock on `records/` itself, so no lock file is left
-    in the evidence tree."""
-    records_dir = EXPERIMENT_DIR / "records"
-    records_dir.mkdir(exist_ok=True)
-    fd = os.open(records_dir, os.O_RDONLY)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
-        yield
-    finally:
-        os.close(fd)
+    return evidence.publication_lock(EXPERIMENT_DIR / "records")
 
 
 @contextlib.contextmanager

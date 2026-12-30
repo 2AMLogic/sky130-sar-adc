@@ -111,11 +111,8 @@ against this cell library pays -- see
 from __future__ import annotations
 
 import argparse
-import contextlib
-import fcntl
 import json
 import math
-import os
 import re
 import sys
 import tempfile
@@ -1418,16 +1415,8 @@ def _refuse_second_successor(record_id: str) -> bool:
     return True
 
 
-@contextlib.contextmanager
 def _publication_lock():
-    """Exclusive advisory lock on `records/` itself, so no lock file is left
-    in the evidence tree."""
-    fd = os.open(EXPERIMENT_DIR / "records", os.O_RDONLY)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
-        yield
-    finally:
-        os.close(fd)
+    return evidence.directory_lock(EXPERIMENT_DIR / "records")
 
 
 def run_klt_corners_replay(
