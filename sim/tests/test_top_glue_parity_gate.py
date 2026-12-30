@@ -132,7 +132,7 @@ def _run_stubbed_flow(
     shutil.copy2(PNR_REQUEST, block_dir / "requests" / "place-and-route.json")
     (block_dir / "reference").mkdir()
     (block_dir / "reference" / f"{TOP}.lvs-reference.spice").write_text(
-        "stub reference\n", encoding="utf-8"
+        "stale reference\n", encoding="utf-8"
     )
     block_netlist_path = block_dir / "netlist" / f"{TOP}.v"
     block_netlist_path.parent.mkdir()
@@ -221,7 +221,16 @@ sys.exit(proc.returncode)
     )
 
     for stub_name, body in {
-        "generate-lvs-reference.py": "#!/usr/bin/env python3\n",
+        "generate-lvs-reference.py": """#!/usr/bin/env python3
+import argparse
+from pathlib import Path
+
+parser = argparse.ArgumentParser()
+parser.add_argument("netlist")
+parser.add_argument("-o", "--out", type=Path, required=True)
+args = parser.parse_args()
+args.out.write_text(f"* generated from {args.netlist}\\n", encoding="utf-8")
+""",
         "render-record.py": "#!/usr/bin/env python3\nprint('# stub record')\n",
     }.items():
         _make_executable(bin_dir / stub_name, body)
@@ -271,6 +280,13 @@ class TopGlueParityGateTest(unittest.TestCase):
             record_dir = record_dirs[0]
             routed = record_dir / f"{TOP}_post_route.v"
             self.assertEqual(invocations, [[], ["--netlist", str(routed)]])
+
+            request = json.loads((record_dir / "lvs.request.json").read_text())
+            reference = record_dir / request["reference"]["netlist"]
+            self.assertEqual(reference, record_dir / f"{TOP}.lvs-reference.spice")
+            self.assertEqual(reference.read_text(), f"* generated from {routed}\n")
+            standalone = reports_dir.parent / "reference" / reference.name
+            self.assertEqual(standalone.read_text(), "stale reference\n")
 
             preflight = _run_real_checker(NETLIST)
             self.assertIn(preflight, result.stdout)

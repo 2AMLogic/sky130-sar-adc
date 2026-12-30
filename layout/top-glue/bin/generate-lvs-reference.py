@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Generate layout/top-glue/reference/top_glue.lvs-reference.spice -- the
-flat, transistor-level LVS reference for the SAR ADC's top-level
-standard-cell glue bank (issue #387).
+"""Generate the flat, transistor-level LVS reference for the SAR ADC's
+top-level standard-cell glue bank (issue #387).
 
 Same mechanism as `layout/sar-sequencer/bin/generate-lvs-reference.py` (issue
 #102) and the superseded `layout/seln-inverters/` (PR #166): flatten `klt
@@ -31,10 +30,10 @@ models substituted in are the PDK's own official, freely-licensed
 standard-cell library (Apache-2.0, SkyWater's own release).
 
 Usage:
-    layout/top-glue/bin/generate-lvs-reference.py [netlist.v]
+    layout/top-glue/bin/generate-lvs-reference.py [netlist.v] [-o FILE]
 
 Requires: a resolvable sky130A PDK install (same pin as sim/pdk.json).
-Writes: layout/top-glue/reference/top_glue.lvs-reference.spice
+Default output: layout/top-glue/reference/top_glue.lvs-reference.spice
 """
 from __future__ import annotations
 
@@ -47,7 +46,10 @@ BLOCK_DIR = os.path.join(LAYOUT_DIR, "top-glue")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "bin"))
 
-from _lvs_reference_common import emit_std_cell_lvs_reference  # noqa: E402
+from _lvs_reference_common import (  # noqa: E402
+    emit_std_cell_lvs_reference,
+    parse_reference_paths,
+)
 
 DEFAULT_NETLIST = os.path.join(
     BLOCK_DIR, "requests", ".klt", "place-and-route", "top_glue_post_route.v"
@@ -102,7 +104,7 @@ TOP_PORTS = (
 
 
 def main() -> int:
-    netlist_path = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_NETLIST
+    netlist_path, out_path = parse_reference_paths(DEFAULT_NETLIST, OUT_PATH)
 
     header_lines = [
         "* LVS reference for the SAR ADC top-level standard-cell glue bank",
@@ -131,7 +133,7 @@ def main() -> int:
 
     return emit_std_cell_lvs_reference(
         netlist_path,
-        OUT_PATH,
+        out_path,
         CELL_TYPES,
         TOP_PORTS,
         header_lines,

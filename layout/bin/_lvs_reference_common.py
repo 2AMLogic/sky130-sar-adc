@@ -54,6 +54,7 @@ different algorithm.
 """
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import re
@@ -212,6 +213,22 @@ def _resolve_pdk_root() -> str:
     return str(pdk.resolve().variant_dir)
 
 
+def parse_reference_paths(default_netlist: str, default_out: str) -> tuple[str, str]:
+    parser = argparse.ArgumentParser(
+        description="Flatten a post-route Verilog netlist into a SPICE LVS reference."
+    )
+    parser.add_argument(
+        "netlist", nargs="?", default=default_netlist,
+        help="post-route Verilog netlist (default: %(default)s)",
+    )
+    parser.add_argument(
+        "-o", "--out", default=default_out,
+        help="output SPICE file (default: %(default)s)",
+    )
+    args = parser.parse_args()
+    return args.netlist, args.out
+
+
 def emit_std_cell_lvs_reference(
     netlist_path: str,
     out_path: str,
@@ -333,7 +350,7 @@ def emit_std_cell_lvs_reference(
     out_lines.append(f".ENDS {top_name}")
     out_lines.append("")
 
-    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    Path(out_path).parent.mkdir(parents=True, exist_ok=True)
     with open(out_path, "w", encoding="utf-8") as handle:
         handle.write("\n".join(out_lines))
 
