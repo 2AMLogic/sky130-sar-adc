@@ -413,32 +413,6 @@ def target_pdk_line(request: dict) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _unit_measurements(corner: dict, key: str) -> dict[str, float | None]:
-    """Read each requested .meas exactly once."""
-    measurements = corner.get("measurements")
-    if not isinstance(measurements, list):
-        raise ValueError(f"{key}: missing measurements array")
-    values: dict[str, float | None] = {}
-    for measurement in measurements:
-        if not isinstance(measurement, dict):
-            raise ValueError(f"{key}: invalid measurement {measurement!r}")
-        name = measurement.get("name")
-        if not isinstance(name, str) or name not in CARD_ORDER:
-            raise ValueError(f"{key}: unrequested measurement {name!r}")
-        if name in values:
-            raise ValueError(f"{key}: duplicate measurement {name}")
-        if "value" not in measurement:
-            raise ValueError(f"{key}: measurement {name} has no value field")
-        value = measurement["value"]
-        if value is not None and not klt_sim.finite(value):
-            raise ValueError(f"{key}: invalid value for {name}: {value!r}")
-        values[name] = value
-    missing = set(CARD_ORDER) - values.keys()
-    if missing:
-        raise ValueError(f"{key}: missing measurements: {', '.join(sorted(missing))}")
-    return values
-
-
 def decode_report(report: dict, req: Request) -> dict[str, float | None]:
     """One single-unit request's readings, matched to the requested corner
     before being returned."""
@@ -462,7 +436,7 @@ def decode_report(report: dict, req: Request) -> dict[str, float | None]:
         raise ValueError(f"{req.name}: ran corner ID {corner.get('corner_id')!r}, expected {expected_id!r}")
     if str(corner.get("engine_exit_code")) != "0":
         raise ValueError(f"{req.name}: transient engine exit {corner.get('engine_exit_code')!r}")
-    return _unit_measurements(corner, req.name)
+    return klt_sim.strict_corner_measurements(corner, req.name, CARD_ORDER)
 
 
 def decode_point(req: Request, readings: dict[str, float | None]) -> dict:

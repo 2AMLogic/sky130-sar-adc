@@ -433,32 +433,6 @@ def target_pdk_line(request: dict) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _unit_measurements(corner: dict, cid: str) -> dict[str, float | None]:
-    """Read each requested .meas exactly once, retaining a null crossing."""
-    measurements = corner.get("measurements")
-    if not isinstance(measurements, list):
-        raise ValueError(f"{cid}: missing measurements array")
-    values: dict[str, float | None] = {}
-    for measurement in measurements:
-        if not isinstance(measurement, dict):
-            raise ValueError(f"{cid}: invalid measurement {measurement!r}")
-        name = measurement.get("name")
-        if not isinstance(name, str) or name not in CARD_ORDER:
-            raise ValueError(f"{cid}: unrequested measurement {name!r}")
-        if name in values:
-            raise ValueError(f"{cid}: duplicate measurement {name}")
-        if "value" not in measurement:
-            raise ValueError(f"{cid}: measurement {name} has no value field")
-        value = measurement["value"]
-        if value is not None and not klt_sim.finite(value):
-            raise ValueError(f"{cid}: invalid value for {name}: {value!r}")
-        values[name] = value
-    missing = set(CARD_ORDER) - values.keys()
-    if missing:
-        raise ValueError(f"{cid}: missing measurements: {', '.join(sorted(missing))}")
-    return values
-
-
 def decode_report(report: dict) -> dict[str, dict[str, float | None]]:
     """`{corner_id: readings}` off a replay report, each unit matched to its
     requested coordinates and its parameter row before being indexed."""
@@ -482,7 +456,7 @@ def decode_report(report: dict) -> dict[str, dict[str, float | None]]:
             raise ValueError(f"corner {cid} ran parameter row {echoed}, not the committed literal")
         if str(corner.get("engine_exit_code")) != "0":
             raise ValueError(f"{cid}: transient engine exit {corner.get('engine_exit_code')!r}")
-        results[cid] = _unit_measurements(corner, cid)
+        results[cid] = klt_sim.strict_corner_measurements(corner, cid, CARD_ORDER)
     missing = set(requested.values()) - results.keys()
     if missing:
         raise ValueError(f"report corners do not match the request (missing: {sorted(missing)})")

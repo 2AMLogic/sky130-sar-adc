@@ -81,7 +81,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from pathlib import Path
 
 from .corners import corner_id, parse_corner_id
@@ -640,6 +640,34 @@ def corner_measurements(corner: dict) -> dict[str, float | None]:
         for measurement in (corner.get("measurements") or [])
         if isinstance(measurement, dict) and "name" in measurement
     }
+
+
+def strict_corner_measurements(
+    corner: dict, context: str, expected_names: Collection[str]
+) -> dict[str, float | None]:
+    """Read each requested measurement once, in report order, preserving explicit nulls."""
+    measurements = corner.get("measurements")
+    if not isinstance(measurements, list):
+        raise ValueError(f"{context}: missing measurements array")
+    values: dict[str, float | None] = {}
+    for measurement in measurements:
+        if not isinstance(measurement, dict):
+            raise ValueError(f"{context}: invalid measurement {measurement!r}")
+        name = measurement.get("name")
+        if not isinstance(name, str) or name not in expected_names:
+            raise ValueError(f"{context}: unrequested measurement {name!r}")
+        if name in values:
+            raise ValueError(f"{context}: duplicate measurement {name}")
+        if "value" not in measurement:
+            raise ValueError(f"{context}: measurement {name} has no value field")
+        value = measurement["value"]
+        if value is not None and not finite(value):
+            raise ValueError(f"{context}: invalid value for {name}: {value!r}")
+        values[name] = value
+    missing = set(expected_names) - values.keys()
+    if missing:
+        raise ValueError(f"{context}: missing measurements: {', '.join(sorted(missing))}")
+    return values
 
 
 def corner_error_codes(corner: dict) -> list[str]:
