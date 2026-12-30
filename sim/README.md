@@ -17,6 +17,16 @@ need a concrete schema to be enforceable:
 - **`sim/` results are append-only evidence.** Re-runs get new records;
   records are never edited or deleted.
 
+Issue #1257 identified 161 files containing absolute paths into a builder's
+home directory. The operator accepted these paths as historical, hygiene-only
+artifacts. They identify a local account and directory layout and disclose
+no credential, bucket or hostname.
+Git history retains the original strings even if a later run supersedes a
+record. Use repository-relative paths for files in this checkout. On pull
+requests, CI scans changed record Markdown, `klt-sim/` artifacts, netlist
+snapshots and files under `signoff/` for home-directory paths.
+[DR-035](../spec/decision-records/DR-035-historical-host-paths.md)
+
 ## Provenance
 
 Per `CLAUDE.md`'s "Harness bootstrap" rule, this format and the harness that
