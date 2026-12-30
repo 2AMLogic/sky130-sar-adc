@@ -192,8 +192,9 @@ def main(argv=None) -> int:
     if args.record:
         record_id = evidence.new_record_id()
         path = EXPERIMENT_DIR / "records" / f"{record_id}.md"
+        text = "\n".join(record_lines(record_id, result, git, args.supersedes))
         with path.open("x") as handle:
-            handle.write("\n".join(record_lines(record_id, result, git, args.supersedes)))
+            handle.write(text)
         print(path.relative_to(REPO_ROOT))
     return 0 if ok else 1
 
