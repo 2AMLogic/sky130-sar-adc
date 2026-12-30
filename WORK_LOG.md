@@ -9,8 +9,32 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 
 ## Entries
 
+### 2026-12-30
+
+- **PR #1394**: Remove unused names from simulation replay runners and tests
+- **PR #1395**: refactor(sim): share replay publication and parsing helpers
+- **PR #1396**: Write digital LVS references directly into each run report
+- **PR #1397**: Share strict measurement validation across four transient replays
+- **PR #1393**: sim: share circuit-body assembly across the reference-drive campaigns
+- **PR #1389**: sim(supply-impedance-sensitivity): supersede both September corner records with batch replays under f6eeac7 (#811)
+- **PR #1390**: ci: scan changed netlist snapshots and signoff files for host paths
+- **PR #1391**: Record the nominal LSB and sampling-cap structure, and draft the V_REF delivery budget (DR-036)
+- **Issue #1388** (closed): Remove unused locals, imports and one dead helper from the simulation replay runners and their tests
+- **Issue #1373** (closed): Share the publication lock, replay_info and table-row parser across the simulation replay runners
+- **Issue #1386** (closed): Write digital layout LVS references directly into run reports
+- **Issue #1380** (closed): Use one strict measurement reader for four transient replays
+- **Issue #1392** (closed): Share circuit-body assembly across the two reference-drive campaigns
+- **Issue #811** (closed): Re-run multi-corner/MC sim records via klt sim under open_pdks f6eeac7 as superseding records (#709 split)
+- **Issue #1257** (closed): sim/ holds 161 committed files on main with home-directory-shaped absolute host paths (append-only, so cleanup is a decision)
+- **Issue #1051** (closed): sim/spec-coverage.json: claim_class vocabulary comment has a line in the wrong entry
+
 ### 2026-12-29
 
+- **PR #1387**: sim(supply-impedance-sensitivity): add the batch replay runner for the two September corner campaigns (#811)
+- **PR #1049**: Record CDAC stimulus and transfer checks and declare three spec coverage gaps
+- **PR #1385**: chore(loom): resync installed Loom to v0.20.203
+- **PR #1384**: sim(full-conversion-transient): supersede both archived campaigns with batch replays under f6eeac7 (#811)
+- **PR #1377**: sim(enob-estimate): supersede the August ENOB estimate with a recomposition from the f6eeac7 replays (#811)
 - **PR #1382**: Replay the two archived full-conversion campaigns on batch
 - **PR #1379**: chore(loom): resync installed Loom to v0.20.200
 
@@ -642,10 +666,4 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 ### 2026-10-31
 
 - **PR #748**: Bump Repo Skills 0.24.7 -> 0.25.1
-
-### 2026-10-29
-
-- **PR #683**: feat: digital partition STA and functional-verification evidence for T1 item 5
-- **Issue #678** (closed): Digital partition, item 5: multi-corner klt sta plus a bit-exact klt functional-verification suite
-- **Issue #351** (closed): README: embed the fleet burndown chart (one line)
 
