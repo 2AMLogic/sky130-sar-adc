@@ -173,7 +173,7 @@ def record_lines(record_id: str, result: dict, git, supersedes: str) -> list[str
         "## Inputs",
         "",
         *[f"- `{p.relative_to(REPO_ROOT)}` sha256 `{evidence.sha256_file(p)}`" for p in inputs],
-        f"- git: `{git.sha}` on `{git.branch}` ({'dirty' if git.dirty else 'clean'})",
+        f"- git: `{git.commit}` on `{git.branch}` ({'dirty' if git.dirty else 'clean'})",
         "",
     ]
     lines.extend(evidence.footer_lines("sim/cdac-array-transfer/grade_derivation.py", supersedes))
