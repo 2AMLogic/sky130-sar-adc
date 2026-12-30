@@ -5157,20 +5157,23 @@ class TestProvenanceCensus(unittest.TestCase):
 
     @staticmethod
     def spice_records(root: Path) -> list[Path]:
-        """Every `sim/` record that is not under a non-SPICE campaign.
+        """Every `sim/` record not declared as running no SPICE.
 
         The population check 26's `sim_pinned` is held to is defined by the
         campaigns `sim/spec-coverage.json` lists in `non_spice_campaigns`
         (they run no ngspice), not by which records happen to name an ngspice
         version: a SPICE record that omits its version must fall short of this
-        population, not drop out of it.
+        population, not drop out of it. A single record that ran no simulation
+        inside a SPICE campaign is listed in `non_spice_records` instead.
         """
         index = json.loads((root / "sim" / "spec-coverage.json").read_text())
         non_spice = {c["experiment"] for c in index.get("non_spice_campaigns", [])}
+        declared = {r["record"] for r in index.get("non_spice_records", [])}
         return [
             path
             for path in sorted(root.glob(checker.PROVENANCE_SIM_GLOB))
             if path.relative_to(root).parts[1] not in non_spice
+            and path.relative_to(root).as_posix() not in declared
         ]
 
     def write_non_spice_index(self, *experiments: str):
@@ -5199,6 +5202,23 @@ class TestProvenanceCensus(unittest.TestCase):
         self.assertEqual(census["sim_pinned"], 1)
         self.assertLess(census["sim_pinned"], len(spice_records))
 
+    def test_only_a_declared_non_spice_record_leaves_the_population(self):
+        self.tree.add_sim_record("a", "s1", provenance=self.SIM_PINNED)
+        self.tree.add_sim_record("a", "derived", provenance="\n- no simulation\n")
+        self.tree.add_sim_record("a", "unpinned", provenance="\n- no stamp\n")
+        derived, unpinned = (
+            next(self.tree.root.glob(f"sim/a/records/*{name}*"))
+            for name in ("derived", "unpinned")
+        )
+        rel = derived.relative_to(self.tree.root).as_posix()
+        (self.tree.root / "sim" / "spec-coverage.json").write_text(
+            json.dumps({"non_spice_records": [{"record": rel}]})
+        )
+        spice_records = self.spice_records(self.tree.root)
+        self.assertNotIn(derived, spice_records)
+        self.assertIn(unpinned, spice_records)
+        self.assertEqual(len(spice_records), 2)
+
     def test_the_real_layout_shortfall_is_not_vacuous(self):
         """The finding this check was added for, asserted against the live tree.
 
@@ -5209,8 +5229,8 @@ class TestProvenanceCensus(unittest.TestCase):
         report carried no `pdk_stamp`, so the record holds only an abbreviated
         stamp); a new SPICE record short of the pin fails here until it is
         either pinned or listed with its reason. The non-SPICE campaigns
-        (functional simulation, static timing) run no ngspice, so they are not
-        in that population.
+        (functional simulation, static timing) and the declared
+        `non_spice_records` run no ngspice, so they are not in that population.
         """
         fixture_root = checker.REPO_ROOT
         checker.REPO_ROOT = REPO_ROOT

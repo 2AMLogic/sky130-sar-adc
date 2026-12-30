@@ -11375,7 +11375,7 @@ and is not claimed to be met.
   `sim/` records fall short of the first column: **5** non-ngspice
   records (`sim/digital-functional/records/20261017-193811-9522693.md`,
   `sim/digital-functional/records/20261029-185640-5bb0e1e-sdf.md`,
-  `sim/digital-sta/records/20261017-194050-9522693.md`, 
+  `sim/digital-sta/records/20261017-194050-9522693.md`,
   `sim/digital-sta/records/20261029-185629-5bb0e1e-sdf.md`, and
   `sim/cdac-array-transfer/records/20261230-015624-d36e885a.md`) plus **1** ngspice
   record without a 40-hex commit (`sim/cdac-array-transfer/records/20261106-190301-7bdf8c4.md`).
@@ -11455,7 +11455,9 @@ and is not claimed to be met.
   unchanged at 5. Restated 2026-12-30 (issue #1021):
   `sim/cdac-array-transfer/records/20261230-015624-d36e885a.md` is a derivation and structural check that
   runs no simulation, so it names no `ngspice` or `open_pdks` pin: 155 →
-  **156** records, shortfall 5 → **6**, pinned count unchanged.
+  **156** records, shortfall 5 → **6**, pinned count unchanged. Its campaign is
+  an ngspice one, so the record is declared in `non_spice_records` of
+  `sim/spec-coverage.json`, which keeps it out of the ngspice population.
 
   **Both columns moved together at the 2026-10-01 re-composition (issue
   #501)**, which is what #420's fix looks like from here: that pass minted one

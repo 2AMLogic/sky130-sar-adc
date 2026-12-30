@@ -1137,6 +1137,14 @@ sentence was false for **33 of the 67** records under `layout/*/reports/` and
   JSON either. Only `compose.json`, the one step that resolves `PDK_ROOT`,
   carries a commit.
 
+Not every `sim/` record is an ngspice run. The population the pinned count is
+held to (`sim/tests/test_proposal_citations.py`) leaves out the campaigns in
+`non_spice_campaigns` and the single records in `non_spice_records`, both in
+`sim/spec-coverage.json`. The second is for a record that ran no simulation
+inside a SPICE campaign; `sim/check_spec_coverage.py` requires a reason and
+rejects one that names an `ngspice` version. The census sentence itself still
+counts every record under `sim/*/records/`.
+
 The `sim/` half is uniform -- every one of its records, 59 of 59 on the day
 this check landed and every record minted since -- because `sim/run_corners.py
 --check-env` resolves and enforces the pin before any corner runs, and a

@@ -117,6 +117,10 @@ RE_CORNER_MATRIX = re.compile(r"^- \*\*Corner matrix run\*\*:\s*(.*)$", re.M)
 RE_AXIS_LIST = re.compile(r"(process|temperature_c|supply_v)=\[([^\]]*)\]")
 
 
+# Same form `docs/chipalooza/check_proposal_citations.py` reads as a version.
+NGSPICE_VERSION_RE = re.compile(r"\bngspice[-\s]*v?\d", re.I)
+
+
 class Failure(NamedTuple):
     code: str
     where: str
@@ -285,6 +289,7 @@ class CoverageCheck:
         self._check_rows_against_spec(spec_rows)
         self._check_harness_proofs()
         self._check_non_spice_campaigns()
+        self._check_non_spice_records()
         self._check_orphan_experiments()
         if check_doc:
             self._check_rendered_doc()
@@ -750,6 +755,29 @@ class CoverageCheck:
                 self.exists(rec_rel, "missing-path", where, "evidence record")
             self._check_cold_start(where, camp, self.read(runner_rel) if runner_ok else None)
 
+    def _check_non_spice_records(self) -> None:
+        """Single records that ran no simulation inside an otherwise SPICE
+        campaign (a derivation, a text check). Declaring one removes it from the
+        ngspice provenance population, so it must say why, and a record naming
+        an ngspice version cannot be declared: that one did run a simulator."""
+        for entry in self.index.get("non_spice_records", []):
+            rel = entry.get("record", "")
+            where = f"non-SPICE record {rel or '<unnamed>'}"
+            if not entry.get("why", "").strip():
+                self.fail("non-spice-record-no-reason", where, "no 'why' sentence")
+            parts = Path(rel).parts
+            if len(parts) != 4 or parts[0] != "sim" or parts[2] != "records":
+                self.fail("missing-path", where, "not a sim/<experiment>/records/ file")
+                continue
+            if not self.exists(rel, "missing-path", where, "evidence record"):
+                continue
+            if NGSPICE_VERSION_RE.search(self.read(rel) or ""):
+                self.fail(
+                    "non-spice-record-names-ngspice",
+                    where,
+                    "names an ngspice version, so it is a SPICE record",
+                )
+
     def _check_orphan_experiments(self) -> None:
         proof_names = {p.get("experiment", "") for p in self.index.get("harness_proofs", [])}
         indexed = {
@@ -943,6 +971,18 @@ def render_markdown(index: dict) -> str:
             for rec in camp.get("records", []):
                 out.append(f"- Evidence: `{rec}`")
             out.append("")
+    declared = index.get("non_spice_records", [])
+    if declared:
+        out.append("## Non-simulation records in SPICE campaigns")
+        out.append("")
+        out.append(
+            "Single records that ran no simulation, so they are outside the ngspice "
+            "provenance population although their campaign is a SPICE one."
+        )
+        out.append("")
+        for entry in declared:
+            out.append(f"- `{entry.get('record')}` — {entry.get('why', '')}")
+        out.append("")
     out.append("## Pinning")
     out.append("")
     note = index.get("pins", {}).get("note", [])

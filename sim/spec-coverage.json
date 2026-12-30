@@ -107,6 +107,13 @@
     }
   ],
 
+  "non_spice_records": [
+    {
+      "record": "sim/cdac-array-transfer/records/20261230-015624-d36e885a.md",
+      "why": "Derivation and structural text check written by sim/cdac-array-transfer/grade_derivation.py: it runs no simulation, so it has no ngspice version or PDK commit to stamp (issue #1021)."
+    }
+  ],
+
   "rows": [
     {
       "parameter": "Architecture",

@@ -529,6 +529,12 @@ Evidence that is not an ngspice run, so it carries no ngspice pin, SPICE deck or
 - Documented in: `sim/digital-sta/README.md`
 - Evidence: `sim/digital-sta/records/20261017-194050-9522693.md`
 
+## Non-simulation records in SPICE campaigns
+
+Single records that ran no simulation, so they are outside the ngspice provenance population although their campaign is a SPICE one.
+
+- `sim/cdac-array-transfer/records/20261230-015624-d36e885a.md` — Derivation and structural text check written by sim/cdac-array-transfer/grade_derivation.py: it runs no simulation, so it has no ngspice version or PDK commit to stamp (issue #1021).
+
 ## Pinning
 
 Every record indexed here states, in its own Environment section, the PDK variant + resolved open_pdks commit and the ngspice version it was produced with; sim/check_spec_coverage.py verifies those against sim/pdk.json / sim/toolchain.json rather than trusting the prose. xschem is pinned by sim/toolchain.json's xschem_tag and is a WARNING rather than a fatal drift (sim/selftest.sh stage 2's rule: xschem only netlists, and every record pins the exact netlist it ran by SHA-256) -- so the per-record xschem-side provenance this check enforces is the presence of that DUT netlist sha256 line, not a version string.
