@@ -39,6 +39,14 @@ def directory_lock(path: Path):
         os.close(fd)
 
 
+@contextmanager
+def publication_lock(records_dir: Path):
+    """Create the records directory if needed and lock it for publication."""
+    records_dir.mkdir(exist_ok=True)
+    with directory_lock(records_dir):
+        yield
+
+
 @dataclass
 class GitInfo:
     commit: str
@@ -152,6 +160,28 @@ def record_field(record_text: str, label: str) -> str | None:
 def section(record_text: str, title_prefix: str) -> str:
     """The body of the `## <title_prefix>...` section, up to the next `## `."""
     return record_text.partition(f"\n## {title_prefix}")[2].partition("\n## ")[0]
+
+
+def table_rows(text: str, header_contains: str) -> list[list[str]]:
+    """The body rows of the first Markdown table whose header row contains
+    `header_contains`, each row as a list of stripped cells."""
+    rows: list[list[str]] = []
+    in_table = False
+    for line in text.split("\n"):
+        stripped = line.strip()
+        if not stripped.startswith("|"):
+            if in_table:
+                break
+            continue
+        cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+        if not in_table:
+            if header_contains in stripped:
+                in_table = True
+            continue
+        if all(re.fullmatch(r":?-{2,}:?", cell) for cell in cells):
+            continue
+        rows.append(cells)
+    return rows
 
 
 def write_netlist_snapshot_text(experiment_dir: Path, record_id: str, netlist_text: str) -> Path:

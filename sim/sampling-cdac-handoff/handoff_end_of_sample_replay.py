@@ -76,6 +76,7 @@ for _entry in (str(SIM_DIR), str(Path(__file__).resolve().parent)):
 import handoff_replay as hr  # noqa: E402
 from harness import evidence, klt_sim, toolchain  # noqa: E402
 from harness.evidence import parse_record_id, record_field, section  # noqa: E402
+from harness.klt_sim import replay_info  # noqa: E402
 #: What a replayed record names as its writer, and what its predecessor must.
 WRITER = "sim/sampling-cdac-handoff/run_handoff.py --replay-end-of-sample"
 PREDECESSOR_WRITER = "sim/sampling-cdac-handoff/run_handoff.py"
@@ -491,10 +492,6 @@ def check_artifacts(report: dict, out_dir: Path, tag: str) -> None:
     sources = klt_sim.require_unit_artifacts(corners[0], out_dir, ("log", "deck"), tag)
     if KLU_LOG_LINE not in sources["log"].read_text(errors="replace"):
         raise ValueError(f"{tag}: the log does not name the KLU solver")
-
-
-def replay_info(report: dict) -> dict:
-    return hr.replay_info(report)
 
 
 def replay_shortfalls(report: dict, req: Request, target: str, point: dict) -> list[str]:
@@ -1021,7 +1018,10 @@ def record_lines(old: Predecessor, points: list[dict], requests: list[Request], 
 # ---------------------------------------------------------------------------
 
 
-publication_lock = hr.publication_lock
+def publication_lock():
+    return evidence.publication_lock(EXPERIMENT_DIR / "records")
+
+
 new_record = hr.new_record
 publish_record = hr.publish_record
 write_request_inputs = hr.write_request_inputs

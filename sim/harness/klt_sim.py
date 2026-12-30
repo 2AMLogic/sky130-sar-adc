@@ -492,6 +492,28 @@ def run_info(report: dict) -> dict:
     }
 
 
+def replay_info(report: dict) -> dict:
+    """Read the run info and cross-check the engine build against the worker's
+    simulator capture before crediting its binary digest."""
+    info = run_info(report)
+    build = (report.get("environment") or {}).get("engine_build") or {}
+    banner = ngspice_from_banner(build.get("version_banner")) if isinstance(build, dict) else None
+    capture = ((info["remote"] or {}).get("worker_environment") or {}).get("simulator") or {}
+    captured_digest = capture.get("binary_sha256")
+    worker = info["worker_ngspice"]
+    digest = info["worker_ngspice_binary_sha256"]
+    if banner and worker and banner != worker:
+        info["worker_ngspice_binary_sha256"] = None
+        info["worker_ngspice_binary_sha256_reason"] = f"engine_build identifies {banner}, worker reports {worker}"
+    elif digest is not None and digest != captured_digest:
+        info["worker_ngspice_binary_sha256"] = None
+        info["worker_ngspice_binary_sha256_reason"] = (
+            "worker capture has no binary_sha256" if captured_digest is None
+            else "engine_build digest differs from the worker capture"
+        )
+    return info
+
+
 def shard_jobs_table(info: dict) -> list[str]:
     """Render the batch jobs from run_info() in report order."""
     lines = [

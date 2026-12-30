@@ -43,7 +43,6 @@ without `klt`, the PDK or the fleet.
 from __future__ import annotations
 
 import contextlib
-import fcntl
 import hashlib
 import json
 import math
@@ -70,6 +69,7 @@ from .common import (
 from .noise_drive import DRIVE_SINGLE_ENDED, NGSPICE_INIT
 from harness import corners as corners_mod, evidence, klt_sim, pdk, toolchain
 from harness.evidence import parse_record_id, record_field, section  # noqa: E402
+from harness.klt_sim import replay_info  # noqa: E402
 from report.supersession import find_superseding_sibling
 
 #: What a replayed record names as its writer, and what its predecessor must.
@@ -358,28 +358,6 @@ def read_report(report: dict) -> dict[str, dict[str, float]]:
             readings[key] = float(value)
         out[cid] = with_differential(readings)
     return out
-
-
-def replay_info(report: dict) -> dict:
-    """`klt_sim.run_info()` with the worker digest kept only when the
-    report's own three captures of it agree."""
-    info = klt_sim.run_info(report)
-    build = (report.get("environment") or {}).get("engine_build") or {}
-    banner = klt_sim.ngspice_from_banner(build.get("version_banner")) if isinstance(build, dict) else None
-    capture = ((info["remote"] or {}).get("worker_environment") or {}).get("simulator") or {}
-    captured_digest = capture.get("binary_sha256")
-    worker = info["worker_ngspice"]
-    digest = info["worker_ngspice_binary_sha256"]
-    if banner and worker and banner != worker:
-        info["worker_ngspice_binary_sha256"] = None
-        info["worker_ngspice_binary_sha256_reason"] = f"engine_build identifies {banner}, worker reports {worker}"
-    elif digest is not None and digest != captured_digest:
-        info["worker_ngspice_binary_sha256"] = None
-        info["worker_ngspice_binary_sha256_reason"] = (
-            "worker capture has no binary_sha256" if captured_digest is None
-            else "engine_build digest differs from the worker capture"
-        )
-    return info
 
 
 def requested_points(cids: list[str]) -> set[tuple[str, float, float]]:
@@ -807,18 +785,8 @@ def record_lines(old: Predecessor, new: dict[str, dict[str, float]], report: dic
 # ---------------------------------------------------------------------------
 
 
-@contextlib.contextmanager
 def publication_lock():
-    """Exclusive advisory lock on `records/` itself, so no lock file is left
-    in the evidence tree."""
-    records_dir = EXPERIMENT_DIR / "records"
-    records_dir.mkdir(exist_ok=True)
-    fd = os.open(records_dir, os.O_RDONLY)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
-        yield
-    finally:
-        os.close(fd)
+    return evidence.publication_lock(EXPERIMENT_DIR / "records")
 
 
 @contextlib.contextmanager

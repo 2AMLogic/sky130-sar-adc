@@ -1158,18 +1158,8 @@ def _require_chain_head(supersedes: str) -> None:
         raise ValueError(f"Refusing to supersede {record_id}: {successor.name} already does.")
 
 
-@contextlib.contextmanager
 def _publication_lock():
-    """Exclusive advisory lock on `records/` itself, so no lock file is left
-    in the evidence tree."""
-    records_dir = EXPERIMENT_DIR / "records"
-    records_dir.mkdir(exist_ok=True)
-    fd = os.open(records_dir, os.O_RDONLY)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
-        yield
-    finally:
-        os.close(fd)
+    return evidence.publication_lock(EXPERIMENT_DIR / "records")
 
 
 @contextlib.contextmanager
