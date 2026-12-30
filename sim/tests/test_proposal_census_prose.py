@@ -185,7 +185,7 @@ SEC8_SHORTFALL_PARAGRAPH_RE = re.compile(
 SEC8_SHORTFALL_SUMMARY_RE = re.compile(
     r"Currently\s+\*\*(?P<sim_short>\d+)\*\*\s+of\s+the\s+\*\*(?P<sim_total>\d+)\*\*\s+`sim/`\s+records\s+"
     r"fall\s+short\s+of\s+the\s+first\s+column:\s+"
-    r"\*\*(?P<non_ng>\d+)\*\*\s+non-ngspice\s+digital\s+records\s+\((?P<non_ng_paths>[^)]*)\)\s+plus\s+"
+    r"\*\*(?P<non_ng>\d+)\*\*\s+non-ngspice\s+(?:digital\s+)?records\s+\((?P<non_ng_paths>[^)]*)\)\s+plus\s+"
     r"\*\*(?P<ng_unpinned>\d+)\*\*\s+ngspice\s+record(?:s)?\s+without\s+a\s+40-hex\s+commit\s+"
     r"\((?P<unpinned_ng_paths>`[^`\n]+`(?:,?\s+(?:and\s+)?`[^`\n]+`)*)\)\.\s+"
     r"\*\*(?P<ng_pinned>\d+)\*\*\s+of\s+\*\*(?P<ng_total>\d+)\*\*\s+ngspice\s+records\s+are\s+pinned\.\s+"
