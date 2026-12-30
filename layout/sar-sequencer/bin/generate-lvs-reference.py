@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Generate layout/sar-sequencer/reference/sar_sequencer.lvs-reference.spice
--- the flat, transistor-level LVS reference for the SAR sequencer sub-block.
+"""Generate the flat, transistor-level LVS reference for the SAR sequencer sub-block.
 
 Why this exists (see layout/sar-sequencer/README.md "LVS reference
 provenance" for the full writeup):
@@ -49,15 +48,14 @@ substituted in are the PDK's own official, freely-licensed standard-cell
 library -- not reverse-engineered from anyone's silicon or netlist.
 
 Usage:
-    layout/sar-sequencer/bin/generate-lvs-reference.py [netlist.v]
+    layout/sar-sequencer/bin/generate-lvs-reference.py [netlist.v] [-o FILE]
 
     netlist.v defaults to
-    layout/sar-sequencer/requests/.klt/place-and-route/sar_sequencer_post_route.v
-    (produced by layout/sar-sequencer/bin/run-flow.sh's own post-route
-    `write_verilog` dump -- see that script).
+    layout/sar-sequencer/requests/.klt/place-and-route/sar_sequencer_post_route.v.
+    The flow passes its report's sar_sequencer_post_route.v explicitly.
 
 Requires: a resolvable sky130A PDK install (same pin as sim/pdk.json).
-Writes: layout/sar-sequencer/reference/sar_sequencer.lvs-reference.spice
+Default output: layout/sar-sequencer/reference/sar_sequencer.lvs-reference.spice
 """
 from __future__ import annotations
 
@@ -70,7 +68,10 @@ SAR_SEQ_DIR = os.path.join(LAYOUT_DIR, "sar-sequencer")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "bin"))
 
-from _lvs_reference_common import emit_std_cell_lvs_reference  # noqa: E402
+from _lvs_reference_common import (  # noqa: E402
+    emit_std_cell_lvs_reference,
+    parse_reference_paths,
+)
 
 DEFAULT_NETLIST = os.path.join(
     SAR_SEQ_DIR,
@@ -99,7 +100,7 @@ CELL_TYPES = (
 
 
 def main() -> int:
-    netlist_path = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_NETLIST
+    netlist_path, out_path = parse_reference_paths(DEFAULT_NETLIST, OUT_PATH)
 
     # Top-level port order: this design's own fixed port list (not read back
     # from the Verilog `module (...)` header, whose declaration order is
@@ -143,7 +144,7 @@ def main() -> int:
 
     return emit_std_cell_lvs_reference(
         netlist_path,
-        OUT_PATH,
+        out_path,
         CELL_TYPES,
         top_ports,
         header_lines,

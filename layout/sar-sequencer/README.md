@@ -354,11 +354,13 @@ layout/sar-sequencer/
     run-flow.sh                    # place-and-route -> DRC -> post-route netlist dump -> LVS reference -> extract --def-pins -> LVS -> record
     generate-lvs-reference.py      # flattens a structural Verilog netlist against the PDK's own CDL models
     render-record.py               # renders record.md from the JSON envelopes run-flow.sh produced
-  reference/                       # generate-lvs-reference.py's own output -- regenerated per run, git-ignored
+  reference/
+    sar_sequencer.lvs-reference.spice  # standalone generator's default output (git-ignored)
   reports/
     LATEST                         # record-id of the most recent run
     <record-id>/                   # append-only: netlist, request, routed GDS/DEF, post-route netlist,
-                                    # generated LVS reference, klt JSON envelopes, record.md
+                                   # klt JSON envelopes, record.md
+      sar_sequencer.lvs-reference.spice  # generated here and read by this run's LVS request
 ```
 
 ## Provenance

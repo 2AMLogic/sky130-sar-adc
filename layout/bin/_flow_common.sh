@@ -376,9 +376,8 @@ EOF
   if [[ -n "${FLOW_POST_ROUTE_HOOK:-}" ]]; then "$FLOW_POST_ROUTE_HOOK"; fi
 
   # --- 4. Generate the LVS reference from the post-route netlist --------------
-  python3 "$block_dir/bin/generate-lvs-reference.py" "$OUT_DIR/${top}_post_route.v"
-  cp "$block_dir/reference/${top}.lvs-reference.spice" \
-    "$OUT_DIR/${top}.lvs-reference.spice"
+  python3 "$block_dir/bin/generate-lvs-reference.py" "$OUT_DIR/${top}_post_route.v" \
+    --out "$OUT_DIR/${top}.lvs-reference.spice"
 
   # --- 5. Extract, deriving the declared pin set from the routed DEF ---------
   # `--def-pins` (klt 0.4.0, klayout-tools#1390/#1397) replaces the earlier

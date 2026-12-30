@@ -229,12 +229,14 @@ layout/top-glue/
     check-schematic-parity.py         # the independent anchor -- see the section above
     generate-lvs-reference.py         # flattens the post-route netlist against the PDK's own CDL
     render-record.py                  # renders record.md from the JSON envelopes run-flow.sh produced
-  reference/                          # generate-lvs-reference.py's own output -- regenerated per run, git-ignored
+  reference/
+    top_glue.lvs-reference.spice      # standalone generator's default output (git-ignored)
   reports/
     LATEST                            # record-id of the most recent run
     <record-id>/                      # append-only: netlist, request, routed GDS/DEF, post-route netlist,
                                       # schematic-parity.txt (pre- AND post-route verdicts),
-                                      # generated LVS reference, every klt JSON envelope, record.md
+                                      # every klt JSON envelope, record.md
+      top_glue.lvs-reference.spice    # generated here and read by this run's LVS request
 ```
 
 ## Relationship to `layout/seln-inverters/`
