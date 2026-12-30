@@ -1066,16 +1066,18 @@ def run_point(
     return result
 
 
+DR018 = "[DR-018](../../../spec/decision-records/DR-018-midscale-code-metastable-msb.md)"
+CODE_COMPARISON_NOTE = (
+    "The worst code delta uses only the ±0.25·V_REF inputs. At +0.00·V_REF the "
+    "MSB decision is metastable on the 511/512 boundary, so a code change there "
+    f"is reported only as an observation ({DR018}). The ±0.78·V_REF inputs "
+    "already showed large code errors in the full-conversion grid (issue #267, "
+    "[full-conversion record](../../full-conversion-transient/records/20260912-002315-9aaf1ca.md))."
+)
+
+
 def mid_scale_conversions(point: dict) -> list[dict]:
-    """The conversions whose captured code this campaign reads an arm-to-arm
-    delta from. The two near-full-scale inputs (`+-0.78*V_REF`) are excluded
-    from the delta on purpose: `sim/full-conversion-transient/records/`
-    already records them as broken by ~100 LSB at every corner (issue #267,
-    common-mode saturation at large differential input, still open), so a
-    change there cannot be attributed to supply impedance. They are still
-    reported in full below -- excluded from the comparison, not from the
-    record.
-    """
+    """The three mid-scale observations traced by the boundary probe, including zero."""
     return [cv for cv in point["conversions"] if abs(cv["fraction"]) <= 0.5]
 
 
@@ -1093,13 +1095,14 @@ def code_delta(point: dict, control: dict) -> dict:
 
 
 def worst_mid_scale_delta(point: dict, control: dict) -> int | None:
+    """Largest measured arm-to-arm code difference at ±0.25·V_REF (DR-018)."""
     deltas = code_delta(point, control)
     values = [
         abs(deltas[cv["conversion"]])
-        for cv in mid_scale_conversions(point)
-        if deltas.get(cv["conversion"]) is not None
+        for cv in point["conversions"]
+        if abs(cv["fraction"]) == 0.25 and deltas[cv["conversion"]] is not None
     ]
-    return max(values) if values else None
+    return max(values, default=None)
 
 
 def format_point(point: dict) -> str:
@@ -1484,7 +1487,7 @@ def _captured_code_table_lines(
     out = [
         f"| {row_label} | "
         + " | ".join(f"`{f:+.2f}*V_REF` (ideal {tb.ideal_code(f)})" for f in tb.INPUT_FRACTIONS)
-        + " | worst \\|delta code\\| vs `ideal` (mid-scale) |",
+        + " | worst \\|delta code\\| vs `ideal` at ±0.25·V_REF |",
         "|---" * (len(tb.INPUT_FRACTIONS) + 2) + "|",
     ]
     for p in points:

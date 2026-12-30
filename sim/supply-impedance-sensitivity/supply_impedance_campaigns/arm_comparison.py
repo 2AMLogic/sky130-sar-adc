@@ -169,7 +169,7 @@ def write_record(
     a("")
     header = "| corner-id | arm | " + " | ".join(
         f"`{f:+.2f}*V_REF` (ideal {tb.ideal_code(f)})" for f in tb.INPUT_FRACTIONS
-    ) + " | worst \\|delta code\\| vs `ideal` (mid-scale) |"
+    ) + " | worst \\|delta code\\| vs `ideal` at ±0.25·V_REF |"
     a(header)
     a("|---" * (len(tb.INPUT_FRACTIONS) + 3) + "|")
     for cid in corner_ids:
@@ -192,12 +192,7 @@ def write_record(
     a("")
     a(
         "Each cell is the captured code, and in parentheses its difference from "
-        f"the `{CONTROL_ARM}` arm at the same corner. The `+-0.78*V_REF` columns "
-        "are reported but EXCLUDED from the worst-delta column: "
-        "`sim/full-conversion-transient/records/20260912-002315-9aaf1ca.md` "
-        "already records those two inputs as wrong by ~100 LSB at every corner "
-        "(issue #267, common-mode saturation at large differential input, still "
-        "open), so a change there cannot be attributed to supply impedance."
+        f"the `{CONTROL_ARM}` arm at the same corner. {common.CODE_COMPARISON_NOTE}"
     )
     a("")
 
@@ -416,7 +411,7 @@ def findings_lines(
         worst_delta = max(deltas) if deltas else None
         worst_bounce = max(bounces) if bounces else None
         out.append(
-            f"- **`{name}`**: worst mid-scale code change vs `{CONTROL_ARM}` = "
+            f"- **`{name}`**: worst code change at ±0.25·V_REF vs `{CONTROL_ARM}` = "
             + ("n/a" if worst_delta is None else f"**{worst_delta} LSB**")
             + "; worst die-side analog-ground excursion = "
             + ("n/a" if worst_bounce is None else f"**{worst_bounce * 1e3:.3f} mV** "
@@ -490,7 +485,7 @@ def ablation_lines(points: list[dict], arms_run: list[str], corner_ids: list[str
         out.append(
             f"- **Bond-inductance ablation at `{cid}`** (`package` vs "
             "`package-r-only`, identical except for the series `L`): worst "
-            "mid-scale code change = "
+            "code change at ±0.25·V_REF = "
             + ("n/a" if delta is None else f"**{delta} LSB**")
             + f"; analog-ground excursion {pp_txt}. {standing}"
         )
@@ -551,8 +546,8 @@ def gnd_pad_ablation_lines(
                 pp_txt += f" ({pp_null / pp_built:.1f}x)"
         out.append(
             f"- **Ground-pad ablation at `{cid}`** (`no-gnd-pad` vs `package`, "
-            "identical except that `GND` has no bond of its own): worst mid-scale "
-            "code change = "
+            "identical except that `GND` has no bond of its own): worst code "
+            "change at ±0.25·V_REF = "
             + ("n/a" if delta is None else f"**{delta} LSB**")
             + f"; die-side analog-ground excursion {pp_txt}. This is the price of "
             "the option DR-012 rejected, measured against the option it chose, at "

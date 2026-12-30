@@ -99,5 +99,44 @@ class SupplyReplayTest(unittest.TestCase):
         self.assertEqual(len(list((self.family / "records").glob("*.md"))), 1)
 
 
+class SupplyReplayEvidenceTest(unittest.TestCase):
+    GRID_REPLAY = "20261230-010710-01f4ef36"
+
+    def archived_point(self, record, arm, cid):
+        archive = replay.FAMILY / "corners" / record
+        unit = replay.unit_id(arm, cid)
+        return replay.decode((archive / f"{unit}.log").read_text(),
+                             (archive / f"{unit}.cir").read_text(), arm, cid)
+
+    def test_sf_boundary_split_is_observed_but_excluded_from_arm_comparisons(self):
+        cid = "sf_27c_1.80v"
+        arms = ["ideal", "package-r-only", "package", "no-gnd-pad"]
+        points = [self.archived_point(self.GRID_REPLAY, arm, cid) for arm in arms]
+
+        # All five captures stay visible, including the -1 at zero differential.
+        self.assertIn(
+            f"| `{cid}` | `package` | 201 (+0) | 383 (+0) | 511 (-1) | 641 (+0) | 1023 (+0) | 0 |",
+            replay.point_tables(points),
+        )
+        findings = replay.findings_lines(points, {cid: points[0]}, arms, [cid])
+        for label in ("`package`", "Bond-inductance ablation", "Ground-pad ablation"):
+            with self.subTest(label=label):
+                line = next(line for line in findings if line.startswith(f"- **{label}"))
+                self.assertIn("**0 LSB**", line)
+
+    def test_fs_replay_retains_the_observed_six_lsb_boundary_change(self):
+        arm, cid = "package-r-only", "fs_27c_1.80v"
+        old = self.archived_point(replay.GRID, arm, cid)
+        new = self.archived_point(self.GRID_REPLAY, arm, cid)
+        rows, summary = replay.comparison([old], [new])
+        codes = [row for row in rows if row[2] == "code"]
+        self.assertEqual(len(codes), 5)
+        boundary = next(row for row in codes if "+0.00·V_REF" in row[1])
+        self.assertEqual(boundary[3:], (505, 511, 6))
+        line = next(line for line in summary if "+0.00·V_REF" in line)
+        self.assertIn("MSB boundary observation", line)
+        self.assertIn("[DR-018]", line)
+
+
 if __name__ == "__main__":
     unittest.main()

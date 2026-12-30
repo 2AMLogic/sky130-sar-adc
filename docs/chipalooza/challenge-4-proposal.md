@@ -11082,8 +11082,9 @@ and is not claimed to be met.
   `sim/supply-impedance-sensitivity/records/20261230-005543-01f4ef36.md` and
   `sim/supply-impedance-sensitivity/records/20261230-010710-01f4ef36.md` each
   name the executing worker's `ngspice-47` and 40-hex `open_pdks` `f6eeac7`
-  commit, so both count as pinned: 150 → **152** and 155 → **157**. No flow
-  newly pins the commit and no earlier record was rewritten.
+  commit, bringing the pinned count from 150 to **152** and the total from
+  156 to **158**. No flow newly pins the commit and no earlier record was
+  rewritten.
 
   **Update (2026-12-29, issue #811, `full-conversion-transient`):**
   `sim/full-conversion-transient/records/20261229-134758-65a22c49.md` and

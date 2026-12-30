@@ -17,6 +17,7 @@ from pathlib import Path
 from .common import (
     ARMS_BY_NAME,
     Arm,
+    CODE_COMPARISON_NOTE,
     CONTROL_ARM,
     NOMINAL_SUPPLY_V,
     PACKAGE_L_H,
@@ -240,21 +241,20 @@ def null_sweep_findings_lines(
         if moved:
             first = min(moved, key=lambda t: t[0])
             out.append(
-                "- **A mid-scale captured code moves inside this ladder.** The "
+                "- **A code at ±0.25·V_REF moves inside this ladder.** The "
                 f"smallest substrate resistance at which it does is "
                 f"**{first[0]:g} Ohm** (worst mid-scale |delta code| = "
                 f"**{first[1]} LSB** vs the `{CONTROL_ARM}` control); "
                 f"{len(moved)} of {len(rsubx_values)} points move at least one "
-                "mid-scale code. So DR-012's rejected topology has a substrate "
+                "off-boundary mid-scale code. So DR-012's rejected topology has a substrate "
                 "magnitude at which it stops being free, that magnitude is located "
                 "**inside** the swept ladder at this corner, and DR-015's assumed "
                 f"{R_SUBX_OHM:g} Ohm is on one side of it."
             )
         else:
             out.append(
-                "- **No mid-scale captured code moves anywhere in this ladder.** "
-                f"Every point reproduces the `{CONTROL_ARM}` control's mid-scale "
-                "codes exactly (worst |delta code| = **0 LSB**) across "
+                f"- **Every ladder point reproduces the `{CONTROL_ARM}` codes at "
+                "±0.25·V_REF** (worst |delta code| = **0 LSB**) across "
                 f"{min(rsubx_values):g}-{max(rsubx_values):g} Ohm of lumped substrate "
                 "return. That is a **bounded null result** for DR-012's rejected "
                 "option: the magnitude at which deleting the analog ground pad "
@@ -440,8 +440,8 @@ def write_null_sweep_record(
     a("## Die-side analog-ground excursion along the ladder")
     a("")
     a(
-        "| lumped substrate return | `GND_DIE` pp | `VGND` pp | worst mid-scale "
-        "\\|delta code\\| vs `ideal` |"
+        "| lumped substrate return | `GND_DIE` pp | `VGND` pp | worst "
+        "\\|delta code\\| vs `ideal` at ±0.25·V_REF |"
     )
     a("|---|---|---|---|")
     for r in rsubx_values:
@@ -466,13 +466,7 @@ def write_null_sweep_record(
         "value is "
         f"{'n/a' if control is None else _mv(control['extras'].get('gnd_die_pp'))} mV "
         "-- mechanically zero, because an ideal source holds the die node at 0 V; a "
-        "nonzero value there would mean the networks are not wired as stated. The "
-        "two `+-0.78*V_REF` inputs are EXCLUDED from the delta column (they are "
-        "reported per point in the table below): "
-        "`sim/full-conversion-transient/records/20260912-002315-9aaf1ca.md` already "
-        "records them as wrong by ~100 LSB at every corner (issue #267, "
-        "common-mode saturation at large differential input, still open), so a "
-        "change there could not be attributed to supply impedance."
+        f"nonzero value there would mean the networks are not wired as stated. {CODE_COMPARISON_NOTE}"
     )
     a("")
 
