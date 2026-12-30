@@ -550,6 +550,30 @@ class TestFailureModes(unittest.TestCase):
         self.repo.index["rows"][0]["benches"][0]["experiment"] = "dsta"
         self.assertIn("non-spice-campaign-double-listed", self.repo.codes())
 
+    # -- non-SPICE records --------------------------------------------------
+
+    def _declare_non_spice_record(self, text: str, why: str = "derivation") -> None:
+        rel = "sim/widget/records/20260102-000000-abc1234.md"
+        self.repo.write(rel, text)
+        self.repo.index["non_spice_records"] = [{"record": rel, "why": why}]
+
+    def test_declared_non_spice_record_passes(self):
+        self._declare_non_spice_record("runs no simulation\n")
+        self.assertEqual(self.repo.codes(), [])
+
+    def test_non_spice_record_without_a_reason_fails(self):
+        self._declare_non_spice_record("runs no simulation\n", why=" ")
+        self.assertIn("non-spice-record-no-reason", self.repo.codes())
+
+    def test_non_spice_record_naming_ngspice_fails(self):
+        self._declare_non_spice_record("- ngspice: ngspice-46\n")
+        self.assertIn("non-spice-record-names-ngspice", self.repo.codes())
+
+    def test_non_spice_record_that_is_missing_fails(self):
+        self._declare_non_spice_record("runs no simulation\n")
+        self.repo.index["non_spice_records"][0]["record"] = "sim/widget/records/nope.md"
+        self.assertIn("missing-path", self.repo.codes())
+
     # -- methodology rows ---------------------------------------------------
 
     def test_methodology_row_missing_a_process_corner_fails(self):
