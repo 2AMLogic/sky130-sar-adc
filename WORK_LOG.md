@@ -11,6 +11,7 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 
 ### 2026-12-30
 
+- **PR #1399**: Reject drift between digital STA claim and control requests
 - **PR #1394**: Remove unused names from simulation replay runners and tests
 - **PR #1395**: refactor(sim): share replay publication and parsing helpers
 - **PR #1396**: Write digital LVS references directly into each run report
@@ -19,6 +20,7 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 - **PR #1389**: sim(supply-impedance-sensitivity): supersede both September corner records with batch replays under f6eeac7 (#811)
 - **PR #1390**: ci: scan changed netlist snapshots and signoff files for host paths
 - **PR #1391**: Record the nominal LSB and sampling-cap structure, and draft the V_REF delivery budget (DR-036)
+- **Issue #1360** (closed): Derive digital STA negative-control requests from the 12 MHz inputs
 - **Issue #1388** (closed): Remove unused locals, imports and one dead helper from the simulation replay runners and their tests
 - **Issue #1373** (closed): Share the publication lock, replay_info and table-row parser across the simulation replay runners
 - **Issue #1386** (closed): Write digital layout LVS references directly into run reports
@@ -662,8 +664,4 @@ This log lists recent merged pull requests and closed issues. Older entries are 
 - **Issue #269** (closed): design: CDAC absolute gain error (~1%) from top-plate parasitic loading -- the array's unit cap is smaller than the parasitic it drives
 - **PR #747**: sim: SDF-annotated post-route functional verification for digital partition (T1 item 7)
 - **Issue #679** (closed): Digital partition, item 7: re-run the functional suite on the post-route netlists with back-annotated SDF
-
-### 2026-10-31
-
-- **PR #748**: Bump Repo Skills 0.24.7 -> 0.25.1
 
