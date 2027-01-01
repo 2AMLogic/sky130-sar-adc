@@ -93,7 +93,7 @@ class RunSdfRecordReplay(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
-        top = Path(self._tmp.name)
+        top = Path(self._tmp.name).resolve()
         self.root = top / "repo"
         self.root.mkdir()
         (top / "tmp").mkdir()

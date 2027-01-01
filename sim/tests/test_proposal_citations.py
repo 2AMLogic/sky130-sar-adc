@@ -52,7 +52,8 @@ class FixtureTree:
     def __init__(self, stack: unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         stack.addCleanup(self._tmp.cleanup)
-        self.root = Path(self._tmp.name)
+        # Keep record paths comparable to the checker's resolved relative links.
+        self.root = Path(self._tmp.name).resolve()
         (self.root / "docs" / "chipalooza").mkdir(parents=True)
         original_root = checker.REPO_ROOT
         checker.REPO_ROOT = self.root

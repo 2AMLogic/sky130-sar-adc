@@ -34,7 +34,8 @@ class GradedRecordTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.scratch = Path(tmp.name)
+        # Match the runner's resolved request path and the harness's deck keys.
+        self.scratch = Path(tmp.name).resolve()
         self.work = self.scratch
         self.record_id = "test"
         self.report = untagged_report()
@@ -418,6 +419,7 @@ class GradedRecordTest(unittest.TestCase):
         with patch.object(graded, "REQUEST", request):
             self.record().assert_not_called()
         self.assert_refused()
+        self.assertIn(".meas tran mono_step_256_384", self.stdout.getvalue())
 
     def test_request_requires_the_recorded_transient_before_submission(self):
         request = self.scratch / "request-graded.json"
@@ -428,6 +430,7 @@ class GradedRecordTest(unittest.TestCase):
                 request.write_text(json.dumps(data))
                 self.record().assert_not_called()
                 self.assert_refused()
+                self.assertIn("requires a single tran analysis", self.stdout.getvalue())
 
     def test_request_requires_each_sample_time_and_the_full_charge_window(self):
         request = self.scratch / "request-graded.json"
@@ -447,6 +450,7 @@ class GradedRecordTest(unittest.TestCase):
                     with patch.object(graded, "REQUEST", request):
                         self.record().assert_not_called()
                     self.assert_refused()
+                    self.assertIn(f".meas tran {measurement['name']}", self.stdout.getvalue())
 
     def test_failed_envelope_step_prevents_an_overall_pass(self):
         step = next(m for m in self.report["corners"][-1]["measurements"]
@@ -502,6 +506,7 @@ class GradedRecordTest(unittest.TestCase):
         submit = self.record("--request", str(quick))
         self.assert_refused()
         submit.assert_not_called()
+        self.assertIn(f"REFUSING to mint full-grid evidence from {quick}", self.stdout.getvalue())
 
     def test_edited_request_at_canonical_path_refused_before_submission(self):
         request = self.work / "request-graded.json"
@@ -520,6 +525,7 @@ class GradedRecordTest(unittest.TestCase):
                         submit = self.record()
                         self.assert_refused()
                         submit.assert_not_called()
+                        self.assertIn(f"request {name}", self.stdout.getvalue())
 
     def test_report_must_check_both_untagged_references_with_the_documented_limits(self):
         for name in ("vref_ratio", "v_vrefn"):
