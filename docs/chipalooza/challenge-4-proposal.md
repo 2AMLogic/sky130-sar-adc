@@ -1144,17 +1144,15 @@ submodules, against the one file at `408929052ca2`. A branch is mutable, as
 the pages are, so the figures below are what the repository said at that
 commit on 2027-01-01, not a pinned record.
 
-**What was read, and what was not.** The files §2.2.6 read in the two
-predecessor repositories, and no others: each slot wrapper's header comment
-and port list (all eighteen compared by their port declarations for the
-counts below, and slot 1, slot 4 and slot 5 in full, a two-pin, a one-pin and
-a three-pin slot); the top-level `README`; the header comment and pad-type
-lines of `config.txt`; and `porting.txt`'s opening, which records the Sky130
-port as a transfer of the IHP files by string substitution. The harness is
-the organiser's test structure, not a design of this block, and nothing below
-the slot interface was read: no frame RTL or netlist beyond the wrappers' port
-lists, no layout, and no submodule. Nothing below cites a participant's
-design. The files read in full are pinned to the commit read:
+**Scope of the harness review.** As in §2.2.6, the review stops at the
+organiser's slot interface. It compares the header comments and port lists
+of all eighteen wrappers and covers slots 1, 4 and 5 in full (two, one and
+three dedicated pins respectively). It also covers the top-level `README`,
+the header, project fields and pad entries of `config.txt`, and the opening
+of `porting.txt`, which describes porting the IHP files by string
+substitution. The review excludes the frame RTL and netlists beyond the
+wrappers, layout, submodules and participant designs. The digests below
+cover the complete files at `a6eeddf5f875`.
 
 | File | Bytes | SHA-256 |
 |---|---:|---|
@@ -1169,19 +1167,22 @@ The head commit's own message calls the work "ongoing work in progress" and
 says the "Digital blocks have not yet been synthesized", so this is a reading
 of a repository in development, not of a frozen interface.
 
-**How the Sky130 slot is organised.** Against §2.2.6's list for the two
-predecessors, the Sky130 wrapper is the same in these, and every one of its
-eighteen wrappers declares them identically: two gated supply inputs and two
-named return ports (`vdd_3v3`, "3.3V gated power"; `vdd_1v8`, "1.8V gated
-power"; `vss_3v3`; `vss_1v8`); `enable`, "project enable"; `clk`, "shared
-external clock"; `reset`, "digital reset"; `dig_in`, a "24 digital bit shared
-bus" in; the dedicated pads `sN_an`; `vbias`, "shared voltage bias"; `ibias0`
-and `ibias1`, "shared current bias"; and the secondary ESD-protected pins
-`sN_an_M_esd` beside the dedicated pads, one to three per slot, which the IHP
-wrapper also has and the GF180MCU wrapper does not. It differs in two widths:
+**How the Sky130 slot is organised.** All eighteen wrappers declare the
+gated supply inputs (`vdd_3v3`, `vdd_1v8`) and their returns (`vss_3v3`,
+`vss_1v8`) only when `USE_POWER_PINS` is defined. Without that macro, the
+[Verilog port list](https://github.com/RTimothyEdwards/sky130_ocd_chipalooza/blob/a6eeddf5f875c51599c2df584be6ebd200103e89/verilog/rtl/slot1_wrapper.v#L47-L60)
+omits all four ports.
+
+In either mode each wrapper declares the project enable (`enable`), shared
+external clock (`clk`) and digital reset (`reset`) separately from the
+24-bit `dig_in` bus. Each slot also has dedicated pads (`sN_an`), one shared
+voltage bias (`vbias`) and two shared current biases (`ibias0`, `ibias1`).
+Like the IHP wrapper, each Sky130 wrapper has one to three secondary
+ESD-protected pins (`sN_an_M_esd`). The GF180MCU wrapper lacks those pins.
+Two bus widths differ from both predecessors (§2.2.6).
 
 - `dig_out` is a "16 digital bit shared bus" out, where both predecessors
-  declare twelve and `rules-4.html` says "up to 12";
+  declare twelve and `rules-4.html` says "up to 12".
 - `analog_bus0` to `analog_bus7` reach the slot, where both predecessors stop
   at `analog_bus3` and `rules-4.html` says four.
 
@@ -1209,22 +1210,26 @@ The wrappers declare 36 dedicated pads in total and `config.txt` 46. This
 document records both counts and chooses neither; which slots carry three
 pads is the organiser's to state, and the repository has not yet.
 
-**`config.txt` as published.** `project_id` is `20260908`. Every `sN_source`,
-every `sN_version` and every `slot_N` entry reads `-`, so the file assigns no
-project to any slot. Each `sN_an[y]` entry pairs a pad type with a core signal
-name; every entry in the table has the type `sky130_fd_io__top_analog_pad`.
-The header comment says the pad type "is one of 11 valid pad types" and then
-lists six, among them `sky130_fd_io__top_gpio_ovtv2` (140um wide),
-`sky130_ef_io__analog_noesd_pad` and `sky130_ef_io__analog_esd_pad`; the
-default it states for a user project pad, `sky130_ef_io__analog_pad`, is not
-the type any entry carries. Of pad-type changes it says: "Changes may *only*
-be made in coordination with the slot's project designer, as changes modify a
-number of cell views, including the project wrapper and its pinout, the
-padframe and its pinout, and the harness chip core and its pinout." `README`:
-"only the user project dedicated pads can be reassigned. The power pads, SPI
-pins, and the shared analog and digital pins are fixed." `README` gives the
-padframe as 80 pins in a 64-pin package, the chip as 3588um x 5188um, and the
-number of slots as eighteen; it states no slot dimensions.
+**`config.txt` as published.** `project_id` is `20260908`. All eighteen
+slots have `-` for the project source, branch, commit and slot assignment.
+Each `sN_an[y]` entry pairs a pad type with a core signal name. The header
+gives two conflicting defaults. All 46 entries match the first.
+
+| Source in `config.txt` | Pad type |
+|---|---|
+| [Default in the list of pad types (line 51)](https://github.com/RTimothyEdwards/sky130_ocd_chipalooza/blob/a6eeddf5f875c51599c2df584be6ebd200103e89/config.txt#L51) | `sky130_fd_io__top_analog_pad` |
+| [Default in the text below the list (lines 58–59)](https://github.com/RTimothyEdwards/sky130_ocd_chipalooza/blob/a6eeddf5f875c51599c2df584be6ebd200103e89/config.txt#L58-L59) | `sky130_ef_io__analog_pad` |
+| [All 46 configured pads (lines 139–184)](https://github.com/RTimothyEdwards/sky130_ocd_chipalooza/blob/a6eeddf5f875c51599c2df584be6ebd200103e89/config.txt#L139-L184) | `sky130_fd_io__top_analog_pad` |
+
+The header mentions 11 valid pad types and lists six, including
+`sky130_fd_io__top_gpio_ovtv2` (140 µm wide), `sky130_ef_io__analog_noesd_pad`
+and `sky130_ef_io__analog_esd_pad`. It requires coordination with the slot's
+project designer because changing a pad type affects the wrapper, padframe
+and harness core pinouts. The `README` limits reassignment to dedicated
+project pads and fixes the power, SPI and shared analog and digital pins.
+It gives the padframe as 80 pins in a 64-pin package, the chip as
+3588 µm × 5188 µm and the number of slots as eighteen. It gives no slot
+dimensions.
 
 **What that bears on here.** Each fact is graded against the tree under the
 same rule as the rest of this document: nothing is marked met that is not,
@@ -1232,15 +1237,14 @@ and no row of §4 is moved by this table.
 
 | What the Sky130 harness shows | Where this design stands | Status for this block |
 |---|---|---|
-| **Twenty-four digital control inputs reach a slot.** Wrapper port: `dig_in`, "24 digital bit shared bus". §2.2.1 recorded "up to 24". | `CLK` and `RST_B` are charged to this budget in §2.2's table: 2 of 24. | unchanged |
-| **The wrapper's clock and reset are named lines, not bus bits.** Wrapper ports: `clk`, "shared external clock"; `reset`, "digital reset"; `enable`, "project enable". | §2.2's table charges `CLK` and `RST_B` to the digital-control-input budget. Whether this block's two lines would take the wrapper's `clk` and `reset` is a mapping this pass does not make; the count is 2 of 24 either way. | recorded, not adopted: the table and its machine-checked totals are left as drafted |
+| **The wrapper has a 24-bit `dig_in` bus and separate `clk`, `reset` and `enable` inputs.** | §2.2 conservatively counts `CLK` and `RST_B` as 2 of 24 control inputs. Routing both through `clk` and `reset` would use zero `dig_in` bits. | The mapping remains open. §2.2 retains its original totals. |
 | **The wrapper exposes sixteen digital test outputs; the page says up to 12.** Wrapper port: `dig_out`, "16 digital bit shared bus". | `DOUT9..DOUT0` and `BUSY`: 11, within the page's twelve and the wrapper's sixteen. | within both; this document keeps the page's ceiling as the published limit |
 | **Eight shared analog lines reach a slot; the page says four.** Wrapper ports: `analog_bus0` to `analog_bus7`. | none used. | none; route (iii) of §7 item 11 is unaffected, its objection being the bus's behaviour and not its count |
 | **One voltage bias and two current biases reach a slot.** Wrapper ports: `vbias`; `ibias0`, `ibias1`. | `VREFP`, `VREFN` need a differential reference; a single bias voltage does not supply one. | §2.2's reference mismatch stands; conflict (a) of §7 item 11 is unchanged |
 | **Dedicated pads are one to three per slot in the wrapper, and two to three in `config.txt`.** The two disagree for ten slots, as tabulated above. | `VINP`, `VINN`, `VCM` fill all three of a three-pin slot; five with the reference. | unchanged: a three-pin slot is needed, and which slots are three-pin is not yet settled in the repository |
-| **A pad's type is a configuration entry, and changing one re-pinouts the wrapper.** `config.txt` and `README`, quoted above. | this block draws no 1.8 V-to-3.3 V padframe protection network (§7 item 11, conflict (b)). | this is the publication the operator's 2026-12-19 ruling deferred (b)'s wrapper-cell clamp design to; item 11 records what it bears |
-| **One gated 1.8 V supply and one gated 3.3 V supply reach a slot, each with a named return.** Wrapper ports as listed above, as in both predecessors. | the block is 1.8 V core throughout (§2.1). | §7 item 9's question, how its two 1.8 V domains are fed, stands |
-| **`config.txt` assigns no project to any slot.** Every source, version and `slot_N` entry reads `-`. | none. | none; slot sharing and ranking (§2.2.1) are not affected |
+| **Changing a pad type in `config.txt` changes the wrapper pinout.** | This block has no 1.8 V-to-3.3 V padframe protection network (§7 item 11, conflict (b)). | The operator deferred the wrapper-cell clamp design until publication of `config.txt` (§7 item 11). |
+| **The wrapper exposes the gated 1.8 V and 3.3 V supply ports and both returns only when `USE_POWER_PINS` is defined.** | The analog and digital domains both run at 1.8 V (§2.1). | The declarations leave the physical feeds and return routing for the two domains unresolved (§7 item 9). |
+| **`config.txt` assigns no project to any slot.** | none. | Slot sharing and ranking (§2.2.1) are unaffected. |
 
 **What this pass does not establish.** No §4 verdict moves and no spec row is
 relaxed. §2.2's pad table, its totals and the check that recomputes them are
@@ -8846,25 +8850,23 @@ tracker already owns.
     **The `config.txt` trigger has published (2027-01-01).** The ruling
     deferred (b) to the Sky130 harness `config.txt`, and the 2026-12-20 note
     above recorded `main` at `408929052ca2` with the trigger unpublished.
-    Read on 2027-01-01: `main` is `a6eeddf5f875`, and `config.txt` has been
-    in it since `bb0b53195879` (2026-12-21T21:42:05Z). §2.2.9 records what
-    the repository publishes, with the read files' digests. What bears on
-    (b): a dedicated pad's type is an entry in `config.txt`, chosen from the
-    foundry I/O library; the file's own list of types includes the
-    overvoltage-tolerant `sky130_fd_io__top_gpio_ovtv2` and three
-    `sky130_ef_io__` analog pads with and without ESD; every entry in its
-    table currently carries `sky130_fd_io__top_analog_pad`; and a pad-type
-    change, in the file's words, "may *only* be made in coordination with
-    the slot's project designer" because it modifies the project wrapper's
-    pinout. By the ruling, the clamp's design issue in the slot wrapper cell
-    opens now. Read live on 2027-01-01 between 06:03Z and 06:04Z, no open
-    issue holds it. A GitHub text search of this repository's open issues
-    for `836`, "overvoltage", "clamp", "padframe", "config.txt" and
-    "wrapper" in bodies returned two issues, #121 and #103, neither of which
-    is it, and the five issues opened since 2026-12-21 that are still open
-    (#1398, #1401, #1403, #1404 and #1405) carry titles on other subjects;
-    none was opened. Those searches are lexical: a tracker worded without
-    any of those terms would not have been found.
+    On 2027-01-01, `main` was at `a6eeddf5f875`. It has included `config.txt`
+    since `bb0b53195879` (2026-12-21T21:42:05Z). Despite the two conflicting
+    defaults in its header (§2.2.9), `config.txt` explicitly sets all 46
+    dedicated pads to `sky130_fd_io__top_analog_pad`. Its list of pad types
+    includes the overvoltage-tolerant `sky130_fd_io__top_gpio_ovtv2` and
+    three `sky130_ef_io__` analog pads with and without ESD. Changing a pad
+    type requires coordination with the slot's project designer because it
+    changes the wrapper pinout.
+
+    Under the ruling, publication of `config.txt` means the wrapper-cell
+    clamp design is now due for its own issue. A search on 2027-01-01
+    between 06:03Z and 06:04Z found no such open issue. Searching open
+    issue bodies on GitHub for `836`, "overvoltage", "clamp", "padframe",
+    "config.txt" and "wrapper" returned only #121 and #103. Neither tracks the
+    clamp design. The five issues opened since 2026-12-21 that remained
+    open (#1398, #1401, #1403, #1404 and #1405) had titles on other subjects.
+    The text search could miss an issue worded without those terms.
 
     This document records the gap and does not fill it. Whether this block's
     1.8 V core faces the 3.3 V-periphery padframe through a pad type chosen
@@ -11248,9 +11250,11 @@ tracker already owns.
         `loom:operator`, updated 2026-12-30T14:43:39Z. Items 19 and 21
         record it at earlier heads.
       - **Everything else reads as the 13:25Z to 13:29Z reading leaves it.**
-        #103 is open and `loom:blocked`, its park record on #729 still dated
-        2026-12-14T17:38:37Z and a builder note of 2027-01-01T05:51:00Z its
-        latest comment; #729, #734, #785 and #743 are open and
+        #103 is open and `loom:blocked`, with its park record on #729 still
+        dated 2026-12-14T17:38:37Z. Its latest substantive update was the
+        [builder note](https://github.com/2AMLogic/sky130-sar-adc/issues/103#issuecomment-8274297507)
+        at 2027-01-01T05:51:00Z. A [lease release](https://github.com/2AMLogic/sky130-sar-adc/issues/103#issuecomment-8274314689)
+        followed at 05:52:10Z. #729, #734, #785 and #743 are open and
         `loom:blocked`; #784 is open with `loom:issue`; PR #788 is
         `CONFLICTING` at `b179ecb5`; PR #798 is `MERGEABLE` at `1b67eade`
         with `loom:pr`, on base `feature/issue-784`; PR #1036 is
