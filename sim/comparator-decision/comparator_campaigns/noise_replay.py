@@ -70,7 +70,7 @@ from .noise_drive import DRIVE_SINGLE_ENDED, NGSPICE_INIT
 from harness import corners as corners_mod, evidence, klt_sim, pdk, toolchain
 from harness.evidence import parse_record_id, record_field, section  # noqa: E402
 from harness.klt_sim import replay_info  # noqa: E402
-from report.supersession import find_superseding_sibling
+from report.supersession import require_chain_head
 
 #: What a replayed record names as its writer, and what its predecessor must.
 WRITER = "sim/comparator-decision/run.py noise-corners-replay"
@@ -460,15 +460,6 @@ def replay_shortfalls(report: dict, deck: bytes, request: dict, target: str, cid
     return problems
 
 
-def require_chain_head(record_id: str) -> None:
-    """Refuse when some sibling already supersedes `record_id`."""
-    if record_id in ("", "(none)"):
-        return
-    successor = find_superseding_sibling(EXPERIMENT_DIR / "records" / f"{record_id}.md")
-    if successor is not None:
-        raise ValueError(f"Refusing to supersede {record_id}: {successor.name} already does.")
-
-
 # ---------------------------------------------------------------------------
 # Old vs new
 # ---------------------------------------------------------------------------
@@ -811,7 +802,7 @@ def publish_record(prov: evidence.ProvenanceInfo, lines: list[str], supersedes: 
     snapshot = Path("netlist-snapshots") / f"{prov.record_id}.spice"
     record = Path("records") / prov.record_path.name
     with publication_lock(), contextlib.ExitStack() as rollback:
-        require_chain_head(supersedes)
+        require_chain_head(EXPERIMENT_DIR / "records", supersedes)
         (EXPERIMENT_DIR / snapshot.parent).mkdir(exist_ok=True)
         for relative in (snapshot, record):
             destination = EXPERIMENT_DIR / relative
@@ -864,7 +855,7 @@ def run_noise_corners_replay(supersedes: str, backend: str | None = None,
         return gate
     try:
         old = load_predecessor(supersedes)
-        require_chain_head(old.record_id)
+        require_chain_head(EXPERIMENT_DIR / "records", old.record_id)
     except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
         print(f"Cannot replay predecessor {supersedes!r}: {exc}", file=sys.stderr)
         return 1

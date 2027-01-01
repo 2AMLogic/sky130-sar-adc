@@ -71,7 +71,7 @@ from harness.evidence import (  # noqa: E402
     table_rows as _table_rows,
 )
 from harness.klt_sim import replay_info  # noqa: E402
-from report.supersession import find_superseding_sibling  # noqa: E402
+from report.supersession import require_chain_head  # noqa: E402
 #: What a replayed record names as its writer, and what its predecessor must.
 WRITER = "sim/sampling-cdac-handoff/run_handoff.py --replay"
 PREDECESSOR_WRITER = "sim/sampling-cdac-handoff/run_handoff.py"
@@ -685,14 +685,6 @@ def fleet_shortfalls(infos: list[dict]) -> list[str]:
     return problems
 
 
-def require_chain_head(record_id: str) -> None:
-    """Refuse when some sibling already supersedes `record_id`."""
-    if record_id in ("", "(none)"):
-        return
-    successor = find_superseding_sibling(EXPERIMENT_DIR / "records" / f"{record_id}.md")
-    if successor is not None:
-        raise ValueError(f"Refusing to supersede {record_id}: {successor.name} already does.")
-
 # ---------------------------------------------------------------------------
 # Old vs new
 # ---------------------------------------------------------------------------
@@ -1229,7 +1221,7 @@ def publish_record(prov: evidence.ProvenanceInfo, lines: list[str], supersedes: 
     record = Path("records") / prov.record_path.name
     latest = evidence.write_latest_pointer(staging, prov.record_id)
     with publication_lock(), contextlib.ExitStack() as rollback:
-        require_chain_head(supersedes)
+        require_chain_head(EXPERIMENT_DIR / "records", supersedes)
         (EXPERIMENT_DIR / snapshot.parent).mkdir(exist_ok=True)
         for relative in (snapshot, record):
             destination = EXPERIMENT_DIR / relative
@@ -1295,7 +1287,7 @@ def run_replay(
     try:
         old = load_predecessor(supersedes)
         if not dry_run:
-            require_chain_head(old.record_id)
+            require_chain_head(EXPERIMENT_DIR / "records", old.record_id)
         requests = build_replay(old)
     except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
         print(f"Cannot replay predecessor {supersedes!r}: {exc}", file=sys.stderr)

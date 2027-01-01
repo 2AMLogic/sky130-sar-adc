@@ -226,7 +226,7 @@ EXPERIMENT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SIM_DIR))
 from harness import corners as corners_mod, evidence, klt_sim, measure, pdk, toolchain  # noqa: E402
 from harness.evidence import table_rows as _table_rows  # noqa: E402
-from report.supersession import find_superseding_sibling  # noqa: E402
+from report.supersession import require_chain_head  # noqa: E402
 
 VDD = 1.8
 VCM = 0.9  # VDD/2, DR-003 Item 1, provisional
@@ -3196,12 +3196,6 @@ def replay_record_lines(
     return lines
 
 
-def _require_chain_head(record_id: str) -> None:
-    successor = find_superseding_sibling(EXPERIMENT_DIR / "records" / f"{record_id}.md")
-    if successor is not None:
-        raise ValueError(f"Refusing to supersede {record_id}: {successor.name} already does.")
-
-
 @contextlib.contextmanager
 def _new_replay_record(netlist_text: str) -> Iterator[tuple[evidence.ProvenanceInfo, Path]]:
     """Reserve the evidence directory before staging any files for this ID."""
@@ -3230,7 +3224,7 @@ def _publish_replay_record(prov: evidence.ProvenanceInfo, lines: list[str], supe
     record = Path("records") / prov.record_path.name
     records_dir = EXPERIMENT_DIR / record.parent
     with evidence.publication_lock(records_dir):
-        _require_chain_head(supersedes)
+        require_chain_head(records_dir, supersedes)
         (EXPERIMENT_DIR / snapshot.parent).mkdir(exist_ok=True)
         with contextlib.ExitStack() as rollback:
             for relative in (snapshot, record):
@@ -3288,7 +3282,7 @@ def run_replay(
     try:
         old = load_predecessor(supersedes)
         if not dry_run:
-            _require_chain_head(old.record_id)
+            require_chain_head(EXPERIMENT_DIR / "records", old.record_id)
         rows = build_replay_rows(old)
     except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
         print(f"Cannot replay predecessor {supersedes!r}: {exc}", file=sys.stderr)

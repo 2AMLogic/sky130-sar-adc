@@ -18,8 +18,19 @@ Consumers:
 * `sim/report/plots.py` -- `provenance_problems()` for each figure's source
   record.
 
+A runner about to replace a record asks the same lookup the opposite way
+round -- it must NOT find a sibling. `require_chain_head()` is that refusal
+(issue #1403), shared by these issue #811 batch replays rather than copied
+into each:
+
+* `sim/comparator-decision/comparator_campaigns/noise_replay.py`;
+* `sim/sampling-acquisition-settling/acquisition_replay.py`;
+* `sim/sampling-cdac-handoff/handoff_replay.py` and
+  `handoff_end_of_sample_replay.py`;
+* `sim/cdac-bit-trial-settling/run_bit_trial_settling.py` (`--replay`).
+
 Standard library only, and importing nothing else from this repository, so
-either consumer can import it without a cycle and a unit test can drive it
+any consumer can import it without a cycle and a unit test can drive it
 against a synthetic directory (`sim/tests/test_report.py`).
 """
 
@@ -63,3 +74,21 @@ def find_superseding_sibling(record_path: Path) -> Path | None:
         if sibling_supersedes and record_id in sibling_supersedes:
             return sibling
     return None
+
+
+def require_chain_head(records_dir: Path, record_id: str) -> None:
+    """Refuse to mint a second direct successor to `record_id`.
+
+    Raises `ValueError` when some sibling in `records_dir` already
+    supersedes `<record_id>.md`, by `find_superseding_sibling()`'s lookup. A
+    replay asks twice: before it submits anything, and again under the
+    directory's publication lock, where a successor published meanwhile
+    wins. `""` and `"(none)"` -- a record that replaces nothing -- pass
+    without a lookup. A predecessor file that does not exist raises the
+    lookup's own `OSError`.
+    """
+    if record_id in ("", "(none)"):
+        return
+    successor = find_superseding_sibling(records_dir / f"{record_id}.md")
+    if successor is not None:
+        raise ValueError(f"Refusing to supersede {record_id}: {successor.name} already does.")

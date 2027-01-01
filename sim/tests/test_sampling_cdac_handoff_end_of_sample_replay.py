@@ -96,9 +96,9 @@ class _PdkFixture:
         (self.root / "netlist-snapshots").mkdir(parents=True, exist_ok=True)
         shutil.copyfile(OLD_RECORD_PATH, self.root / "records" / f"{OLD_RECORD}.md")
         shutil.copyfile(OLD_SNAPSHOT_PATH, self.root / "netlist-snapshots" / f"{OLD_RECORD}.spice")
-        # `new_record`, `publish_record` and `require_chain_head` are the
-        # sibling module's and read ITS `EXPERIMENT_DIR`, so both are
-        # redirected -- or a test's `corners/<id>/` lands in the real tree.
+        # `new_record` and `publish_record` are the sibling module's and
+        # read ITS `EXPERIMENT_DIR`, so both are redirected -- or a test's
+        # `corners/<id>/` lands in the real tree.
         self._patches = [
             mock.patch.object(er, "EXPERIMENT_DIR", self.root),
             mock.patch.object(hr, "EXPERIMENT_DIR", self.root),

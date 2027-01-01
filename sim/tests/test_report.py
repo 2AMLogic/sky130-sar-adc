@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -30,7 +31,7 @@ SIM_DIR = Path(__file__).resolve().parent.parent
 REPO_ROOT = SIM_DIR.parent
 sys.path.insert(0, str(SIM_DIR))
 
-from report import generate, manifest, plots  # noqa: E402
+from report import generate, manifest, plots, supersession  # noqa: E402
 
 
 class TestExtractField(unittest.TestCase):
@@ -241,6 +242,78 @@ class TestOneSupersedingLookup(unittest.TestCase):
 
         self.assertIs(supersession.find_superseding_sibling, generate.find_superseding_sibling)
         self.assertIs(supersession.find_superseding_sibling, plots.find_superseding_sibling)
+
+
+class TestRequireChainHead(unittest.TestCase):
+    """Issue #1403: the one guard a replay asks before it replaces a record
+    -- once before it submits, once under the publication lock. Synthetic
+    records/ directory, as in TestFindSupersedingSibling above; each replay's
+    own suite drives the guard through its two check points."""
+
+    OLD = "20260101-000000-aaaaaaa"
+    NEW = "20260102-000000-bbbbbbb"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.records = Path(tmp.name) / "experiment" / "records"
+
+    def _write(self, record_id: str, supersedes: str = "(none)", *, records: Path | None = None,
+               field: str = "- **Supersedes**:") -> None:
+        records = records or self.records
+        records.mkdir(parents=True, exist_ok=True)
+        (records / f"{record_id}.md").write_text(
+            f"# Record {record_id}\n\n- **Record ID**: {record_id}\n{field} {supersedes}\n"
+        )
+
+    def test_a_record_no_sibling_supersedes_passes(self):
+        self._write(self.OLD)
+        self._write(self.NEW)  # unrelated: it replaces nothing
+        self.assertIsNone(supersession.require_chain_head(self.records, self.OLD))
+
+    def test_an_existing_successor_is_refused_by_name(self):
+        self._write(self.OLD)
+        self._write(self.NEW, supersedes=self.OLD)
+        with self.assertRaises(ValueError) as caught:
+            supersession.require_chain_head(self.records, self.OLD)
+        self.assertEqual(
+            str(caught.exception),
+            f"Refusing to supersede {self.OLD}: {self.NEW}.md already does.",
+        )
+
+    def test_a_padded_supersedes_field_is_refused_too(self):
+        self._write(self.OLD)
+        self._write(self.NEW, supersedes=self.OLD, field="- **Supersedes** :")
+        with self.assertRaisesRegex(ValueError, f"{self.NEW}.md already does"):
+            supersession.require_chain_head(self.records, self.OLD)
+
+    def test_the_first_sorted_successor_is_the_one_named(self):
+        self._write(self.OLD)
+        self._write("20260103-000000-ccccccc", supersedes=self.OLD)
+        self._write(self.NEW, supersedes=self.OLD)
+        with self.assertRaisesRegex(ValueError, f": {self.NEW}.md already does"):
+            supersession.require_chain_head(self.records, self.OLD)
+
+    def test_only_the_given_directory_is_searched(self):
+        self._write(self.OLD)
+        elsewhere = self.records.parent.parent / "another-experiment" / "records"
+        self._write(self.NEW, supersedes=self.OLD, records=elsewhere)
+        self.assertIsNone(supersession.require_chain_head(self.records, self.OLD))
+
+    def test_a_record_that_replaces_nothing_needs_no_lookup(self):
+        """An empty ID and `(none)` name no predecessor, so nothing is read
+        -- not even a `records/` directory that does not exist."""
+        for record_id in ("", "(none)"):
+            with self.subTest(record_id=record_id):
+                self.assertFalse(self.records.exists())
+                self.assertIsNone(supersession.require_chain_head(self.records, record_id))
+
+    def test_a_predecessor_with_no_record_file_raises_the_lookups_error(self):
+        """The callers report an `OSError` as a predecessor they cannot
+        replay; the guard does not turn a missing file into a pass."""
+        self._write(self.NEW, supersedes=self.OLD)
+        with self.assertRaises(FileNotFoundError):
+            supersession.require_chain_head(self.records, self.OLD)
 
 
 class TestManifestAgainstRealRepo(unittest.TestCase):
