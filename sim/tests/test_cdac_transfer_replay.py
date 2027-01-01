@@ -4,7 +4,9 @@ import copy
 import gzip
 import io
 import json
+import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -23,7 +25,8 @@ class PrivateFamily(unittest.TestCase):
     def setUp(self):
         self.contexts = contextlib.ExitStack()
         self.addCleanup(self.contexts.close)
-        self.tmp = Path(self.contexts.enter_context(tempfile.TemporaryDirectory()))
+        # The runner resolves its work directory, so hold the physical spelling of a symlinked TMPDIR.
+        self.tmp = Path(self.contexts.enter_context(tempfile.TemporaryDirectory())).resolve()
         self.family = self.tmp / "sim" / FAMILY.name
         for target in (replay.SPOT, replay.RATIFIED):
             for directory, suffix in (("records", "md"), ("netlist-snapshots", "spice")):
@@ -311,6 +314,24 @@ class ReplayTest(PrivateFamily):
         self.assertEqual(snapshot.read_text(), "existing bytes")
         self.assertFalse((self.family / "records/collision.md").exists())
         self.assertFalse((self.family / "corners/collision").exists())
+
+
+class SymlinkedTmpdirTest(unittest.TestCase):
+    """The fixtures must hold under either spelling of one temporary directory (#1409)."""
+
+    def test_private_family_tests_pass_with_symlinked_tmpdir(self):
+        module = Path(__file__).stem
+        with tempfile.TemporaryDirectory() as tmp:
+            physical = Path(tmp) / "physical"
+            physical.mkdir()
+            alias = Path(tmp) / "alias"
+            alias.symlink_to(physical, target_is_directory=True)
+            result = subprocess.run(
+                [sys.executable, "-m", "unittest", f"{module}.PrepareTest", f"{module}.ReplayTest"],
+                cwd=SIM / "tests", env={**os.environ, "TMPDIR": str(alias)},
+                text=True, capture_output=True,
+            )
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 if __name__ == "__main__":
