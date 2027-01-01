@@ -455,30 +455,6 @@ def decode_points(readings: dict[str, dict[str, float | None]]) -> list[dict]:
     return points
 
 
-def worker_init(report: dict) -> dict | None:
-    """The `.spiceinit` the worker reports it applied (`source` and `lines`),
-    or None when the report carries none."""
-    init = (((report.get("environment") or {}).get("remote") or {}).get("worker_environment") or {}).get("ngspice_init")
-    if not isinstance(init, dict) or not isinstance(init.get("lines"), list):
-        return None
-    if not all(isinstance(line, str) for line in init["lines"]):
-        return None
-    return {"source": init.get("source"), "lines": list(init["lines"])}
-
-
-def check_worker_init(report: dict, request: dict) -> str | None:
-    """None when the worker's `.spiceinit` carries every setting line the
-    request declared (the predecessor's `sim/spiceinit`); the runner may add
-    its own lines on top, which are reported, not refused."""
-    applied = worker_init(report)
-    if applied is None:
-        return "the worker reported no .spiceinit"
-    missing = [line for line in request["options"]["ngspice_init"] if line not in applied["lines"]]
-    if missing:
-        return "the worker's .spiceinit does not carry the predecessor's setting lines: " + "; ".join(missing)
-    return None
-
-
 def check_input_hash(report: dict, body: str) -> str | None:
     """None when the report's input hash is the submitted body's."""
     submitted = f"sha256:{hashlib.sha256(body.encode('utf-8')).hexdigest()}"
@@ -513,7 +489,7 @@ def replay_shortfalls(report: dict, body: str, request: dict, target: str, point
     if info["worker_ngspice_binary_sha256"] is None:
         reason = info["worker_ngspice_binary_sha256_reason"]
         problems.append("no executing-worker ngspice binary sha256" + (f" ({reason})" if reason else ""))
-    for check in (lambda: check_input_hash(report, body), lambda: check_worker_init(report, request)):
+    for check in (lambda: check_input_hash(report, body), lambda: klt_sim.check_worker_init(report, request)):
         problem = check()
         if problem:
             problems.append(problem)
@@ -675,24 +651,6 @@ def comparison_lines(old: Predecessor, points: list[dict], record_id: str) -> li
     return lines
 
 
-def runner_added_init(report: dict, request: dict) -> list[str]:
-    """The `.spiceinit` lines the worker applied beyond the request's own."""
-    applied = worker_init(report) or {"lines": []}
-    return [line for line in applied["lines"] if line not in request["options"]["ngspice_init"]]
-
-
-def solver_init_sentence(report: dict, request: dict) -> str:
-    """What the worker applied as its `.spiceinit`, relative to the request."""
-    applied = worker_init(report) or {"source": None, "lines": []}
-    added = runner_added_init(report, request)
-    text = (f"the worker's report shows its `.spiceinit` (`source: {applied['source']}`) as those "
-            f"{len(request['options']['ngspice_init'])} lines")
-    if added:
-        text += (f" plus the runner's own {', '.join(f'`{line}`' for line in added)} "
-                 "(a thread pin the predecessor's run never recorded)")
-    return text + "."
-
-
 def difference_lines(old: Predecessor, info: dict, record_id: str, replay: Replay,
                     report: dict) -> list[str]:
     """The predecessor's environment against this run's, from its record and
@@ -727,7 +685,7 @@ def difference_lines(old: Predecessor, info: dict, record_id: str, replay: Repla
         "- **Solver settings**: the predecessor's own. Its runner copied `sim/spiceinit` into its scratch "
         "run directory (`set ngbehavior=hsa`, `set skywaterpdk`, `set ng_nomodcheck`, `option noinit`, "
         "`option klu`); the request declares the same five setting lines through `options.ngspice_init`, "
-        f"and {solver_init_sentence(report, replay.request)} No setting was dropped, so the #1361 finding "
+        f"and {klt_sim.solver_init_sentence(report, replay.request)} No setting was dropped, so the #1361 finding "
         "(`set ng_nomodcheck` moves a settled reading at the `ff` corner) does not stand between these "
         "two records.",
         f"- **Per-unit provenance**: the report's `provenance.input.content_hash` is the SHA-256 of the "
@@ -767,7 +725,7 @@ def deck_difference_lines(report: dict, replay: Replay) -> list[str]:
         "did not finish its transient. The `.meas` text and the value ngspice computes are unchanged.",
         "- **Solver and init.** the predecessor's `sim/spiceinit` is carried verbatim through "
         "`options.ngspice_init`, so the KLU solver and the model-check setting are the predecessor's; "
-        f"{solver_init_sentence(report, replay.request)} The predecessor ran its decks one at a time and "
+        f"{klt_sim.solver_init_sentence(report, replay.request)} The predecessor ran its decks one at a time and "
         "recorded no thread setting; here the nine units share one worker.",
         "- **Title.** the predecessor's per-deck title comment named its corner; the generated deck "
         "carries `klt sim`'s own header and the corner in its `corner_id`.",

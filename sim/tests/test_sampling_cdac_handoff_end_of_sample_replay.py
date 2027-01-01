@@ -459,8 +459,8 @@ class TestDecodeAndShortfalls(unittest.TestCase):
         problems = er.replay_shortfalls(report, self.req, TARGET_PDK, er.decode_point(self.req, er.decode_report(report, self.req)))
         self.assertEqual(len(problems), 1)
         self.assertIn("does not carry the predecessor's setting lines: set ngbehavior=hsa", problems[0])
-        self.assertEqual(er.hr.runner_added_init(report, self.req.request), ["option klu"])
-        self.assertIn("plus the runner's own `option klu`", er.solver_init_sentence(report, self.req.request))
+        self.assertEqual(er.klt_sim.runner_added_init(report, self.req.request), ["option klu"])
+        self.assertIn("plus the runner's own `option klu`", er.klt_sim.solver_init_sentence(report, self.req.request))
 
     def test_a_local_run_is_not_a_qualifying_replay(self):
         report = _fake_report(self.req)
