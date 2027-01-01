@@ -77,6 +77,7 @@ import handoff_replay as hr  # noqa: E402
 from harness import evidence, klt_sim, toolchain  # noqa: E402
 from harness.evidence import parse_record_id, record_field, section  # noqa: E402
 from harness.klt_sim import replay_info  # noqa: E402
+from report.supersession import require_chain_head  # noqa: E402
 #: What a replayed record names as its writer, and what its predecessor must.
 WRITER = "sim/sampling-cdac-handoff/run_handoff.py --replay-end-of-sample"
 PREDECESSOR_WRITER = "sim/sampling-cdac-handoff/run_handoff.py"
@@ -545,7 +546,6 @@ def replay_shortfalls(report: dict, req: Request, target: str, point: dict) -> l
 
 
 fleet_shortfalls = hr.fleet_shortfalls
-require_chain_head = hr.require_chain_head
 
 # ---------------------------------------------------------------------------
 # Old vs new
@@ -1064,7 +1064,7 @@ def run_replay(
     try:
         old = load_predecessor(supersedes)
         if not dry_run:
-            require_chain_head(old.record_id)
+            require_chain_head(EXPERIMENT_DIR / "records", old.record_id)
         requests = build_replay(old)
     except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
         print(f"Cannot replay predecessor {supersedes!r}: {exc}", file=sys.stderr)

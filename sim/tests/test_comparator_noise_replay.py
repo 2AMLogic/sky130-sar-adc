@@ -312,10 +312,11 @@ class TestTamperedPredecessor(unittest.TestCase):
         (self.tmp / f"records/20261228-000000-abcdef0.md").write_text(
             f"# Record\n\n- **Record ID**: 20261228-000000-abcdef0\n\n- **Supersedes**: {PREDECESSOR}\n")
         self.assertEqual(m.load_predecessor(PREDECESSOR).record_id, PREDECESSOR)
+        records = self.tmp / "records"
         with self.assertRaisesRegex(ValueError, "20261228-000000-abcdef0.md already does"):
-            m.require_chain_head(PREDECESSOR)
-        m.require_chain_head("")
-        m.require_chain_head("(none)")
+            m.require_chain_head(records, PREDECESSOR)
+        m.require_chain_head(records, "")
+        m.require_chain_head(records, "(none)")
 
 
 class TestRequest(unittest.TestCase):
