@@ -142,6 +142,40 @@ class TestBuildTransient(unittest.TestCase):
             rt.build_transient(test_bit=8, direction="sideways")
 
 
+class TestRunAll(unittest.TestCase):
+    def test_single_corner_progress_and_quiet_mode(self):
+        cases = [
+            ({"t_settle_99": 1e-9}, "N/A"),
+            ({"t_settle_99": 2e-9}, "N/A"),
+            ({"t_settle_99": 3e-9, "vtop_confirm": 0.9}, "+56.25000 mV"),
+            ({"t_settle_99": 4e-9, "vtop_confirm": 0.9}, "-56.25000 mV"),
+            ({"t_settle_99": 5e-9, "vtop_confirm": 0.0}, "+0.00000 mV"),
+            ({"t_settle_99": 6e-9, "vtop_confirm": 1.800123456}, "+0.12346 mV"),
+        ]
+        measurements, errors = zip(*cases)
+        progress, quiet = io.StringIO(), io.StringIO()
+        with mock.patch.object(rt, "_run", side_effect=measurements * 2):
+            with contextlib.redirect_stdout(progress):
+                rows = rt.run_all(Path("."))
+            with contextlib.redirect_stdout(quiet):
+                quiet_rows = rt.run_all(Path("."), quiet=True)
+
+        self.assertEqual(quiet_rows, rows)
+        self.assertEqual(quiet.getvalue(), "")
+        self.assertEqual(
+            [(r["test_bit"], r["direction"]) for r in rows],
+            [(bit, direction) for bit in (0, 4, 8) for direction in ("fall", "rise")],
+        )
+        lines = progress.getvalue().splitlines()
+        self.assertEqual(len(lines), len(rows))
+        for row, line, error in zip(rows, lines, errors):
+            self.assertIn(f"bit={row['test_bit']} ({row['direction']})", line)
+            self.assertIn(f"weight={row['weight_test']:3d}", line)
+            self.assertIn(f"V_top_final(ideal)={row['v_top_final_ideal']:.5f} V", line)
+            self.assertIn(f"t_settle_99%={row['t_settle_99_ns']:.4f} ns", line)
+            self.assertTrue(line.endswith(f"confirm_err={error}"), line)
+
+
 class TestToolchainWarningsReachTheOperator(unittest.TestCase):
     """This driver used to drop check_env()'s warnings on the floor.
 
