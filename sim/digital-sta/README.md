@@ -50,7 +50,10 @@ budget alone leaves (T/2 - 0.25 T), and the limiting path was not extracted.
 - The reports name a scratch copy of the DEF (`/tmp/klt-sta-*/…`), byte-identical
   to the committed one (hash asserted by the runner); `runs/<id>/executed-requests/`
   holds the requests as run. This keeps `klt signoff --check` identical on every
-  checkout. `signoff/check_evidence_hashes.py` re-hashes the real DEF.
+  checkout. `signoff/check_evidence_hashes.py` re-hashes the real DEF. The
+  scratch tree is deleted as soon as the `klt` calls finish, minted or refused,
+  so it cannot be inspected afterwards (issue #1405; same for `run-sdf.py`'s
+  `klt-sdf-*`).
 
 ## Reproducing
 

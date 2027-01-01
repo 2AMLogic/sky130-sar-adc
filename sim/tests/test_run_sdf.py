@@ -8,6 +8,11 @@ inside a temporary copy of the committed archive -- every input the committed
 run hashed, plus the item 5 DEFs its requests name -- with `klt` replaced by a
 mock that logs every call, writes a stand-in SPEF and replays the committed STA
 reports and SDFs. No PDK, no OpenROAD, no `klt`, no network.
+
+Every run, minted or refused, must remove the `klt-sdf-*` scratch directory it
+created under the fixture's TMPDIR and leave an unrelated directory with that
+prefix alone (issue #1405); `run_driver` checks that right after each
+subprocess.
 """
 
 from __future__ import annotations
@@ -34,6 +39,7 @@ MACROS = {"sar-sequencer": "sar_sequencer", "top-glue": "top_glue"}
 PERIOD_NS, EDITED_PERIOD_NS = 83.33, 100
 EDITED_COMMENT = "edited by the fixture klt while the driver was extracting"
 TEXT_INPUTS = [f"sim/digital-sta/requests/{m}.12mhz.json" for m in MACROS] + ["sim/digital-sta/corner-set.json"]
+UNRELATED = "klt-sdf-unrelated"
 
 
 def sha256(path: Path) -> str:
@@ -46,7 +52,9 @@ MOCK_KLT_EDIT is set, rewrites the fixture's item 5 requests and
 corner-set.json -- the driver is at that moment between its geometry check
 and its inventory. `sta <request> --format json` logs the request it was
 handed and answers with the committed report, placing the committed SDFs
-where the driver looks for them."""
+where the driver looks for them. MOCK_KLT_FAILS=extract makes `extract`
+exit non-zero after writing its files; =garbage makes `sta` answer with
+text that is not JSON."""
 import json, os, shutil, sys
 from pathlib import Path
 
@@ -54,6 +62,7 @@ if sys.argv[1] == "--version":
     print("klt 0.8.0")
     sys.exit(0)
 log = open(os.environ["MOCK_KLT_LOG"], "a")
+fails = os.environ.get("MOCK_KLT_FAILS")
 if sys.argv[1] == "extract":
     gds = Path(sys.argv[2])
     opt = lambda flag: sys.argv[sys.argv.index(flag) + 1]
@@ -73,6 +82,8 @@ if sys.argv[1] == "extract":
         p.write_text(json.dumps(doc, indent=2) + "\\n")
     log.write(json.dumps({"cmd": "extract", "top": opt("--top"), "gds": str(gds),
                           "def": opt("--def-net-connections"), "spef": opt("--spef")}) + "\\n")
+    if fails == "extract":
+        sys.exit("klt extract: mock failure")
     print(json.dumps({"status": "ok", "edited": bool(edited)}))
     sys.exit(0)
 req_path = Path(sys.argv[2])
@@ -86,6 +97,9 @@ for k in doc["corners"]:
     shutil.copyfile(reports / "sdf" / (m + "." + k["corner"] + ".sdf"),
                     out / (req["hdl_toplevel"] + "." + k["corner"] + ".sdf"))
 log.write(json.dumps({"cmd": "sta", "request": req}) + "\\n")
+if fails == "garbage":
+    print("this is not JSON")
+    sys.exit(0)
 print(json.dumps(doc))
 '''
 
@@ -123,7 +137,8 @@ class RunSdfReplay(unittest.TestCase):
         top = Path(self._tmp.name)
         self.root = top / "repo"
         self.root.mkdir()
-        (top / "tmp").mkdir()
+        self.tmp = top / "tmp"
+        self.tmp.mkdir()
         for rel in fixture_inputs():
             dst = self.root / rel
             dst.parent.mkdir(parents=True, exist_ok=True)
@@ -143,15 +158,19 @@ class RunSdfReplay(unittest.TestCase):
         self.mock.chmod(0o755)
         self.log = top / "calls.jsonl"
         self.pdk_root = top / "pdk-root"
+        self.unrelated = self.tmp / UNRELATED
+        self.unrelated.mkdir()
+        (self.unrelated / "keep").write_text("another run's scratch\n")
 
-    def run_driver(self, edit: bool = False) -> subprocess.CompletedProcess:
+    def run_driver(self, edit: bool = False, fails: str = "") -> subprocess.CompletedProcess:
         env = dict(os.environ, KLT=str(self.mock), PDK_ROOT=str(self.pdk_root), MOCK_KLT_LOG=str(self.log),
-                   MOCK_KLT_REPORTS=str(STA_RUN), TMPDIR=str(self.root.parent / "tmp"))
+                   MOCK_KLT_REPORTS=str(STA_RUN), TMPDIR=str(self.tmp), MOCK_KLT_FAILS=fails)
         env.pop("MOCK_KLT_EDIT", None)
         if edit:
             env["MOCK_KLT_EDIT"] = "1"
         r = subprocess.run([sys.executable, "-I", str(self.driver)],
                            cwd=self.root, env=env, capture_output=True, text=True)
+        self.assertEqual(sorted(p.name for p in self.tmp.glob("klt-sdf-*")), [UNRELATED], r.stderr)
         self.calls = [json.loads(l) for l in self.log.read_text().splitlines()] if self.log.exists() else []
         return r
 
@@ -228,8 +247,14 @@ class RunSdfReplay(unittest.TestCase):
         cs.write_text(json.dumps(doc, indent=2) + "\n")
         self.assert_refused("sar-sequencer: pdk.corners differs from corner-set.json", [("extract", "sar_sequencer")])
 
-    def assert_refused(self, message: str, calls: list[tuple]) -> None:
-        r = self.run_driver()
+    def test_a_failing_extraction_leaves_no_scratch_behind(self) -> None:
+        self.assert_refused("klt extract: mock failure", [("extract", "sar_sequencer")], fails="extract")
+
+    def test_a_sta_that_answers_garbage_leaves_no_scratch_behind(self) -> None:
+        self.assert_refused("json.decoder.JSONDecodeError", [("extract", "sar_sequencer"), ("sta", None)], fails="garbage")
+
+    def assert_refused(self, message: str, calls: list[tuple], fails: str = "") -> None:
+        r = self.run_driver(fails=fails)
         self.assertNotEqual(r.returncode, 0)
         self.assertEqual(r.stdout, "")
         self.assertIn(message, r.stderr)

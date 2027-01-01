@@ -1,4 +1,10 @@
-"""PDK-free replay of the four digital STA requests through the documented driver."""
+"""PDK-free replay of the four digital STA requests through the documented driver.
+
+Every run, minted or refused, must leave no `klt-sta-*` scratch directory
+behind under the fixture's TMPDIR and must not touch an unrelated directory
+with that prefix (issue #1405); `run_driver` checks that right after each
+subprocess.
+"""
 
 import json
 import os
@@ -15,6 +21,7 @@ STA = SIM / "digital-sta"
 ARCHIVE = STA / "runs/20261017-194050-9522693"
 NAMES = [f"{macro}.{case}.json" for macro in ("sar-sequencer", "top-glue")
          for case in ("12mhz", "negative-control-6ghz")]
+UNRELATED = "klt-sta-unrelated"
 
 MOCK_KLT = """#!/usr/bin/env python3
 import json, os, sys
@@ -29,7 +36,13 @@ source = Path.cwd() / staged.relative_to(path.parent.parent)
 assert staged.read_bytes() == source.read_bytes()
 with open(os.environ["CALLS"], "a") as log:
     print(json.dumps([path.name, request]), file=log)
-print((Path(os.environ["REPORTS"]) / path.name).read_text())
+report = (Path(os.environ["REPORTS"]) / path.name).read_text()
+fails = os.environ.get("MOCK_KLT_FAILS")
+if fails == "error":
+    sys.exit("klt sta: mock failure")
+if fails == "garbage":
+    report = "this is not JSON"
+print(report)
 """
 
 
@@ -58,12 +71,17 @@ class DigitalStaRecordTest(unittest.TestCase):
         self.klt.write_text(MOCK_KLT)
         self.klt.chmod(0o755)
         self.log = self.tmp / "calls.jsonl"
+        self.unrelated = self.tmp / UNRELATED
+        self.unrelated.mkdir()
+        (self.unrelated / "keep").write_text("another run's scratch\n")
 
-    def run_driver(self):
-        env = dict(os.environ, KLT=str(self.klt), CALLS=str(self.log),
-                   REPORTS=str(self.reports), TMPDIR=str(self.tmp))
-        return subprocess.run([sys.executable, "-I", self.driver], cwd=self.root,
-                              env=env, text=True, capture_output=True)
+    def run_driver(self, klt_fails=""):
+        env = dict(os.environ, KLT=str(self.klt), CALLS=str(self.log), REPORTS=str(self.reports),
+                   TMPDIR=str(self.tmp), MOCK_KLT_FAILS=klt_fails)
+        result = subprocess.run([sys.executable, "-I", self.driver], cwd=self.root,
+                                env=env, text=True, capture_output=True)
+        self.assertEqual(sorted(p.name for p in self.tmp.glob("klt-sta-*")), [UNRELATED], result.stderr)
+        return result
 
     def assert_replay(self):
         result = self.run_driver()
@@ -172,6 +190,16 @@ class DigitalStaRecordTest(unittest.TestCase):
                 doc["corners"][-1][key] = 0
                 report.write_text(json.dumps(doc))
                 self.assert_refused("unexpected outcome top-glue negative-control-6ghz")
+
+    def test_a_failing_klt_leaves_no_staged_def_behind(self):
+        for mode, message in (("error", "klt sta sar-sequencer.12mhz.json failed rc=1"),
+                              ("garbage", "json.decoder.JSONDecodeError")):
+            with self.subTest(mode=mode):
+                self.log.unlink(missing_ok=True)
+                result = self.run_driver(klt_fails=mode)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
+                self.assertEqual([json.loads(line)[0] for line in self.log.read_text().splitlines()], NAMES[:1])
 
 
 class DigitalStaTempdirTest(unittest.TestCase):
