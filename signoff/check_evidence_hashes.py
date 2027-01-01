@@ -345,12 +345,13 @@ def check_anchored_generic(
             f"item {item_key}: inventory {pinned_path} declares t1_item {inventory.get('t1_item')!r}, expected {item_id}"
         )
         return False
-    missing = [p for p in inventory_paths(inventory) if not (REPO_ROOT / p).is_file()]
+    paths = inventory_paths(inventory)
+    missing = [p for p in paths if not (REPO_ROOT / p).is_file()]
     if missing:
         failures.append(f"item {item_key}: inventory {pinned_path} lists path(s) that do not exist: {missing}")
         return False
     spice = REPO_ROOT / "design" / "sar_adc_top.spice"
-    if item_id == 1 and "design/sar_adc_top.spice" in inventory_paths(inventory) and spice.is_file():
+    if item_id == 1 and "design/sar_adc_top.spice" in paths and spice.is_file():
         header = SPICE_HEADER_HASH.findall(spice.read_text())
         stale = [rel for rel, claimed in header if sha256_file(REPO_ROOT / rel) != claimed]
         if not header or stale:
