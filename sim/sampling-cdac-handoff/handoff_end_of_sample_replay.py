@@ -529,7 +529,7 @@ def replay_shortfalls(report: dict, req: Request, target: str, point: dict) -> l
     if info["worker_ngspice_binary_sha256"] is None:
         reason = info["worker_ngspice_binary_sha256_reason"]
         problems.append(f"{tag}: no executing-worker ngspice binary sha256" + (f" ({reason})" if reason else ""))
-    for check in (lambda: hr.check_input_hash(report, req.body), lambda: hr.check_worker_init(report, req.request)):
+    for check in (lambda: hr.check_input_hash(report, req.body), lambda: klt_sim.check_worker_init(report, req.request)):
         problem = check()
         if problem:
             problems.append(f"{tag}: {problem}")
@@ -739,14 +739,6 @@ def comparison_lines(old: Predecessor, points: list[dict], record_id: str) -> li
     return lines
 
 
-def runner_added_init(report: dict, request: dict) -> list[str]:
-    return hr.runner_added_init(report, request)
-
-
-def solver_init_sentence(report: dict, request: dict) -> str:
-    return hr.solver_init_sentence(report, request)
-
-
 def init_scope_sentence(reports: dict[str, dict]) -> str:
     """How far the workers' reports and logs go on the solver settings."""
     flagged = sum(
@@ -799,7 +791,7 @@ def difference_lines(old: Predecessor, infos: list[dict], record_id: str, reques
         "- **Solver settings**: the predecessor's own. Its runner copied `sim/spiceinit` into its scratch run "
         "directory (`set ngbehavior=hsa`, `set skywaterpdk`, `set ng_nomodcheck`, `option noinit`, "
         "`option klu`), a file unchanged since; every request declares the same five setting lines through "
-        f"`options.ngspice_init`, and {solver_init_sentence(reports[first.name], first.request)} "
+        f"`options.ngspice_init`, and {klt_sim.solver_init_sentence(reports[first.name], first.request)} "
         f"{init_scope_sentence(reports)} The requests drop none of the predecessor's lines, but this run does "
         "not by itself rule out the #1361 effect (`set ng_nomodcheck` moves a settled reading at the `ff` "
         "corner) as a difference between the two records.",
@@ -835,7 +827,7 @@ def deck_difference_lines(requests: list[Request], reports: dict[str, dict]) -> 
         "`on_unreached` flag a crossing card would.",
         "- **Solver and init.** the predecessor's `sim/spiceinit` is carried verbatim through "
         "`options.ngspice_init`; "
-        f"{solver_init_sentence(reports[first.name], first.request)} {init_scope_sentence(reports)} The predecessor ran its decks one at "
+        f"{klt_sim.solver_init_sentence(reports[first.name], first.request)} {init_scope_sentence(reports)} The predecessor ran its decks one at "
         "a time and recorded no thread setting.",
         "- **Title.** the archived deck's title comment named its corner; the generated deck carries "
         "`klt sim`'s own header and the corner in its `corner_id`.",

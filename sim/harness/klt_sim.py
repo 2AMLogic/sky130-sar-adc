@@ -64,6 +64,16 @@ Campaigns archive worker evidence before their scratch context closes.
 It delegates to `copy_corner_artifacts()`, which also archives generated decks
 and accepts the per-corner naming convention used by a campaign's records.
 
+The check a replay makes on the `.spiceinit` its worker reports is shared
+here for the same reason (issue #1401): `check_worker_init()` refuses a
+report that lacks a setting line the request declared, and
+`solver_init_sentence()` words what the report shows for the record. The
+acquisition and CDAC handoff grid replays had each carried an identical
+copy, and the end-of-SAMPLE replay called the handoff copy, for the
+sentence through two forwarders of its own. Both functions read the
+worker's REPORT of its init; whether ngspice applied those lines is a
+separate claim, which a record makes or declines itself.
+
 Stdlib plus one pure harness sibling (`corners.corner_id` -- string
 formatting, still no PDK), and the subprocess runner is injectable
 (`runner=`), so these paths are unit-testable without `klt`, the PDK or
@@ -512,6 +522,56 @@ def replay_info(report: dict) -> dict:
             else "engine_build digest differs from the worker capture"
         )
     return info
+
+
+def worker_init(report: dict) -> dict | None:
+    """The `.spiceinit` the worker reports it applied (`source` and `lines`),
+    or None when the report carries none, or one whose `lines` is not a list
+    of strings."""
+    init = (((report.get("environment") or {}).get("remote") or {}).get("worker_environment") or {}).get(
+        "ngspice_init")
+    if not isinstance(init, dict) or not isinstance(init.get("lines"), list):
+        return None
+    if not all(isinstance(line, str) for line in init["lines"]):
+        return None
+    return {"source": init.get("source"), "lines": list(init["lines"])}
+
+
+def check_worker_init(report: dict, request: dict) -> str | None:
+    """None when the worker's reported `.spiceinit` carries every setting
+    line a replay request declared in `options.ngspice_init` (its
+    predecessor's `sim/spiceinit`), each compared as an exact string;
+    otherwise the shortfall. The runner may add its own lines on top, which
+    are reported, not refused."""
+    applied = worker_init(report)
+    if applied is None:
+        return "the worker reported no .spiceinit"
+    missing = [line for line in request["options"]["ngspice_init"] if line not in applied["lines"]]
+    if missing:
+        return "the worker's .spiceinit does not carry the predecessor's setting lines: " + "; ".join(missing)
+    return None
+
+
+def runner_added_init(report: dict, request: dict) -> list[str]:
+    """The `.spiceinit` lines the worker reports beyond the request's own, in
+    the worker's order."""
+    applied = worker_init(report) or {"lines": []}
+    return [line for line in applied["lines"] if line not in request["options"]["ngspice_init"]]
+
+
+def solver_init_sentence(report: dict, request: dict) -> str:
+    """The record sentence for what the worker's report shows as its
+    `.spiceinit`, relative to the request. Every added line is worded as a
+    thread pin: `set num_threads=1` is the only added line in the committed
+    records that carry one."""
+    applied = worker_init(report) or {"source": None, "lines": []}
+    added = runner_added_init(report, request)
+    text = (f"the worker's report shows its `.spiceinit` (`source: {applied['source']}`) as those "
+            f"{len(request['options']['ngspice_init'])} lines")
+    if added:
+        text += (f" plus the runner's own {', '.join(f'`{line}`' for line in added)} "
+                 "(a thread pin the predecessor's run never recorded)")
+    return text + "."
 
 
 def shard_jobs_table(info: dict) -> list[str]:

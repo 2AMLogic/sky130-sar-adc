@@ -897,6 +897,63 @@ class TestCornerReportHelpers(unittest.TestCase):
         self.assertEqual(klt_sim.corner_error_codes({}), [])
 
 
+def _init_report(init):
+    return {"environment": {"remote": {"worker_environment": {"ngspice_init": init}}}}
+
+
+class TestWorkerInit(unittest.TestCase):
+    """Issue #1401: the worker `.spiceinit` check and record sentence the
+    three sampling replays share. Lines compare as exact strings, and what
+    the runner adds is reported in the worker's order."""
+
+    DECLARED = ["set ng_nomodcheck      ; do not check model parameters", "option klu"]
+    REQUEST = {"options": {"ngspice_init": DECLARED}}
+    PIN = "set num_threads=1"
+
+    def test_a_report_without_a_list_of_string_lines_carries_no_init(self):
+        reports = [{}, {"environment": None}, {"environment": {"remote": None}},
+                   {"environment": {"remote": {"worker_environment": None}}}]
+        reports += [_init_report(init) for init in (
+            None, "option klu", list(self.DECLARED), {}, {"source": "none", "lines": None},
+            {"source": "request", "lines": "option klu"}, {"source": "request", "lines": [*self.DECLARED, 1]},
+        )]
+        for report in reports:
+            with self.subTest(report=report):
+                self.assertIsNone(klt_sim.worker_init(report))
+                self.assertEqual(klt_sim.check_worker_init(report, self.REQUEST), "the worker reported no .spiceinit")
+                self.assertEqual(klt_sim.runner_added_init(report, self.REQUEST), [])
+
+    def test_every_declared_line_must_be_reported_verbatim(self):
+        report = _init_report({"source": "request", "lines": [self.PIN, *reversed(self.DECLARED)]})
+        self.assertEqual(klt_sim.worker_init(report),
+                         {"source": "request", "lines": [self.PIN, *reversed(self.DECLARED)]})
+        self.assertIsNone(klt_sim.check_worker_init(report, self.REQUEST))
+        # The same setting without its comment is a different line.
+        report = _init_report({"source": "request", "lines": ["set ng_nomodcheck", "option klu"]})
+        self.assertEqual(klt_sim.check_worker_init(report, self.REQUEST),
+                         "the worker's .spiceinit does not carry the predecessor's setting lines: "
+                         "set ng_nomodcheck      ; do not check model parameters")
+        report = _init_report({"source": "request", "lines": [self.PIN]})
+        self.assertEqual(klt_sim.check_worker_init(report, self.REQUEST),
+                         "the worker's .spiceinit does not carry the predecessor's setting lines: "
+                         "set ng_nomodcheck      ; do not check model parameters; option klu")
+
+    def test_runner_added_lines_keep_the_workers_order_and_duplicates(self):
+        report = _init_report({"source": "request", "lines": ["z", self.PIN, *self.DECLARED, "a", self.PIN]})
+        self.assertIsNone(klt_sim.check_worker_init(report, self.REQUEST))
+        self.assertEqual(klt_sim.runner_added_init(report, self.REQUEST), ["z", self.PIN, "a", self.PIN])
+
+    def test_the_sentence_names_the_source_the_declared_count_and_each_added_line(self):
+        report = _init_report({"source": "request", "lines": list(self.DECLARED)})
+        self.assertEqual(klt_sim.solver_init_sentence(report, self.REQUEST),
+                         "the worker's report shows its `.spiceinit` (`source: request`) as those 2 lines.")
+        report = _init_report({"source": "request", "lines": [self.PIN, *self.DECLARED, "option extra"]})
+        self.assertEqual(klt_sim.solver_init_sentence(report, self.REQUEST),
+                         "the worker's report shows its `.spiceinit` (`source: request`) as those 2 lines plus "
+                         "the runner's own `set num_threads=1`, `option extra` "
+                         "(a thread pin the predecessor's run never recorded).")
+
+
 class TestShardJobsTable(unittest.TestCase):
     def test_header_and_ordered_job_rows(self):
         header = ["| batch job | state | exit | instance | elapsed (s) | runner klt |",
@@ -2089,6 +2146,35 @@ class TestNoCampaignModuleKeepsItsOwnCornerLogCopier(unittest.TestCase):
         tree_copy = 'for log in sorted((d / "out").glob("*/ngspice.log")):\n    shutil.copy2(log, dest / f"{log.parent.name}.ngspice.log")\n'
         for marker in self.CONTENT_MARKERS:
             self.assertNotIn(marker, tree_copy)
+
+
+class TestNoReplayKeepsItsOwnWorkerInitCheck(unittest.TestCase):
+    """Issue #1401: the worker `.spiceinit` check and its record sentence
+    live in `harness.klt_sim`. The acquisition and CDAC handoff grid replays
+    had each carried the same four functions, so a change to how the
+    worker's report is read or worded took two edits."""
+
+    SHARED = {"worker_init", "check_worker_init", "runner_added_init", "solver_init_sentence"}
+    REPLAYS = ("sampling-acquisition-settling/acquisition_replay.py",
+               "sampling-cdac-handoff/handoff_replay.py",
+               "sampling-cdac-handoff/handoff_end_of_sample_replay.py")
+
+    def test_no_campaign_module_defines_a_shared_init_helper(self):
+        for p in sorted(SIM_DIR.glob("*/*.py")) + sorted(SIM_DIR.glob("*/*/*.py")):
+            if p.parent.name in ("harness", "tests") or "harness/" in p.as_posix():
+                continue
+            defined = {n.name for n in ast.parse(p.read_text()).body if isinstance(n, ast.FunctionDef)}
+            with self.subTest(module=f"{p.parent.name}/{p.name}"):
+                self.assertFalse(defined & self.SHARED,
+                                 f"{p.parent.name}/{p.name} defines {sorted(defined & self.SHARED)} -- "
+                                 "call the harness.klt_sim function instead (issue #1401)")
+
+    def test_the_three_sampling_replays_delegate(self):
+        for rel in self.REPLAYS:
+            text = (SIM_DIR / rel).read_text()
+            for call in ("klt_sim.check_worker_init(", "klt_sim.solver_init_sentence("):
+                with self.subTest(module=rel, call=call):
+                    self.assertIn(call, text)
 
 
 if __name__ == "__main__":

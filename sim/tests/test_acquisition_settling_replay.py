@@ -394,7 +394,7 @@ class TestDecodeAndShortfalls(unittest.TestCase):
         problems = self._shortfalls(report)
         self.assertEqual(problems, ["the worker's .spiceinit does not carry the predecessor's setting lines: "
                                     "set ng_nomodcheck      ; do not check model parameters"])
-        self.assertEqual(ar.runner_added_init(_fake_report(self.replay.body), self.replay.request),
+        self.assertEqual(ar.klt_sim.runner_added_init(_fake_report(self.replay.body), self.replay.request),
                          ["set num_threads=1"])
 
     def test_a_local_run_is_not_a_qualifying_replay(self):
