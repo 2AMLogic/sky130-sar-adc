@@ -77,25 +77,27 @@ def main():
     # staged byte-for-byte into a scratch tree that mirrors their repo-relative
     # path; the recorded path then resolves nowhere, identically everywhere,
     # and signoff/check_evidence_hashes.py re-roots the repo-relative suffix and
-    # re-hashes the real DEF. The staged copy is asserted identical below.
-    stage = Path(tempfile.mkdtemp(prefix="klt-sta-"))
+    # re-hashes the real DEF. The staged copy is asserted identical below, and
+    # the scratch tree is removed when the `klt` calls return, minted or refused.
     res, executed = {}, {}
-    for m, pair in pairs.items():
-        real = (HERE / "requests" / pair["12mhz"]["def"]).resolve()
-        staged = stage / real.relative_to(REPO)
-        staged.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(real, staged)
-        assert sha(real) == sha(staged)
-        for c, doc in pair.items():
-            doc["def"] = str(staged)
-            sreq = stage / "requests" / f"{m}.{c}.json"
-            sreq.parent.mkdir(exist_ok=True)
-            sreq.write_text(json.dumps(doc, indent=2) + "\n")
-            executed[sreq.name] = doc
-            r = subprocess.run([KLT, "sta", str(sreq), "--format", "json"], capture_output=True, text=True, cwd=REPO)
-            if r.returncode != 0:
-                sys.exit(f"klt sta {sreq.name} failed rc={r.returncode}\n{r.stdout}\n{r.stderr}")
-            res[m, c] = json.loads(r.stdout)
+    with tempfile.TemporaryDirectory(prefix="klt-sta-") as name:
+        stage = Path(name)
+        for m, pair in pairs.items():
+            real = (HERE / "requests" / pair["12mhz"]["def"]).resolve()
+            staged = stage / real.relative_to(REPO)
+            staged.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(real, staged)
+            assert sha(real) == sha(staged)
+            for c, doc in pair.items():
+                doc["def"] = str(staged)
+                sreq = stage / "requests" / f"{m}.{c}.json"
+                sreq.parent.mkdir(exist_ok=True)
+                sreq.write_text(json.dumps(doc, indent=2) + "\n")
+                executed[sreq.name] = doc
+                r = subprocess.run([KLT, "sta", str(sreq), "--format", "json"], capture_output=True, text=True, cwd=REPO)
+                if r.returncode != 0:
+                    sys.exit(f"klt sta {sreq.name} failed rc={r.returncode}\n{r.stdout}\n{r.stderr}")
+                res[m, c] = json.loads(r.stdout)
     for (m, c), d in res.items():
         for k in d["corners"]:
             if c == "12mhz":
@@ -112,7 +114,6 @@ def main():
     (run / "executed-requests").mkdir()
     for name, doc in executed.items():
         (run / "executed-requests" / name).write_text(json.dumps(doc, indent=2) + "\n")
-    shutil.rmtree(stage)
     any_ = next(iter(res.values()))
     prov = any_["provenance"]
     L = [f"# Digital-partition multi-corner STA record: {rid}", "", "## Provenance",

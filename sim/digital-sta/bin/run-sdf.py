@@ -9,16 +9,19 @@ and writes
     sim/digital-sta/runs/<id>/sdf/<macro>.<corner>.sdf   the SDF the functional re-run annotates
     sim/digital-sta/runs/<id>/<macro>.sdf-sta.json       the `klt sta` report (repo path prefix scrubbed)
     sim/digital-sta/runs/<id>/executed-requests/         the requests as run
-    sim/digital-sta/runs/<id>/inputs.sha256              GDS / DEF / spec inputs and every SPEF
+    sim/digital-sta/runs/<id>/inputs.sha256              GDS / DEF routed inputs, the item 5 requests and the corner set
     sim/digital-sta/records/<id>-sdf.md                  the record
 
-<id> = <UTC stamp>-<short HEAD>; an existing run is never touched. Each
-`requests/<macro>.12mhz.json` and `corner-set.json` is read once, before the
-first `klt` call, and the bytes parsed are the bytes hashed into
-`inputs.sha256` (issue #1355): the DEF guard, the STA request and the inventory
-cannot disagree. Needs the pinned klt (signoff/requirements.txt), an `openroad`
-on PATH, and the PDK whose revision the routed layout was minted under
-(open_pdks f6eeac7):
+<id> = <UTC stamp>-<short HEAD>; an existing run is never touched. The
+extracted SPEF, deck and SDF STA requests live in one `klt-sdf-*` scratch
+directory under TMPDIR that is deleted as soon as the loop over the macros
+ends, minted or refused (issue #1405); the SDFs are copied into the run and the
+SPEFs hashed before that. Each `requests/<macro>.12mhz.json` and
+`corner-set.json` is read once, before the first `klt` call, and the bytes
+parsed are the bytes hashed into `inputs.sha256` (issue #1355): the DEF guard,
+the STA request and the inventory cannot disagree. Needs the pinned klt
+(signoff/requirements.txt), an `openroad` on PATH, and the PDK whose revision
+the routed layout was minted under (open_pdks f6eeac7):
 
     PDK=sky130A PDK_ROOT=~/.ciel KLT=.venv-signoff/bin/klt python3 -I sim/digital-sta/bin/run-sdf.py
 
@@ -65,50 +68,51 @@ def main():
         sys.exit(f"{rid} already exists; records are append-only")
     (out / "sdf").mkdir(parents=True)
     (out / "executed-requests").mkdir()
-    scratch = Path(tempfile.mkdtemp(prefix="klt-sdf-"))
     inputs, rows, pnr = [], {}, {}
-    for m, (top, d) in MACROS.items():
-        rdir = REPO / "layout" / d / "reports"
-        latest = (rdir / "LATEST").read_text().strip()
-        pnr[m] = latest
-        gds, deff = rdir / latest / f"{top}.gds", rdir / latest / f"{top}.def"
-        spef = scratch / f"{top}.spef"
-        req, _ = item5[m]
-        item5_def = (HERE / "requests" / req["def"]).resolve()
-        if sha(item5_def) != sha(deff):
-            sys.exit(f"{m}: LATEST routed DEF differs from the DEF the item 5 STA request names ({item5_def}); "
-                     "the SDF would not describe the geometry item 5 timed")
-        run([KLT, "extract", str(gds), "--deck", "sky130", "--top", top, "--pdk", "sky130A", "--pdk-root", PDK_ROOT,
-             "--parasitics", "--spef", str(spef), "--def-net-names", "--def-net-connections", str(deff),
-             "-o", str(scratch / f"{top}.extract.spice"), "--format", "json"])
-        if req["pdk"]["corners"] != cs["klt_sta_pdk_corners"]:
-            sys.exit(f"{m}: pdk.corners differs from corner-set.json")
-        req["def"], req["spef"], req["sdf"] = str(deff), str(spef), True
-        sreq = scratch / f"{m}.sdf.json"
-        sreq.write_text(json.dumps(req, indent=2) + "\n")
-        env = dict(os.environ, PDK="sky130A", PDK_ROOT=PDK_ROOT)
-        rep = json.loads(run([KLT, "sta", str(sreq), "--format", "json"], env=env))
-        gate = {c["corner"]: c for c in rep["corners"]}
-        for c in cs["klt_sta_pdk_corners"]:
-            k = gate[c]
-            a = k["spef_annotation"]
-            if not (a["design_nets_annotated"] == a["design_nets_total"] and a["delay_changed"]):
-                sys.exit(f"{m} {c}: SPEF did not annotate every design net / change delays: {a}")
-            if k["timing_status"] != "constrained" or k["worst_slack_ns"] < 0 or k["worst_hold_slack_ns"] < 0:
-                sys.exit(f"{m} {c}: timing not clean")
-            src = sreq.parent / ".klt" / "sta" / f"{top}.{c}.sdf"
-            if not src.is_file():
-                sys.exit(f"missing {src}")
-            data = src.read_bytes()
-            if hashlib.sha256(data).hexdigest() != k["sdf"]["content_hash"].split(":")[1]:
-                sys.exit(f"{src}: hash differs from the report's sdf.content_hash")
-            (out / "sdf" / f"{m}.{c}.sdf").write_bytes(data)
-        text = json.dumps(rep, indent=2).replace(str(REPO), "<repo>").replace(str(scratch), "<scratch>")
-        (out / f"{m}.sdf-sta.json").write_text(text + "\n")
-        (out / "executed-requests" / f"{m}.sdf.json").write_text(
-            json.dumps(req, indent=2).replace(str(REPO), "<repo>").replace(str(scratch), "<scratch>") + "\n")
-        rows[m] = (rep, sha(spef), spef.stat().st_size)
-        inputs += [(sha(gds), gds), (sha(deff), deff)]
+    with tempfile.TemporaryDirectory(prefix="klt-sdf-") as name:
+        scratch = Path(name)
+        for m, (top, d) in MACROS.items():
+            rdir = REPO / "layout" / d / "reports"
+            latest = (rdir / "LATEST").read_text().strip()
+            pnr[m] = latest
+            gds, deff = rdir / latest / f"{top}.gds", rdir / latest / f"{top}.def"
+            spef = scratch / f"{top}.spef"
+            req, _ = item5[m]
+            item5_def = (HERE / "requests" / req["def"]).resolve()
+            if sha(item5_def) != sha(deff):
+                sys.exit(f"{m}: LATEST routed DEF differs from the DEF the item 5 STA request names ({item5_def}); "
+                         "the SDF would not describe the geometry item 5 timed")
+            run([KLT, "extract", str(gds), "--deck", "sky130", "--top", top, "--pdk", "sky130A", "--pdk-root", PDK_ROOT,
+                 "--parasitics", "--spef", str(spef), "--def-net-names", "--def-net-connections", str(deff),
+                 "-o", str(scratch / f"{top}.extract.spice"), "--format", "json"])
+            if req["pdk"]["corners"] != cs["klt_sta_pdk_corners"]:
+                sys.exit(f"{m}: pdk.corners differs from corner-set.json")
+            req["def"], req["spef"], req["sdf"] = str(deff), str(spef), True
+            sreq = scratch / f"{m}.sdf.json"
+            sreq.write_text(json.dumps(req, indent=2) + "\n")
+            env = dict(os.environ, PDK="sky130A", PDK_ROOT=PDK_ROOT)
+            rep = json.loads(run([KLT, "sta", str(sreq), "--format", "json"], env=env))
+            gate = {c["corner"]: c for c in rep["corners"]}
+            for c in cs["klt_sta_pdk_corners"]:
+                k = gate[c]
+                a = k["spef_annotation"]
+                if not (a["design_nets_annotated"] == a["design_nets_total"] and a["delay_changed"]):
+                    sys.exit(f"{m} {c}: SPEF did not annotate every design net / change delays: {a}")
+                if k["timing_status"] != "constrained" or k["worst_slack_ns"] < 0 or k["worst_hold_slack_ns"] < 0:
+                    sys.exit(f"{m} {c}: timing not clean")
+                src = sreq.parent / ".klt" / "sta" / f"{top}.{c}.sdf"
+                if not src.is_file():
+                    sys.exit(f"missing {src}")
+                data = src.read_bytes()
+                if hashlib.sha256(data).hexdigest() != k["sdf"]["content_hash"].split(":")[1]:
+                    sys.exit(f"{src}: hash differs from the report's sdf.content_hash")
+                (out / "sdf" / f"{m}.{c}.sdf").write_bytes(data)
+            text = json.dumps(rep, indent=2).replace(str(REPO), "<repo>").replace(str(scratch), "<scratch>")
+            (out / f"{m}.sdf-sta.json").write_text(text + "\n")
+            (out / "executed-requests" / f"{m}.sdf.json").write_text(
+                json.dumps(req, indent=2).replace(str(REPO), "<repo>").replace(str(scratch), "<scratch>") + "\n")
+            rows[m] = (rep, sha(spef))
+            inputs += [(sha(gds), gds), (sha(deff), deff)]
     inputs += [(digest, HERE / "requests" / f"{m}.12mhz.json") for m, (_, digest) in item5.items()] + [(cs_sha, cs_path)]
     lines = [f"{digest}  {p.relative_to(REPO)}\n" for digest, p in inputs]
     (out / "inputs.sha256").write_text("".join(lines))
@@ -126,7 +130,7 @@ def main():
          "2. `klt sta` with that `spef` and `sdf: true`, at the four Liberty corners of `corner-set.json`, 12 MHz constraints identical to `requests/<macro>.12mhz.json`, writes one SDF per corner.",
          "", "## Results", "",
          "| Macro | Corner | Worst setup slack (ns) | Worst hold slack (ns) | Design nets annotated | SDF sha256 |", "|---|---|---:|---:|---:|---|"]
-    for m, (rep, sp, _) in rows.items():
+    for m, (rep, sp) in rows.items():
         for k in rep["corners"]:
             a = k["spef_annotation"]
             L.append(f"| `{m}` | {k['corner']} | {k['worst_slack_ns']} | {k['worst_hold_slack_ns']} | {a['design_nets_annotated']}/{a['design_nets_total']} | `{k['sdf']['content_hash'][7:23]}…` |")
