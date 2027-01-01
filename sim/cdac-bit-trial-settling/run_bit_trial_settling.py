@@ -601,6 +601,7 @@ def run_all(
             if not quiet:
                 t99 = row.get("t_settle_99_ns")
                 t99_str = f"{t99:.4f} ns" if t99 is not None else "N/A"
+                confirm_err_mv = row["confirm_err_mv"]
                 confirm_str = (
                     f"{confirm_err_mv:+.5f} mV" if confirm_err_mv is not None else "N/A"
                 )
