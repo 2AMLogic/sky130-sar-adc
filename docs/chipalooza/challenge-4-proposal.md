@@ -180,6 +180,14 @@ not resolved by assumption (see §7). `rules-4.html` has now published and
 does not remove the risk — it lists a single bias voltage, not a differential
 pair, so the two-line reference is still unmatched (§2.2.1).
 
+**Update (2027-01-01, §2.2.9): the Sky130 harness has published its slot
+wrapper and `config.txt`.** The budget above is the page's and is left as
+written. The published wrapper exposes the twenty-four inputs this table
+assumes, sixteen test outputs where the page says twelve, eight shared analog
+lines where the page says four, and still a single bias voltage, so the
+reference mismatch and the five-pad risk stand. The table, its totals and its
+slot mapping are unchanged; §2.2.9 records the reading.
+
 There is **no on-chip SPI interface** in this design — `design/sar_adc_top.sch`
 exposes only the parallel `CLK`/`RST_B`/`DOUT*`/`BUSY` port set (see §2.3).
 This is a plain design fact (the netlist's own port list,
@@ -1103,6 +1111,154 @@ is relaxed. The Challenge #4 design requirements and resource figures in
 original review dates and point here for the revised schedule. The Sky130
 harness is still unpublished, and the pad decision of §7 item 11 remains
 the operator's (#836).
+
+### 2.2.9 Eighth reconciliation pass (2027-01-01): the Sky130 harness publishes its slot wrapper and `config.txt`
+
+Issue #121 acceptance criterion 4, eighth pass. Through §2.2.8 the Sky130
+harness repository held one file, and each pass ended by saying so. That has
+changed. The thirteen pages were fetched again on 2027-01-01 between 05:59Z
+and 06:00Z and match §2.2.8's fetch table in status, byte count, SHA-256
+prefix and `Last-Modified` on all thirteen, and in full digest on the eight;
+`sitemap.xml` still returns 404, and `index.html` and `challenge-4.html`
+still link no `.html` page outside the thirteen. So no figure in §2.2.1 to
+§2.2.8 that was read off a page moves, and this pass reads the one source the
+earlier passes could not: the Sky130 harness itself.
+
+[Sky130A harness repository](https://github.com/RTimothyEdwards/sky130_ocd_chipalooza) ·
+[Tree at the checked commit](https://github.com/RTimothyEdwards/sky130_ocd_chipalooza/tree/a6eeddf5f875c51599c2df584be6ebd200103e89)
+
+**The repository's history since §2.2.6's reading.** `git ls-remote` at
+05:59:49Z gives `main` at `a6eeddf5f875`, still its only branch, with no
+tags. Its first-parent history is four commits, the first the one every pass
+through §2.2.8 read:
+
+| Commit | Committed (UTC) | Subject, opening words |
+|---|---|---|
+| `408929052ca2` | 2026-11-17T16:17:56Z | Initial commit |
+| `bb0b53195879` | 2026-12-21T21:42:05Z | Initial commit of files ported from the IHP version of the Chipalooza harness chip. A moderate effort was taken to make appropriate substitutions where needed, but a number of scripts and files remain to be rewritten for sky130. |
+| `3cfc25090523` | 2026-12-29T19:27:28Z | Fixed pad references in the README file and updated to catch changes to the "biasgen" submodule. |
+| `a6eeddf5f875` | 2026-12-30T18:40:09Z | A lot of development work, partly by me and mostly by Claude Opus 5.6. This is ongoing work in progress. |
+
+The recursive tree at `a6eeddf5f875` holds 238 entries, 234 files and four
+submodules, against the one file at `408929052ca2`. A branch is mutable, as
+the pages are, so the figures below are what the repository said at that
+commit on 2027-01-01, not a pinned record.
+
+**Scope of the harness review.** As in §2.2.6, the review stops at the
+organiser's slot interface. It compares the header comments and port lists
+of all eighteen wrappers and covers slots 1, 4 and 5 in full (two, one and
+three dedicated pins respectively). It also covers the top-level `README`,
+the header, project fields and pad entries of `config.txt`, and the opening
+of `porting.txt`, which describes porting the IHP files by string
+substitution. The review excludes the frame RTL and netlists beyond the
+wrappers, layout, submodules and participant designs. The digests below
+cover the complete files at `a6eeddf5f875`.
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `README` | 18 888 | `77e81a024d625840fead4352e86c13c1b6f8770f9dd167ead112bd0c7bae90fa` |
+| `config.txt` | 7 035 | `19e6ba00ecd7816ade5e39c2932e3d1956c87b7dc1ce87d2c9f6564943111a46` |
+| `porting.txt` | 4 361 | `2e20e2fedb821909b57ead1fe737992bbd0f56d3fb51b5cac963951bf2cc1767` |
+| `verilog/rtl/slot1_wrapper.v` | 4 144 | `1a310a295adcdbce245d8f065661eb8febd21ca55311d74e03b283b83963c808` |
+| `verilog/rtl/slot4_wrapper.v` | 4 144 | `f1537310fa36eec6ac373b53eee7da1a17043bf021a0044315b095dca70934ee` |
+| `verilog/rtl/slot5_wrapper.v` | 4 203 | `4659ecf5019b200c7184bb38106208480c4f051a4ee9d483b1c19c7df27daef8` |
+
+The head commit's own message calls the work "ongoing work in progress" and
+says the "Digital blocks have not yet been synthesized", so this is a reading
+of a repository in development, not of a frozen interface.
+
+**How the Sky130 slot is organised.** All eighteen wrappers declare the
+gated supply inputs (`vdd_3v3`, `vdd_1v8`) and their returns (`vss_3v3`,
+`vss_1v8`) only when `USE_POWER_PINS` is defined. Without that macro, the
+[Verilog port list](https://github.com/RTimothyEdwards/sky130_ocd_chipalooza/blob/a6eeddf5f875c51599c2df584be6ebd200103e89/verilog/rtl/slot1_wrapper.v#L47-L60)
+omits all four ports.
+
+In either mode each wrapper declares the project enable (`enable`), shared
+external clock (`clk`) and digital reset (`reset`) separately from the
+24-bit `dig_in` bus. Each slot also has dedicated pads (`sN_an`), one shared
+voltage bias (`vbias`) and two shared current biases (`ibias0`, `ibias1`).
+Like the IHP wrapper, each Sky130 wrapper has one to three secondary
+ESD-protected pins (`sN_an_M_esd`). The GF180MCU wrapper lacks those pins.
+Two bus widths differ from both predecessors (§2.2.6).
+
+- `dig_out` is a "16 digital bit shared bus" out, where both predecessors
+  declare twelve and `rules-4.html` says "up to 12".
+- `analog_bus0` to `analog_bus7` reach the slot, where both predecessors stop
+  at `analog_bus3` and `rules-4.html` says four.
+
+The head commit's message attributes both to one change: the housekeeping
+block RTL "has been updated to accomodate the expanded digital (16 bits) and
+analog (8 bits) buses". `rules-4.html` was republished on 2026-12-16 (§2.2.8),
+five days before the first of these commits landed, and still reads twelve
+and four.
+
+**Dedicated pads: the wrapper and `config.txt` do not agree.** The wrapper
+header says "The number of dedicated analog pins is fixed per slot by the
+padframe and is taken from config.txt (the sN_an[] entries)", as it does in
+both predecessors. In this repository the two files give different counts for
+ten of the eighteen slots:
+
+| Slots | `sN_an` width in the wrapper | `sN_an[]` entries in `config.txt` | Agree |
+|---|---:|---:|---|
+| 4, 8, 11, 15 | 1 | 3 | no |
+| 1, 6, 13, 18 | 2 | 3 | no |
+| 5, 14 | 3 | 2 | no |
+| 2, 3, 7, 12, 16, 17 | 2 | 2 | yes |
+| 9, 10 | 3 | 3 | yes |
+
+The wrappers declare 36 dedicated pads in total and `config.txt` 46. This
+document records both counts and chooses neither; which slots carry three
+pads is the organiser's to state, and the repository has not yet.
+
+**`config.txt` as published.** `project_id` is `20260908`. All eighteen
+slots have `-` for the project source, branch, commit and slot assignment.
+Each `sN_an[y]` entry pairs a pad type with a core signal name. The header
+gives two conflicting defaults. All 46 entries match the first.
+
+| Source in `config.txt` | Pad type |
+|---|---|
+| [Default in the list of pad types (line 51)](https://github.com/RTimothyEdwards/sky130_ocd_chipalooza/blob/a6eeddf5f875c51599c2df584be6ebd200103e89/config.txt#L51) | `sky130_fd_io__top_analog_pad` |
+| [Default in the text below the list (lines 58–59)](https://github.com/RTimothyEdwards/sky130_ocd_chipalooza/blob/a6eeddf5f875c51599c2df584be6ebd200103e89/config.txt#L58-L59) | `sky130_ef_io__analog_pad` |
+| [All 46 configured pads (lines 139–184)](https://github.com/RTimothyEdwards/sky130_ocd_chipalooza/blob/a6eeddf5f875c51599c2df584be6ebd200103e89/config.txt#L139-L184) | `sky130_fd_io__top_analog_pad` |
+
+The header mentions 11 valid pad types and lists six, including
+`sky130_fd_io__top_gpio_ovtv2` (140 µm wide), `sky130_ef_io__analog_noesd_pad`
+and `sky130_ef_io__analog_esd_pad`. It requires coordination with the slot's
+project designer because changing a pad type affects the wrapper, padframe
+and harness core pinouts. The `README` limits reassignment to dedicated
+project pads and fixes the power, SPI and shared analog and digital pins.
+It gives the padframe as 80 pins in a 64-pin package, the chip as
+3588 µm × 5188 µm and the number of slots as eighteen. It gives no slot
+dimensions.
+
+**What that bears on here.** Each fact is graded against the tree under the
+same rule as the rest of this document: nothing is marked met that is not,
+and no row of §4 is moved by this table.
+
+| What the Sky130 harness shows | Where this design stands | Status for this block |
+|---|---|---|
+| **The wrapper has a 24-bit `dig_in` bus and separate `clk`, `reset` and `enable` inputs.** | §2.2 conservatively counts `CLK` and `RST_B` as 2 of 24 control inputs. Routing both through `clk` and `reset` would use zero `dig_in` bits. | The mapping remains open. §2.2 retains its original totals. |
+| **The wrapper exposes sixteen digital test outputs; the page says up to 12.** Wrapper port: `dig_out`, "16 digital bit shared bus". | `DOUT9..DOUT0` and `BUSY`: 11, within the page's twelve and the wrapper's sixteen. | within both; this document keeps the page's ceiling as the published limit |
+| **Eight shared analog lines reach a slot; the page says four.** Wrapper ports: `analog_bus0` to `analog_bus7`. | none used. | none; route (iii) of §7 item 11 is unaffected, its objection being the bus's behaviour and not its count |
+| **One voltage bias and two current biases reach a slot.** Wrapper ports: `vbias`; `ibias0`, `ibias1`. | `VREFP`, `VREFN` need a differential reference; a single bias voltage does not supply one. | §2.2's reference mismatch stands; conflict (a) of §7 item 11 is unchanged |
+| **Dedicated pads are one to three per slot in the wrapper, and two to three in `config.txt`.** The two disagree for ten slots, as tabulated above. | `VINP`, `VINN`, `VCM` fill all three of a three-pin slot; five with the reference. | unchanged: a three-pin slot is needed, and which slots are three-pin is not yet settled in the repository |
+| **Changing a pad type in `config.txt` changes the wrapper pinout.** | This block has no 1.8 V-to-3.3 V padframe protection network (§7 item 11, conflict (b)). | The operator deferred the wrapper-cell clamp design until publication of `config.txt` (§7 item 11). |
+| **The wrapper exposes the gated 1.8 V and 3.3 V supply ports and both returns only when `USE_POWER_PINS` is defined.** | The analog and digital domains both run at 1.8 V (§2.1). | The declarations leave the physical feeds and return routing for the two domains unresolved (§7 item 9). |
+| **`config.txt` assigns no project to any slot.** | none. | Slot sharing and ranking (§2.2.1) are unaffected. |
+
+**What this pass does not establish.** No §4 verdict moves and no spec row is
+relaxed. §2.2's pad table, its totals and the check that recomputes them are
+left as drafted. The wrapper's two wider buses are recorded and are not
+adopted as this document's budget: `rules-4.html` is the published limit and
+it has not moved. The wrapper and `config.txt` disagree on ten slots' pad
+counts, and this document does not choose between them. The repository is in
+development by its own account. No layout was opened, so no slot dimension and
+no pad map was read. `README` places the "housekeeping" SPI, its registers and
+sequencer in the frame, as §2.2.6 recorded for both predecessors; this block's
+own lack of an SPI port (§2.2) is a fact of its netlist that this pass does
+not touch. Whether the wrapper's `clk` and `reset` are the lines this block
+would take is not decided here. The dedicated-pad overrun of §2.2.1 remains
+unresolved, and the pad decision of §7 item 11 remains the operator's.
 
 ### 2.3 What this repo's own port list is, verbatim
 
@@ -8691,6 +8847,36 @@ tracker already owns.
     route (ii), (iv) or (v). The dedicated-pad overrun in §2.2.1 remains
     unresolved. **Still no §4 verdict moves.**
 
+    **The `config.txt` trigger has published (2027-01-01).** The ruling
+    deferred (b) to the Sky130 harness `config.txt`, and the 2026-12-20 note
+    above recorded `main` at `408929052ca2` with the trigger unpublished.
+    On 2027-01-01, `main` was at `a6eeddf5f875`. It has included `config.txt`
+    since `bb0b53195879` (2026-12-21T21:42:05Z). Despite the two conflicting
+    defaults in its header (§2.2.9), `config.txt` explicitly sets all 46
+    dedicated pads to `sky130_fd_io__top_analog_pad`. Its list of pad types
+    includes the overvoltage-tolerant `sky130_fd_io__top_gpio_ovtv2` and
+    three `sky130_ef_io__` analog pads with and without ESD. Changing a pad
+    type requires coordination with the slot's project designer because it
+    changes the wrapper pinout.
+
+    Under the ruling, publication of `config.txt` means the wrapper-cell
+    clamp design is now due for its own issue. A search on 2027-01-01
+    between 06:03Z and 06:04Z found no such open issue. Searching open
+    issue bodies on GitHub for `836`, "overvoltage", "clamp", "padframe",
+    "config.txt" and "wrapper" returned only #121 and #103. Neither tracks the
+    clamp design. The five issues opened since 2026-12-21 that remained
+    open (#1398, #1401, #1403, #1404 and #1405) had titles on other subjects.
+    The text search could miss an issue worded without those terms.
+
+    This document records the gap and does not fill it. Whether this block's
+    1.8 V core faces the 3.3 V-periphery padframe through a pad type chosen
+    in `config.txt`, through a clamp network in the slot wrapper cell, or
+    both, is the decision the ruling scoped to the wrapper cell, and it is
+    the operator's. The repository calls its own work "ongoing work in
+    progress", and its wrapper and `config.txt` do not yet agree on ten
+    slots' dedicated-pad counts (§2.2.9), so the wrapper cell this block
+    would sit in is not yet fixed. **Still no §4 verdict moves.**
+
 12. **Three brief requirements that no spec row covers (added 2026-11-13,
     issue #121 criterion 4, second pass; detail in §2.2.2).** Each is tracked:
     (a) #834 — **closed 2026-12-11 via PR #842 (`e798a131`), landing DR-026's
@@ -11031,6 +11217,72 @@ tracker already owns.
       publishes no slot wrapper, pad map or `config.txt`. §2.2.8 stands, no
       §4 verdict moves, no spec row is relaxed, and acceptance criterion 3
       remains unmet on #103's three remaining items.
+    - **Forge re-read (2027-01-01, 05:54Z to 06:08Z): PR #1049 merged, #1051
+      closed, and the Sky130 harness published.** Read live between 05:54Z
+      and 06:08Z. `origin/main` is `6b933a7b`. Seventy-three pull requests
+      merged after the 13:25Z to 13:29Z reading above, PR #1310
+      (`8648de3d`, 2026-12-21T14:12:24Z) first and PR #1402 last;
+      twenty-three of them change this document. CI run 53033267914 (`CI`,
+      push) on `6b933a7b` reads `success`; its job list was not read. Hold
+      digest #94 was not read this pass.
+      - **PR #1049 merged at 2026-12-29T23:27:42Z** (merge commit `94dc6cc8`,
+        head `ebe56e93`, by `app/loom-fleet-dispatch`), "Record CDAC stimulus
+        and transfer checks and declare three spec coverage gaps", on base
+        `main`. Its body references #1021 and it closes no issue: #1021 is
+        open, `loom:curated` and `loom:operator`. Items 20, 21 and 23 and
+        this item's earlier readings describe this pull request as unmerged,
+        each as of the date it names; item 18, revised in that pull request,
+        already describes its content on `main`. Of the three open pull
+        requests carrying absent paths the 2026-12-13 reading named, two
+        remain: #1036 and #1121.
+      - **#1051 closed at 2026-12-30T02:31:49Z** as not planned, the
+        Champion's comment of 02:31:47Z finding the reported defect absent
+        from `main`. Checked on this tree: `sim/spec-coverage.json`'s
+        `_comment` block completes its `unbenched` entry with "ratifying a
+        row mechanically forces a bench." and its `ratified-gap` entry ends
+        "or tracking issue (#N) that owns closing the gap."; the line #1051
+        reported at the tail of the second entry is not there. Item 20's
+        one follow-up parked on #1049 is therefore closed.
+      - **PR #1121 moved.** Head `e4df91eb` to `fd3ccf8b`, committed
+        2026-12-29T22:39:58Z, "fix(cdac): check each ngspice log's analysis
+        TEMP before grading a draw"; `CONFLICTING` on base `main`, labeled
+        `loom:changes-requested`, `loom:merge-conflict`, `loom:blocked` and
+        `loom:operator`, updated 2026-12-30T14:43:39Z. Items 19 and 21
+        record it at earlier heads.
+      - **Everything else reads as the 13:25Z to 13:29Z reading leaves it.**
+        #103 is open and `loom:blocked`, with its park record on #729 still
+        dated 2026-12-14T17:38:37Z. Its latest substantive update was the
+        [builder note](https://github.com/2AMLogic/sky130-sar-adc/issues/103#issuecomment-8274297507)
+        at 2027-01-01T05:51:00Z. A [lease release](https://github.com/2AMLogic/sky130-sar-adc/issues/103#issuecomment-8274314689)
+        followed at 05:52:10Z. #729, #734, #785 and #743 are open and
+        `loom:blocked`; #784 is open with `loom:issue`; PR #788 is
+        `CONFLICTING` at `b179ecb5`; PR #798 is `MERGEABLE` at `1b67eade`
+        with `loom:pr`, on base `feature/issue-784`; PR #1036 is
+        `CONFLICTING` at `51de0d87` with `loom:blocked`.
+        `layout/requirements.txt` still pins `klayout-tools==0.6.0`. PR
+        #1049's merge and PR #1121's head are the only moves in that chain.
+    - **Criterion-4 live re-check (2027-01-01, 05:59Z to 06:00Z) and why no
+      §4 verdict moves.** All thirteen Chipalooza pages were fetched from
+      `https://opencircuitdesign.com/chipalooza/` between 05:59:33Z and
+      05:59:34Z and match §2.2.8's fetch table in status, byte count,
+      SHA-256 prefix and `Last-Modified` (`rules-4.html` 13 701 bytes,
+      `92e04951`, Wed, 16 Dec 2026 02:26:14 GMT); the eight full digests
+      match too. `sitemap.xml` returns 404, and `index.html` and
+      `challenge-4.html` link no `.html` page outside the thirteen.
+      `git ls-remote` at 05:59:49Z gives `sky130_ocd_chipalooza` `main`
+      `a6eeddf5f875`, still its only branch, with no tags, where every
+      reading since §2.2.6 gave `408929052ca2`;
+      `sg13cmos5l_ocd_chipalooza` `tapeout_nov_2026` `2ef5a86964b4`, with
+      three further branches, `main` among them at `3c5a52620646`; and
+      `gf180mcu_ocd_chipalooza` `main` `521f53d8e8cb` and `tapeout_dec_2026`
+      `ff49afe5477c`, with one further branch. Those two harnesses' named
+      branches are unchanged and none of their files was re-read. The
+      Sky130 harness now publishes its slot wrapper, `config.txt` and
+      padframe views, so every reading above that ends "still publishes no
+      slot wrapper, pad map or `config.txt`" is superseded: §2.2.9 reads
+      it. The page figures §2.2.8 records stand, no §4 verdict moves, no
+      spec row is relaxed, and acceptance criterion 3 remains unmet on
+      #103's remaining item.
 
 
 None of the above is treated as blocking the *existence* of this document —
